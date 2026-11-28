@@ -38,10 +38,9 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 | Keep content scripts vanilla DOM and within bundle budgets                                                                                 | `.oxlintrc.json` (`src/entrypoints/content/**`, `*.content.*`) + `bun run verify perf bundle --check`               |
 | Keep `MAIN`-world observer isolated and browser code free of Node/Bun APIs                                                                 | `tsconfig.mainWorld.json`, `tsconfig.app.json`, `.oxlintrc.json` (`no-restricted-globals`, `no-restricted-imports`) |
 | Prefer an established package over hand-rolling general-purpose infrastructure (outside content scripts)                                   | Judgment / PR review — promote any repeated pattern to a lint rule or shared helper                                 |
-| Define IndexedDB name, schema version, and stores once in `src/lib/dbSchema.ts` (`DB_STORES`, `DB_SCHEMA_VERSION`, `DB_IDB_VERSION`)       | `src/db.ts`, `src/tests/verifyScripts.test.ts`                                                                      |
-| Derive media cache key prefixes via `MEDIA_CACHE_PREFIXES`, `readMediaCacheKeys`, and `clearMediaCacheKeys` in `scripts/verify/browser.ts` | `scripts/verify/browser.ts`, `src/tests/verifyScripts.test.ts`                                                      |
-| Wrap `scripts/verify/` browser runners in `withManagedSession` and use standalone `inspectUiReadiness` from `scripts/verify/browser.ts`    | `scripts/verify/browser.ts`, `src/tests/verifyScripts.test.ts`                                                      |
-| Keep `scripts/verify/` protocol, parser, and readiness invariants covered by unit tests                                                    | `src/tests/verifyScripts.test.ts`, `tsconfig.scripts.json` (`bun run test`)                                         |
+| Define IndexedDB name, schema version, and stores once in `src/lib/dbSchema.ts` (`DB_STORES`, `DB_SCHEMA_VERSION`, `DB_IDB_VERSION`)       | `src/db.ts`, `scripts/verify/seed.ts`, `scripts/verify/firefox/browser.ts`                                          |
+| Derive media cache key prefixes via `MEDIA_CACHE_PREFIXES`, `readMediaCacheKeys`, and `clearMediaCacheKeys` in `scripts/verify/browser.ts` | `scripts/verify/browser.ts`, `scripts/verify/server.ts`, `scripts/verify/perf.ts`                                   |
+| Wrap `scripts/verify/` browser runners in `withManagedSession` and use standalone `inspectUiReadiness` from `scripts/verify/browser.ts`    | `scripts/verify/browser.ts`, `scripts/verify/smoke.ts`, `scripts/verify/firefox/smoke.ts`, `scripts/verify.ts`      |
 
 ## Runtime Verification
 

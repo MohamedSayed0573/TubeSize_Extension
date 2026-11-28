@@ -226,7 +226,7 @@ export async function readPageSummary(page: Page): Promise<PageSummary> {
     return { url, hash, dir, heading, textLength, hasErrorBoundary };
 }
 
-export interface ManagedSessionContext {
+interface ManagedSessionContext {
     readonly interrupted: boolean;
     registerCleanup: (fn: () => Promise<void> | void) => void;
     trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;

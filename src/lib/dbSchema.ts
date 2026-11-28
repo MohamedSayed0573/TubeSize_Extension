@@ -9,7 +9,7 @@ export const DB_STORES = {
     downloadCheckpoints: "id",
 } as const;
 
-export type DbStoreName = keyof typeof DB_STORES;
+type DbStoreName = keyof typeof DB_STORES;
 
 export const DB_STORE_NAMES: ReadonlyArray<DbStoreName> = Object.keys(DB_STORES).filter(
     (key): key is DbStoreName => key in DB_STORES,
