@@ -41,6 +41,27 @@ function perEntryVisualizer(): Plugin {
     };
 }
 
+const LOCALE_MESSAGES_RE = /[/\\]public[/\\]_locales[/\\][^/\\]+[/\\]messages\.json$/;
+
+// Locale files in public/_locales/*/messages.json include WebExtension metadata
+// (`description`, `placeholders`) that browsers read from public/ directly,
+// whereas JS bundles only need `{ message }` for runtime lookups.
+function stripLocaleMetadata(): Plugin {
+    return {
+        name: "strip-locale-metadata",
+        enforce: "pre",
+        transform(code, id) {
+            if (!LOCALE_MESSAGES_RE.test(id)) return null;
+            const raw = JSON.parse(code) as Record<string, { message: string }>;
+            const stripped: Record<string, { message: string }> = {};
+            for (const [key, entry] of Object.entries(raw)) {
+                stripped[key] = { message: entry.message };
+            }
+            return { code: JSON.stringify(stripped), map: null };
+        },
+    };
+}
+
 const shouldEmitStats = process.env.ANALYZE === "true";
 
 export default defineConfig({
@@ -80,6 +101,7 @@ export default defineConfig({
             "activeTab",
             "alarms",
             "downloads",
+            "scripting",
             "storage",
             "webRequest",
             ...(browser === "firefox" ? [] : ["favicon"]), // `favicon` is Chromium-only; unknown to Firefox so omitted there.
@@ -121,7 +143,11 @@ export default defineConfig({
         ],
     },
     vite: (env) => ({
-        plugins: [tailwindcss(), ...(shouldEmitStats ? [perEntryVisualizer()] : [])],
+        plugins: [
+            stripLocaleMetadata(),
+            tailwindcss(),
+            ...(shouldEmitStats ? [perEntryVisualizer()] : []),
+        ],
         build: {
             sourcemap: env.mode === "development",
         },

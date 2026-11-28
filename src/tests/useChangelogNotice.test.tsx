@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import useChangelogNotice from "@hooks/useChangelogNotice";
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { storage } from "@wxt-dev/storage";
-import { act, Component, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { Component, type ReactNode } from "react";
 
-import { installDomEnv } from "./domEnv";
+import { act, renderAppHook, screen, waitFor } from "./render";
 
 class TestErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
     override state = { hasError: false };
@@ -22,115 +21,60 @@ class TestErrorBoundary extends Component<{ children: ReactNode }, { hasError: b
     }
 }
 
-function NoticeHarness() {
-    const { version, isNewRelease, dismiss } = useChangelogNotice();
-    return (
-        <div>
-            <output data-testid="state">
-                {isNewRelease ? `show:${version}` : `hide:${version}`}
-            </output>
-            <button type="button" onClick={dismiss}>
-                Dismiss
-            </button>
-        </div>
-    );
-}
-
-async function waitForCondition(check: () => boolean | Promise<boolean>, maxAttempts = 100) {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (await check()) return;
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        });
-    }
-    expect(await check()).toBe(true);
+function mountHook() {
+    return renderAppHook(() => useChangelogNotice(), {
+        providers: "query",
+        retry: false,
+        wrapper: TestErrorBoundary,
+    });
 }
 
 describe("useChangelogNotice", () => {
-    let cleanupDom: (() => Promise<void>) | undefined;
-    let root: Root | undefined;
-    let queryClient: QueryClient | undefined;
-    let host: HTMLDivElement | undefined;
     const spies: Array<{ mockRestore: () => void }> = [];
 
     beforeEach(() => {
-        cleanupDom = installDomEnv();
         fakeBrowser.runtime.getManifest = () =>
             ({ version: "3.0.4" }) as ReturnType<typeof fakeBrowser.runtime.getManifest>;
-        queryClient = new QueryClient({
-            defaultOptions: {
-                queries: { retry: false, gcTime: 0 },
-                mutations: { retry: false, gcTime: 0 },
-            },
-        });
-        host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
     });
 
-    afterEach(async () => {
+    afterEach(() => {
         onlineManager.setOnline(true);
         for (const spy of spies.splice(0)) {
             spy.mockRestore();
         }
-        if (root) {
-            const activeRoot = root;
-            root = undefined;
-            await act(async () => {
-                activeRoot.unmount();
-            });
-        }
-        queryClient?.clear();
-        queryClient = undefined;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        host = undefined;
-        await cleanupDom?.();
-        cleanupDom = undefined;
     });
-
-    async function renderHarness() {
-        await act(async () => {
-            root?.render(
-                <TestErrorBoundary>
-                    <QueryClientProvider client={queryClient!}>
-                        <NoticeHarness />
-                    </QueryClientProvider>
-                </TestErrorBoundary>,
-            );
-        });
-    }
-
-    function stateText() {
-        return host?.querySelector("[data-testid='state']")?.textContent ?? "";
-    }
 
     test("seeds current version on first install and stays hidden", async () => {
         expect(await storage.getItem<string>("local:lastSeenVersion")).toBeNull();
 
-        await renderHarness();
+        const { result } = mountHook();
 
-        await waitForCondition(
-            async () => (await storage.getItem<string>("local:lastSeenVersion")) === "3.0.4",
-        );
-        expect(stateText()).toBe("hide:3.0.4");
+        await waitFor(async () => {
+            expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
+        });
+        expect(result.current.isNewRelease).toBe(false);
+        expect(result.current.version).toBe("3.0.4");
     });
 
     test("stays hidden when lastSeenVersion matches current version", async () => {
         await storage.setItem("local:lastSeenVersion", "3.0.4");
 
-        await renderHarness();
+        const { result, queryClient } = mountHook();
 
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitFor(() => {
+            expect(queryClient.isFetching()).toBe(0);
         });
-        expect(stateText()).toBe("hide:3.0.4");
+        expect(result.current.isNewRelease).toBe(false);
+        expect(result.current.version).toBe("3.0.4");
     });
 
     test("shows notice on upgrade, hides immediately on dismiss, and persists current version", async () => {
         await storage.setItem("local:lastSeenVersion", "3.0.0");
 
-        await renderHarness();
-        await waitForCondition(() => stateText() === "show:3.0.4");
+        const { result, queryClient } = mountHook();
+        await waitFor(() => {
+            expect(result.current.isNewRelease).toBe(true);
+        });
 
         const realSet = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
         let releaseWrite: (() => void) | undefined;
@@ -144,24 +88,22 @@ describe("useChangelogNotice", () => {
             ),
         );
 
-        const button = host?.querySelector("button");
-        expect(button).not.toBeNull();
-
-        await act(async () => {
-            button?.click();
+        act(() => {
+            result.current.dismiss();
         });
 
         // Optimistically hidden before storage write resolves
-        expect(stateText()).toBe("hide:3.0.4");
+        await waitFor(() => {
+            expect(result.current.isNewRelease).toBe(false);
+        });
         expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.0");
 
         releaseWrite?.();
-        await waitForCondition(
-            async () =>
-                queryClient?.isMutating() === 0 &&
-                (await storage.getItem<string>("local:lastSeenVersion")) === "3.0.4",
-        );
-        expect(stateText()).toBe("hide:3.0.4");
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
+        });
+        expect(result.current.isNewRelease).toBe(false);
     });
 
     test("logs storage read errors without triggering an error boundary", async () => {
@@ -173,11 +115,13 @@ describe("useChangelogNotice", () => {
             ),
         );
 
-        await renderHarness();
+        const { result } = mountHook();
 
-        await waitForCondition(() => consoleErrorSpy.mock.calls.length > 0);
-        expect(host?.querySelector("[data-testid='error-boundary']")).toBeNull();
-        expect(stateText()).toBe("hide:3.0.4");
+        await waitFor(() => {
+            expect(consoleErrorSpy.mock.calls.length).toBeGreaterThan(0);
+        });
+        expect(screen.queryByTestId("error-boundary")).toBeNull();
+        expect(result.current.isNewRelease).toBe(false);
     });
 
     test("hides notice and logs storage write errors on dismiss without triggering an error boundary", async () => {
@@ -185,8 +129,10 @@ describe("useChangelogNotice", () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         spies.push(consoleErrorSpy);
 
-        await renderHarness();
-        await waitForCondition(() => stateText() === "show:3.0.4");
+        const { result } = mountHook();
+        await waitFor(() => {
+            expect(result.current.isNewRelease).toBe(true);
+        });
 
         spies.push(
             spyOn(fakeBrowser.storage.local, "set").mockImplementation(() =>
@@ -194,33 +140,34 @@ describe("useChangelogNotice", () => {
             ),
         );
 
-        const button = host?.querySelector("button");
-        await act(async () => {
-            button?.click();
+        act(() => {
+            result.current.dismiss();
         });
 
-        await waitForCondition(() => consoleErrorSpy.mock.calls.length > 0);
-        expect(host?.querySelector("[data-testid='error-boundary']")).toBeNull();
-        expect(stateText()).toBe("hide:3.0.4");
+        await waitFor(() => {
+            expect(consoleErrorSpy.mock.calls.length).toBeGreaterThan(0);
+        });
+        expect(screen.queryByTestId("error-boundary")).toBeNull();
+        expect(result.current.isNewRelease).toBe(false);
     });
 
     test("reads and persists dismissal in local storage while offline", async () => {
         await storage.setItem("local:lastSeenVersion", "3.0.0");
         onlineManager.setOnline(false);
 
-        await renderHarness();
-        await waitForCondition(() => stateText() === "show:3.0.4");
-
-        const button = host?.querySelector("button");
-        await act(async () => {
-            button?.click();
+        const { result, queryClient } = mountHook();
+        await waitFor(() => {
+            expect(result.current.isNewRelease).toBe(true);
         });
 
-        await waitForCondition(
-            async () =>
-                queryClient?.isMutating() === 0 &&
-                (await storage.getItem<string>("local:lastSeenVersion")) === "3.0.4",
-        );
-        expect(stateText()).toBe("hide:3.0.4");
+        act(() => {
+            result.current.dismiss();
+        });
+
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
+        });
+        expect(result.current.isNewRelease).toBe(false);
     });
 });

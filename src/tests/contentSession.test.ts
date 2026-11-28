@@ -7,6 +7,7 @@ import type {
 } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
 import { saveSettings } from "@lib/settings";
+import { waitFor } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import {
@@ -18,9 +19,6 @@ import contentScript from "@/entrypoints/content/index";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 
-import { installDomEnv } from "./domEnv";
-
-let cleanupDom: (() => Promise<void>) | undefined;
 let session: ContentSession | undefined;
 const messageCleanups: Array<() => void> = [];
 
@@ -61,14 +59,6 @@ function createYoutubeQualityMenu(labels: string[]) {
     settingsMenu.append(qualityPanel);
     document.body.append(settingsMenu);
     return settingsMenu;
-}
-
-async function waitForCondition(predicate: () => boolean, maxAttempts = 100): Promise<void> {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (predicate()) return;
-        await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    expect(predicate()).toBe(true);
 }
 
 function getToastText(): string | null {
@@ -136,20 +126,15 @@ const SAMPLE_KICK_LIVE: LiveMediaEstimate = {
 };
 
 beforeEach(async () => {
-    cleanupDom = installDomEnv("https://www.youtube.com/watch?v=I82j7AzMU80");
     session = createContentSession();
     await setLanguage("en");
     await saveSettings({ toasterEnabled: true, toasterThreshold: 500 });
 });
 
-afterEach(async () => {
+afterEach(() => {
     while (messageCleanups.length > 0) messageCleanups.pop()?.();
     session?.dispose();
     session = undefined;
-    if (cleanupDom) {
-        await cleanupDom();
-        cleanupDom = undefined;
-    }
 });
 
 describe("createContentSession", () => {
@@ -172,7 +157,9 @@ describe("createContentSession", () => {
         document.body.append(createVideo(2160));
 
         await session!.navigate();
-        await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+        });
 
         expect(requests).toHaveLength(1);
         expect(requests[0]?.url).toBe("https://www.youtube.com/watch?v=I82j7AzMU80");
@@ -185,7 +172,9 @@ describe("createContentSession", () => {
         expect(getToastText()).toContain("900 MB");
 
         await session!.navigate("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-        await waitForCondition(() => getToastText()?.includes("720 MB") ?? false);
+        await waitFor(() => {
+            expect(getToastText()).toContain("720 MB");
+        });
 
         expect(requests).toHaveLength(2);
         expect(requests[1]?.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
@@ -235,9 +224,9 @@ describe("createContentSession", () => {
         document.body.append(createVideo(2160));
 
         await session!.navigate();
-        await waitForCondition(
-            () => document.querySelectorAll(".tubesize-quality-menu-panel").length === 1,
-        );
+        await waitFor(() => {
+            expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
+        });
 
         expect(document.querySelector(".tubesize-quality-menu-panel")?.textContent).toBe("900 MB");
         expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
@@ -257,9 +246,9 @@ describe("createContentSession", () => {
         document.body.append(video);
 
         await session!.navigate();
-        await waitForCondition(
-            () => document.querySelectorAll(".tubesize-quality-menu-panel").length === 1,
-        );
+        await waitFor(() => {
+            expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
+        });
         expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
 
         await session!.navigate("https://www.youtube.com/");
@@ -288,7 +277,9 @@ describe("createContentSession", () => {
         document.body.append(createVideo(2160));
 
         const firstNav = session!.navigate();
-        await waitForCondition(() => resolveFirst !== undefined);
+        await waitFor(() => {
+            expect(resolveFirst).toBeDefined();
+        });
 
         await session!.navigate("https://www.youtube.com/");
 
@@ -315,7 +306,9 @@ describe("createContentSession", () => {
         document.body.append(createVideo(1080));
 
         await session!.navigate("https://www.twitch.tv/shroud");
-        await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+        });
 
         expect(requests[0]).toMatchObject({
             url: "https://www.twitch.tv/shroud",
@@ -326,7 +319,9 @@ describe("createContentSession", () => {
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         await session!.navigate("https://kick.com/xqc");
-        await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+        });
 
         expect(requests[1]).toMatchObject({
             url: "https://kick.com/xqc",
@@ -355,7 +350,9 @@ describe("createContentSession", () => {
         expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
 
         await session!.navigate("https://www.twitch.tv/shroud");
-        await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+        });
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
             url: "https://www.twitch.tv/shroud",
@@ -369,7 +366,9 @@ describe("createContentSession", () => {
         expect(requests).toHaveLength(1);
 
         await session!.navigate("https://kick.com/xqc");
-        await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+        });
         expect(requests).toHaveLength(2);
         expect(requests[1]).toMatchObject({
             url: "https://kick.com/xqc",
@@ -477,7 +476,9 @@ describe("content script entrypoint", () => {
                 "https://www.twitch.tv/directory",
                 "https://www.twitch.tv/shroud",
             );
-            await waitForCondition(() => document.querySelector("#TubeSize-Toast-Host") !== null);
+            await waitFor(() => {
+                expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            });
             expect(requests).toHaveLength(1);
             expect(requests[0]).toMatchObject({
                 url: "https://www.twitch.tv/shroud",
@@ -496,7 +497,9 @@ describe("content script entrypoint", () => {
                 "https://www.youtube.com/watch?v=I82j7AzMU80",
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             );
-            await waitForCondition(() => requests.length === 2);
+            await waitFor(() => {
+                expect(requests).toHaveLength(2);
+            });
             expect(requests[1]?.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
 
             invalidate();

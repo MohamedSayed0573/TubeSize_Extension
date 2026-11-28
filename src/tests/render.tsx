@@ -1,0 +1,116 @@
+import { afterEach } from "bun:test";
+
+import { AppProviders } from "@layouts/appProviders";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+    cleanup,
+    render as rtlRender,
+    renderHook as rtlRenderHook,
+    type RenderHookOptions,
+    type RenderOptions,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+
+export { act, screen, waitFor } from "@testing-library/react";
+
+const activeQueryClients: QueryClient[] = [];
+
+afterEach(async () => {
+    cleanup();
+    for (const client of activeQueryClients.splice(0)) {
+        client.clear();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
+function createTestQueryClient(options: { retry?: boolean } = {}): QueryClient {
+    const { retry } = options;
+    const client = new QueryClient({
+        defaultOptions: {
+            queries: { gcTime: 0, ...(retry !== undefined ? { retry } : {}) },
+            mutations: { gcTime: 0, ...(retry !== undefined ? { retry } : {}) },
+        },
+    });
+    activeQueryClients.push(client);
+    return client;
+}
+
+type ProviderMode = "app" | "query" | "none";
+
+interface RenderAppOptions extends Omit<RenderOptions, "wrapper"> {
+    providers?: ProviderMode;
+    queryClient?: QueryClient;
+    retry?: boolean;
+    wrapper?: ComponentType<{ children: ReactNode }>;
+}
+
+function buildWrapper(
+    providers: ProviderMode,
+    queryClient: QueryClient,
+    InnerWrapper?: ComponentType<{ children: ReactNode }>,
+) {
+    return function TestProviders({ children }: { children: ReactNode }) {
+        let tree = InnerWrapper ? <InnerWrapper>{children}</InnerWrapper> : children;
+
+        if (providers === "app") {
+            tree = (
+                <AppProviders>
+                    <QueryClientProvider client={queryClient}>
+                        <MemoryRouter>{tree}</MemoryRouter>
+                    </QueryClientProvider>
+                </AppProviders>
+            );
+        } else if (providers === "query") {
+            tree = <QueryClientProvider client={queryClient}>{tree}</QueryClientProvider>;
+        }
+
+        return tree;
+    };
+}
+
+export function renderApp(ui: ReactElement, options: RenderAppOptions = {}) {
+    const {
+        providers = "app",
+        retry,
+        queryClient = createTestQueryClient(retry !== undefined ? { retry } : {}),
+        wrapper,
+        ...renderOptions
+    } = options;
+
+    const user = userEvent.setup();
+    const result = rtlRender(ui, {
+        wrapper: buildWrapper(providers, queryClient, wrapper),
+        ...renderOptions,
+    });
+
+    return { ...result, queryClient, user };
+}
+
+interface RenderAppHookOptions<Props> extends Omit<RenderHookOptions<Props>, "wrapper"> {
+    providers?: ProviderMode;
+    queryClient?: QueryClient;
+    retry?: boolean;
+    wrapper?: ComponentType<{ children: ReactNode }>;
+}
+
+export function renderAppHook<Result, Props = undefined>(
+    hook: (props: Props) => Result,
+    options: RenderAppHookOptions<Props> = {},
+) {
+    const {
+        providers = "none",
+        retry,
+        queryClient = createTestQueryClient(retry !== undefined ? { retry } : {}),
+        wrapper,
+        ...hookOptions
+    } = options;
+
+    const result = rtlRenderHook(hook, {
+        wrapper: buildWrapper(providers, queryClient, wrapper),
+        ...hookOptions,
+    });
+
+    return { ...result, queryClient };
+}

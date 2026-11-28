@@ -124,6 +124,7 @@ export function isCountableRequestUrl(
 function readBinaryBytes(data: unknown): number | undefined {
     if (ArrayBuffer.isView(data)) return data.byteLength;
     if (typeof data !== "object" || data === null) return undefined;
+    if (typeof Blob !== "undefined" && data instanceof Blob) return data.size;
     const tag = Object.prototype.toString.call(data);
     const prop =
         tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]"

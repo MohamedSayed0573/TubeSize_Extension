@@ -52,22 +52,28 @@ Run `smoke` for a fast automated end-to-end check across TubeSize's core runtime
 bun run verify smoke [--build] [--timeout <ms>] [--json]
 ```
 
-`smoke` launches a single isolated Chromium session against the built `.output/chrome-mv3` extension and offline fixtures, auditing runtime issues after each of 6 deterministic flows:
+`smoke` launches a single isolated Chromium session against the built `.output/chrome-mv3` extension and offline fixtures, auditing runtime issues after each of 7 deterministic flows:
 
 1. `usage-tracking` — dual-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion) + toolbar badge (`"570K"`).
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
-5. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
-6. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
+5. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video idle prompt switching to a playing clip.
+6. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
+7. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
 
-For an opt-in live-internet WebRTC + WebSocket end-to-end check against VDO.Ninja (`https://vdo.ninja`), run:
+Run `live` to validate TubeSize features against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
 
 ```bash
-bun run verify live-rtc [--build] [--timeout <ms>] [--json]
+bun run verify live [embed-youtube|generic-hls|generic-dash|generic-direct|usage-webrtc...] [--url <https://...>] [--build] [--timeout <ms>] [--json]
 ```
 
-`live-rtc` launches isolated headless Chromium with synthetic camera/audio streams (`--use-fake-device-for-media-stream`), connects a publisher tab and a viewer tab over VDO.Ninja's live WebSocket signaling + WebRTC RTP transport, compares the 6-second steady-state `RTCTransport` byte delta against TubeSize's IndexedDB `siteUsage["https://vdo.ninja"]` delta, checks the toolbar badge, and asserts zero extension errors (exiting `2` inconclusive if VDO.Ninja is unreachable).
+> **Bandwidth & opt-in rule:** Do **not** run `bun run verify live` automatically unless the user explicitly asks — a full run consumes ~150 MB of live internet traffic (mostly HLS/DASH segment buffering) and depends on external public sites. When live-internet verification would be helpful, ask the user first whether they want to run it (or run a single named check).
+
+`live` launches a single isolated Chromium session against `.output/chrome-mv3` with no route mocks, audits extension runtime issues (service worker, extension network, and popup), and reports `2` (inconclusive) honestly if an upstream site is unreachable or gated by an anti-bot challenge. The runner (`scripts/verify/live/runner.ts`) is feature-agnostic and **extensible beyond the current checks**: new live checks for other TubeSize features (such as browser file download usage tracking or content-script behaviors) can be added as new feature folders implementing `LiveCheck` (`scripts/verify/live/types.ts`), reusing `scripts/verify/live/shared.ts` where helpful, and registering in `scripts/verify/live/index.ts`. Currently registered checks live under:
+
+- `scripts/verify/live/estimation/` — 4 curated unauthenticated video sites (`developers.google.com/youtube/youtube_player_demo`, `hlsjs.video-dev.org/demo/`, `reference.dashif.org/.../dash-if-reference-player/index.html`, and `w3.org/2010/05/video/mediaevents.html`), cross-checking popup sizes and rates against independent ground truth (YouTube `adaptiveFormats`, observed `.m3u8` and `.mpd` manifests, and independent HTTP `Content-Length` probes within 3% tolerance).
+- `scripts/verify/live/usage/` — `usage-webrtc` launches synthetic camera/audio streams against VDO.Ninja (`https://vdo.ninja`) across a publisher tab and a viewer tab over live WebSocket signaling + WebRTC RTP transport, verifying TubeSize's steady-state IndexedDB `siteUsage["https://vdo.ninja"]` delta matches `RTCTransport` within ±10% (`[0.9, 1.1]`) and updates the toolbar badge.
 
 Exit codes across all `verify` commands:
 
@@ -112,11 +118,13 @@ bun run verify screenshot .verify-evidence/<name>.png         # Capture 2x PNG p
 - **YouTube:** `fixture:youtube-vod`, `fixture:youtube-shorts`, `fixture:youtube-live`, `fixture:youtube-home`
 - **Twitch:** `fixture:twitch-live`, `fixture:twitch-live-ads`, `fixture:twitch-vod`, `fixture:twitch-directory`
 - **Kick:** `fixture:kick-live`, `fixture:kick-vod`, `fixture:kick-vod-slug`, `fixture:kick-browse`
+- **Embedded & generic videos:** `fixture:embed-youtube`, `fixture:generic-hls`, `fixture:generic-dash`, `fixture:generic-direct`, `fixture:multi-video`
 - **Subdomains:** `fixture:google-drive`
 
 ### Stable Handles in This Repo
 
 - Popup header actions: `button "Settings"`, `button "Dashboard"`
+- Popup multi-video idle prompt: `[data-popup-state="multiple-idle"]` (`Multiple videos detected` / Arabic: `تم اكتشاف عدة فيديوهات`)
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)
@@ -155,4 +163,5 @@ bun run verify stop
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(1)` / IndexedDB `10+`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
-- [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, realtime call (`WebSocket`/`WebRTC`/module `blob:` `Worker`), YouTube toaster/quality menu/popup, Twitch & Kick live popups, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
+- [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, realtime call (`WebSocket`/`WebRTC`/module `blob:` `Worker`), YouTube toaster/quality menu/popup, Twitch & Kick live popups, embedded/generic video detection, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
+- [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded YouTube, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).
