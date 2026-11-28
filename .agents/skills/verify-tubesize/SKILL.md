@@ -54,7 +54,7 @@ bun run verify smoke [--build] [--timeout <ms>] [--json]
 
 `smoke` launches a single isolated Chromium session against the built `.output/chrome-mv3` extension and offline fixtures, auditing runtime issues after each of 7 deterministic flows:
 
-1. `usage-tracking` — dual-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion) + toolbar badge (`"570K"`).
+1. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, `chrome.downloads` file download with `DownloadDedup`, and `blob:` download skip) + toolbar badge (`"570K"` → `"770K"`).
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
@@ -161,7 +161,7 @@ bun run verify stop
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures.
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
-- [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(1)` / IndexedDB `10+`) and `inspectDb` via the MV3 service worker.
+- [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
 - [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, realtime call (`WebSocket`/`WebRTC`/module `blob:` `Worker`), YouTube toaster/quality menu/popup, Twitch & Kick live popups, embedded/generic video detection, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
 - [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded YouTube, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).

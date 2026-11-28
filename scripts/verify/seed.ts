@@ -51,6 +51,8 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                             d.createObjectStore("watchHistory", { keyPath: "day" });
                         if (!d.objectStoreNames.contains("videoMetaData"))
                             d.createObjectStore("videoMetaData", { keyPath: "videoKey" });
+                        if (!d.objectStoreNames.contains("downloadCheckpoints"))
+                            d.createObjectStore("downloadCheckpoints", { keyPath: "id" });
                     },
                     { once: true },
                 );
@@ -61,14 +63,22 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
             });
 
         let db = await openAt();
-        if (!db.objectStoreNames.contains("siteUsage")) {
-            const next = Math.max(db.version + 1, 10); // Dexie v1 -> IndexedDB v10
+        if (
+            !db.objectStoreNames.contains("siteUsage") ||
+            !db.objectStoreNames.contains("downloadCheckpoints")
+        ) {
+            const next = Math.max(db.version + 1, 20); // Dexie v2 -> IndexedDB v20
             db.close();
             db = await openAt(next);
         }
 
         try {
-            const stores = ["siteUsage", "watchHistory", "videoMetaData"] as const;
+            const stores = [
+                "siteUsage",
+                "watchHistory",
+                "videoMetaData",
+                "downloadCheckpoints",
+            ] as const;
             const clearTx = db.transaction([...stores], "readwrite");
             await Promise.all(stores.map((n) => reqDone(clearTx.objectStore(n).clear())));
             await txDone(clearTx);

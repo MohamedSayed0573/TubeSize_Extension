@@ -41,8 +41,8 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Features
 
-- [All-sites usage tracking & watch history](./usage-tracking.md) covers `webRequest` `Content-Length` accounting, page-world `fetch`, `XMLHttpRequest`, `WebSocket`, `RTCPeerConnection`, and classic or module `blob:` `Worker` observers, deduplication & exclusions, watch-history attribution with lazy metadata, and site-key normalization.
-- [Toolbar usage badge](./toolbar-badge.md) covers clearing the badge at `0 B`, live compact SI updates (`K`/`M`/`G`), and badge color consistency.
+- [All-sites usage tracking & watch history](./usage-tracking.md) covers `webRequest` `Content-Length` accounting, page-world `fetch`, `XMLHttpRequest`, `WebSocket`, `RTCPeerConnection`, and classic or module `blob:` `Worker` observers, `chrome.downloads` file download tracking with `DownloadDedup`, deduplication & exclusions, watch-history attribution with lazy metadata, and site-key normalization.
+- [Toolbar usage badge](./toolbar-badge.md) covers clearing the badge at `0 B`, live compact SI updates (`B`/`K`/`M`/`G`) from tab traffic and browser downloads, startup/install/midnight rollover via `chrome.alarms`, and badge color consistency.
 - [Usage warning toaster](./usage-warning-toaster.md) covers bitrate threshold alerts on YouTube/Twitch/Kick VODs and live streams, resolution-change re-evaluation, `OK` vs daily suppression, Settings opt-out, and RTL layout.
 - [YouTube quality menu injection](./youtube-quality-menu.md) covers injected `.ytp-quality-menu` size badges for VOD and live streams, skipping `Auto`/Premium entries, dynamic panel opens, and SPA navigation cleanup.
 - [Platform size estimation (YouTube, Twitch & Kick)](./platform-size-estimation.md) covers active-tab toolbar popup size estimates across YouTube VOD/Shorts/Live, Advanced View codecs/itags/audio toggling, Twitch/Kick live HLS segment sampling vs ad fallback, VODs, caching, and non-video pages.
@@ -52,5 +52,5 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Dashboard overview](./dashboard-overview.md) covers `StatsRow` summaries, `By Day` vs `By Site` charts, bar navigation, chart tooltips, empty vs seeded states, and RTL layout.
 - [Dashboard drill-downs](./dashboard-drilldowns.md) covers date/range scope views (`today`, `week`, `month`, `lifetime`, `YYYY-MM-DD`), per-platform watched video tables, Google subdomain vs registrable-domain aggregation, per-site daily tables, and 404 handling.
 - [Usage data lifecycle](./usage-data-lifecycle.md) covers empty-state rendering, deterministic seeding, clearing all usage data (cancel and confirm), JSON export/empty-export error, and JSON import validation/replacement.
-- [Extension lifecycle & Firefox parity](./extension-lifecycle.md) covers install/update media cache cleanup, legacy settings migrations, and Firefox MV3 manifest/build parity.
+- [Extension lifecycle & Firefox parity](./extension-lifecycle.md) covers install/update media cache cleanup, legacy settings migrations, startup/midnight badge rollover scheduling, and Firefox MV3 manifest/build parity.
 - [Performance & memory](./performance.md) covers uncached vs cached popup size-estimation latency, cold Dashboard data-load timing (`full` 14-day & `heavy` 90-day datasets), service worker / page V8 heap & Chromium RSS memory footprint, and MV3 bundle sizes.

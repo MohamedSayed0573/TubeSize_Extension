@@ -531,7 +531,8 @@ async function main() {
                                 if (
                                     key.startsWith("youtube:") ||
                                     key.startsWith("twitch:") ||
-                                    key.startsWith("kick:")
+                                    key.startsWith("kick:") ||
+                                    key.startsWith("generic:")
                                 ) {
                                     mediaCacheKeys.push(key);
                                 }

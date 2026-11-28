@@ -121,6 +121,8 @@ function usageSiteHtml(): string {
     <button type="button" id="btn-worker">Worker chunked 120 KB</button>
     <button type="button" id="btn-head">Send HEAD 200 KB</button>
     <button type="button" id="btn-all">Run all usage paths</button>
+    <button type="button" id="btn-download">Download file 200 KB</button>
+    <button type="button" id="btn-blob-download">Download blob 100 KB</button>
   </div>
   <output id="usage-status">Idle</output>
   <script>
@@ -170,11 +172,33 @@ function usageSiteHtml(): string {
       await fetch("/__fixture__/fixed?size=200000", { method: "HEAD" });
       statusEl.textContent = "HEAD 200000 done";
     }
+    function runDownload() {
+      const link = document.createElement("a");
+      link.href = "/__fixture__/download?size=200000";
+      link.download = "tubesize-sample.bin";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      statusEl.textContent = "Download 200000 triggered";
+    }
+    function runBlobDownload() {
+      const blobUrl = URL.createObjectURL(new Blob([new Uint8Array(100000)], { type: "application/octet-stream" }));
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = "tubesize-blob.bin";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      statusEl.textContent = "Blob download 100000 triggered";
+    }
     document.getElementById("btn-fixed").addEventListener("click", () => void runFixed());
     document.getElementById("btn-stream").addEventListener("click", () => void runStream());
     document.getElementById("btn-xhr").addEventListener("click", () => void runXhr());
     document.getElementById("btn-worker").addEventListener("click", () => void runWorker());
     document.getElementById("btn-head").addEventListener("click", () => void runHead());
+    document.getElementById("btn-download").addEventListener("click", () => runDownload());
+    document.getElementById("btn-blob-download").addEventListener("click", () => runBlobDownload());
     document.getElementById("btn-all").addEventListener("click", async () => {
       statusEl.textContent = "Running...";
       await runFixed();
@@ -614,6 +638,18 @@ export function handleUsageFixtureRequest(req: Request): Response | null {
             headers: {
                 "content-type": "application/octet-stream",
                 "content-length": String(size),
+                "cache-control": "no-store",
+            },
+        });
+    }
+
+    if (url.pathname === "/__fixture__/download") {
+        const size = parseSizeParam(url, 200_000);
+        return new Response(new Uint8Array(size), {
+            headers: {
+                "content-type": "application/octet-stream",
+                "content-length": String(size),
+                "content-disposition": 'attachment; filename="tubesize-sample.bin"',
                 "cache-control": "no-store",
             },
         });
@@ -1666,7 +1702,11 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 body: Buffer.alloc(1),
             });
         }
-        await route.fulfill({ status: 404, headers: corsHeaders, body: "Not found" });
+        await route.fulfill({
+            status: 404,
+            headers: corsHeaders,
+            body: "Not found",
+        });
     });
 }
 
