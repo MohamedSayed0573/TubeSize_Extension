@@ -5,7 +5,7 @@ description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtim
 
 # Verify TubeSize
 
-TubeSize is a WXT + React + Dexie Manifest V3 browser extension targeting Chromium (primary runtime verification surface via `playwright-core` `--load-extension` + CDP popup attachment) and Firefox (`bun run build:firefox` manifest/bundle verification).
+TubeSize is a WXT + React + Dexie Manifest V3 browser extension targeting Chromium (`playwright-core` `--load-extension` + CDP popup attachment) and Firefox (`bun run build:firefox` + Playwright Firefox with RDP `installTemporaryAddon`).
 
 A green `tsc` / `bun test` / `wxt build` proves code compiles — it does **not** prove the built extension loads, injects content scripts, counts network bytes, displays the badge/toaster/quality menu, opens the toolbar popup against an active tab, or persists state at runtime. Use this skill and the feature map in [features/README.md](./features/README.md) to prove user-facing behavior before claiming work is done.
 
@@ -36,23 +36,23 @@ What `start` does:
 Run `doctor` first whenever starting a verification session or whenever anything looks off:
 
 ```bash
-bun run verify doctor
+bun run verify doctor [--browser chrome|firefox]
 ```
 
 `doctor` is read-only and checks:
 
 1. `bun` runtime version.
-2. `chromium` executable path.
-3. `.output/chrome-mv3/manifest.json` presence and freshness (warns if `src/` is newer than the build).
-4. Fresh MV3 boot: launches isolated Chromium, confirms `background.js` comes online, opens `popup.html#/`, asserts zero `pageerror`, `console.error`, service-worker uncaught exceptions / `console.error`, extension `requestfailed`, or React error boundary, then tears down cleanly.
+2. `chromium` (or `firefox` with `--browser firefox`) executable path.
+3. `.output/chrome-mv3/manifest.json` (or `.output/firefox-mv3/manifest.json`) presence and freshness (warns if `src/` is newer than the build).
+4. Fresh MV3 boot: launches isolated Chromium (or Firefox via RDP `installTemporaryAddon`), confirms the MV3 background script comes online, opens `popup.html#/`, asserts zero runtime errors or error boundary, then tears down cleanly.
 
 Run `smoke` for a fast automated end-to-end check across TubeSize's core runtime flows (also enforced in CI):
 
 ```bash
-bun run verify smoke [--build] [--timeout <ms>] [--json]
+bun run verify smoke [--browser chrome|firefox] [--build] [--timeout <ms>] [--json]
 ```
 
-`smoke` launches a single isolated Chromium session against the built `.output/chrome-mv3` extension and offline fixtures, auditing runtime issues after each of 7 deterministic flows:
+`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (7 deterministic flows), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage + `chrome.downloads` + `blob:` skip, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 7 Chromium flows are:
 
 1. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, `chrome.downloads` file download with `DownloadDedup`, and `blob:` download skip) + toolbar badge (`"570K"` → `"770K"`).
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
@@ -65,15 +65,15 @@ bun run verify smoke [--build] [--timeout <ms>] [--json]
 Run `live` to validate TubeSize features against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
 
 ```bash
-bun run verify live [embed-youtube|generic-hls|generic-dash|generic-direct|usage-webrtc...] [--url <https://...>] [--build] [--timeout <ms>] [--json]
+bun run verify live [embed-twitch|generic-hls|generic-dash|generic-direct|usage-webrtc...] [--url <https://...>] [--build] [--timeout <ms>] [--json]
 ```
 
 > **Bandwidth & opt-in rule:** Do **not** run `bun run verify live` automatically unless the user explicitly asks — a full run consumes ~150 MB of live internet traffic (mostly HLS/DASH segment buffering) and depends on external public sites. When live-internet verification would be helpful, ask the user first whether they want to run it (or run a single named check).
 
 `live` launches a single isolated Chromium session against `.output/chrome-mv3` with no route mocks, audits extension runtime issues (service worker, extension network, and popup), and reports `2` (inconclusive) honestly if an upstream site is unreachable or gated by an anti-bot challenge. The runner (`scripts/verify/live/runner.ts`) is feature-agnostic and **extensible beyond the current checks**: new live checks for other TubeSize features (such as browser file download usage tracking or content-script behaviors) can be added as new feature folders implementing `LiveCheck` (`scripts/verify/live/types.ts`), reusing `scripts/verify/live/shared.ts` where helpful, and registering in `scripts/verify/live/index.ts`. Currently registered checks live under:
 
-- `scripts/verify/live/estimation/` — 4 curated unauthenticated video sites (`developers.google.com/youtube/youtube_player_demo`, `hlsjs.video-dev.org/demo/`, `reference.dashif.org/.../dash-if-reference-player/index.html`, and `w3.org/2010/05/video/mediaevents.html`), cross-checking popup sizes and rates against independent ground truth (YouTube `adaptiveFormats`, observed `.m3u8` and `.mpd` manifests, and independent HTTP `Content-Length` probes within 3% tolerance).
-- `scripts/verify/live/usage/` — `usage-webrtc` launches synthetic camera/audio streams against VDO.Ninja (`https://vdo.ninja`) across a publisher tab and a viewer tab over live WebSocket signaling + WebRTC RTP transport, verifying TubeSize's steady-state IndexedDB `siteUsage["https://vdo.ninja"]` delta matches `RTCTransport` within ±10% (`[0.9, 1.1]`) and updates the toolbar badge.
+- `scripts/verify/live/estimation/` — 4 curated unauthenticated video sites (`multitwitch.tv/<liveChannel>` embedding `player.twitch.tv`, `hlsjs.video-dev.org/demo/`, `reference.dashif.org/.../dash-if-reference-player/index.html`, and `w3.org/2010/05/video/mediaevents.html`), cross-checking popup sizes and rates against independent ground truth (Twitch Usher master M3U8, observed `.m3u8` and `.mpd` manifests, and independent HTTP `Content-Length` probes within 3% tolerance).
+- `scripts/verify/live/usage/` — `usage-webrtc` launches synthetic camera/audio streams against VDO.Ninja (`https://vdo.ninja`) across a publisher tab and a viewer tab over live WebSocket signaling + WebRTC RTP transport, aligning window start and end to IndexedDB flush boundaries and verifying TubeSize's steady-state `siteUsage["https://vdo.ninja"]` delta matches `RTCTransport` within ±15% (`[0.85, 1.15]`) and updates the toolbar badge.
 
 Exit codes across all `verify` commands:
 
@@ -159,9 +159,10 @@ bun run verify stop
 
 - [scripts/verify.ts](../../../scripts/verify.ts) — CLI entrypoint (`bun run verify --help`).
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
+- [scripts/verify/firefox.ts](../../../scripts/verify/firefox.ts) — Firefox discovery, Playwright Firefox + RDP `installTemporaryAddon` MV3 launcher, RDP console/error monitor, and automated Firefox MV3 smoke suite (`bun run verify doctor --browser firefox`, `bun run verify smoke --browser firefox`).
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures.
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
 - [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, realtime call (`WebSocket`/`WebRTC`/module `blob:` `Worker`), YouTube toaster/quality menu/popup, Twitch & Kick live popups, embedded/generic video detection, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
-- [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded YouTube, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).
+- [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded Twitch on `multitwitch.tv`, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).

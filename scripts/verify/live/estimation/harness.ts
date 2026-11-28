@@ -24,7 +24,7 @@ export interface LivePrepareResult {
 export interface EstimationCheckSpec {
     name: string;
     kind: LiveCheckKind;
-    url: string;
+    url: string | (() => Promise<string>);
     prepare: (page: Page, timeoutMs: number) => Promise<LivePrepareResult>;
     assertPopup: (ctx: {
         popupText: string;
@@ -107,8 +107,8 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
     return {
         name: spec.name,
         kind: spec.kind,
-        url: spec.url,
-        async run(ctx: LiveCheckContext): Promise<{ detail: string }> {
+        url: typeof spec.url === "string" ? spec.url : "",
+        async run(ctx: LiveCheckContext): Promise<{ detail: string; url?: string }> {
             const manifests: ObservedManifest[] = [];
             const pendingReads: Promise<void>[] = [];
 
@@ -131,7 +131,8 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
             ctx.page.on("response", onResponse);
 
             try {
-                await ctx.navigate(spec.url);
+                const targetUrl = typeof spec.url === "string" ? spec.url : await spec.url();
+                await ctx.navigate(targetUrl);
                 let prepared: LivePrepareResult;
                 try {
                     prepared = await spec.prepare(ctx.page, ctx.timeoutMs);
@@ -139,7 +140,7 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                     const msg = err instanceof Error ? err.message : String(err);
                     if (NETWORK_INCONCLUSIVE_RE.test(msg)) {
                         throw new InconclusiveError(
-                            `Timed out waiting for upstream media on ${spec.url}: ${msg}`,
+                            `Timed out waiting for upstream media on ${targetUrl}: ${msg}`,
                         );
                     }
                     throw err;
@@ -151,12 +152,13 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                     async (popupPage) => await waitForRealPopupReady(popupPage, 15_000),
                 );
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);
-                return await spec.assertPopup({
+                const result = await spec.assertPopup({
                     popupText,
                     mediaCacheKeys,
                     manifests,
                     prepared,
                 });
+                return { detail: result.detail, url: targetUrl };
             } finally {
                 ctx.page.off("response", onResponse);
             }

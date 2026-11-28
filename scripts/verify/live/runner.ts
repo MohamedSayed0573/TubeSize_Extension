@@ -168,6 +168,7 @@ export async function runLiveChecks(opts: {
 
             let status: LiveCheckStatus = "passed";
             let detail = "";
+            let resolvedUrl = check.url;
             let error: string | undefined;
 
             const ctx: LiveCheckContext = {
@@ -183,6 +184,7 @@ export async function runLiveChecks(opts: {
             try {
                 const verified = await check.run(ctx);
                 detail = verified.detail;
+                if (verified.url) resolvedUrl = verified.url;
             } catch (err) {
                 if (err instanceof InconclusiveError) {
                     status = "inconclusive";
@@ -211,7 +213,7 @@ export async function runLiveChecks(opts: {
             checks.push({
                 name: check.name,
                 kind: check.kind,
-                url: check.url,
+                url: resolvedUrl,
                 status,
                 durationMs: Math.round(performance.now() - startedAt),
                 detail,

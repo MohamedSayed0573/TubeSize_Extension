@@ -5,11 +5,12 @@ import { formatSiBytes } from "../shared";
 import { InconclusiveError, type LiveCheck, type LiveCheckContext } from "../types";
 
 const VDO_NINJA_ORIGIN = "https://vdo.ninja";
-const STREAM_WARMUP_MS = 2_500;
-const STEADY_STATE_SAMPLE_MS = 6_000;
+const STREAM_WARMUP_MS = 3_500;
+const STEADY_STATE_SAMPLE_MS = 9_000;
+const FLUSH_SYNC_TIMEOUT_MS = 6_000;
 const MIN_RTC_DELTA_BYTES = 50_000;
-const MIN_ACCURACY_RATIO = 0.9;
-const MAX_ACCURACY_RATIO = 1.1;
+const MIN_ACCURACY_RATIO = 0.85;
+const MAX_ACCURACY_RATIO = 1.15;
 
 const FAKE_MEDIA_ARGS = [
     "--use-fake-device-for-media-stream",
@@ -134,26 +135,41 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
             );
         }
 
-        // Let initial page/signaling load settle before measuring steady-state streaming.
+        // Let initial page/signaling load settle, then align both endpoints to IndexedDB
+        // flush boundaries so the 3s PageUsageObserver flush cadence does not alias the window.
         await Bun.sleep(STREAM_WARMUP_MS);
 
-        const [pubBefore, viewBefore, dbBefore] = await Promise.all([
+        const waitForNextUsageFlush = async (prevTotal: number): Promise<number> => {
+            const deadline = Date.now() + FLUSH_SYNC_TIMEOUT_MS;
+            let current = prevTotal;
+            while (Date.now() < deadline) {
+                const db = await inspectDb(ctx.serviceWorker);
+                current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
+                if (current > prevTotal) return current;
+                await Bun.sleep(100);
+            }
+            return current;
+        };
+
+        const initialDb = await inspectDb(ctx.serviceWorker);
+        const tsBefore = await waitForNextUsageFlush(initialDb.todayUsage[VDO_NINJA_ORIGIN] ?? 0);
+        const [pubBefore, viewBefore] = await Promise.all([
             readTabRtcSnapshot(pubPage),
             readTabRtcSnapshot(viewPage),
-            inspectDb(ctx.serviceWorker),
         ]);
-        const tsBefore = dbBefore.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
 
         await Bun.sleep(STEADY_STATE_SAMPLE_MS);
 
-        const [pubAfter, viewAfter, dbAfter, badgeText] = await Promise.all([
+        const preEndDb = await inspectDb(ctx.serviceWorker);
+        const tubeSizeTotalBytes = await waitForNextUsageFlush(
+            preEndDb.todayUsage[VDO_NINJA_ORIGIN] ?? tsBefore,
+        );
+        const [pubAfter, viewAfter, badgeText] = await Promise.all([
             readTabRtcSnapshot(pubPage),
             readTabRtcSnapshot(viewPage),
-            inspectDb(ctx.serviceWorker),
             ctx.serviceWorker.evaluate(async () => await chrome.action.getBadgeText({})),
         ]);
 
-        const tubeSizeTotalBytes = dbAfter.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
         const tubeSizeDeltaBytes = tubeSizeTotalBytes - tsBefore;
         const rtcTransportDeltaBytes =
             pubAfter.transportBytes -

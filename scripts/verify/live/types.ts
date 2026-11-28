@@ -5,7 +5,7 @@ import type { RuntimeIssue } from "../browser";
 export type LiveCheckStatus = "passed" | "failed" | "inconclusive";
 
 export type LiveCheckName =
-    | "embed-youtube"
+    | "embed-twitch"
     | "generic-hls"
     | "generic-dash"
     | "generic-direct"
@@ -47,7 +47,7 @@ export interface LiveCheck {
     kind: LiveCheckKind;
     url: string;
     extraArgs?: readonly string[];
-    run: (ctx: LiveCheckContext) => Promise<{ detail: string }>;
+    run: (ctx: LiveCheckContext) => Promise<{ detail: string; url?: string }>;
 }
 
 export class InconclusiveError extends Error {

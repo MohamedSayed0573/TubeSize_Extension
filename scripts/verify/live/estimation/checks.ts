@@ -1,15 +1,10 @@
-import {
-    ABSOLUTE_FLOOR_BYTES,
-    assertWithinTolerance,
-    formatSiBytes,
-    probeDirectHttpSize,
-    RELATIVE_TOLERANCE,
-} from "../shared";
+import { assertWithinTolerance, formatSiBytes, probeDirectHttpSize } from "../shared";
 import { InconclusiveError, type LiveCheck } from "../types";
 import {
-    fetchYoutubeGroundTruth,
+    discoverLiveTwitchGroundTruth,
     parseDashManifestGroundTruth,
     parseHlsMasterBandwidths,
+    type TwitchLiveGroundTruth,
 } from "./groundTruth";
 import {
     defineEstimationCheck,
@@ -20,68 +15,77 @@ import {
 } from "./harness";
 import { assertRateMatchesDuration, extractPopupTitle, parsePopupFormatRows } from "./popup";
 
+let cachedTwitchTruth: TwitchLiveGroundTruth | null = null;
+
 export const ESTIMATION_CHECKS: readonly LiveCheck[] = [
     defineEstimationCheck({
-        name: "embed-youtube",
+        name: "embed-twitch",
         kind: "platform-embed",
-        url: "https://developers.google.com/youtube/youtube_player_demo",
-        async prepare(page, timeoutMs) {
-            const frameUrl = await waitForEmbedFrame(
-                page,
-                /youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/i,
-                timeoutMs,
-            );
-            const embedVideoId = frameUrl.match(/\/embed\/([A-Za-z0-9_-]{11})/i)?.[1];
-            await Bun.sleep(1_000);
-            return { embedVideoId };
+        async url() {
+            cachedTwitchTruth = await discoverLiveTwitchGroundTruth();
+            if (!cachedTwitchTruth) {
+                throw new InconclusiveError(
+                    "Could not discover a live multi-quality Twitch channel via GQL/Usher for embed-twitch",
+                );
+            }
+            return `https://www.multitwitch.tv/${cachedTwitchTruth.channel}`;
         },
-        async assertPopup({ popupText, mediaCacheKeys, prepared }) {
-            const rows = parsePopupFormatRows(popupText).filter((r) => r.resolution > 0);
+        async prepare(page, timeoutMs) {
+            await waitForEmbedFrame(page, /player\.twitch\.tv\/\?/i, timeoutMs);
+            await Bun.sleep(1_000);
+            return {};
+        },
+        async assertPopup({ popupText, mediaCacheKeys }) {
+            const rows = parsePopupFormatRows(popupText).filter(
+                (r) => r.resolution > 0 && r.isLive && (r.rateBytesPerMin ?? 0) > 0,
+            );
             if (rows.length < 2) {
                 throw new Error(
-                    `Expected >=2 quality tiers for embedded YouTube video, got ${rows.length}. Popup: ${popupText.slice(0, 260)}`,
+                    `Expected >=2 live quality tiers for embedded Twitch player, got ${rows.length}. Popup: ${popupText.slice(0, 260)}`,
                 );
             }
-            const ytKey = mediaCacheKeys.find((key) => key.startsWith("youtube:"));
-            if (!ytKey) {
+            if (mediaCacheKeys.some((key) => key.startsWith("twitch:"))) {
                 throw new Error(
-                    `Expected cached youtube:* entry in mediaCacheKeys, got ${JSON.stringify(mediaCacheKeys)}`,
+                    `Live Twitch embed estimate should not be cached: ${JSON.stringify(mediaCacheKeys)}`,
                 );
             }
 
-            const videoId = prepared.embedVideoId ?? ytKey.slice("youtube:".length);
-            const truth = await fetchYoutubeGroundTruth(videoId);
-            if (!truth || truth.rangeByResolution.size === 0) {
+            const truth = cachedTwitchTruth;
+            if (!truth || truth.bandwidthByResolution.size < 2) {
                 throw new InconclusiveError(
-                    `Could not fetch independent YouTube adaptiveFormats ground truth for ${videoId}`,
+                    "Missing independent Twitch Usher HLS ground truth for embedded Twitch check",
                 );
             }
-
-            assertRateMatchesDuration(rows, truth.durationSeconds);
 
             let verifiedCount = 0;
             for (const row of rows) {
-                const bounds = truth.rangeByResolution.get(row.resolution);
-                if (!bounds) continue;
-                const lower = bounds.minBytes * (1 - RELATIVE_TOLERANCE) - ABSOLUTE_FLOOR_BYTES;
-                const upper = bounds.maxBytes * (1 + RELATIVE_TOLERANCE) + ABSOLUTE_FLOOR_BYTES;
-                if (row.sizeBytes < lower || row.sizeBytes > upper) {
+                const masterBw = truth.bandwidthByResolution.get(row.resolution);
+                if (!masterBw) continue;
+                const masterBytesPerMin = (masterBw / 8) * 60;
+                const actualBytesPerMin = row.rateBytesPerMin ?? 0;
+                // Popup samples live 206 segment sizes (average VBR) while master BANDWIDTH is peak;
+                // allow wide VBR bounds [0.2x, 1.5x] to prove real bitrate magnitude and unit scaling.
+                if (
+                    actualBytesPerMin < masterBytesPerMin * 0.2 ||
+                    actualBytesPerMin > masterBytesPerMin * 1.5
+                ) {
                     throw new Error(
-                        `${row.label} size ${formatSiBytes(row.sizeBytes)} outside YouTube adaptiveFormats ground truth [${formatSiBytes(bounds.minBytes)}, ${formatSiBytes(bounds.maxBytes)}]`,
+                        `Twitch ${row.label} rate ${formatSiBytes(actualBytesPerMin * 60)}/hour outside plausible VBR bounds for master BANDWIDTH ${formatSiBytes(masterBytesPerMin * 60)}/hour`,
                     );
                 }
                 verifiedCount++;
             }
             if (verifiedCount < 2) {
                 throw new Error(
-                    `Only matched ${verifiedCount} resolution(s) against YouTube adaptiveFormats ground truth`,
+                    `Only matched ${verifiedCount} resolution(s) against Twitch Usher master playlist`,
                 );
             }
 
             const top = rows[0]!;
+            const topPerHour = formatSiBytes((top.rateBytesPerMin ?? 0) * 60);
             const title = extractPopupTitle(popupText);
             return {
-                detail: `"${title}" · ${top.label} ${formatSiBytes(top.sizeBytes)} (${verifiedCount} tiers matched adaptiveFormats, cached ${ytKey})`,
+                detail: `"${title}" · ${top.label} ${topPerHour}/hour (${verifiedCount} live tiers matched Twitch Usher, uncached)`,
             };
         },
     }),
@@ -161,10 +165,20 @@ export const ESTIMATION_CHECKS: readonly LiveCheck[] = [
         kind: "dash",
         url: "https://reference.dashif.org/dash.js/latest/samples/dash-if-reference-player/index.html",
         async prepare(page, timeoutMs) {
+            await page.waitForLoadState("load", { timeout: timeoutMs });
             const loadBtn = page.getByRole("button", { name: "Load" }).first();
             await loadBtn.waitFor({ state: "visible", timeout: timeoutMs });
             await loadBtn.click();
-            const videoDurationSeconds = await waitForBlobVideoLoaded(page, timeoutMs);
+            let videoDurationSeconds: number | undefined;
+            try {
+                videoDurationSeconds = await waitForBlobVideoLoaded(
+                    page,
+                    Math.min(timeoutMs, 8_000),
+                );
+            } catch {
+                await loadBtn.click();
+                videoDurationSeconds = await waitForBlobVideoLoaded(page, timeoutMs);
+            }
             await Bun.sleep(500);
             return { videoDurationSeconds };
         },
