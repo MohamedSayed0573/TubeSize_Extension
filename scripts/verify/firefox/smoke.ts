@@ -1,3 +1,4 @@
+import { inspectUiReadiness, type UiReadinessResult, withManagedSession } from "../browser";
 import {
     FIXTURE_WEBSOCKET_HANDLER,
     handleUsageFixtureRequest,
@@ -19,27 +20,60 @@ const EXPECTED_USAGE_BYTES = 570_000;
 const EXPECTED_DOWNLOAD_BYTES = 200_000;
 const EXPECTED_TOTAL_USAGE_BYTES = EXPECTED_USAGE_BYTES + EXPECTED_DOWNLOAD_BYTES;
 
+interface FirefoxUiProbeResult extends UiReadinessResult {
+    text: string;
+}
+
+const FIREFOX_UI_PROBE_EXPR = `(() => {
+    const s = (${inspectUiReadiness.toString()})();
+    const text = (document.getElementById("root")?.innerText || "").replace(/\\s+/g, " ").trim();
+    return { ...s, text };
+})()`;
+
+/** Opens an extension UI page in a new tab, polls until ready, and verifies no error boundary rendered. */
+async function probeUiPage(
+    session: FirefoxExtensionSession,
+    opts: {
+        urlSubstring: string;
+        tabUrl: string;
+        requiredTexts: readonly string[];
+        description: string;
+    },
+): Promise<{ tabId: number; state: FirefoxUiProbeResult }> {
+    const tabId = await session.evalBg<number>(
+        `(async () => {
+            const tab = await browser.tabs.create({ url: browser.runtime.getURL(${JSON.stringify(opts.tabUrl)}) });
+            return tab.id;
+        })()`,
+    );
+    const state = await pollUntil(
+        () =>
+            session.evalInUrlTarget<FirefoxUiProbeResult>(opts.urlSubstring, FIREFOX_UI_PROBE_EXPR),
+        (s) =>
+            (s.textLength > 0 && s.hasErrorBoundary) ||
+            (s.ready &&
+                !s.hasErrorBoundary &&
+                opts.requiredTexts.every((expected) => s.text.includes(expected))),
+        { timeoutMs: 8_000, description: opts.description },
+    );
+    if (!state.ready || state.hasErrorBoundary) {
+        throw new Error(
+            state.hasErrorBoundary
+                ? `${opts.urlSubstring} rendered error boundary: ${state.text}`
+                : `${opts.urlSubstring} did not become ready`,
+        );
+    }
+    return { tabId, state };
+}
+
 export async function runFirefoxSmoke(opts: {
     extDir: string;
     timeoutMs: number;
 }): Promise<SmokeReport> {
     const suiteStartedAt = performance.now();
-    let server: Bun.Server<undefined> | null = null;
-    let session: FirefoxExtensionSession | null = null;
 
-    const cleanup = async () => {
-        if (server) {
-            await server.stop(true).catch(() => {});
-            server = null;
-        }
-        if (session) {
-            await session.close();
-            session = null;
-        }
-    };
-
-    try {
-        server = Bun.serve({
+    return await withManagedSession(async (ctl) => {
+        const server = Bun.serve({
             hostname: "127.0.0.1",
             port: 0,
             websocket: FIXTURE_WEBSOCKET_HANDLER,
@@ -48,12 +82,12 @@ export async function runFirefoxSmoke(opts: {
                 return handleUsageFixtureRequest(req) ?? new Response("Not found", { status: 404 });
             },
         });
+        ctl.registerCleanup(() => server.stop(true));
         const serverPort = server.port ?? 0;
         if (!serverPort) throw new Error("Firefox smoke fixture server failed to bind.");
 
-        session = await launchFirefoxExtension(opts.extDir, opts.timeoutMs);
-        const activeSession = session;
-        const { context, page, issues, addon } = activeSession;
+        const session = await ctl.trackLaunch(launchFirefoxExtension(opts.extDir, opts.timeoutMs));
+        const { context, page, issues, addon } = session;
         await installPlatformRoutes(context);
 
         const steps: SmokeStepResult[] = [];
@@ -91,7 +125,7 @@ export async function runFirefoxSmoke(opts: {
             if ((addon.warnings?.length ?? 0) > 0) {
                 throw new Error(`Unexpected manifest warnings: ${JSON.stringify(addon.warnings)}`);
             }
-            const perms = await activeSession.evalBg<{
+            const perms = await session.evalBg<{
                 permissions: string[];
                 origins: string[];
             }>(`browser.permissions.getAll()`);
@@ -122,7 +156,7 @@ export async function runFirefoxSmoke(opts: {
 
         // 2. Usage tracking (webRequest without extraHeaders + MAIN/ISOLATED observers + downloads)
         await runStep("usage-tracking", async () => {
-            await clearFirefoxDbAndBadge(activeSession);
+            await clearFirefoxDbAndBadge(session);
             const target = resolveFixtureTarget("fixture:usage-site", serverPort);
             const origin = new URL(target.url).origin;
             await page.goto(target.url, { waitUntil: "domcontentloaded" });
@@ -137,7 +171,7 @@ export async function runFirefoxSmoke(opts: {
             );
 
             const snap1 = await pollUntil(
-                () => readFirefoxDbAndBadge(activeSession),
+                () => readFirefoxDbAndBadge(session),
                 (s) => s.todayUsage[origin] === EXPECTED_USAGE_BYTES && s.badge === "570K",
                 {
                     timeoutMs: 8_000,
@@ -155,7 +189,7 @@ export async function runFirefoxSmoke(opts: {
                 { timeout: 5_000 },
             );
             const snap2 = await pollUntil(
-                () => readFirefoxDbAndBadge(activeSession),
+                () => readFirefoxDbAndBadge(session),
                 (s) => s.todayUsage[origin] === EXPECTED_TOTAL_USAGE_BYTES && s.badge === "770K",
                 {
                     timeoutMs: 8_000,
@@ -180,7 +214,7 @@ export async function runFirefoxSmoke(opts: {
                 { timeout: 5_000 },
             );
             await Bun.sleep(1_000);
-            const snap3 = await readFirefoxDbAndBadge(activeSession);
+            const snap3 = await readFirefoxDbAndBadge(session);
             if (snap3.todayUsage[origin] !== EXPECTED_TOTAL_USAGE_BYTES) {
                 throw new Error(
                     `Expected ${EXPECTED_TOTAL_USAGE_BYTES} B after blob skip, got ${String(snap3.todayUsage[origin])}`,
@@ -191,7 +225,7 @@ export async function runFirefoxSmoke(opts: {
 
         // 3. Realtime WebSocket + module blob Worker tracking in Firefox MAIN world
         await runStep("realtime-ws-and-worker", async () => {
-            await clearFirefoxDbAndBadge(activeSession);
+            await clearFirefoxDbAndBadge(session);
             const target = resolveFixtureTarget("fixture:realtime-call", serverPort);
             const origin = new URL(target.url).origin;
             await page.goto(target.url, { waitUntil: "domcontentloaded" });
@@ -219,7 +253,7 @@ export async function runFirefoxSmoke(opts: {
             const expectedTotal =
                 REALTIME_WS_EXPECTED_BYTES + REALTIME_MODULE_WORKER_EXPECTED_BYTES;
             const snap = await pollUntil(
-                () => readFirefoxDbAndBadge(activeSession),
+                () => readFirefoxDbAndBadge(session),
                 (s) => s.todayUsage[origin] === expectedTotal,
                 {
                     timeoutMs: 8_000,
@@ -267,50 +301,30 @@ export async function runFirefoxSmoke(opts: {
 
         // 5. Extension UI pages (Dashboard + Popup) render cleanly via Firefox moz-extension://
         await runStep("firefox-ui-pages", async () => {
-            const dashTabId = await activeSession.evalBg<number>(`(async () => {
-                const tab = await browser.tabs.create({ url: browser.runtime.getURL("dashboard.html#/daily") });
-                return tab.id;
-            })()`);
-            const dashText = await pollUntil(
-                () =>
-                    activeSession.evalInUrlTarget<string>(
-                        "dashboard.html",
-                        `(document.getElementById("root")?.innerText || "").replace(/\\s+/g, " ").trim()`,
-                    ),
-                (txt) => txt.includes("TODAY") && txt.includes("LIFETIME"),
-                { timeoutMs: 8_000, description: "Firefox Dashboard overview settle" },
-            );
+            const dash = await probeUiPage(session, {
+                urlSubstring: "dashboard.html",
+                tabUrl: "dashboard.html#/daily",
+                requiredTexts: ["TODAY", "LIFETIME"],
+                description: "Firefox Dashboard overview settle",
+            });
+            const popup = await probeUiPage(session, {
+                urlSubstring: "popup.html",
+                tabUrl: "popup.html#/",
+                requiredTexts: ["TubeSize", "Settings", "Dashboard"],
+                description: "Firefox Popup shell settle",
+            });
 
-            const popupTabId = await activeSession.evalBg<number>(`(async () => {
-                const tab = await browser.tabs.create({ url: browser.runtime.getURL("popup.html#/") });
-                return tab.id;
-            })()`);
-            const popupText = await pollUntil(
-                () =>
-                    activeSession.evalInUrlTarget<string>(
-                        "popup.html",
-                        `(document.getElementById("root")?.innerText || "").replace(/\\s+/g, " ").trim()`,
-                    ),
-                (txt) =>
-                    txt.includes("TubeSize") &&
-                    txt.includes("Settings") &&
-                    txt.includes("Dashboard"),
-                { timeoutMs: 8_000, description: "Firefox Popup shell settle" },
-            );
-
-            await activeSession.evalBg(`browser.tabs.remove([${dashTabId}, ${popupTabId}])`);
-            return `Dashboard (${dashText.length} chars) and Popup (${popupText.length} chars) rendered cleanly`;
+            await session.evalBg(`browser.tabs.remove([${dash.tabId}, ${popup.tabId}])`);
+            return `Dashboard (${dash.state.text.length} chars) and Popup (${popup.state.text.length} chars) rendered cleanly`;
         });
 
         const passed = steps.every((s) => s.passed) && issues.length === 0;
         return {
             passed,
-            extId: activeSession.extId,
+            extId: session.extId,
             totalDurationMs: Math.round(performance.now() - suiteStartedAt),
             steps,
             issues,
         };
-    } finally {
-        await cleanup();
-    }
+    });
 }

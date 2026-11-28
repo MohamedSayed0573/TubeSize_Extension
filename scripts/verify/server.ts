@@ -6,6 +6,7 @@ import { type Locator, type Page } from "playwright-core";
 
 import {
     launchExtension,
+    MEDIA_CACHE_PREFIXES,
     openToolbarPopup,
     readPageSummary,
     resolveTargetUrl,
@@ -524,26 +525,18 @@ async function main() {
                     const [db, storageSync, storageLocal, badge] = await Promise.all([
                         inspectDb(serviceWorker),
                         serviceWorker.evaluate(async () => await chrome.storage.sync.get(null)),
-                        serviceWorker.evaluate(async () => {
+                        serviceWorker.evaluate(async (prefixes: readonly string[]) => {
                             const all = await chrome.storage.local.get(null);
-                            const mediaCacheKeys: string[] = [];
-                            for (const key of Object.keys(all)) {
-                                if (
-                                    key.startsWith("youtube:") ||
-                                    key.startsWith("twitch:") ||
-                                    key.startsWith("kick:") ||
-                                    key.startsWith("generic:")
-                                ) {
-                                    mediaCacheKeys.push(key);
-                                }
-                            }
+                            const mediaCacheKeys = Object.keys(all)
+                                .filter((key) => prefixes.some((prefix) => key.startsWith(prefix)))
+                                .sort();
                             return {
                                 lastSeenVersion: all.lastSeenVersion ?? null,
                                 toasterSuppressedDate: all.toasterSuppressedDate ?? null,
                                 codecSupport: all.codecSupport ?? null,
-                                mediaCacheKeys: mediaCacheKeys.sort(),
+                                mediaCacheKeys,
                             };
-                        }),
+                        }, MEDIA_CACHE_PREFIXES),
                         serviceWorker.evaluate(async () => ({
                             text: await chrome.action.getBadgeText({}),
                             color: await chrome.action.getBadgeBackgroundColor({}),

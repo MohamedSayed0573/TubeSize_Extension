@@ -4,7 +4,13 @@ import { join, relative, resolve } from "node:path";
 import { type Browser, type Page, type Worker } from "playwright-core";
 
 import CONFIG from "../../src/lib/constants";
-import { openToolbarPopup, type RuntimeIssue, waitForSettle } from "./browser";
+import {
+    clearMediaCacheKeys,
+    openToolbarPopup,
+    readMediaCacheKeys,
+    type RuntimeIssue,
+    waitForSettle,
+} from "./browser";
 import { inspectDb } from "./seed";
 
 export interface MetricSummary {
@@ -554,27 +560,6 @@ export async function measureMemoryPerf(opts: {
     };
 }
 
-async function clearMediaCaches(serviceWorker: Worker): Promise<void> {
-    await serviceWorker.evaluate(async () => {
-        const all = await chrome.storage.local.get(null);
-        const keys = Object.keys(all).filter(
-            (k) => k.startsWith("youtube:") || k.startsWith("twitch:") || k.startsWith("kick:"),
-        );
-        if (keys.length > 0) await chrome.storage.local.remove(keys);
-    });
-}
-
-async function listMediaCacheKeys(serviceWorker: Worker): Promise<string[]> {
-    return await serviceWorker.evaluate(async () => {
-        const all = await chrome.storage.local.get(null);
-        return Object.keys(all)
-            .filter(
-                (k) => k.startsWith("youtube:") || k.startsWith("twitch:") || k.startsWith("kick:"),
-            )
-            .sort();
-    });
-}
-
 async function openAndAttachPopup(opts: {
     mainPage: Page;
     serviceWorker: Worker;
@@ -654,7 +639,7 @@ export async function measurePopupPerf(opts: {
     let popupDomNodes: number | null = null;
 
     for (let i = 1; i <= opts.runs; i++) {
-        if (!opts.cached) await clearMediaCaches(opts.serviceWorker);
+        if (!opts.cached) await clearMediaCacheKeys(opts.serviceWorker);
 
         const opened = await openAndAttachPopup({
             mainPage: opts.mainPage,
@@ -700,7 +685,7 @@ export async function measurePopupPerf(opts: {
         }
     }
 
-    const mediaCacheKeysAfter = await listMediaCacheKeys(opts.serviceWorker);
+    const mediaCacheKeysAfter = await readMediaCacheKeys(opts.serviceWorker);
     return {
         target: opts.target,
         url: opts.url,

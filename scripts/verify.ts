@@ -14,10 +14,13 @@ import { parseArgs } from "node:util";
 import {
     findChromiumExecutable,
     getLatestMtimeMs,
+    inspectUiReadiness,
     launchExtension,
     readPageSummary,
     type RuntimeIssue,
+    type UiReadinessResult,
     waitForSettle,
+    withManagedSession,
 } from "./verify/browser";
 import { findFirefoxExecutable, launchFirefoxExtension } from "./verify/firefox/browser";
 import { runFirefoxSmoke } from "./verify/firefox/smoke";
@@ -581,83 +584,47 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
         `  [${stale ? "!" : "✓"}] build     MV${manifest.manifest_version ?? "?"} v${manifest.version ?? "?"} (${stale ? `STALE — run bun run ${buildCmd}` : "fresh"})`,
     );
 
-    let launchPromise: Promise<{ close: () => Promise<void> }> | null = null;
-    let closeBrowser: (() => Promise<void>) | null = null;
-    let interrupted = false;
-    let signalExitScheduled = false;
-    const onSignal = (sig: NodeJS.Signals) => {
-        interrupted = true;
-        if (signalExitScheduled) return;
-        signalExitScheduled = true;
-        void (async () => {
-            if (launchPromise) {
-                try {
-                    const launched = await launchPromise;
-                    closeBrowser ??= launched.close;
-                } catch {
-                    // Launcher cleans up its own temporary profile on failure.
-                }
-            }
-            if (closeBrowser) await closeBrowser().catch(() => {});
-        })().finally(() => {
-            process.exit(sig === "SIGINT" ? 130 : 143);
-        });
-    };
-    process.on("SIGINT", onSignal);
-    process.on("SIGTERM", onSignal);
-
-    try {
+    return await withManagedSession(async (ctl) => {
         if (isFirefox) {
-            const ffLaunch = launchFirefoxExtension(extDir, timeoutMs);
-            launchPromise = ffLaunch;
-            const session = await ffLaunch;
-            launchPromise = null;
-            closeBrowser = session.close;
-            if (interrupted) {
-                await session.close();
-                return 130;
-            }
+            const session = await ctl.trackLaunch(launchFirefoxExtension(extDir, timeoutMs));
             try {
                 await session.evalBg(
                     `browser.tabs.create({ url: browser.runtime.getURL("popup.html#/") })`,
                 );
-                let popupState: { ready: boolean; hasErrorBoundary: boolean } = {
+                let popupState: Pick<
+                    UiReadinessResult,
+                    "ready" | "hasErrorBoundary" | "textLength"
+                > = {
                     ready: false,
                     hasErrorBoundary: false,
+                    textLength: 0,
                 };
                 const settleDeadline = Date.now() + 6_000;
                 while (Date.now() < settleDeadline) {
                     popupState = await session
-                        .evalInUrlTarget<{ ready: boolean; hasErrorBoundary: boolean }>(
+                        .evalInUrlTarget<UiReadinessResult>(
                             "popup.html",
-                            `(() => {
-                                const root = document.getElementById("root") ?? document.body;
-                                const text = (root?.innerText || "").trim();
-                                const hasErrorBoundary =
-                                    root?.querySelector("[data-error-boundary]") !== null ||
-                                    (text.includes("⚠") &&
-                                        (text.includes("Something went wrong") ||
-                                            text.includes("حدث خطأ") ||
-                                            root?.querySelector(".border-red-900, .border-red-400") !== null));
-                                const ready =
-                                    text.length > 0 &&
-                                    !root?.querySelector('[data-slot="skeleton"], .animate-spin');
-                                return { ready, hasErrorBoundary };
-                            })()`,
+                            `(${inspectUiReadiness.toString()})()`,
                             6_000,
                         )
-                        .catch(() => ({ ready: false, hasErrorBoundary: false }));
-                    if (popupState.ready || popupState.hasErrorBoundary) break;
+                        .catch(() => ({ ready: false, hasErrorBoundary: false, textLength: 0 }));
+                    if (
+                        popupState.ready ||
+                        (popupState.textLength > 0 && popupState.hasErrorBoundary)
+                    ) {
+                        break;
+                    }
                     await Bun.sleep(150);
                 }
+                const hasErrorBoundary = popupState.textLength > 0 && popupState.hasErrorBoundary;
                 if (
                     session.issues.length > 0 ||
                     session.addon.backgroundScriptStatus !== "RUNNING" ||
-                    popupState.hasErrorBoundary ||
+                    hasErrorBoundary ||
                     !popupState.ready
                 ) {
                     out(
-                        `  [✗] boot      ${session.issues.map((i) => i.message).join("; ") || (popupState.hasErrorBoundary ? "Error boundary rendered" : `bg=${String(session.addon.backgroundScriptStatus)} ready=${String(popupState.ready)}`)}`,
+                        `  [✗] boot      ${session.issues.map((i) => i.message).join("; ") || (hasErrorBoundary ? "Error boundary rendered" : `bg=${String(session.addon.backgroundScriptStatus)} ready=${String(popupState.ready)}`)}`,
                     );
                     return 1;
                 }
@@ -674,15 +641,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
             }
         }
 
-        const chromeLaunch = launchExtension(extDir, timeoutMs);
-        launchPromise = chromeLaunch;
-        const browser = await chromeLaunch;
-        launchPromise = null;
-        closeBrowser = browser.close;
-        if (interrupted) {
-            await browser.close();
-            return 130;
-        }
+        const browser = await ctl.trackLaunch(launchExtension(extDir, timeoutMs));
         try {
             await browser.page.goto(`chrome-extension://${browser.extId}/popup.html#/`, {
                 waitUntil: "domcontentloaded",
@@ -704,10 +663,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
         } finally {
             await browser.close();
         }
-    } finally {
-        process.off("SIGINT", onSignal);
-        process.off("SIGTERM", onSignal);
-    }
+    });
 }
 
 async function runStop(quiet = false): Promise<number> {

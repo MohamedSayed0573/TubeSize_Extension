@@ -1,5 +1,6 @@
-import type { Page, Response as PlaywrightResponse, Worker } from "playwright-core";
+import type { Page, Response as PlaywrightResponse } from "playwright-core";
 
+import { readMediaCacheKeys } from "../../browser";
 import {
     InconclusiveError,
     type LiveCheck,
@@ -43,21 +44,6 @@ function isManifestResponse(url: string, contentType: string): boolean {
         lowerType.includes("mpegurl") ||
         lowerType.includes("dash+xml")
     );
-}
-
-async function readMediaCacheKeys(serviceWorker: Worker): Promise<string[]> {
-    return await serviceWorker.evaluate(async () => {
-        const all = await chrome.storage.local.get(null);
-        return Object.keys(all)
-            .filter(
-                (key) =>
-                    key.startsWith("youtube:") ||
-                    key.startsWith("twitch:") ||
-                    key.startsWith("kick:") ||
-                    key.startsWith("generic:"),
-            )
-            .sort();
-    });
 }
 
 export async function waitForBlobVideoLoaded(

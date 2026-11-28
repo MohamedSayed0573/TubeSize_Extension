@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { type BrowserContext, firefox, type Page } from "playwright-core";
 
+import { DB_NAME, DB_STORE_NAMES } from "../../../src/lib/dbSchema";
 import { getFreePort, type RuntimeIssue } from "../browser";
 import {
     type FirefoxAddonDescriptor,
@@ -270,7 +271,7 @@ export async function readFirefoxDbAndBadge(
         const today = new Intl.DateTimeFormat("en-CA").format(new Date());
         const badge = await browser.action.getBadgeText({});
         const db = await new Promise((res, rej) => {
-            const r = indexedDB.open("TubeSize");
+            const r = indexedDB.open(${JSON.stringify(DB_NAME)});
             r.onsuccess = () => res(r.result);
             r.onerror = () => rej(r.error);
         });
@@ -304,12 +305,12 @@ export async function readFirefoxDbAndBadge(
 export async function clearFirefoxDbAndBadge(session: FirefoxExtensionSession): Promise<void> {
     await session.evalBg(`(async () => {
         const db = await new Promise((res, rej) => {
-            const r = indexedDB.open("TubeSize");
+            const r = indexedDB.open(${JSON.stringify(DB_NAME)});
             r.onsuccess = () => res(r.result);
             r.onerror = () => rej(r.error);
         });
         try {
-            const stores = ["siteUsage", "watchHistory", "videoMetaData", "downloadCheckpoints"].filter((s) =>
+            const stores = ${JSON.stringify(DB_STORE_NAMES)}.filter((s) =>
                 db.objectStoreNames.contains(s),
             );
             if (stores.length > 0) {

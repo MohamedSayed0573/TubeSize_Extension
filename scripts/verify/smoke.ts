@@ -10,6 +10,7 @@ import {
     resolveTargetUrl,
     type RuntimeIssue,
     waitForSettle,
+    withManagedSession,
 } from "./browser";
 import {
     FIXTURE_WEBSOCKET_HANDLER,
@@ -140,62 +141,8 @@ async function navigateMainPage(
 
 export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Promise<SmokeReport> {
     const suiteStartedAt = performance.now();
-    let server: Bun.Server<undefined> | null = null;
-    let launchPromise: Promise<Awaited<ReturnType<typeof launchExtension>>> | null = null;
-    let browser: Awaited<ReturnType<typeof launchExtension>> | null = null;
-    let closePopupFn: (() => Promise<void>) | null = null;
-    let cleanupPromise: Promise<void> | null = null;
-    let interrupted = false;
-    let signalExitScheduled = false;
-
-    const closeActivePopup = async () => {
-        if (!closePopupFn) return;
-        const close = closePopupFn;
-        closePopupFn = null;
-        await close();
-    };
-
-    const cleanup = (): Promise<void> => {
-        if (cleanupPromise) return cleanupPromise;
-        cleanupPromise = (async () => {
-            await closeActivePopup();
-            if (server) {
-                try {
-                    await server.stop(true);
-                } catch {
-                    // Server already stopped.
-                }
-                server = null;
-            }
-            if (launchPromise) {
-                try {
-                    browser = await launchPromise;
-                } catch {
-                    // launchExtension cleans up its own ephemeral profile on failure.
-                }
-                launchPromise = null;
-            }
-            if (browser) {
-                await browser.close();
-                browser = null;
-            }
-        })();
-        return cleanupPromise;
-    };
-
-    const onSignal = (sig: NodeJS.Signals) => {
-        interrupted = true;
-        if (signalExitScheduled) return;
-        signalExitScheduled = true;
-        void cleanup().finally(() => {
-            process.exit(sig === "SIGINT" ? 130 : 143);
-        });
-    };
-    process.on("SIGINT", onSignal);
-    process.on("SIGTERM", onSignal);
-
-    try {
-        server = Bun.serve({
+    return await withManagedSession(async (ctl) => {
+        const server = Bun.serve({
             hostname: "127.0.0.1",
             port: 0,
             websocket: FIXTURE_WEBSOCKET_HANDLER,
@@ -204,20 +151,27 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 return handleUsageFixtureRequest(req) ?? new Response("Not found", { status: 404 });
             },
         });
+        ctl.registerCleanup(() => server.stop(true));
+
         const serverPort = server.port ?? 0;
         if (!serverPort) {
             throw new Error("Smoke fixture server failed to bind a local port.");
         }
 
-        launchPromise = launchExtension(opts.extDir, opts.timeoutMs, {
-            enableCdp: true,
-        });
-        browser = await launchPromise;
-        launchPromise = null;
-        if (interrupted) {
-            await cleanup();
-            process.exit(130);
-        }
+        const browser = await ctl.trackLaunch(
+            launchExtension(opts.extDir, opts.timeoutMs, {
+                enableCdp: true,
+            }),
+        );
+
+        let closePopupFn: (() => Promise<void>) | null = null;
+        const closeActivePopup = async () => {
+            if (!closePopupFn) return;
+            const close = closePopupFn;
+            closePopupFn = null;
+            await close();
+        };
+        ctl.registerCleanup(closeActivePopup);
 
         const {
             extId,
@@ -969,9 +923,5 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             steps,
             issues: [...issues],
         };
-    } finally {
-        process.off("SIGINT", onSignal);
-        process.off("SIGTERM", onSignal);
-        await cleanup();
-    }
+    });
 }
