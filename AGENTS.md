@@ -42,3 +42,5 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 ## Runtime Verification
 
 For UI, settings, dashboard, routing, i18n/RTL, storage, or IndexedDB changes, follow [`.agents/skills/verify-tubesize/SKILL.md`](./.agents/skills/verify-tubesize/SKILL.md).
+
+Do not run `bun run verify live` automatically unless the user asks (~150 MB of live internet traffic); ask the user first if live-internet verification would help.

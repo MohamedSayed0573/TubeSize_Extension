@@ -61,13 +61,15 @@ bun run verify smoke [--build] [--timeout <ms>] [--json]
 5. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
 6. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
 
-Run `live` to validate embedded and generic video detection against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
+Run `live` to validate TubeSize features against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
 
 ```bash
 bun run verify live [embed-youtube|generic-hls|generic-dash|generic-direct...] [--url <https://...>] [--build] [--timeout <ms>] [--json]
 ```
 
-`live` launches a single isolated Chromium session against `.output/chrome-mv3` with no route mocks, exercises 4 curated unauthenticated sites (`developers.google.com/youtube/youtube_player_demo`, `hlsjs.video-dev.org/demo/`, `reference.dashif.org/.../dash-if-reference-player/index.html`, and `w3.org/2010/05/video/mediaevents.html`), cross-checks popup sizes and rates against independent ground truth (YouTube `adaptiveFormats`, observed `.m3u8` and `.mpd` manifests, and independent HTTP `Content-Length` probes within 3% tolerance), audits extension runtime issues (service worker, extension network, and popup), and reports `2` (inconclusive) honestly if an upstream site is unreachable or gated by an anti-bot challenge.
+> **Bandwidth & opt-in rule:** Do **not** run `bun run verify live` automatically unless the user explicitly asks — a full run consumes ~150 MB of live internet traffic (mostly HLS/DASH segment buffering) and depends on external public sites. When live-internet verification would be helpful, ask the user first whether they want to run it (or run a single named check).
+
+`live` launches a single isolated Chromium session against `.output/chrome-mv3` with no route mocks, audits extension runtime issues (service worker, extension network, and popup), and reports `2` (inconclusive) honestly if an upstream site is unreachable or gated by an anti-bot challenge. The runner (`scripts/verify/live/runner.ts`) is feature-agnostic and **extensible beyond the current estimation checks**: new live checks for other TubeSize features (such as browser file download usage tracking, live browsing usage accounting, or content-script behaviors) can be added as new feature folders implementing `LiveCheck` (`scripts/verify/live/types.ts`), reusing `scripts/verify/live/shared.ts` where helpful, and registering in `scripts/verify/live/index.ts`. Currently registered checks live under `scripts/verify/live/estimation/` and cover 4 curated unauthenticated sites (`developers.google.com/youtube/youtube_player_demo`, `hlsjs.video-dev.org/demo/`, `reference.dashif.org/.../dash-if-reference-player/index.html`, and `w3.org/2010/05/video/mediaevents.html`), cross-checking popup sizes and rates against independent ground truth (YouTube `adaptiveFormats`, observed `.m3u8` and `.mpd` manifests, and independent HTTP `Content-Length` probes within 3% tolerance).
 
 Exit codes across all `verify` commands:
 
@@ -158,4 +160,4 @@ bun run verify stop
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(1)` / IndexedDB `10+`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
 - [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, YouTube toaster/quality menu/popup, Twitch & Kick live popups, embedded/generic video detection, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
-- [scripts/verify/live.ts](../../../scripts/verify/live.ts) — Real-website validation suite (`bun run verify live`) testing embedded YouTube, generic HLS, generic DASH, and direct HTML5 video detection against curated unauthenticated public sites or a custom `--url`.
+- [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (currently `estimation/` for embedded YouTube, generic HLS, generic DASH, direct HTML5 video, and custom `--url`).
