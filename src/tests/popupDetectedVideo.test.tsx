@@ -2,68 +2,26 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { DetectedVideo } from "@app-types/types";
-import { AppProviders } from "@layouts/appProviders";
 import Popup from "@pages/popup/popup";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 
-import { installDomEnv } from "./domEnv";
-
-async function waitForCondition(check: () => boolean | Promise<boolean>, maxAttempts = 100) {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (await check()) return;
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        });
-    }
-    expect(await check()).toBe(true);
-}
+import { renderApp, screen, waitFor } from "./render";
 
 describe("popup embedded and generic video detection", () => {
-    let cleanupDom: (() => Promise<void>) | undefined;
-    let root: Root | undefined;
-    let queryClient: QueryClient | undefined;
-    let host: HTMLDivElement | undefined;
     const cleanups: Array<() => void> = [];
 
     beforeEach(async () => {
-        cleanupDom = installDomEnv();
         await setLanguage("en");
         await clearDatabaseData();
-        queryClient = new QueryClient({
-            defaultOptions: {
-                queries: { gcTime: 0 },
-                mutations: { gcTime: 0 },
-            },
-        });
-        host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
     });
 
     afterEach(async () => {
         while (cleanups.length > 0) cleanups.pop()?.();
-        if (root) {
-            const activeRoot = root;
-            root = undefined;
-            await act(async () => {
-                activeRoot.unmount();
-            });
-        }
-        queryClient?.clear();
-        queryClient = undefined;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        host = undefined;
         await setLanguage("en");
         await clearDatabaseData();
-        await cleanupDom?.();
-        cleanupDom = undefined;
     });
 
     function stubActiveTab(url: string, id = 42) {
@@ -71,18 +29,6 @@ describe("popup embedded and generic video detection", () => {
             { id, url, active: true },
         ]) as unknown as typeof chrome.tabs.query);
         cleanups.push(() => tabsSpy.mockRestore());
-    }
-
-    async function render(node: ReactNode, providerKey = "en") {
-        await act(async () => {
-            root?.render(
-                <AppProviders key={providerKey}>
-                    <QueryClientProvider client={queryClient!}>
-                        <MemoryRouter>{node}</MemoryRouter>
-                    </QueryClientProvider>
-                </AppProviders>,
-            );
-        });
     }
 
     test("falls back to UnsupportedPage when detection returns none on a non-platform page", async () => {
@@ -94,12 +40,12 @@ describe("popup embedded and generic video detection", () => {
             })),
         );
 
-        await render(<Popup />);
-        await waitForCondition(
-            () => host?.querySelector("[data-popup-state='unsupported']") !== null,
-        );
+        const { container } = renderApp(<Popup />);
 
-        expect(host?.textContent).toContain("Size estimates unavailable");
+        await waitFor(() => {
+            expect(container.querySelector("[data-popup-state='unsupported']")).not.toBeNull();
+        });
+        expect(screen.getByText("Size estimates unavailable")).toBeDefined();
     });
 
     test("renders a detected generic video and displays Video fallback instead of 0p", async () => {
@@ -134,12 +80,12 @@ describe("popup embedded and generic video detection", () => {
             }),
         );
 
-        await render(<Popup />);
-        await waitForCondition(() => host?.textContent?.includes("42 MB") ?? false);
+        renderApp(<Popup />);
 
-        expect(host?.textContent).toContain("Video");
-        expect(host?.textContent).not.toContain("0p");
-        expect(host?.textContent).not.toContain("Current");
+        expect(await screen.findByText(/42 MB/)).toBeDefined();
+        expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
+        expect(screen.queryByText(/0p/)).toBeNull();
+        expect(screen.queryByText("Current")).toBeNull();
     });
 
     test("routes embedded YouTube video through estimateMedia and marks current resolution", async () => {
@@ -183,11 +129,11 @@ describe("popup embedded and generic video detection", () => {
             }),
         );
 
-        await render(<Popup />);
-        await waitForCondition(() => host?.textContent?.includes("90 MB") ?? false);
+        renderApp(<Popup />);
 
-        expect(host?.textContent).toContain("Embedded YouTube Demo");
-        expect(host?.textContent).toContain("Current");
+        expect(await screen.findByText(/90 MB/)).toBeDefined();
+        expect(screen.getByText("Embedded YouTube Demo")).toBeDefined();
+        expect(screen.getByText("Current")).toBeDefined();
     });
 
     test("renders PlayVideoPrompt in English and Arabic RTL when multiple idle videos exist", async () => {
@@ -199,21 +145,21 @@ describe("popup embedded and generic video detection", () => {
             })),
         );
 
-        await render(<Popup />);
-        await waitForCondition(
-            () => host?.querySelector("[data-popup-state='multiple-idle']") !== null,
-        );
+        const { container, unmount } = renderApp(<Popup />);
 
-        expect(host?.textContent).toContain("Multiple videos detected");
-        expect(host?.textContent).toContain("Usage tracking is enabled.");
+        await waitFor(() => {
+            expect(container.querySelector("[data-popup-state='multiple-idle']")).not.toBeNull();
+        });
+        expect(screen.getByText("Multiple videos detected")).toBeDefined();
+        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
 
+        unmount();
         await setLanguage("ar");
-        queryClient?.clear();
-        await render(<Popup />, "ar");
-        await waitForCondition(
-            () =>
-                document.documentElement.dir === "rtl" &&
-                (host?.textContent?.includes("تم اكتشاف عدة فيديوهات") ?? false),
-        );
+        renderApp(<Popup />);
+
+        await waitFor(() => {
+            expect(document.documentElement.dir).toBe("rtl");
+            expect(screen.getByText(/تم اكتشاف عدة فيديوهات/)).toBeDefined();
+        });
     });
 });

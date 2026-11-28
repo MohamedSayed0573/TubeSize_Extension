@@ -7,12 +7,7 @@ import { storage } from "@wxt-dev/storage";
 import { createToaster, unmountToast } from "@/entrypoints/content/toaster";
 import { setLanguage } from "@/i18n/language";
 
-import { installDomEnv } from "./domEnv";
-
-let cleanupDom: (() => Promise<void>) | undefined;
-
 beforeEach(async () => {
-    cleanupDom = installDomEnv();
     await setLanguage("en");
 });
 
@@ -20,8 +15,6 @@ afterEach(async () => {
     unmountToast();
     setSystemTime();
     await setLanguage("en");
-    await cleanupDom?.();
-    cleanupDom = undefined;
 });
 
 const vodFormats: DisplayFormat[] = [

@@ -1,21 +1,16 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { VodMediaEstimate } from "@app-types/platforms.types";
-import { AppProviders } from "@layouts/appProviders";
 import { toOrigin } from "@lib/domain";
 import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 import { PlatformView } from "@pages/popup/platforms/platformView";
 import PopupError from "@pages/popup/popupError";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 
-import { installDomEnv } from "./domEnv";
+import { renderApp, screen, waitFor } from "./render";
 
 const YOUTUBE_WATCH_URL = "https://www.youtube.com/watch?v=I82j7AzMU80";
 
@@ -37,36 +32,12 @@ const SAMPLE_ESTIMATE: VodMediaEstimate = {
     ],
 };
 
-async function waitForCondition(check: () => boolean | Promise<boolean>, maxAttempts = 100) {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (await check()) return;
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        });
-    }
-    expect(await check()).toBe(true);
-}
-
 describe("popup actionable platform error states", () => {
-    let cleanupDom: (() => Promise<void>) | undefined;
-    let root: Root | undefined;
-    let queryClient: QueryClient | undefined;
-    let host: HTMLDivElement | undefined;
     const cleanups: Array<() => void> = [];
 
     beforeEach(async () => {
-        cleanupDom = installDomEnv();
         await setLanguage("en");
         await clearDatabaseData();
-        queryClient = new QueryClient({
-            defaultOptions: {
-                queries: { gcTime: 0 },
-                mutations: { gcTime: 0 },
-            },
-        });
-        host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
 
         const tabsSpy = spyOn(globalThis.chrome.tabs, "query").mockImplementation((async () => [
             { id: 1, url: YOUTUBE_WATCH_URL, active: true },
@@ -76,34 +47,9 @@ describe("popup actionable platform error states", () => {
 
     afterEach(async () => {
         while (cleanups.length > 0) cleanups.pop()?.();
-        if (root) {
-            const activeRoot = root;
-            root = undefined;
-            await act(async () => {
-                activeRoot.unmount();
-            });
-        }
-        queryClient?.clear();
-        queryClient = undefined;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        host = undefined;
         await setLanguage("en");
         await clearDatabaseData();
-        await cleanupDom?.();
-        cleanupDom = undefined;
     });
-
-    async function render(node: ReactNode) {
-        await act(async () => {
-            root?.render(
-                <AppProviders>
-                    <QueryClientProvider client={queryClient!}>
-                        <MemoryRouter>{node}</MemoryRouter>
-                    </QueryClientProvider>
-                </AppProviders>,
-            );
-        });
-    }
 
     test("renders inline error card inside Header + PopupViewContainer with usage cards intact and fails fast without retries", async () => {
         const origin = toOrigin("https://www.youtube.com")!;
@@ -156,7 +102,6 @@ describe("popup actionable platform error states", () => {
         ];
 
         for (const testCase of cases) {
-            queryClient?.clear();
             let callCount = 0;
             const unsubscribe = onBackgroundMessage("estimateMedia", () => {
                 callCount++;
@@ -167,30 +112,29 @@ describe("popup actionable platform error states", () => {
                 };
             });
 
+            const { container, unmount } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
             try {
-                await render(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
-                await waitForCondition(
-                    () =>
-                        host?.querySelector(`[data-error-code="${testCase.code}"]`) !== null &&
-                        (host?.textContent?.includes("Total Usage Today") ?? false),
-                );
+                await waitFor(() => {
+                    expect(
+                        container.querySelector(`[data-error-code="${testCase.code}"]`),
+                    ).not.toBeNull();
+                    expect(screen.getByText("Total Usage Today")).toBeDefined();
+                });
 
                 expect(callCount).toBe(1);
-                expect(host?.textContent).toContain("Settings");
-                expect(host?.textContent).toContain("Dashboard");
-                expect(host?.textContent).toContain("Total Usage Today");
-                expect(host?.textContent).toContain("Youtube Usage");
-                expect(host?.textContent).toContain(testCase.expectedTitle);
+                expect(screen.getByText("Settings")).toBeDefined();
+                expect(screen.getByText("Dashboard")).toBeDefined();
+                expect(screen.getByText("Youtube Usage")).toBeDefined();
+                expect(screen.getByText(testCase.expectedTitle)).toBeDefined();
 
-                const retryButton = [...(host?.querySelectorAll("button") ?? [])].find((btn) =>
-                    btn.textContent?.includes("Retry"),
-                );
+                const retryButton = screen.queryByRole("button", { name: /retry/i });
                 if (testCase.expectRetryButton) {
-                    expect(retryButton).toBeDefined();
+                    expect(retryButton).not.toBeNull();
                 } else {
-                    expect(retryButton).toBeUndefined();
+                    expect(retryButton).toBeNull();
                 }
             } finally {
+                unmount();
                 unsubscribe();
             }
         }
@@ -221,39 +165,30 @@ describe("popup actionable platform error states", () => {
             }),
         );
 
-        await render(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
-        await waitForCondition(
-            () => host?.querySelector('[data-error-code="network_error"]') !== null,
-        );
-
-        expect(attempts).toBe(1);
-        expect(host?.textContent).toContain("Connection issue");
-
-        const retryButton = [...(host?.querySelectorAll("button") ?? [])].find((btn) =>
-            btn.textContent?.includes("Retry"),
-        );
-        expect(retryButton).toBeDefined();
-
-        await act(async () => {
-            retryButton?.click();
+        const { container, user } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        await waitFor(() => {
+            expect(container.querySelector('[data-error-code="network_error"]')).not.toBeNull();
         });
 
-        await waitForCondition(
-            () =>
-                Boolean(retryButton?.disabled) &&
-                (retryButton?.textContent?.includes("Retrying...") ?? false),
-        );
+        expect(attempts).toBe(1);
+        expect(screen.getByText("Connection issue")).toBeDefined();
+
+        const retryButton = screen.getByRole<HTMLButtonElement>("button", { name: /retry/i });
+        await user.click(retryButton);
+
+        await waitFor(() => {
+            expect(retryButton.disabled).toBe(true);
+            expect(retryButton.textContent).toContain("Retrying...");
+        });
 
         releaseRetry?.();
 
-        await waitForCondition(
-            () =>
-                host?.querySelector('[role="alert"]') === null &&
-                (host?.textContent?.includes("120 MB") ?? false),
-        );
+        await waitFor(() => {
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.getByText(/120 MB/)).toBeDefined();
+        });
 
-        expect(host?.textContent).toContain("Recovered Video");
-        expect(host?.textContent).toContain("120 MB");
+        expect(screen.getByText("Recovered Video")).toBeDefined();
         expect(attempts).toBe(2);
     });
 
@@ -268,23 +203,21 @@ describe("popup actionable platform error states", () => {
             })),
         );
 
-        await render(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
-        await waitForCondition(
-            () => host?.querySelector('[data-error-code="stream_offline"]') !== null,
-        );
+        const { container } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        await waitFor(() => {
+            expect(container.querySelector('[data-error-code="stream_offline"]')).not.toBeNull();
+        });
 
         expect(document.documentElement.dir).toBe("rtl");
-        expect(host?.textContent).toContain("البث غير متصل");
-        expect(host?.textContent).toContain("إعادة المحاولة");
+        expect(screen.getByText("البث غير متصل")).toBeDefined();
+        expect(screen.getByRole("button", { name: /إعادة المحاولة/ })).toBeDefined();
     });
 
     test("renders PopupError fallback with a Retry action", async () => {
-        await render(<PopupError error={new Error("Unexpected route failure")} />);
-        await waitForCondition(
-            () => host?.textContent?.includes("Unexpected route failure") ?? false,
-        );
+        renderApp(<PopupError error={new Error("Unexpected route failure")} />);
 
-        expect(host?.textContent).toContain("Something went wrong");
-        expect(host?.textContent).toContain("Retry");
+        expect(await screen.findByText("Unexpected route failure")).toBeDefined();
+        expect(screen.getByText("Something went wrong")).toBeDefined();
+        expect(screen.getByRole("button", { name: /retry/i })).toBeDefined();
     });
 });

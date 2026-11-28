@@ -1,12 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
+import { waitFor } from "@testing-library/dom";
 
 import { clearQualityMenu, injectQualityMenu } from "@/entrypoints/content/qualityMenuInjector";
 
-import { installDomEnv } from "./domEnv";
-
-let cleanupDom: (() => Promise<void>) | undefined;
 const controllers: AbortController[] = [];
 
 function createSignal(): AbortController {
@@ -15,15 +13,9 @@ function createSignal(): AbortController {
     return controller;
 }
 
-beforeEach(() => {
-    cleanupDom = installDomEnv();
-});
-
-afterEach(async () => {
+afterEach(() => {
     while (controllers.length > 0) controllers.pop()?.abort();
     clearQualityMenu();
-    await cleanupDom?.();
-    cleanupDom = undefined;
 });
 
 function createSettingsMenu(qualityLabels: Array<{ label: string; isPremium?: boolean }> = []) {
@@ -71,14 +63,6 @@ function createQualityPanel(qualityLabels: Array<{ label: string; isPremium?: bo
 
     qualityPanel.append(panelMenu);
     return qualityPanel;
-}
-
-async function waitForCondition(predicate: () => boolean, maxAttempts = 100): Promise<void> {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (predicate()) return;
-        await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    expect(predicate()).toBe(true);
 }
 
 const sampleVodFormats: DisplayFormat[] = [
@@ -141,9 +125,9 @@ describe("qualityMenuInjector", () => {
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         settingsMenu.append(createQualityPanel([{ label: "1080p" }]));
-        await waitForCondition(
-            () => settingsMenu.querySelectorAll(".tubesize-quality-menu-panel").length === 1,
-        );
+        await waitFor(() => {
+            expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
+        });
 
         const badges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
             (node) => node.textContent,
@@ -167,11 +151,10 @@ describe("qualityMenuInjector", () => {
         if (!panelMenu) throw new Error("Expected .ytp-panel-menu element");
         panelMenu.append(createMenuItem({ label: "720p" }));
 
-        await waitForCondition(
-            () =>
-                settingsMenu.querySelectorAll(".tubesize-quality-menu-panel").length === 2 &&
-                firstBadge.textContent === "500 MB",
-        );
+        await waitFor(() => {
+            expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(2);
+            expect(firstBadge.textContent).toBe("500 MB");
+        });
         await new Promise((resolve) => setTimeout(resolve, 10));
 
         const reusedBadges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")];
