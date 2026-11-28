@@ -99,6 +99,11 @@ describe("estimateGenericDash", () => {
 <MPD type="dynamic">
   <Period>
     <AdaptationSet mimeType="video/mp4">
+      <Representation height="480" bandwidth="1200000" />
+    </AdaptationSet>
+  </Period>
+  <Period>
+    <AdaptationSet mimeType="video/mp4">
       <Representation height="720" bandwidth="3200000" />
     </AdaptationSet>
   </Period>

@@ -194,7 +194,7 @@ function parseHlsMasterBandwidths(manifestText: string): Map<number, number> {
     for (const line of lines) {
         if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
         const avgBw = line.match(/\bAVERAGE-BANDWIDTH=(\d+)/i)?.[1];
-        const bw = line.match(/(?:^|,)BANDWIDTH=(\d+)/i)?.[1];
+        const bw = line.match(/(?:^|[:,])BANDWIDTH=(\d+)/i)?.[1];
         const bandwidth = Number(avgBw ?? bw);
         const resHeight = Number(line.match(/\bRESOLUTION=\d+x(\d+)/i)?.[1] ?? 0);
         if (!Number.isFinite(bandwidth) || bandwidth <= 0 || resHeight <= 0) continue;

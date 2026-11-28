@@ -478,6 +478,98 @@ describe("selectDetectedVideo", () => {
         expect(restricted).toEqual({ status: "none" });
     });
 
+    test("emits a platform embed from its scanned child frame when the parent iframe URL redirected", () => {
+        const result = selectDetectedVideo(
+            [
+                {
+                    frameId: 0,
+                    frameUrl: "https://news.example.com/story",
+                    iframes: [{ url: "https://news.example.com/embed-redirect?id=1" }],
+                    videos: [],
+                },
+                {
+                    frameId: 7,
+                    frameUrl: "https://www.youtube.com/embed/yaodD79Q4iE",
+                    pageTitle: "Redirected Demo",
+                    iframes: [],
+                    videos: [
+                        {
+                            currentSrc: "blob:https://www.youtube.com/abc",
+                            sources: [],
+                            videoHeight: 1080,
+                            isPlaying: true,
+                        },
+                    ],
+                },
+            ],
+            [],
+        );
+
+        expect(result).toEqual({
+            status: "video",
+            video: {
+                id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+                source: {
+                    kind: "platform-embed",
+                    url: "https://youtube.com/watch?v=yaodD79Q4iE",
+                },
+                title: "Redirected Demo",
+                isPlaying: true,
+                currentResolution: 1080,
+            },
+        });
+    });
+
+    test("prefers active blob MSE playback over inactive fallback <source> children", () => {
+        const result = selectDetectedVideo(
+            [
+                {
+                    frameId: 0,
+                    frameUrl: "https://stream.example.com/watch",
+                    iframes: [],
+                    videos: [
+                        {
+                            currentSrc: "blob:https://stream.example.com/live-mse",
+                            sources: [
+                                {
+                                    url: "https://stream.example.com/fallback.mp4",
+                                    type: "video/mp4",
+                                },
+                            ],
+                            durationSeconds: 300,
+                            videoHeight: 1080,
+                            isPlaying: true,
+                            title: "Live MSE",
+                        },
+                    ],
+                },
+            ],
+            [
+                {
+                    kind: "hls",
+                    url: "https://cdn.example.com/live/master.m3u8",
+                    frameId: 0,
+                    observedAt: 100,
+                },
+            ],
+        );
+
+        expect(result).toEqual({
+            status: "video",
+            video: {
+                id: "hls:https://cdn.example.com/live/master.m3u8",
+                source: {
+                    kind: "hls",
+                    url: "https://cdn.example.com/live/master.m3u8",
+                    durationSeconds: 300,
+                },
+                title: "Live MSE",
+                isPlaying: true,
+                currentResolution: 1080,
+            },
+        });
+    });
+
     test("scanFrameDom collects document iframes and videos inside open and closed shadow roots", async () => {
         const cleanupDom = installDomEnv();
         try {

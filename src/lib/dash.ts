@@ -201,6 +201,7 @@ export async function estimateGenericDash(
     }
 
     const mpdType = (mpd.attr("type") ?? "static").toLowerCase();
+    const isStatic = mpdType !== "dynamic";
     const explicitDuration =
         options.durationSeconds !== undefined &&
         Number.isFinite(options.durationSeconds) &&
@@ -220,7 +221,7 @@ export async function estimateGenericDash(
             if (!fallbackAudio && parsed.audio) {
                 fallbackAudio = parsed.audio;
             }
-            if (!selectedPeriod && parsed.videos.size > 0) {
+            if ((!selectedPeriod || !isStatic) && parsed.videos.size > 0) {
                 selectedPeriod = {
                     duration: parseIsoDuration(period.attr("duration") ?? ""),
                     videos: parsed.videos,
@@ -242,7 +243,6 @@ export async function estimateGenericDash(
         throw new MediaEstimateError("no_formats", "No video formats found in DASH manifest");
     }
 
-    const isStatic = mpdType !== "dynamic";
     const durationSeconds = explicitDuration ?? mpdDuration ?? selectedPeriod.duration ?? 0;
     const isVod = (isStatic && durationSeconds > 0) || explicitDuration !== undefined;
     const videos = [...selectedPeriod.videos.values()].toSorted(

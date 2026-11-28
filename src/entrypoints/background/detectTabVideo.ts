@@ -259,6 +259,7 @@ function findPlayableSource(
     video: ScannedVideo,
     observedByUrl: ReadonlyMap<string, ObservedMedia>,
 ): { url: string; kind: GenericKind } | "mse" | undefined {
+    if (video.currentSrc?.startsWith("blob:")) return "mse";
     const candidates = [
         ...(video.currentSrc
             ? [
@@ -305,14 +306,20 @@ export function selectDetectedVideo(
 
     // Frames hosting a platform player (e.g. a YouTube embed's own document)
     // report playback state for that embed instead of standalone videos.
-    const embedFrameStates = new Map<string, ScannedVideo>();
+    const embedFrameStates = new Map<string, { video?: ScannedVideo; pageTitle?: string }>();
     const embedFrameIds = new Set<number>();
     for (const frame of frames) {
         const embedded = parseEmbeddedPlatformUrl(frame.frameUrl);
         if (!embedded) continue;
         embedFrameIds.add(frame.frameId);
         const best = frame.videos.find((video) => video.isPlaying) ?? frame.videos[0];
-        if (best) embedFrameStates.set(embedded.canonicalUrl, best);
+        const existing = embedFrameStates.get(embedded.canonicalUrl);
+        if (!existing || (best?.isPlaying && !existing.video?.isPlaying)) {
+            embedFrameStates.set(embedded.canonicalUrl, {
+                video: best ?? existing?.video,
+                pageTitle: frame.pageTitle ?? existing?.pageTitle,
+            });
+        }
     }
 
     const manifests = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
@@ -333,7 +340,7 @@ export function selectDetectedVideo(
         for (const iframe of frame.iframes) {
             const embedded = parseEmbeddedPlatformUrl(iframe.url);
             if (!embedded) continue;
-            const playerState = embedFrameStates.get(embedded.canonicalUrl);
+            const playerState = embedFrameStates.get(embedded.canonicalUrl)?.video;
             add({
                 source: { kind: "platform-embed", url: embedded.canonicalUrl },
                 title: iframe.title,
@@ -369,6 +376,15 @@ export function selectDetectedVideo(
                 currentResolution: video.videoHeight,
             });
         }
+    }
+
+    for (const [canonicalUrl, state] of embedFrameStates) {
+        add({
+            source: { kind: "platform-embed", url: canonicalUrl },
+            title: state.video?.title ?? state.pageTitle,
+            isPlaying: state.video?.isPlaying ?? false,
+            currentResolution: state.video?.videoHeight,
+        });
     }
 
     for (const [frameId, framePlayers] of pendingMseByFrame) {
