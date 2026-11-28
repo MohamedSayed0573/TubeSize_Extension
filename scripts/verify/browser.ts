@@ -187,7 +187,7 @@ export async function readPageSummary(page: Page): Promise<PageSummary> {
     });
 }
 
-async function getFreePort(): Promise<number> {
+export async function getFreePort(): Promise<number> {
     return await new Promise((res, rej) => {
         const srv = createServer();
         srv.once("error", rej);

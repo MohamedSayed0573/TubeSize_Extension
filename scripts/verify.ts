@@ -19,7 +19,8 @@ import {
     type RuntimeIssue,
     waitForSettle,
 } from "./verify/browser";
-import { findFirefoxExecutable, launchFirefoxExtension, runFirefoxSmoke } from "./verify/firefox";
+import { findFirefoxExecutable, launchFirefoxExtension } from "./verify/firefox/browser";
+import { runFirefoxSmoke } from "./verify/firefox/smoke";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,

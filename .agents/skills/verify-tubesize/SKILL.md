@@ -159,7 +159,7 @@ bun run verify stop
 
 - [scripts/verify.ts](../../../scripts/verify.ts) — CLI entrypoint (`bun run verify --help`).
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
-- [scripts/verify/firefox.ts](../../../scripts/verify/firefox.ts) — Firefox discovery, Playwright Firefox + RDP `installTemporaryAddon` MV3 launcher, RDP console/error monitor, and automated Firefox MV3 smoke suite (`bun run verify doctor --browser firefox`, `bun run verify smoke --browser firefox`).
+- [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`), Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`), and automated Firefox MV3 smoke suite (`smoke.ts`, `bun run verify doctor --browser firefox`, `bun run verify smoke --browser firefox`).
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures.
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.

@@ -55,7 +55,7 @@ const EXPECTED_DOWNLOAD_BYTES = 200_000;
 const EXPECTED_TOTAL_USAGE_BYTES = EXPECTED_USAGE_BYTES + EXPECTED_DOWNLOAD_BYTES;
 const USAGE_FLUSH_SETTLE_MS = 3_500;
 
-async function pollUntil<T>(
+export async function pollUntil<T>(
     fn: () => Promise<T>,
     predicate: (value: T) => boolean,
     opts: { timeoutMs: number; intervalMs?: number; description: string },
