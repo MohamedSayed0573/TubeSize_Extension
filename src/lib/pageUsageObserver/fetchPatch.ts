@@ -16,39 +16,46 @@ export function patchFetch(
     if (typeof baseFetch !== "function") return () => undefined;
 
     const httpRe = /^https?:$/;
-    const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
     scope.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
         const response = await Reflect.apply(baseFetch, scope, args);
+        const { body } = response;
         if (
             !m.live() ||
+            !body ||
+            response.bodyUsed ||
             !matchUrl(response.url, args[0], m.base(), httpRe) ||
             hasLength(response.headers.get("content-length"))
         ) {
             return response;
         }
-        const reader = response.clone().body?.getReader();
-        if (reader) {
-            readers.add(reader);
-            void (async () => {
-                for (;;) {
+        const reader = body.getReader();
+        const stream = new ReadableStream<Uint8Array>(
+            {
+                async pull(controller) {
                     const { done, value } = await reader.read();
-                    if (done || !m.live()) break;
-                    m.add(value.byteLength);
-                }
-            })()
-                .catch((err: unknown) => {
-                    if (!(err instanceof Error && err.name === "AbortError")) {
-                        console.error(err);
+                    if (done) {
+                        controller.close();
+                        return;
                     }
-                })
-                .finally(() => readers.delete(reader));
-        }
-        return response;
+                    if (m.live()) m.add(value.byteLength);
+                    controller.enqueue(value);
+                },
+                cancel(reason) {
+                    return reader.cancel(reason);
+                },
+            },
+            { highWaterMark: 0 },
+        );
+        const wrapped = new Response(stream, response);
+        Object.defineProperties(wrapped, {
+            url: { value: response.url },
+            redirected: { value: response.redirected },
+            type: { value: response.type },
+        });
+        return wrapped;
     }, baseFetch);
 
     return () => {
         scope.fetch = baseFetch;
-        for (const r of readers) void r.cancel().catch(() => undefined);
-        readers.clear();
     };
 }
