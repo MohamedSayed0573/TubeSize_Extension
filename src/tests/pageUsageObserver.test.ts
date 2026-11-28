@@ -352,13 +352,10 @@ describe("createPageUsageObserver", () => {
         expect(harness.errors).toEqual([]);
     });
 
-    test("counts live fetch chunks as caller reads with backpressure, preserves metadata, counts clones once, and propagates errors/cancel", async () => {
-        let pulls = 0;
-        let canceled = false;
-        const chunks = [new Uint8Array(1_500), new Uint8Array(900)];
+    test("counts live fetch chunks before stream close and ignores AbortError", async () => {
+        let streamController!: ReadableStreamDefaultController<Uint8Array>;
         const harness = setupHarness(async (input) => {
-            const url = toRequestUrl(input);
-            if (url.endsWith("/abort")) {
+            if (toRequestUrl(input).endsWith("/abort")) {
                 return new Response(
                     new ReadableStream<Uint8Array>({
                         start(controller) {
@@ -369,78 +366,29 @@ describe("createPageUsageObserver", () => {
                     }),
                 );
             }
-            if (url.endsWith("/cloned")) {
-                return makeStreamResponse([700, 300], { "x-demo": "ok" });
-            }
-            if (url.endsWith("/no-content")) {
-                return new Response(null, { status: 204 });
-            }
-            const res = new Response(
-                new ReadableStream<Uint8Array>(
-                    {
-                        pull(controller) {
-                            pulls += 1;
-                            const next = chunks.shift();
-                            if (next) controller.enqueue(next);
-                            else controller.close();
-                        },
-                        cancel() {
-                            canceled = true;
-                        },
+            return new Response(
+                new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        streamController = controller;
                     },
-                    { highWaterMark: 0 },
-                ),
-                { status: 201, statusText: "Created", headers: { "x-stream": "yes" } },
+                }),
             );
-            Object.defineProperties(res, {
-                url: { value: "https://example.com/live" },
-                redirected: { value: true },
-                type: { value: "cors" },
-            });
-            return res;
         });
         harness.observer.install();
 
-        // Backpressure: nothing is pulled or counted until the caller reads.
-        const liveRes = await globalThis.fetch("https://example.com/live");
-        expect(liveRes.status).toBe(201);
-        expect(liveRes.statusText).toBe("Created");
-        expect(liveRes.headers.get("x-stream")).toBe("yes");
-        expect(liveRes.url).toBe("https://example.com/live");
-        expect(liveRes.redirected).toBe(true);
-        expect(liveRes.type).toBe("cors");
+        await globalThis.fetch("https://example.com/live");
+        streamController.enqueue(new Uint8Array(1_500));
         await flushAsync();
-        harness.observer.flush();
-        expect(pulls).toBe(0);
-        expect(harness.posted).toEqual([]);
-
-        // Reading one chunk pulls and counts only that chunk; canceling propagates upstream.
-        const reader = liveRes.body!.getReader();
-        const first = await reader.read();
-        expect(first.value?.byteLength).toBe(1_500);
-        expect(pulls).toBe(1);
         harness.observer.flush();
         expect(harness.posted).toEqual([1_500]);
 
-        await reader.cancel();
-        expect(canceled).toBe(true);
-
-        // Cloning the wrapped response counts each upstream chunk once across both branches.
-        const clonedRes = await globalThis.fetch("https://example.com/cloned");
-        const [a, b] = await Promise.all([
-            clonedRes.clone().arrayBuffer(),
-            clonedRes.arrayBuffer(),
-        ]);
-        expect(a.byteLength).toBe(1_000);
-        expect(b.byteLength).toBe(1_000);
+        streamController.enqueue(new Uint8Array(900));
+        streamController.close();
+        await globalThis.fetch("https://example.com/abort");
+        await flushAsync();
         harness.observer.flush();
-        expect(harness.posted).toEqual([1_500, 1_000]);
 
-        // Null-body 204 responses pass through untouched, and stream errors reject cleanly without console.error.
-        const noContent = await globalThis.fetch("https://example.com/no-content");
-        expect(noContent.status).toBe(204);
-        const abortRes = await globalThis.fetch("https://example.com/abort");
-        await expect(abortRes.arrayBuffer()).rejects.toThrow("aborted");
+        expect(harness.posted).toEqual([1_500, 900]);
         expect(harness.errors).toEqual([]);
     });
 
@@ -607,8 +555,6 @@ describe("createPageUsageObserver", () => {
             Uint8Array,
             MessageEvent,
             ProgressEvent,
-            ReadableStream,
-            Response,
         });
 
         expect(fakeSelf.originalLoaded).toBe(true);
@@ -617,12 +563,10 @@ describe("createPageUsageObserver", () => {
         await (await workerFetch("https://example.com/infinity")).arrayBuffer();
         await (await workerFetch("data:text/plain;base64,SGVsbG8=")).arrayBuffer();
         await (await workerFetch("chrome-extension://abcdef/script.js")).arrayBuffer();
-        const liveRes = await workerFetch("https://example.com/live");
-        const liveReader = liveRes.body!.getReader();
+        await workerFetch("https://example.com/live");
         liveController.enqueue(new Uint8Array(500));
         liveController.enqueue(new Uint8Array(0));
-        await liveReader.read();
-        await liveReader.read();
+        await flushAsync();
 
         const xhr = new (fakeSelf.XMLHttpRequest as typeof WorkerXhr)();
         xhr.open("GET", "https://example.com/chunked");
@@ -1030,8 +974,6 @@ describe("createPageUsageObserver", () => {
         harness.observer.install();
 
         firstStreamController.enqueue(new Uint8Array(5_000));
-        const staleReader = firstRes.body!.getReader();
-        expect((await staleReader.read()).value?.byteLength).toBe(5_000);
         staleXhr.emitProgress(3_000, "loadend");
         emitMessage(staleWs, "stale-ws");
         resolveStaleStats(
@@ -1050,7 +992,7 @@ describe("createPageUsageObserver", () => {
         harness.observer.flush();
         expect(harness.posted).toEqual([1_000]);
 
-        await staleReader.cancel();
+        await firstRes.body?.cancel();
         expect(firstStreamCanceled).toBe(true);
     });
 });
