@@ -1,7 +1,11 @@
-import { beforeEach } from "bun:test";
+import { afterEach, beforeEach } from "bun:test";
 
+import { cleanup } from "@testing-library/react";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";
+import type { Window as HappyDomWindow } from "happy-dom";
+
+import { DEFAULT_TEST_URL } from "./happyDom";
 
 function installI18nStubs() {
     fakeBrowser.i18n.getUILanguage = () => "en-US";
@@ -16,4 +20,14 @@ globalThis.chrome = fakeBrowser as unknown as typeof chrome;
 beforeEach(() => {
     fakeBrowser.reset();
     installI18nStubs();
+    (window as unknown as HappyDomWindow).happyDOM.setURL(DEFAULT_TEST_URL);
+    document.head.innerHTML = "";
+    document.body.innerHTML = "";
+    document.documentElement.removeAttribute("dir");
+    document.documentElement.removeAttribute("lang");
+    document.title = "";
+});
+
+afterEach(() => {
+    cleanup();
 });

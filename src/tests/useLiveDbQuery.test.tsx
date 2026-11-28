@@ -5,8 +5,6 @@ import { usePlatformWatchReport } from "@hooks/useUsage";
 import { toDateKey } from "@lib/dateUtils";
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 
 import {
     addSiteUsage,
@@ -16,7 +14,7 @@ import {
     getSiteUsage,
 } from "@/db";
 
-import { installDomEnv } from "./domEnv";
+import { act, renderAppHook, waitFor } from "./render";
 
 function requireDateKey(value: string) {
     const key = toDateKey(value);
@@ -57,62 +55,20 @@ describe("scopeDepKey midnight rollover", () => {
     });
 });
 
-function DateHarness() {
-    const today = useCurrentDateKey();
-    return <output data-testid="date">{today}</output>;
-}
-
-function WatchReportHarness() {
-    const result = usePlatformWatchReport("youtube", { type: "range", range: "lifetime" });
-    if (result.isPending) return <span>pending</span>;
-    const first = result.data[0];
-    return <output>{first ? `${first.title ?? "untitled"}:${first.usage}` : "empty"}</output>;
-}
-
-async function waitForText(host: HTMLElement, expected: string, maxAttempts = 100): Promise<void> {
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (host.textContent === expected) return;
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        });
-    }
-    expect(host.textContent).toBe(expected);
-}
-
 describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
-    let cleanupDom: (() => Promise<void>) | undefined;
-    let root: Root | undefined;
-
     beforeEach(async () => {
         await clearDatabaseData();
-        cleanupDom = installDomEnv();
     });
 
-    afterEach(async () => {
-        if (root) {
-            const activeRoot = root;
-            root = undefined;
-            await act(async () => {
-                activeRoot.unmount();
-            });
-        }
+    afterEach(() => {
         setSystemTime();
-        await cleanupDom?.();
-        cleanupDom = undefined;
     });
 
-    test("useCurrentDateKey updates rendered DateKey on visibilitychange after midnight", async () => {
+    test("useCurrentDateKey updates rendered DateKey on visibilitychange after midnight", () => {
         setSystemTime(new Date(2026, 4, 15, 23, 55, 0));
 
-        const host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
-
-        await act(async () => {
-            root?.render(<DateHarness />);
-        });
-
-        expect(host.textContent).toBe("2026-05-15");
+        const { result } = renderAppHook(() => useCurrentDateKey());
+        expect(result.current).toBe(requireDateKey("2026-05-15"));
 
         setSystemTime(new Date(2026, 4, 16, 0, 5, 0));
         Object.defineProperty(document, "visibilityState", {
@@ -120,11 +76,11 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
             configurable: true,
         });
 
-        await act(async () => {
+        act(() => {
             document.dispatchEvent(new Event("visibilitychange"));
         });
 
-        expect(host.textContent).toBe("2026-05-16");
+        expect(result.current).toBe(requireDateKey("2026-05-16"));
     });
 
     test("useLiveDbQuery settles from pending and updates reactively when IndexedDB changes", async () => {
@@ -132,48 +88,42 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
         const day = requireDateKey("2026-05-15");
         const yt = requireOrigin("https://www.youtube.com");
 
-        function UsageHarness() {
-            const result = useLiveDbQuery(() => getSiteUsage(day), [day]);
-            if (result.isPending) return <span>pending</span>;
-            return <output>{String(result.data?.usage[yt] ?? 0)}</output>;
-        }
+        const { result } = renderAppHook(() => useLiveDbQuery(() => getSiteUsage(day), [day]));
 
-        const host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
-
-        await act(async () => {
-            root?.render(<UsageHarness />);
+        await waitFor(() => {
+            expect(result.current.isPending).toBe(false);
+            expect(result.current.data?.usage[yt] ?? 0).toBe(0);
         });
-
-        await waitForText(host, "0");
-        expect(host.textContent).toBe("0");
 
         await act(async () => {
             await addSiteUsage({ [yt]: 12_345 });
         });
-        await waitForText(host, "12345");
-        expect(host.textContent).toBe("12345");
+
+        await waitFor(() => {
+            expect(result.current.data?.usage[yt]).toBe(12_345);
+        });
     });
 
     test("usePlatformWatchReport reacts to both watchHistory and videoMetaData updates", async () => {
         setSystemTime(new Date(2026, 4, 15, 12, 0, 0));
         const videoKey = toVideoKey("youtube", "dQw4w9WgXcQ");
 
-        const host = document.createElement("div");
-        document.body.append(host);
-        root = createRoot(host);
+        const { result } = renderAppHook(() =>
+            usePlatformWatchReport("youtube", { type: "range", range: "lifetime" }),
+        );
 
-        await act(async () => {
-            root?.render(<WatchReportHarness />);
+        await waitFor(() => {
+            expect(result.current.isPending).toBe(false);
+            expect(result.current.data).toEqual([]);
         });
-
-        await waitForText(host, "empty");
 
         await act(async () => {
             await addWatchHistory({ [videoKey]: 5_000 });
         });
-        await waitForText(host, "untitled:5000");
+
+        await waitFor(() => {
+            expect(result.current.data?.[0]).toMatchObject({ title: undefined, usage: 5_000 });
+        });
 
         await act(async () => {
             await addVideoMetadata({
@@ -185,6 +135,12 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
                 thumbnailUrl: "",
             });
         });
-        await waitForText(host, "Loaded Title:5000");
+
+        await waitFor(() => {
+            expect(result.current.data?.[0]).toMatchObject({
+                title: "Loaded Title",
+                usage: 5_000,
+            });
+        });
     });
 });

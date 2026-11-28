@@ -2,21 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { getCurrentResolution, trackResolutionChanges } from "@/entrypoints/content/resolution";
 
-import { installDomEnv } from "./domEnv";
-
-let cleanupDom: (() => Promise<void>) | undefined;
 let controller: AbortController | undefined;
 
 beforeEach(() => {
-    cleanupDom = installDomEnv();
     controller = new AbortController();
 });
 
-afterEach(async () => {
+afterEach(() => {
     controller?.abort();
     controller = undefined;
-    await cleanupDom?.();
-    cleanupDom = undefined;
 });
 
 function createVideo(height: number): HTMLVideoElement {
