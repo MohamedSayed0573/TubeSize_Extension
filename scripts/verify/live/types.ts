@@ -1,12 +1,17 @@
-import type { Page, Worker } from "playwright-core";
+import type { BrowserContext, Page, Worker } from "playwright-core";
 
 import type { RuntimeIssue } from "../browser";
 
 export type LiveCheckStatus = "passed" | "failed" | "inconclusive";
 
-export type LiveCheckName = "embed-youtube" | "generic-hls" | "generic-dash" | "generic-direct";
+export type LiveCheckName =
+    | "embed-youtube"
+    | "generic-hls"
+    | "generic-dash"
+    | "generic-direct"
+    | "usage-webrtc";
 
-export type LiveCheckKind = "platform-embed" | "hls" | "dash" | "direct" | "custom";
+export type LiveCheckKind = "platform-embed" | "hls" | "dash" | "direct" | "webrtc" | "custom";
 
 export interface LiveCheckResult {
     name: string;
@@ -28,6 +33,7 @@ export interface LiveReport {
 }
 
 export interface LiveCheckContext {
+    context: BrowserContext;
     page: Page;
     serviceWorker: Worker;
     extId: string;
@@ -40,6 +46,7 @@ export interface LiveCheck {
     name: string;
     kind: LiveCheckKind;
     url: string;
+    extraArgs?: readonly string[];
     run: (ctx: LiveCheckContext) => Promise<{ detail: string }>;
 }
 

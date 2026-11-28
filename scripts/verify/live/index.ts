@@ -1,8 +1,9 @@
 import { createCustomUrlCheck, ESTIMATION_CHECKS } from "./estimation/checks";
 import { runLiveChecks } from "./runner";
 import { type LiveCheck, type LiveCheckName, type LiveReport } from "./types";
+import { USAGE_CHECKS } from "./usage/checks";
 
-const LIVE_CHECKS: readonly LiveCheck[] = [...ESTIMATION_CHECKS];
+const LIVE_CHECKS: readonly LiveCheck[] = [...ESTIMATION_CHECKS, ...USAGE_CHECKS];
 
 export const LIVE_CHECK_NAMES: readonly LiveCheckName[] = LIVE_CHECKS.map(
     (c) => c.name as LiveCheckName,

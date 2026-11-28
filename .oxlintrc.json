@@ -522,7 +522,7 @@
             }
         },
         {
-            "files": ["src/lib/pageUsageObserver.ts"],
+            "files": ["src/lib/pageUsageObserver/**/*.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -533,8 +533,8 @@
                                 "message": "Node and Bun built-in modules cannot be imported in browser extension code."
                             },
                             {
-                                "group": ["*", "**", "!@app-types/*", "!@app-types/**"],
-                                "message": "MAIN-world pageUsageObserver.ts may only import from @app-types/*."
+                                "group": ["*", "**", "!./*", "!@app-types/*", "!@app-types/**"],
+                                "message": "MAIN-world pageUsageObserver modules may only import sibling ./ modules or @app-types/*."
                             }
                         ]
                     }

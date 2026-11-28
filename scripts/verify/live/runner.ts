@@ -104,7 +104,11 @@ export async function runLiveChecks(opts: {
     process.on("SIGTERM", onSignal);
 
     try {
-        launchPromise = launchExtension(opts.extDir, opts.timeoutMs, { enableCdp: true });
+        const extraArgs = [...new Set(opts.checks.flatMap((check) => check.extraArgs ?? []))];
+        launchPromise = launchExtension(opts.extDir, opts.timeoutMs, {
+            enableCdp: true,
+            ...(extraArgs.length > 0 ? { extraArgs } : {}),
+        });
         browser = await launchPromise;
         launchPromise = null;
         if (interrupted) {
@@ -112,7 +116,14 @@ export async function runLiveChecks(opts: {
             process.exit(130);
         }
 
-        const { extId, page: mainPage, serviceWorker, cdpPort, issues: browserIssues } = browser;
+        const {
+            extId,
+            context,
+            page: mainPage,
+            serviceWorker,
+            cdpPort,
+            issues: browserIssues,
+        } = browser;
         if (!cdpPort) {
             throw new Error("CDP port was not assigned for live validation session.");
         }
@@ -160,6 +171,7 @@ export async function runLiveChecks(opts: {
             let error: string | undefined;
 
             const ctx: LiveCheckContext = {
+                context,
                 page: mainPage,
                 serviceWorker,
                 extId,

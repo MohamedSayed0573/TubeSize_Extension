@@ -53,9 +53,9 @@ Usage: bun run verify <command> [options]
 Commands:
   doctor [--timeout <ms>]       Health check: Bun, Chromium, build freshness, MV3 boot
   smoke [--build] [--timeout <ms>] [--json]
-                                End-to-end offline runtime smoke suite across 6 core flows
-  live [checks...] [opts]       Validate embedded & generic video detection on real public websites (no auth)
-                                  Checks: embed-youtube | generic-hls | generic-dash | generic-direct (default: all)
+                                End-to-end offline runtime smoke suite across 7 core flows
+  live [checks...] [opts]       Validate TubeSize features on real public websites (no auth, opt-in)
+                                  Checks: embed-youtube | generic-hls | generic-dash | generic-direct | usage-webrtc (default: all)
                                   Options: --url <https://...>, --build, --timeout <ms>, --json
   start [opts]                  Launch isolated Playwright session (--target, --seed, --lang, --prev-version, --build, --timeout)
   status                        Check active session URL, surface, dir, and error count
@@ -419,7 +419,10 @@ async function runSmokeCommand(opts: {
         );
     }
 
-    const smokeReport = await runSmoke({ extDir: EXT_DIR, timeoutMs: opts.timeoutMs });
+    const smokeReport = await runSmoke({
+        extDir: EXT_DIR,
+        timeoutMs: opts.timeoutMs,
+    });
     if (opts.json) out(JSON.stringify(smokeReport, null, 2));
     else printSmokeReport(smokeReport);
     return smokeReport.passed ? 0 : 1;
