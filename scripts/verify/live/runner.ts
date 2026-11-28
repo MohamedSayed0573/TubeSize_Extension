@@ -177,7 +177,10 @@ export async function runLiveChecks(opts: {
                 serviceWorker,
                 extId,
                 timeoutMs: navTimeoutMs,
-                navigate: (url) => navigateLivePage(mainPage, url, navTimeoutMs),
+                navigate: (url) => {
+                    resolvedUrl = url;
+                    return navigateLivePage(mainPage, url, navTimeoutMs);
+                },
                 withToolbarPopup,
             };
 

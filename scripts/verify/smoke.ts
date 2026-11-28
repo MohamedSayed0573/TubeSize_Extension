@@ -364,7 +364,14 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 },
             );
 
-            await mainPage.locator("#btn-blob-download").click();
+            const [blobDownload] = await Promise.all([
+                mainPage.waitForEvent("download", { timeout: 5_000 }),
+                mainPage.locator("#btn-blob-download").click(),
+            ]);
+            const blobFailure = await blobDownload.failure();
+            if (blobFailure) {
+                throw new Error(`Expected blob download to complete, failed: ${blobFailure}`);
+            }
             await mainPage.waitForFunction(
                 () =>
                     (document.getElementById("usage-status")?.textContent ?? "").includes(

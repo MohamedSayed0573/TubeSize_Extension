@@ -581,11 +581,25 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
         `  [${stale ? "!" : "✓"}] build     MV${manifest.manifest_version ?? "?"} v${manifest.version ?? "?"} (${stale ? `STALE — run bun run ${buildCmd}` : "fresh"})`,
     );
 
+    let launchPromise: Promise<{ close: () => Promise<void> }> | null = null;
     let closeBrowser: (() => Promise<void>) | null = null;
     let interrupted = false;
+    let signalExitScheduled = false;
     const onSignal = (sig: NodeJS.Signals) => {
         interrupted = true;
-        void (closeBrowser ? closeBrowser() : Promise.resolve()).finally(() => {
+        if (signalExitScheduled) return;
+        signalExitScheduled = true;
+        void (async () => {
+            if (launchPromise) {
+                try {
+                    const launched = await launchPromise;
+                    closeBrowser ??= launched.close;
+                } catch {
+                    // Launcher cleans up its own temporary profile on failure.
+                }
+            }
+            if (closeBrowser) await closeBrowser().catch(() => {});
+        })().finally(() => {
             process.exit(sig === "SIGINT" ? 130 : 143);
         });
     };
@@ -594,7 +608,10 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
 
     try {
         if (isFirefox) {
-            const session = await launchFirefoxExtension(extDir, timeoutMs);
+            const ffLaunch = launchFirefoxExtension(extDir, timeoutMs);
+            launchPromise = ffLaunch;
+            const session = await ffLaunch;
+            launchPromise = null;
             closeBrowser = session.close;
             if (interrupted) {
                 await session.close();
@@ -604,26 +621,43 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
                 await session.evalBg(
                     `browser.tabs.create({ url: browser.runtime.getURL("popup.html#/") })`,
                 );
-                let popupText = "";
+                let popupState: { ready: boolean; hasErrorBoundary: boolean } = {
+                    ready: false,
+                    hasErrorBoundary: false,
+                };
                 const settleDeadline = Date.now() + 6_000;
                 while (Date.now() < settleDeadline) {
-                    popupText = await session
-                        .evalInUrlTarget<string>(
+                    popupState = await session
+                        .evalInUrlTarget<{ ready: boolean; hasErrorBoundary: boolean }>(
                             "popup.html",
-                            `(document.getElementById("root")?.innerText || "").trim()`,
+                            `(() => {
+                                const root = document.getElementById("root") ?? document.body;
+                                const text = (root?.innerText || "").trim();
+                                const hasErrorBoundary =
+                                    root?.querySelector("[data-error-boundary]") !== null ||
+                                    (text.includes("⚠") &&
+                                        (text.includes("Something went wrong") ||
+                                            text.includes("حدث خطأ") ||
+                                            root?.querySelector(".border-red-900, .border-red-400") !== null));
+                                const ready =
+                                    text.length > 0 &&
+                                    !root?.querySelector('[data-slot="skeleton"], .animate-spin');
+                                return { ready, hasErrorBoundary };
+                            })()`,
                             6_000,
                         )
-                        .catch(() => "");
-                    if (popupText.length > 0) break;
+                        .catch(() => ({ ready: false, hasErrorBoundary: false }));
+                    if (popupState.ready || popupState.hasErrorBoundary) break;
                     await Bun.sleep(150);
                 }
                 if (
                     session.issues.length > 0 ||
                     session.addon.backgroundScriptStatus !== "RUNNING" ||
-                    popupText.length === 0
+                    popupState.hasErrorBoundary ||
+                    !popupState.ready
                 ) {
                     out(
-                        `  [✗] boot      ${session.issues.map((i) => i.message).join("; ") || `bg=${String(session.addon.backgroundScriptStatus)} popupLen=${popupText.length}`}`,
+                        `  [✗] boot      ${session.issues.map((i) => i.message).join("; ") || (popupState.hasErrorBoundary ? "Error boundary rendered" : `bg=${String(session.addon.backgroundScriptStatus)} ready=${String(popupState.ready)}`)}`,
                     );
                     return 1;
                 }
@@ -640,7 +674,10 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
             }
         }
 
-        const browser = await launchExtension(extDir, timeoutMs);
+        const chromeLaunch = launchExtension(extDir, timeoutMs);
+        launchPromise = chromeLaunch;
+        const browser = await chromeLaunch;
+        launchPromise = null;
         closeBrowser = browser.close;
         if (interrupted) {
             await browser.close();

@@ -163,7 +163,14 @@ export async function runFirefoxSmoke(opts: {
                 },
             );
 
-            await page.locator("#btn-blob-download").click();
+            const [blobDownload] = await Promise.all([
+                page.waitForEvent("download", { timeout: 5_000 }),
+                page.locator("#btn-blob-download").click(),
+            ]);
+            const blobFailure = await blobDownload.failure();
+            if (blobFailure) {
+                throw new Error(`Expected blob download to complete, failed: ${blobFailure}`);
+            }
             await page.waitForFunction(
                 () =>
                     (document.getElementById("usage-status")?.textContent ?? "").includes(
