@@ -1,5 +1,6 @@
 import type { DateKey, Origin, PlatformId, VideoContentType, VideoKey } from "@app-types/types";
 import { getDateKey } from "@lib/dateUtils";
+import { DB_NAME, DB_SCHEMA_VERSION, DB_STORES } from "@lib/dbSchema";
 import { toVideoKey } from "@lib/platformUrl";
 import type { SiteUsage } from "@lib/schema";
 import { typedEntries } from "@lib/utils";
@@ -46,18 +47,13 @@ class TubeSizeDatabase extends Dexie {
     downloadCheckpoints!: Table<DownloadCheckpoint, number>;
 
     constructor() {
-        super("TubeSize");
+        super(DB_NAME);
         this.version(1).stores({
             siteUsage: "day",
             watchHistory: "day",
             videoMetaData: "videoKey",
         });
-        this.version(2).stores({
-            siteUsage: "day",
-            watchHistory: "day",
-            videoMetaData: "videoKey",
-            downloadCheckpoints: "id",
-        });
+        this.version(DB_SCHEMA_VERSION).stores(DB_STORES);
     }
 }
 

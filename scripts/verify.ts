@@ -14,11 +14,16 @@ import { parseArgs } from "node:util";
 import {
     findChromiumExecutable,
     getLatestMtimeMs,
+    inspectUiReadiness,
     launchExtension,
     readPageSummary,
     type RuntimeIssue,
+    type UiReadinessResult,
     waitForSettle,
+    withManagedSession,
 } from "./verify/browser";
+import { findFirefoxExecutable, launchFirefoxExtension } from "./verify/firefox/browser";
+import { runFirefoxSmoke } from "./verify/firefox/smoke";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,
@@ -41,6 +46,7 @@ import { runSmoke, type SmokeReport, type SmokeStepResult } from "./verify/smoke
 
 const ROOT = resolve(import.meta.dir, "..");
 const EXT_DIR = join(ROOT, ".output", "chrome-mv3");
+const FIREFOX_EXT_DIR = join(ROOT, ".output", "firefox-mv3");
 const EVIDENCE_DIR = join(ROOT, ".verify-evidence");
 const STATE_FILE = join(EVIDENCE_DIR, ".session.json");
 const LOG_FILE = join(EVIDENCE_DIR, ".session.log");
@@ -51,11 +57,12 @@ const HELP = `TubeSize Verification CLI (Playwright)
 Usage: bun run verify <command> [options]
 
 Commands:
-  doctor [--timeout <ms>]       Health check: Bun, Chromium, build freshness, MV3 boot
-  smoke [--build] [--timeout <ms>] [--json]
-                                End-to-end offline runtime smoke suite across 7 core flows
+  doctor [--browser chrome|firefox] [--timeout <ms>]
+                                Health check: Bun, browser, build freshness, MV3 boot
+  smoke [--browser chrome|firefox] [--build] [--timeout <ms>] [--json]
+                                End-to-end offline runtime smoke suite (7 flows on Chrome, 5 on Firefox MV3 via RDP)
   live [checks...] [opts]       Validate TubeSize features on real public websites (no auth, opt-in)
-                                  Checks: embed-youtube | generic-hls | generic-dash | generic-direct | usage-webrtc (default: all)
+                                  Checks: embed-twitch | generic-hls | generic-dash | generic-direct | usage-webrtc (default: all)
                                   Options: --url <https://...>, --build, --timeout <ms>, --json
   start [opts]                  Launch isolated Playwright session (--target, --seed, --lang, --prev-version, --build, --timeout)
   status                        Check active session URL, surface, dir, and error count
@@ -373,7 +380,16 @@ function printSmokeReport(rep: SmokeReport): void {
     );
 }
 
+type BrowserTarget = "chrome" | "firefox";
+
+function parseBrowserTarget(raw: string | undefined): BrowserTarget {
+    if (!raw || raw === "chrome" || raw === "chromium") return "chrome";
+    if (raw === "firefox") return "firefox";
+    throw new Error(`--browser must be "chrome" or "firefox" (got "${raw}").`);
+}
+
 async function runSmokeCommand(opts: {
+    browser: BrowserTarget;
     build: boolean;
     timeoutMs: number;
     json: boolean;
@@ -384,9 +400,13 @@ async function runSmokeCommand(opts: {
         return 2;
     };
 
+    const isFirefox = opts.browser === "firefox";
+    const extDir = isFirefox ? FIREFOX_EXT_DIR : EXT_DIR;
+    const buildCmd = isFirefox ? "build:firefox" : "build";
+
     if (opts.build) {
         const b = Bun.spawnSync({
-            cmd: ["bun", "run", "build"],
+            cmd: ["bun", "run", buildCmd],
             cwd: ROOT,
             stdout: opts.json ? "pipe" : "inherit",
             stderr: "inherit",
@@ -399,30 +419,34 @@ async function runSmokeCommand(opts: {
         }
     }
 
-    const chrome = findChromiumExecutable();
-    if (!chrome) {
+    if (isFirefox) {
+        if (!findFirefoxExecutable()) {
+            return emitInconclusive(
+                'INCONCLUSIVE: Firefox not found (run "bunx playwright-core install firefox" or set FIREFOX_PATH).',
+            );
+        }
+    } else if (!findChromiumExecutable()) {
         return emitInconclusive(
             "INCONCLUSIVE: Chromium not found (set CHROME_PATH or install Playwright Chromium).",
         );
     }
 
-    const manifestPath = join(EXT_DIR, "manifest.json");
+    const manifestPath = join(extDir, "manifest.json");
     if (!existsSync(manifestPath)) {
         return emitInconclusive(
-            'INCONCLUSIVE: Missing .output/chrome-mv3/manifest.json — run "bun run build" or pass --build.',
+            `INCONCLUSIVE: Missing ${relative(ROOT, manifestPath)} — run "bun run ${buildCmd}" or pass --build.`,
         );
     }
 
-    if (!opts.build && getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(EXT_DIR)) {
+    if (!opts.build && getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(extDir)) {
         return emitInconclusive(
-            'INCONCLUSIVE: Build is STALE — run "bun run build" or pass --build.',
+            `INCONCLUSIVE: Build is STALE — run "bun run ${buildCmd}" or pass --build.`,
         );
     }
 
-    const smokeReport = await runSmoke({
-        extDir: EXT_DIR,
-        timeoutMs: opts.timeoutMs,
-    });
+    const smokeReport = isFirefox
+        ? await runFirefoxSmoke({ extDir, timeoutMs: opts.timeoutMs })
+        : await runSmoke({ extDir, timeoutMs: opts.timeoutMs });
     if (opts.json) out(JSON.stringify(smokeReport, null, 2));
     else printSmokeReport(smokeReport);
     return smokeReport.passed ? 0 : 1;
@@ -521,47 +545,103 @@ async function runLiveCommand(opts: {
     return liveReport.status === "passed" ? 0 : liveReport.status === "inconclusive" ? 2 : 1;
 }
 
-async function runDoctor(timeoutMs: number): Promise<number> {
-    const chrome = findChromiumExecutable();
-    const manifestPath = join(EXT_DIR, "manifest.json");
-    out(`TubeSize Verify Doctor`);
+async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promise<number> {
+    const isFirefox = browserTarget === "firefox";
+    const extDir = isFirefox ? FIREFOX_EXT_DIR : EXT_DIR;
+    const buildCmd = isFirefox ? "build:firefox" : "build";
+    const manifestPath = join(extDir, "manifest.json");
+    out(`TubeSize Verify Doctor (${isFirefox ? "Firefox" : "Chromium"})`);
     out(`  [✓] bun       v${Bun.version}`);
-    if (!chrome) {
-        out("  [✗] chromium  Not found (set CHROME_PATH or install Playwright Chromium)");
-        return 2;
+
+    if (isFirefox) {
+        const ff = findFirefoxExecutable();
+        if (!ff) {
+            out(
+                '  [✗] firefox   Not found (run "bunx playwright-core install firefox" or set FIREFOX_PATH)',
+            );
+            return 2;
+        }
+        out(`  [✓] firefox   ${ff}`);
+    } else {
+        const chrome = findChromiumExecutable();
+        if (!chrome) {
+            out("  [✗] chromium  Not found (set CHROME_PATH or install Playwright Chromium)");
+            return 2;
+        }
+        out(`  [✓] chromium  ${chrome}`);
     }
-    out(`  [✓] chromium  ${chrome}`);
+
     if (!existsSync(manifestPath)) {
-        out('  [✗] build     Missing .output/chrome-mv3/manifest.json — run "bun run build"');
+        out(`  [✗] build     Missing ${relative(ROOT, manifestPath)} — run "bun run ${buildCmd}"`);
         return 2;
     }
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
         version?: string;
         manifest_version?: number;
     };
-    const stale = getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(EXT_DIR);
+    const stale = getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(extDir);
     out(
-        `  [${stale ? "!" : "✓"}] build     MV${manifest.manifest_version ?? "?"} v${manifest.version ?? "?"} (${stale ? "STALE — run bun run build" : "fresh"})`,
+        `  [${stale ? "!" : "✓"}] build     MV${manifest.manifest_version ?? "?"} v${manifest.version ?? "?"} (${stale ? `STALE — run bun run ${buildCmd}` : "fresh"})`,
     );
 
-    let closeBrowser: (() => Promise<void>) | null = null;
-    let interrupted = false;
-    const onSignal = (sig: NodeJS.Signals) => {
-        interrupted = true;
-        void (closeBrowser ? closeBrowser() : Promise.resolve()).finally(() => {
-            process.exit(sig === "SIGINT" ? 130 : 143);
-        });
-    };
-    process.on("SIGINT", onSignal);
-    process.on("SIGTERM", onSignal);
-
-    try {
-        const browser = await launchExtension(EXT_DIR, timeoutMs);
-        closeBrowser = browser.close;
-        if (interrupted) {
-            await browser.close();
-            return 130;
+    return await withManagedSession(async (ctl) => {
+        if (isFirefox) {
+            const session = await ctl.trackLaunch(launchFirefoxExtension(extDir, timeoutMs));
+            try {
+                await session.evalBg(
+                    `browser.tabs.create({ url: browser.runtime.getURL("popup.html#/") })`,
+                );
+                let popupState: Pick<
+                    UiReadinessResult,
+                    "ready" | "hasErrorBoundary" | "textLength"
+                > = {
+                    ready: false,
+                    hasErrorBoundary: false,
+                    textLength: 0,
+                };
+                const settleDeadline = Date.now() + 6_000;
+                while (Date.now() < settleDeadline) {
+                    popupState = await session
+                        .evalInUrlTarget<UiReadinessResult>(
+                            "popup.html",
+                            `(${inspectUiReadiness.toString()})()`,
+                            6_000,
+                        )
+                        .catch(() => ({ ready: false, hasErrorBoundary: false, textLength: 0 }));
+                    if (
+                        popupState.ready ||
+                        (popupState.textLength > 0 && popupState.hasErrorBoundary)
+                    ) {
+                        break;
+                    }
+                    await Bun.sleep(150);
+                }
+                const hasErrorBoundary = popupState.textLength > 0 && popupState.hasErrorBoundary;
+                if (
+                    session.issues.length > 0 ||
+                    session.addon.backgroundScriptStatus !== "RUNNING" ||
+                    hasErrorBoundary ||
+                    !popupState.ready
+                ) {
+                    out(
+                        `  [✗] boot      ${session.issues.map((i) => i.message).join("; ") || (hasErrorBoundary ? "Error boundary rendered" : `bg=${String(session.addon.backgroundScriptStatus)} ready=${String(popupState.ready)}`)}`,
+                    );
+                    return 1;
+                }
+                if (stale) {
+                    out(`  [!] build is STALE — rebuild before verifying (bun run ${buildCmd})`);
+                    return 2;
+                }
+                out(
+                    `  [✓] boot      Firefox MV3 event page RUNNING & popup clean (id: ${session.extId})`,
+                );
+                return 0;
+            } finally {
+                await session.close();
+            }
         }
+
+        const browser = await ctl.trackLaunch(launchExtension(extDir, timeoutMs));
         try {
             await browser.page.goto(`chrome-extension://${browser.extId}/popup.html#/`, {
                 waitUntil: "domcontentloaded",
@@ -583,10 +663,7 @@ async function runDoctor(timeoutMs: number): Promise<number> {
         } finally {
             await browser.close();
         }
-    } finally {
-        process.off("SIGINT", onSignal);
-        process.off("SIGTERM", onSignal);
-    }
+    });
 }
 
 async function runStop(quiet = false): Promise<number> {
@@ -643,6 +720,7 @@ async function main(): Promise<number> {
         strict: true,
         options: {
             build: { type: "boolean", default: false },
+            browser: { type: "string", default: "chrome" },
             seed: { type: "string", default: "full" },
             lang: { type: "string", default: "en" },
             target: { type: "string", default: "daily" },
@@ -686,10 +764,14 @@ async function main(): Promise<number> {
 
     switch (cmd) {
         case "doctor":
-            return await runDoctor(parsePositiveInt(values.timeout, 30_000, "--timeout"));
+            return await runDoctor(
+                parsePositiveInt(values.timeout, 30_000, "--timeout"),
+                parseBrowserTarget(values.browser),
+            );
 
         case "smoke":
             return await runSmokeCommand({
+                browser: parseBrowserTarget(values.browser),
                 build: values.build,
                 timeoutMs: parsePositiveInt(values.timeout, 30_000, "--timeout"),
                 json: values.json,

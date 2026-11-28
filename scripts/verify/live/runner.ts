@@ -1,6 +1,12 @@
 import type { Page } from "playwright-core";
 
-import { launchExtension, openToolbarPopup, type RuntimeIssue, waitForSettle } from "../browser";
+import {
+    launchExtension,
+    openToolbarPopup,
+    type RuntimeIssue,
+    waitForSettle,
+    withManagedSession,
+} from "../browser";
 import { applySeed } from "../seed";
 import {
     InconclusiveError,
@@ -58,63 +64,23 @@ export async function runLiveChecks(opts: {
     checks: readonly LiveCheck[];
 }): Promise<LiveReport> {
     const suiteStartedAt = performance.now();
-    let launchPromise: Promise<Awaited<ReturnType<typeof launchExtension>>> | null = null;
-    let browser: Awaited<ReturnType<typeof launchExtension>> | null = null;
-    let closePopupFn: (() => Promise<void>) | null = null;
-    let cleanupPromise: Promise<void> | null = null;
-    let interrupted = false;
-    let signalExitScheduled = false;
-
-    const closeActivePopup = async () => {
-        if (!closePopupFn) return;
-        const close = closePopupFn;
-        closePopupFn = null;
-        await close();
-    };
-
-    const cleanup = (): Promise<void> => {
-        if (cleanupPromise) return cleanupPromise;
-        cleanupPromise = (async () => {
-            await closeActivePopup();
-            if (launchPromise) {
-                try {
-                    browser = await launchPromise;
-                } catch {
-                    // launchExtension cleans up its ephemeral profile on failure.
-                }
-                launchPromise = null;
-            }
-            if (browser) {
-                await browser.close();
-                browser = null;
-            }
-        })();
-        return cleanupPromise;
-    };
-
-    const onSignal = (sig: NodeJS.Signals) => {
-        interrupted = true;
-        if (signalExitScheduled) return;
-        signalExitScheduled = true;
-        void cleanup().finally(() => {
-            process.exit(sig === "SIGINT" ? 130 : 143);
-        });
-    };
-    process.on("SIGINT", onSignal);
-    process.on("SIGTERM", onSignal);
-
-    try {
+    return await withManagedSession(async (ctl) => {
         const extraArgs = [...new Set(opts.checks.flatMap((check) => check.extraArgs ?? []))];
-        launchPromise = launchExtension(opts.extDir, opts.timeoutMs, {
-            enableCdp: true,
-            ...(extraArgs.length > 0 ? { extraArgs } : {}),
-        });
-        browser = await launchPromise;
-        launchPromise = null;
-        if (interrupted) {
-            await cleanup();
-            process.exit(130);
-        }
+        const browser = await ctl.trackLaunch(
+            launchExtension(opts.extDir, opts.timeoutMs, {
+                enableCdp: true,
+                ...(extraArgs.length > 0 ? { extraArgs } : {}),
+            }),
+        );
+
+        let closePopupFn: (() => Promise<void>) | null = null;
+        const closeActivePopup = async () => {
+            if (!closePopupFn) return;
+            const close = closePopupFn;
+            closePopupFn = null;
+            await close();
+        };
+        ctl.registerCleanup(closeActivePopup);
 
         const {
             extId,
@@ -168,6 +134,7 @@ export async function runLiveChecks(opts: {
 
             let status: LiveCheckStatus = "passed";
             let detail = "";
+            let resolvedUrl = check.url;
             let error: string | undefined;
 
             const ctx: LiveCheckContext = {
@@ -176,13 +143,17 @@ export async function runLiveChecks(opts: {
                 serviceWorker,
                 extId,
                 timeoutMs: navTimeoutMs,
-                navigate: (url) => navigateLivePage(mainPage, url, navTimeoutMs),
+                navigate: (url) => {
+                    resolvedUrl = url;
+                    return navigateLivePage(mainPage, url, navTimeoutMs);
+                },
                 withToolbarPopup,
             };
 
             try {
                 const verified = await check.run(ctx);
                 detail = verified.detail;
+                if (verified.url) resolvedUrl = verified.url;
             } catch (err) {
                 if (err instanceof InconclusiveError) {
                     status = "inconclusive";
@@ -211,7 +182,7 @@ export async function runLiveChecks(opts: {
             checks.push({
                 name: check.name,
                 kind: check.kind,
-                url: check.url,
+                url: resolvedUrl,
                 status,
                 durationMs: Math.round(performance.now() - startedAt),
                 detail,
@@ -236,9 +207,5 @@ export async function runLiveChecks(opts: {
             checks,
             issues: allExtensionIssues,
         };
-    } finally {
-        process.off("SIGINT", onSignal);
-        process.off("SIGTERM", onSignal);
-        await cleanup();
-    }
+    });
 }

@@ -10,6 +10,7 @@ import {
     resolveTargetUrl,
     type RuntimeIssue,
     waitForSettle,
+    withManagedSession,
 } from "./browser";
 import {
     FIXTURE_WEBSOCKET_HANDLER,
@@ -51,9 +52,11 @@ interface QualityMenuAudit {
 }
 
 const EXPECTED_USAGE_BYTES = 570_000;
+const EXPECTED_DOWNLOAD_BYTES = 200_000;
+const EXPECTED_TOTAL_USAGE_BYTES = EXPECTED_USAGE_BYTES + EXPECTED_DOWNLOAD_BYTES;
 const USAGE_FLUSH_SETTLE_MS = 3_500;
 
-async function pollUntil<T>(
+export async function pollUntil<T>(
     fn: () => Promise<T>,
     predicate: (value: T) => boolean,
     opts: { timeoutMs: number; intervalMs?: number; description: string },
@@ -138,62 +141,8 @@ async function navigateMainPage(
 
 export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Promise<SmokeReport> {
     const suiteStartedAt = performance.now();
-    let server: Bun.Server<undefined> | null = null;
-    let launchPromise: Promise<Awaited<ReturnType<typeof launchExtension>>> | null = null;
-    let browser: Awaited<ReturnType<typeof launchExtension>> | null = null;
-    let closePopupFn: (() => Promise<void>) | null = null;
-    let cleanupPromise: Promise<void> | null = null;
-    let interrupted = false;
-    let signalExitScheduled = false;
-
-    const closeActivePopup = async () => {
-        if (!closePopupFn) return;
-        const close = closePopupFn;
-        closePopupFn = null;
-        await close();
-    };
-
-    const cleanup = (): Promise<void> => {
-        if (cleanupPromise) return cleanupPromise;
-        cleanupPromise = (async () => {
-            await closeActivePopup();
-            if (server) {
-                try {
-                    await server.stop(true);
-                } catch {
-                    // Server already stopped.
-                }
-                server = null;
-            }
-            if (launchPromise) {
-                try {
-                    browser = await launchPromise;
-                } catch {
-                    // launchExtension cleans up its own ephemeral profile on failure.
-                }
-                launchPromise = null;
-            }
-            if (browser) {
-                await browser.close();
-                browser = null;
-            }
-        })();
-        return cleanupPromise;
-    };
-
-    const onSignal = (sig: NodeJS.Signals) => {
-        interrupted = true;
-        if (signalExitScheduled) return;
-        signalExitScheduled = true;
-        void cleanup().finally(() => {
-            process.exit(sig === "SIGINT" ? 130 : 143);
-        });
-    };
-    process.on("SIGINT", onSignal);
-    process.on("SIGTERM", onSignal);
-
-    try {
-        server = Bun.serve({
+    return await withManagedSession(async (ctl) => {
+        const server = Bun.serve({
             hostname: "127.0.0.1",
             port: 0,
             websocket: FIXTURE_WEBSOCKET_HANDLER,
@@ -202,18 +151,27 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 return handleUsageFixtureRequest(req) ?? new Response("Not found", { status: 404 });
             },
         });
+        ctl.registerCleanup(() => server.stop(true));
+
         const serverPort = server.port ?? 0;
         if (!serverPort) {
             throw new Error("Smoke fixture server failed to bind a local port.");
         }
 
-        launchPromise = launchExtension(opts.extDir, opts.timeoutMs, { enableCdp: true });
-        browser = await launchPromise;
-        launchPromise = null;
-        if (interrupted) {
-            await cleanup();
-            process.exit(130);
-        }
+        const browser = await ctl.trackLaunch(
+            launchExtension(opts.extDir, opts.timeoutMs, {
+                enableCdp: true,
+            }),
+        );
+
+        let closePopupFn: (() => Promise<void>) | null = null;
+        const closeActivePopup = async () => {
+            if (!closePopupFn) return;
+            const close = closePopupFn;
+            closePopupFn = null;
+            await close();
+        };
+        ctl.registerCleanup(closeActivePopup);
 
         const {
             extId,
@@ -333,7 +291,59 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 );
             }
 
-            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B recorded for ${origin}, badge "${badgeText}"`;
+            // Browser file download tracking + DownloadDedup + blob: download skip
+            await mainPage.locator("#btn-download").click();
+            await mainPage.waitForFunction(
+                () =>
+                    (document.getElementById("usage-status")?.textContent ?? "").includes(
+                        "Download 200000 triggered",
+                    ),
+                undefined,
+                { timeout: 5_000 },
+            );
+            await pollUntil(
+                () => inspectDb(serviceWorker),
+                (db) => db.todayUsage[origin] === EXPECTED_TOTAL_USAGE_BYTES,
+                {
+                    timeoutMs: 8_000,
+                    description: `todayUsage[${origin}] === ${EXPECTED_TOTAL_USAGE_BYTES} after file download`,
+                },
+            );
+            const downloadBadgeText = await pollUntil(
+                () => getBadgeText(serviceWorker),
+                (text) => text === "770K",
+                {
+                    timeoutMs: 4_000,
+                    description: 'toolbar badge text === "770K" after file download',
+                },
+            );
+
+            const [blobDownload] = await Promise.all([
+                mainPage.waitForEvent("download", { timeout: 5_000 }),
+                mainPage.locator("#btn-blob-download").click(),
+            ]);
+            const blobFailure = await blobDownload.failure();
+            if (blobFailure) {
+                throw new Error(`Expected blob download to complete, failed: ${blobFailure}`);
+            }
+            await mainPage.waitForFunction(
+                () =>
+                    (document.getElementById("usage-status")?.textContent ?? "").includes(
+                        "Blob download 100000 triggered",
+                    ),
+                undefined,
+                { timeout: 5_000 },
+            );
+            await Bun.sleep(1_000);
+
+            const dbAfterBlob = await inspectDb(serviceWorker);
+            if (dbAfterBlob.todayUsage[origin] !== EXPECTED_TOTAL_USAGE_BYTES) {
+                throw new Error(
+                    `Expected exact ${EXPECTED_TOTAL_USAGE_BYTES} bytes after blob download skip, got ${String(dbAfterBlob.todayUsage[origin])}`,
+                );
+            }
+
+            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B + ${EXPECTED_DOWNLOAD_BYTES.toLocaleString("en-US")} B download recorded for ${origin} (blob skipped), badge "${badgeText}" -> "${downloadBadgeText}"`;
         });
 
         await runStep("realtime-call", async () => {
@@ -584,7 +594,10 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 await assertPopupSettles({
                     popupPage,
                     requiredPatterns: [
-                        { label: "embedded YouTube title", pattern: /How does Claude Code/ },
+                        {
+                            label: "embedded YouTube title",
+                            pattern: /How does Claude Code/,
+                        },
                         { label: "1080p Current badge", pattern: /1080p[\s\S]*Current/ },
                         { label: "100.92 MB estimate", pattern: /100\.92 MB/ },
                     ],
@@ -655,8 +668,14 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                     popupPage,
                     requiredPatterns: [
                         { label: "DASH title", pattern: /Generic DASH Shadow Player/ },
-                        { label: "1080p 312 MB (video + audio)", pattern: /1080p[\s\S]*312 MB/ },
-                        { label: "720p 162 MB (video + audio)", pattern: /720p[\s\S]*162 MB/ },
+                        {
+                            label: "1080p 312 MB (video + audio)",
+                            pattern: /1080p[\s\S]*312 MB/,
+                        },
+                        {
+                            label: "720p 162 MB (video + audio)",
+                            pattern: /720p[\s\S]*162 MB/,
+                        },
                     ],
                 });
             });
@@ -688,7 +707,10 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                     popupPage,
                     requireResolutionLabel: false,
                     requiredPatterns: [
-                        { label: "multiple-idle heading", pattern: /Multiple videos detected/ },
+                        {
+                            label: "multiple-idle heading",
+                            pattern: /Multiple videos detected/,
+                        },
                         {
                             label: "multiple-idle prompt body",
                             pattern: /Start playing a video on this page/,
@@ -786,7 +808,10 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 return 'advancedView=true & language="ar" (dir=rtl) persisted across reload';
             } finally {
                 await serviceWorker.evaluate(async () => {
-                    await chrome.storage.sync.set({ language: "en", advancedView: false });
+                    await chrome.storage.sync.set({
+                        language: "en",
+                        advancedView: false,
+                    });
                 });
             }
         });
@@ -898,9 +923,5 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             steps,
             issues: [...issues],
         };
-    } finally {
-        process.off("SIGINT", onSignal);
-        process.off("SIGTERM", onSignal);
-        await cleanup();
-    }
+    });
 }

@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 
 import { readPageSummary } from "../../browser";
 import { formatSiBytes, RELATIVE_TOLERANCE, toSiBytes } from "../shared";
+import { InconclusiveError } from "../types";
 
 export interface PopupFormatRow {
     resolution: number; // 0 for generic "Video"
@@ -94,6 +95,30 @@ export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number):
     const summary = await readPageSummary(popupPage);
     if (summary.hasErrorBoundary) {
         throw new Error("Popup rendered an error boundary.");
+    }
+
+    const errorCard = await popupPage.evaluate(() => {
+        const el = document.querySelector<HTMLElement>("[data-error-code]");
+        if (!el) return null;
+        return {
+            code: el.getAttribute("data-error-code") ?? "unknown",
+            text: (el.innerText || "").replaceAll(/\s+/g, " ").trim(),
+        };
+    });
+    if (errorCard) {
+        const upstreamCodes = new Set([
+            "sign_in_required",
+            "rate_limited",
+            "geo_blocked",
+            "stream_offline",
+            "unavailable",
+            "network_error",
+        ]);
+        const msg = `Popup rendered estimation error card (${errorCard.code}): ${errorCard.text}`;
+        if (upstreamCodes.has(errorCard.code)) {
+            throw new InconclusiveError(msg);
+        }
+        throw new Error(msg);
     }
 
     const text = await popupPage.evaluate(() => {

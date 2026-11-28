@@ -13,6 +13,31 @@ import {
     type Worker,
 } from "playwright-core";
 
+import CONFIG from "../../src/lib/constants";
+
+export const MEDIA_CACHE_PREFIXES: readonly string[] = [...CONFIG.PLATFORMS, "generic"].map(
+    (platform) => `${platform}:`,
+);
+
+export async function readMediaCacheKeys(serviceWorker: Worker): Promise<string[]> {
+    return await serviceWorker.evaluate(async (prefixes: readonly string[]) => {
+        const all = await chrome.storage.local.get(null);
+        return Object.keys(all)
+            .filter((key) => prefixes.some((prefix) => key.startsWith(prefix)))
+            .sort();
+    }, MEDIA_CACHE_PREFIXES);
+}
+
+export async function clearMediaCacheKeys(serviceWorker: Worker): Promise<void> {
+    await serviceWorker.evaluate(async (prefixes: readonly string[]) => {
+        const all = await chrome.storage.local.get(null);
+        const keys = Object.keys(all).filter((key) =>
+            prefixes.some((prefix) => key.startsWith(prefix)),
+        );
+        if (keys.length > 0) await chrome.storage.local.remove(keys);
+    }, MEDIA_CACHE_PREFIXES);
+}
+
 export interface RuntimeIssue {
     source: "page" | "network" | "service-worker";
     level: "error" | "exception";
@@ -166,28 +191,138 @@ export async function waitForSettle(page: Page, timeoutMs = 6000): Promise<boole
     return ready;
 }
 
-export async function readPageSummary(page: Page): Promise<PageSummary> {
-    return await page.evaluate(() => {
-        const root = document.getElementById("root") ?? document.body;
-        const text = (root?.innerText || "").trim();
-        const hasErrorBoundary =
-            root?.querySelector("[data-error-boundary]") !== null ||
-            (text.includes("⚠") &&
-                (text.includes("Something went wrong") ||
-                    text.includes("حدث خطأ") ||
-                    root?.querySelector(".border-red-900, .border-red-400") !== null));
-        return {
-            url: location.href,
-            hash: location.hash,
-            dir: document.documentElement.dir || "ltr",
-            heading: root?.querySelector("h1, h2, h3")?.textContent?.trim() ?? null,
-            textLength: text.length,
-            hasErrorBoundary,
-        };
-    });
+export interface UiReadinessResult extends PageSummary {
+    ready: boolean;
 }
 
-async function getFreePort(): Promise<number> {
+/**
+ * Pure browser-context DOM probe serialized into Chromium `page.evaluate` and
+ * Firefox RDP `evaluateJSAsync`. Must not reference outer variables or imports.
+ */
+export function inspectUiReadiness(): UiReadinessResult {
+    const root = document.getElementById("root") ?? document.body;
+    const text = (root?.innerText || "").trim();
+    const hasErrorBoundary =
+        root?.querySelector("[data-error-boundary]") !== null ||
+        (text.includes("⚠") &&
+            (text.includes("Something went wrong") ||
+                text.includes("حدث خطأ") ||
+                root?.querySelector(".border-red-900, .border-red-400") !== null));
+    const ready = text.length > 0 && !root?.querySelector('[data-slot="skeleton"], .animate-spin');
+    return {
+        url: location.href,
+        hash: location.hash,
+        dir: document.documentElement.dir || "ltr",
+        heading: root?.querySelector("h1, h2, h3")?.textContent?.trim() ?? null,
+        textLength: text.length,
+        ready,
+        hasErrorBoundary,
+    };
+}
+
+export async function readPageSummary(page: Page): Promise<PageSummary> {
+    const { url, hash, dir, heading, textLength, hasErrorBoundary } =
+        await page.evaluate(inspectUiReadiness);
+    return { url, hash, dir, heading, textLength, hasErrorBoundary };
+}
+
+interface ManagedSessionContext {
+    readonly interrupted: boolean;
+    registerCleanup: (fn: () => Promise<void> | void) => void;
+    trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;
+}
+
+/**
+ * Coordinates signal handling (`SIGINT`/`SIGTERM`), in-flight browser launch tracking,
+ * and LIFO resource cleanup for verification runners.
+ */
+export async function withManagedSession<T>(
+    fn: (ctl: ManagedSessionContext) => Promise<T>,
+): Promise<T> {
+    let interrupted = false;
+    let signalExitScheduled = false;
+    let cleanupPromise: Promise<void> | null = null;
+    let pendingLaunch: Promise<{ close: () => Promise<void> }> | null = null;
+    const cleanups: Array<() => Promise<void> | void> = [];
+
+    const runCleanup = (): Promise<void> => {
+        if (cleanupPromise) return cleanupPromise;
+        cleanupPromise = (async () => {
+            if (pendingLaunch) {
+                try {
+                    await pendingLaunch;
+                } catch {
+                    // Launchers clean up their own ephemeral profiles on failure.
+                }
+                pendingLaunch = null;
+            }
+            for (let i = cleanups.length - 1; i >= 0; i--) {
+                try {
+                    await cleanups[i]?.();
+                } catch {
+                    // Best-effort LIFO teardown.
+                }
+            }
+        })();
+        return cleanupPromise;
+    };
+
+    const onSignal = (sig: NodeJS.Signals) => {
+        interrupted = true;
+        if (signalExitScheduled) return;
+        signalExitScheduled = true;
+        void runCleanup().finally(() => {
+            process.exit(sig === "SIGINT" ? 130 : 143);
+        });
+    };
+
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+
+    const ctl: ManagedSessionContext = {
+        get interrupted() {
+            return interrupted;
+        },
+        registerCleanup(cleanupFn) {
+            cleanups.push(cleanupFn);
+        },
+        async trackLaunch<R extends { close: () => Promise<void> }>(
+            promise: Promise<R>,
+        ): Promise<R> {
+            let registered = false;
+            const tracked = promise.then((resource) => {
+                if (!registered) {
+                    registered = true;
+                    cleanups.push(() => resource.close());
+                }
+                return resource;
+            });
+            pendingLaunch = tracked;
+            try {
+                const resource = await tracked;
+                pendingLaunch = null;
+                if (interrupted) {
+                    await runCleanup();
+                    throw new Error("Session interrupted during launch.");
+                }
+                return resource;
+            } catch (err) {
+                pendingLaunch = null;
+                throw err;
+            }
+        },
+    };
+
+    try {
+        return await fn(ctl);
+    } finally {
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+        await runCleanup();
+    }
+}
+
+export async function getFreePort(): Promise<number> {
     return await new Promise((res, rej) => {
         const srv = createServer();
         srv.once("error", rej);
