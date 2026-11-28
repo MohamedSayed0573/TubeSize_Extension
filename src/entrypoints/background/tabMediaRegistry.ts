@@ -187,7 +187,13 @@ export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaR
             }
 
             const frames = embedFrames.get(tabId) ?? new Map<number, string>();
+            frames.delete(frameId);
             frames.set(frameId, url);
+            while (frames.size > maxEntriesPerTab) {
+                const oldestFrameId = frames.keys().next().value;
+                if (oldestFrameId === undefined) break;
+                frames.delete(oldestFrameId);
+            }
             embedFrames.set(tabId, frames);
         },
         async getTabMedia(tabId) {
