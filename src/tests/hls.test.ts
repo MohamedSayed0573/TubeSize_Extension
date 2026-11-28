@@ -422,18 +422,27 @@ describe("estimateGenericHls", () => {
             "audio.m3u8",
         ].join("\n");
 
-        const requestedUrls: string[] = [];
+        const vodVariant = [
+            "#EXTM3U",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+            "#EXTINF:10.0,",
+            "seg0.ts",
+            "#EXT-X-ENDLIST",
+        ].join("\n");
+
         const result = await estimateGenericHls("https://cdn.example.com/videos/master.m3u8", {
             durationSeconds: 100,
             title: "Demo Stream",
             sleep: instantSleep,
             fetch: async (input) => {
-                requestedUrls.push(input.toString());
-                return new Response(master, { status: 200 });
+                const url = input.toString();
+                if (url === "https://cdn.example.com/videos/master.m3u8") {
+                    return new Response(master, { status: 200 });
+                }
+                return new Response(vodVariant, { status: 200 });
             },
         });
 
-        expect(requestedUrls).toEqual(["https://cdn.example.com/videos/master.m3u8"]);
         expect(result).toEqual({
             platform: "generic",
             contentType: "vod",
@@ -514,6 +523,7 @@ describe("estimateGenericHls", () => {
         ].join("\n");
 
         const liveEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8", {
+            durationSeconds: 300,
             sleep: instantSleep,
             fetch: async (input) => {
                 const url = input.toString();

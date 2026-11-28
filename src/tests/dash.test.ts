@@ -110,6 +110,7 @@ describe("estimateGenericDash", () => {
 </MPD>`;
 
         const liveEstimate = await estimateGenericDash("https://cdn.example.com/live.mpd", {
+            durationSeconds: 180,
             sleep: instantSleep,
             fetch: async () => new Response(liveMpd, { status: 200 }),
         });

@@ -43,6 +43,7 @@ interface PopupFormatRow {
     label: string;
     sizeBytes: number;
     rateBytesPerMin?: number;
+    isLive?: boolean;
 }
 
 interface LivePrepareResult {
@@ -87,7 +88,7 @@ const SI_MULTIPLIERS: Record<string, number> = {
 
 const SIZE_UNIT_RE = /\b(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)(?:\/(hour|min))?\b/;
 const FORMAT_ROW_RE =
-    /\b(?:(\d{3,4})p(?:\s+Current)?|(Video))\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)(?!\/)(?:\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)\/(min|hour))?/g;
+    /\b(?:(\d{3,4})p(?:\s+Current)?|(Video))\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)(?:\/(hour|min))?(?:\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)\/(min|hour))?/g;
 const RELATIVE_TOLERANCE = 0.03; // Tight enough to catch SI-vs-IEC (7.4%+) or missing audio, allows 2-decimal SI rounding.
 const ABSOLUTE_FLOOR_BYTES = 50_000;
 
@@ -110,21 +111,27 @@ function parsePopupFormatRows(text: string): PopupFormatRow[] {
         const videoLabel = match[2];
         const sizeVal = Number(match[3]);
         const sizeUnit = match[4] ?? "B";
+        const primaryRateUnit = match[5];
         if (!Number.isFinite(sizeVal) || sizeVal <= 0) continue;
 
+        const primaryBytes = toSiBytes(sizeVal, sizeUnit);
         let rateBytesPerMin: number | undefined;
-        if (match[5] && match[6] && match[7]) {
-            const rateVal = Number(match[5]);
-            const rateBytes = toSiBytes(rateVal, match[6]);
-            rateBytesPerMin = match[7] === "hour" ? rateBytes / 60 : rateBytes;
+        if (match[6] && match[7] && match[8]) {
+            const rateVal = Number(match[6]);
+            const rateBytes = toSiBytes(rateVal, match[7]);
+            rateBytesPerMin = match[8] === "hour" ? rateBytes / 60 : rateBytes;
+        } else if (primaryRateUnit) {
+            rateBytesPerMin = primaryRateUnit === "hour" ? primaryBytes / 60 : primaryBytes;
         }
 
         const resolution = resStr ? Number(resStr) : 0;
+        const isLive = Boolean(primaryRateUnit);
         rows.push({
             resolution,
             label: resStr ? `${resStr}p` : (videoLabel ?? "Video"),
-            sizeBytes: toSiBytes(sizeVal, sizeUnit),
+            sizeBytes: isLive ? 0 : primaryBytes,
             ...(rateBytesPerMin !== undefined ? { rateBytesPerMin } : {}),
+            ...(isLive ? { isLive: true } : {}),
         });
     }
     return rows;
@@ -254,9 +261,14 @@ function parseDashManifestGroundTruth(xml: string): {
     return { durationSeconds, videoBandwidthByRes, maxAudioBandwidth };
 }
 
+const PROBE_TIMEOUT_MS = 10_000;
+
 async function probeDirectHttpSize(url: string): Promise<number | undefined> {
     try {
-        const head = await fetch(url, { method: "HEAD" });
+        const head = await fetch(url, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        });
         if (head.ok) {
             const len = Number(head.headers.get("content-length"));
             if (Number.isFinite(len) && len > 0) return len;
@@ -265,7 +277,10 @@ async function probeDirectHttpSize(url: string): Promise<number | undefined> {
         // Fall through to Range probe.
     }
     try {
-        const range = await fetch(url, { headers: { Range: "bytes=0-0" } });
+        const range = await fetch(url, {
+            headers: { Range: "bytes=0-0" },
+            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        });
         await range.body?.cancel();
         if (range.status === 206) {
             const total = Number(range.headers.get("content-range")?.split("/", 2)[1]);
@@ -320,6 +335,7 @@ async function fetchYoutubeGroundTruth(videoId: string): Promise<{
 } | null> {
     const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
         headers: { "accept-language": "en-US,en;q=0.9" },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const html = await res.text();
@@ -919,11 +935,17 @@ export async function runLiveValidation(opts: {
                                   `Popup settled without any SI size or rate: ${popupText.slice(0, 260)}`,
                               );
                           }
+                          const title = extractPopupTitle(popupText);
+                          const top = rows[0]!;
+                          if (top.isLive) {
+                              const perHour = formatSiBytes((top.rateBytesPerMin ?? 0) * 60);
+                              return {
+                                  detail: `"${title}" · ${top.label} ${perHour}/hour (${rows.length} format(s))`,
+                              };
+                          }
                           if (prepared.videoDurationSeconds) {
                               assertRateMatchesDuration(rows, prepared.videoDurationSeconds);
                           }
-                          const title = extractPopupTitle(popupText);
-                          const top = rows[0]!;
                           if (prepared.directVideoUrl && rows.length === 1) {
                               const httpBytes = await probeDirectHttpSize(prepared.directVideoUrl);
                               if (httpBytes !== undefined) {
@@ -994,7 +1016,7 @@ export async function runLiveValidation(opts: {
                     throw err;
                 }
 
-                await Promise.allSettled(pendingReads);
+                await Promise.race([Promise.allSettled(pendingReads), Bun.sleep(5_000)]);
 
                 const popupText = await withToolbarPopup(
                     async (popupPage) => await waitForRealPopupReady(popupPage, 15_000),

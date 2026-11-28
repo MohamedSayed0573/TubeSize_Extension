@@ -244,7 +244,7 @@ export async function estimateGenericDash(
     }
 
     const durationSeconds = explicitDuration ?? mpdDuration ?? selectedPeriod.duration ?? 0;
-    const isVod = (isStatic && durationSeconds > 0) || explicitDuration !== undefined;
+    const isVod = isStatic && durationSeconds > 0;
     const videos = [...selectedPeriod.videos.values()].toSorted(
         (a, b) => b.resolution - a.resolution,
     );

@@ -68,7 +68,9 @@ export function classifyManifestUrl(
 }
 
 function upsertEntry(entries: ObservedMedia[], entry: ObservedMedia, maxEntriesPerTab: number) {
-    const existingIndex = entries.findIndex((candidate) => candidate.url === entry.url);
+    const existingIndex = entries.findIndex(
+        (candidate) => candidate.frameId === entry.frameId && candidate.url === entry.url,
+    );
     if (existingIndex !== -1) {
         entries.splice(existingIndex, 1);
     }

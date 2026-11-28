@@ -358,16 +358,6 @@ export async function estimateGenericHls(
         sizePerSecondBytes: variant.bandwidth / 8,
     }));
 
-    if (explicitDuration !== undefined) {
-        return {
-            platform: "generic",
-            contentType: "vod",
-            ...titleMeta,
-            durationSeconds: explicitDuration,
-            formats: toVodFormats(liveFormats, explicitDuration),
-        };
-    }
-
     const firstVariantUri = variants.find((variant) => variant.uri)?.uri;
     if (firstVariantUri) {
         try {
@@ -382,19 +372,37 @@ export async function estimateGenericHls(
                 readErrorPrefix: "Error reading media playlist M3U8",
             });
             const mediaManifest = parseM3u8(variantText);
-            const summedDuration = sumSegmentDurations(mediaManifest);
-            if (isVodPlaylist(mediaManifest) && summedDuration > 0) {
+            if (!isVodPlaylist(mediaManifest)) {
+                return {
+                    platform: "generic",
+                    contentType: "live",
+                    ...titleMeta,
+                    formats: liveFormats,
+                };
+            }
+            const duration = explicitDuration ?? sumSegmentDurations(mediaManifest);
+            if (duration > 0) {
                 return {
                     platform: "generic",
                     contentType: "vod",
                     ...titleMeta,
-                    durationSeconds: summedDuration,
-                    formats: toVodFormats(liveFormats, summedDuration),
+                    durationSeconds: duration,
+                    formats: toVodFormats(liveFormats, duration),
                 };
             }
         } catch {
-            // Fall back to live estimate using master playlist bandwidths.
+            // Fall back to explicit duration or live estimate using master playlist bandwidths.
         }
+    }
+
+    if (explicitDuration !== undefined) {
+        return {
+            platform: "generic",
+            contentType: "vod",
+            ...titleMeta,
+            durationSeconds: explicitDuration,
+            formats: toVodFormats(liveFormats, explicitDuration),
+        };
     }
 
     return {
