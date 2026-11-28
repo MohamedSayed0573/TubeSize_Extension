@@ -725,10 +725,65 @@
                     }
                 ],
                 "typescript/no-unsafe-type-assertion": "off",
+                "react/only-export-components": "off",
                 "no-restricted-globals": "off",
-                "no-restricted-imports": "off",
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "react-dom/client",
+                                "message": "Do not hand-roll React DOM roots in tests; use renderApp / renderAppHook from ./render (backed by @testing-library/react)."
+                            },
+                            {
+                                "name": "react",
+                                "importNames": ["act"],
+                                "message": "Import act from ./render (or @testing-library/react) instead of react directly."
+                            },
+                            {
+                                "name": "happy-dom",
+                                "message": "DOM globals are registered once by src/tests/happyDom.ts via @happy-dom/global-registrator; do not import happy-dom in tests."
+                            },
+                            {
+                                "name": "@happy-dom/global-registrator",
+                                "message": "DOM globals are registered once by src/tests/happyDom.ts; do not re-register @happy-dom/global-registrator in tests."
+                            }
+                        ]
+                    }
+                ],
                 "no-restricted-properties": "off",
-                "no-restricted-syntax": "off"
+                "no-restricted-syntax": [
+                    "error",
+                    {
+                        "selector": "FunctionDeclaration[id.name=/^waitFor/]",
+                        "message": "Do not hand-roll waitFor polling helpers in tests; import waitFor from ./render (React tests) or @testing-library/dom (DOM tests)."
+                    },
+                    {
+                        "selector": "VariableDeclarator[id.name=/^waitFor/]",
+                        "message": "Do not hand-roll waitFor polling helpers in tests; import waitFor from ./render (React tests) or @testing-library/dom (DOM tests)."
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/tests/happyDom.ts", "src/tests/setup.ts"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "react-dom/client",
+                                "message": "Do not hand-roll React DOM roots in tests; use renderApp / renderAppHook from ./render (backed by @testing-library/react)."
+                            },
+                            {
+                                "name": "react",
+                                "importNames": ["act"],
+                                "message": "Import act from ./render (or @testing-library/react) instead of react directly."
+                            }
+                        ]
+                    }
+                ]
             }
         },
         {
