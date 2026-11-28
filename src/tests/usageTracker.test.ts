@@ -5,6 +5,7 @@ import { toVideoKey } from "@lib/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, clearDatabaseData, getAllSiteUsage, getAllWatchHistory } from "@/db";
+import { createTabMediaRegistry } from "@/entrypoints/background/tabMediaRegistry";
 import { createUsageIngestion } from "@/entrypoints/background/usageIngestion";
 import {
     type CompletedRequestDetails,
@@ -411,6 +412,33 @@ function stubWebRequestCompleted() {
     };
 }
 
+function stubWebRequestBefore() {
+    const listeners = new Set<
+        (
+            details: chrome.webRequest.OnBeforeRequestDetails,
+        ) => chrome.webRequest.BlockingResponse | undefined
+    >();
+    const addSpy = spyOn(chrome.webRequest.onBeforeRequest, "addListener").mockImplementation(
+        (listener) => {
+            listeners.add(listener);
+        },
+    );
+    const removeSpy = spyOn(chrome.webRequest.onBeforeRequest, "removeListener").mockImplementation(
+        (listener) => {
+            listeners.delete(listener);
+        },
+    );
+    cleanups.push(() => {
+        addSpy.mockRestore();
+        removeSpy.mockRestore();
+    });
+    return {
+        emit: (details: chrome.webRequest.OnBeforeRequestDetails) => {
+            for (const listener of listeners) listener(details);
+        },
+    };
+}
+
 describe("setupTrackUsage", () => {
     test("flushes pending buffered usage immediately when a tab closes", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
@@ -490,5 +518,74 @@ describe("setupTrackUsage", () => {
         });
         await new Promise((resolve) => setTimeout(resolve, 10));
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
+    });
+
+    test("clears tabMediaRegistry on main_frame navigation and attributes embedded sub_frame bytes to watchHistory", async () => {
+        const webRequest = stubWebRequestCompleted();
+        const beforeRequest = stubWebRequestBefore();
+
+        await addVideoMetadata({
+            type: "youtube",
+            mediaId: "bHQqvYy5KYo",
+            title: "Google I/O 2011",
+            channelName: "Google Developers",
+            channelUrl: "https://www.youtube.com/@googledevelopers",
+            thumbnailUrl: "",
+        });
+
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const registry = createTabMediaRegistry({ storage: null });
+        cleanups.push(setupTrackUsage(ingestion, undefined, registry));
+
+        const tab = await fakeBrowser.tabs.create({
+            url: "https://developers.google.com/youtube/iframe_api_reference",
+        });
+        const tabId = tab.id!;
+
+        beforeRequest.emit(
+            makeDetails({
+                tabId,
+                frameId: 7,
+                type: "sub_frame",
+                url: "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1",
+            }),
+        );
+        webRequest.emit(
+            makeDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://cdn.example.com/lesson-1/master.m3u8",
+            }),
+        );
+        webRequest.emit(
+            makeDetails({
+                tabId,
+                frameId: 7,
+                type: "xmlhttprequest",
+                url: "https://rr1---sn-example.googlevideo.com/videoplayback?id=1",
+                initiator: "https://www.youtube.com",
+                responseHeaders: [{ name: "Content-Length", value: "250000" }],
+            }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await ingestion.flush();
+
+        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://developers.google.com")]: 250_000,
+        });
+        expect((await getAllWatchHistory())[0]?.videos).toEqual({
+            [toVideoKey("youtube", "bHQqvYy5KYo")]: 250_000,
+        });
+
+        beforeRequest.emit(
+            makeDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://developers.google.com/next",
+            }),
+        );
+        expect(await registry.getTabMedia(tabId)).toEqual([]);
     });
 });
