@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import {
-    createPageUsageObserver,
-    SITE_USAGE_EVENT,
-    type PageUsageObserverGlobal,
-} from "@lib/pageUsageObserver";
+import { createPageUsageObserver, SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
@@ -92,41 +88,41 @@ describe("relayUsageEvent", () => {
             }),
         );
 
-        const windowTarget = new EventTarget();
         const relay = jest.fn(relayUsageEvent);
-        windowTarget.addEventListener(SITE_USAGE_EVENT, relay);
+        window.addEventListener(SITE_USAGE_EVENT, relay);
+        cleanups.push(() => window.removeEventListener(SITE_USAGE_EVENT, relay));
 
-        const globalObject: PageUsageObserverGlobal = {
-            fetch: async () =>
-                new Response(
-                    new ReadableStream<Uint8Array>({
-                        start(controller) {
-                            controller.enqueue(new Uint8Array(4_096));
-                            controller.close();
-                        },
-                    }),
-                ),
-            Worker: EventTarget as unknown as typeof Worker,
-        };
-        const observer = createPageUsageObserver({
-            globalObject,
-            XMLHttpRequest: class extends EventTarget {
-                send() {}
-            } as unknown as typeof XMLHttpRequest,
-            getBaseURI: () => "https://example.com/",
-            scheduleInterval: () => () => {},
-            windowTarget,
-            documentTarget: Object.assign(new EventTarget(), {
-                visibilityState: "visible" as const,
-            }),
+        const origFetch = globalThis.fetch;
+        globalThis.fetch = (async () =>
+            new Response(
+                new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        controller.enqueue(new Uint8Array(4_096));
+                        controller.close();
+                    },
+                }),
+            )) as unknown as typeof fetch;
+        cleanups.push(() => {
+            globalThis.fetch = origFetch;
         });
+
+        const intervalSpy = jest
+            .spyOn(globalThis, "setInterval")
+            .mockImplementation((() => 0) as unknown as typeof setInterval);
+        const clearSpy = jest.spyOn(globalThis, "clearInterval").mockImplementation(() => {});
+        cleanups.push(() => {
+            intervalSpy.mockRestore();
+            clearSpy.mockRestore();
+        });
+
+        const observer = createPageUsageObserver();
         observer.install();
         cleanups.push(() => observer.dispose());
 
-        await (await globalObject.fetch("https://example.com/stream")).arrayBuffer();
+        await (await globalThis.fetch("https://example.com/stream")).arrayBuffer();
         await new Promise((resolve) => setTimeout(resolve, 10));
 
-        windowTarget.dispatchEvent(new Event("pagehide"));
+        window.dispatchEvent(new Event("pagehide"));
         // No await: the bridge must already have handled the flush when pagehide returns.
         expect(relay).toHaveBeenCalledTimes(1);
 

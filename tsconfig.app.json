@@ -7,6 +7,6 @@
     "exclude": [
         "./src/tests",
         "./src/entrypoints/genericObserver.content.ts",
-        "./src/lib/pageUsageObserver.ts"
+        "./src/lib/pageUsageObserver"
     ]
 }
