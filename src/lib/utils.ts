@@ -42,10 +42,14 @@ export async function fetchAndRetry(
     let lastError: Error | undefined;
     let lastKind: FetchFailureKind = "network";
     let lastStatus: number | undefined;
+    const requestOptions: RequestInit =
+        options.signal !== undefined
+            ? options
+            : { ...options, signal: AbortSignal.timeout(CONFIG.FETCH_HTML_TIMEOUT) };
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-            const response = await fetchFn(url, options);
+            const response = await fetchFn(url, requestOptions);
             if (response.ok) return { success: true, response };
 
             if (response.status >= 400 && response.status < 500) {
@@ -62,10 +66,10 @@ export async function fetchAndRetry(
             lastError = new Error(`Server Error: ${response.status}`);
         } catch (err) {
             const error = err instanceof Error ? err : new Error(String(err));
-            const reasonName = getErrorName(options.signal?.reason);
+            const reasonName = getErrorName(requestOptions.signal?.reason);
             const isTimeout = error.name === "TimeoutError" || reasonName === "TimeoutError";
             const isAborted =
-                isTimeout || options.signal?.aborted === true || error.name === "AbortError";
+                isTimeout || requestOptions.signal?.aborted === true || error.name === "AbortError";
 
             if (isAborted) {
                 return {
