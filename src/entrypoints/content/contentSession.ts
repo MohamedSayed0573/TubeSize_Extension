@@ -1,9 +1,14 @@
+import type { PlatformId } from "@app-types/types";
 import { projectEstimateFormats, requestMediaEstimate } from "@lib/mediaEstimate";
 import { isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
 import { parsePlatformUrl } from "@lib/platformUrl";
 import { getSettings } from "@lib/settings";
 
-import { CONTENT_PLATFORM_HOOKS, type ContentPlatformHooks } from "./platformHooks";
+import {
+    CONTENT_PLATFORM_HOOKS,
+    type ContentPlatformHooks,
+    type PlatformSessionController,
+} from "./platformHooks";
 import { trackResolutionChanges } from "./resolution";
 import { createToaster, unmountToast } from "./toaster/toaster";
 
@@ -23,9 +28,11 @@ export function isSamePageNavigation(previous: URL, next: URL): boolean {
 export function createContentSession(): ContentSession {
     let activeController: AbortController | undefined;
     let activeHooks: ContentPlatformHooks | undefined;
+    let mountedPlatform: PlatformId | undefined;
+    let platformController: PlatformSessionController | undefined;
     let hasNavigated = false;
 
-    const dispose = () => {
+    const resetNavigation = () => {
         activeController?.abort();
         activeController = undefined;
         activeHooks?.onDispose?.();
@@ -33,8 +40,30 @@ export function createContentSession(): ContentSession {
         unmountToast();
     };
 
+    const syncPlatformController = (platform: PlatformId | undefined, url: string) => {
+        if (platform && platform === mountedPlatform) {
+            platformController?.onNavigate?.(url);
+            return;
+        }
+        platformController?.dispose();
+        platformController = undefined;
+        mountedPlatform = platform;
+        if (platform) {
+            platformController = CONTENT_PLATFORM_HOOKS[platform]?.mount?.({
+                isTopFrame: window === window.top,
+            });
+        }
+    };
+
+    const dispose = () => {
+        resetNavigation();
+        platformController?.dispose();
+        platformController = undefined;
+        mountedPlatform = undefined;
+    };
+
     const navigate = async (url = location.href) => {
-        dispose();
+        resetNavigation();
 
         const controller = new AbortController();
         activeController = controller;
@@ -45,6 +74,7 @@ export function createContentSession(): ContentSession {
 
         try {
             const parsed = parsePlatformUrl(url);
+            syncPlatformController(parsed?.platform, url);
             if (parsed?.kind !== "media") return;
 
             const hooks = CONTENT_PLATFORM_HOOKS[parsed.platform];
