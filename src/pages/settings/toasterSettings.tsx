@@ -1,6 +1,7 @@
 import type { SettingsMap } from "@app-types/types";
 import { Slider } from "@components/ui/slider";
 import useSettings from "@hooks/useSettings";
+import CONFIG from "@lib/constants";
 import { cn } from "@lib/utils";
 import { useState } from "react";
 
@@ -69,9 +70,9 @@ export default function ToasterSettings({ settingsState }: { settingsState: Sett
                             if (typeof next === "number")
                                 updateSettings({ toasterThreshold: next });
                         }}
-                        max={1000}
-                        min={200}
-                        step={10}
+                        max={CONFIG.TOASTER_THRESHOLD_MAX}
+                        min={CONFIG.TOASTER_THRESHOLD_MIN}
+                        step={CONFIG.TOASTER_THRESHOLD_STEP}
                         className={cn("w-full", !isToasterEnabled && "cursor-not-allowed")}
                         aria-label={t("settings_toaster_usageLimitAria")}
                         disabled={!isToasterEnabled}
