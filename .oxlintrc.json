@@ -332,6 +332,11 @@
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
                             },
                             {
+                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
+                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
+                            },
+                            {
                                 "regex": "^(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)(?:/|$)",
                                 "message": "Content scripts must stay lightweight and vanilla DOM; do not import React, UI libraries, or heavy dependencies (offload heavy work to background via @/messaging)."
                             },
@@ -345,7 +350,54 @@
             }
         },
         {
-            "files": ["src/entrypoints/content/toaster.ts"],
+            "files": ["src/entrypoints/content/index.ts"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
+                            },
+                            {
+                                "regex": "^@webext-core/messaging(?:/|$)",
+                                "message": "Do not import @webext-core/messaging directly; use the typed context-scoped helpers from @/messaging."
+                            },
+                            {
+                                "regex": "^@wxt-dev/storage(?:/|$)",
+                                "message": "Only dedicated storage-owning modules may import @wxt-dev/storage."
+                            },
+                            {
+                                "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["onBackgroundMessage", "sendTabMessage"],
+                                "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
+                            },
+                            {
+                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["parsePlatformUrl"],
+                                "message": "Keep src/entrypoints/content/index.ts platform-agnostic; register platform features in src/entrypoints/content/platformHooks.ts (CONTENT_PLATFORM_HOOKS) instead of branching on parsePlatformUrl."
+                            },
+                            {
+                                "group": [
+                                    "*",
+                                    "**",
+                                    "!@lib/platformUrl",
+                                    "!wxt/utils/define-content-script",
+                                    "!@/i18n/language",
+                                    "!@/messaging",
+                                    "!./contentSession",
+                                    "!./resolution"
+                                ],
+                                "message": "Keep src/entrypoints/content/index.ts a thin platform-agnostic bootstrap; wire platform features through src/entrypoints/content/platformHooks.ts (CONTENT_PLATFORM_HOOKS) and src/entrypoints/content/contentSession.ts."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/entrypoints/content/toaster/toaster.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -363,6 +415,11 @@
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": ["onBackgroundMessage", "sendTabMessage"],
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
+                            },
+                            {
+                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
+                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
                             },
                             {
                                 "regex": "^(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)(?:/|$)",

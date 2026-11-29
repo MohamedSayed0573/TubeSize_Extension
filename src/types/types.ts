@@ -15,7 +15,7 @@ export type SettingsMap = {
     toasterThreshold: number;
     cacheTTL: number;
     advancedView: boolean;
-    includeAudio: boolean;
+    hoverPreviewEnabled: boolean;
 };
 
 export type AddUsageMessage = {

@@ -18,18 +18,30 @@ const advancedViewItem = storage.defineItem<boolean>("sync:advancedView", {
     fallback: CONFIG.DEFAULT_ADVANCED_VIEW,
 });
 
-const includeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
+const popupIncludeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
     fallback: CONFIG.DEFAULT_INCLUDE_AUDIO,
 });
 
+const hoverPreviewEnabledItem = storage.defineItem<boolean>("sync:hoverPreviewEnabled", {
+    fallback: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
+});
+
+const SETTINGS_ITEMS = [
+    toasterEnabledItem,
+    toasterThresholdItem,
+    cacheTTLItem,
+    advancedViewItem,
+    hoverPreviewEnabledItem,
+] as const;
+
 export async function getSettings(): Promise<SettingsMap> {
-    const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, includeAudio] =
+    const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
         await Promise.all([
             toasterEnabledItem.getValue(),
             toasterThresholdItem.getValue(),
             cacheTTLItem.getValue(),
             advancedViewItem.getValue(),
-            includeAudioItem.getValue(),
+            hoverPreviewEnabledItem.getValue(),
         ]);
 
     return {
@@ -37,7 +49,7 @@ export async function getSettings(): Promise<SettingsMap> {
         toasterThreshold,
         cacheTTL,
         advancedView,
-        includeAudio,
+        hoverPreviewEnabled,
     };
 }
 
@@ -56,9 +68,45 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     if (settings.advancedView !== undefined) {
         updates.push(advancedViewItem.setValue(settings.advancedView));
     }
-    if (settings.includeAudio !== undefined) {
-        updates.push(includeAudioItem.setValue(settings.includeAudio));
+    if (settings.hoverPreviewEnabled !== undefined) {
+        updates.push(hoverPreviewEnabledItem.setValue(settings.hoverPreviewEnabled));
     }
 
     await Promise.all(updates);
+}
+
+export async function getPopupIncludeAudio(): Promise<boolean> {
+    return popupIncludeAudioItem.getValue();
+}
+
+export async function setPopupIncludeAudio(includeAudio: boolean): Promise<void> {
+    await popupIncludeAudioItem.setValue(includeAudio);
+}
+
+export function watchSettings(onChange: (settings: SettingsMap) => void): () => void {
+    let active = true;
+    let version = 0;
+
+    const notify = () => {
+        if (!active) return;
+        const currentVersion = ++version;
+        void (async () => {
+            try {
+                const settings = await getSettings();
+                if (!active || currentVersion !== version) return;
+                onChange(settings);
+            } catch (err) {
+                console.error("Failed to read updated settings", err);
+            }
+        })();
+    };
+
+    const unwatchers = SETTINGS_ITEMS.map((item) => item.watch(notify));
+
+    return () => {
+        active = false;
+        for (const unwatch of unwatchers) {
+            unwatch();
+        }
+    };
 }

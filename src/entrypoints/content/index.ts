@@ -13,12 +13,9 @@ export default defineContentScript({
     allFrames: true,
 
     async main(ctx) {
-        try {
-            await initializeLanguage();
-        } catch (err) {
+        await initializeLanguage().catch((err: unknown) => {
             console.error("[content] Failed to initialize language; using browser default", err);
-        }
-
+        });
         if (ctx.isInvalid) return;
 
         const session = createContentSession();

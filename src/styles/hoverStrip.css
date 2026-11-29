@@ -1,0 +1,100 @@
+:host {
+    all: initial;
+    position: fixed !important;
+    pointer-events: none !important;
+    z-index: 2147483647 !important;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    font-family:
+        system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+.strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    background: rgba(18, 18, 22, 0.96);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 11.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #ef4444;
+    flex-shrink: 0;
+}
+
+.tier {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    line-height: 1.2;
+}
+
+.tier + .tier {
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.tier-label {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.tier-value {
+    font-size: 11px;
+    font-weight: 700;
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+}
+
+.spinner {
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    border: 1.5px solid rgba(56, 189, 248, 0.3);
+    border-top-color: #38bdf8;
+    animation: tubesize-hover-spin 0.7s linear infinite;
+    flex-shrink: 0;
+}
+
+.loading-text {
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 500;
+}
+
+.note {
+    color: rgba(255, 255, 255, 0.72);
+    font-weight: 500;
+}
+
+@keyframes tubesize-hover-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner {
+        animation: none;
+    }
+}

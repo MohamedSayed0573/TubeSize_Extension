@@ -1,5 +1,7 @@
 import { fetchAndRetry, type FetchFailure, type FetchLike } from "@lib/utils";
 
+import type { MessageKey } from "@/i18n/t";
+
 const MEDIA_ESTIMATE_ERROR_CODES = [
     "stream_offline",
     "sign_in_required",
@@ -15,6 +17,30 @@ const MEDIA_ESTIMATE_ERROR_CODES = [
 ] as const;
 
 export type MediaEstimateErrorCode = (typeof MEDIA_ESTIMATE_ERROR_CODES)[number];
+
+export const MEDIA_ESTIMATE_ERROR_TITLE_KEYS: Readonly<Record<MediaEstimateErrorCode, MessageKey>> =
+    {
+        stream_offline: "popup_error_streamOffline_title",
+        sign_in_required: "popup_error_signInRequired_title",
+        members_only: "popup_error_membersOnly_title",
+        geo_blocked: "popup_error_geoBlocked_title",
+        restricted_content: "popup_error_restrictedContent_title",
+        unavailable: "popup_error_unavailable_title",
+        rate_limited: "popup_error_rateLimited_title",
+        network_error: "popup_error_networkError_title",
+        no_formats: "popup_error_noFormats_title",
+        unsupported_url: "popup_error_unsupportedUrl_title",
+        unknown: "popup_error_unknown_title",
+    };
+
+export const HOVER_PREVIEW_VISIBLE_ERROR_CODES: ReadonlySet<MediaEstimateErrorCode> = new Set([
+    "members_only",
+    "sign_in_required",
+    "geo_blocked",
+    "restricted_content",
+    "unavailable",
+    "stream_offline",
+]);
 
 const ERROR_CODE_SET: ReadonlySet<string> = new Set(MEDIA_ESTIMATE_ERROR_CODES);
 

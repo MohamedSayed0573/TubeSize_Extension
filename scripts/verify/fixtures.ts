@@ -793,7 +793,116 @@ function buildYoutubeHtml(opts: {
       window.dispatchEvent(new Event("yt-navigate-finish"));
     };
   </script>`
-        : "<p>YouTube Home Fixture (no video running)</p>";
+        : `
+  <style>
+    body { margin: 0; background: #0f0f0f; color: #f1f1f1; font-family: system-ui, -apple-system, sans-serif; }
+    .yt-masthead { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: rgba(15, 15, 15, 0.96); border-bottom: 1px solid #272727; display: flex; align-items: center; padding: 0 20px; z-index: 100; }
+    .yt-home-shell { padding: 112px 24px 320px; display: grid; grid-template-columns: repeat(3, 320px); gap: 24px; }
+    ytd-rich-item-renderer, yt-lockup-view-model, ytd-reel-item-renderer, ytd-compact-video-renderer { display: block; }
+    .card-thumb { display: block; width: 320px; height: 180px; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, #1b2838 0%, #2a3f5f 55%, #16202c 100%); position: relative; }
+    .card-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.05; }
+    .card-title { display: block; margin-top: 10px; color: #f1f1f1; text-decoration: none; font-size: 14px; font-weight: 600; line-height: 1.35; }
+    .card-channel { display: inline-block; margin-top: 4px; color: #aaa; text-decoration: none; font-size: 12px; }
+    .top-flip-slot { position: fixed; top: 12px; right: 240px; z-index: 120; width: 220px; }
+    .top-flip-slot .card-thumb { width: 220px; height: 124px; }
+    .sidebar-slot { position: fixed; top: 112px; right: 8px; width: 168px; }
+    .sidebar-slot .card-thumb { width: 168px; height: 94px; }
+    ytd-video-preview { position: fixed; z-index: 200; background: rgba(20, 20, 24, 0.85); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; }
+  </style>
+  <header class="yt-masthead">
+    <span>YouTube Home Fixture (no video running)</span>
+  </header>
+  <main class="yt-home-shell">
+    <ytd-rich-item-renderer data-testid="card-vod-legacy">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/watch?v=I82j7AzMU80">
+          <img src="https://i.ytimg.com/vi/I82j7AzMU80/hqdefault.jpg" alt="VOD Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title-link" class="card-title" href="/watch?v=I82j7AzMU80">YouTube 4K Sample Video</a>
+      <a class="card-channel" href="/@samplecreator">Sample Creator</a>
+    </ytd-rich-item-renderer>
+
+    <yt-lockup-view-model data-testid="card-live-lockup">
+      <yt-thumbnail-view-model>
+        <a class="yt-lockup-view-model__content-image card-thumb" href="/live/feSFplc7tMY">
+          <img src="https://i.ytimg.com/vi/feSFplc7tMY/hqdefault.jpg" alt="Live Thumbnail" />
+        </a>
+      </yt-thumbnail-view-model>
+      <a class="yt-lockup-metadata-view-model__title card-title" href="/live/feSFplc7tMY">Live Stream Broadcast</a>
+      <a class="card-channel" href="/@thinkplanes">Think Planes</a>
+    </yt-lockup-view-model>
+
+    <ytd-rich-item-renderer data-testid="card-members-only">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/watch?v=MembersOnly">
+          <img src="https://i.ytimg.com/vi/MembersOnly/hqdefault.jpg" alt="Members Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title-link" class="card-title" href="/watch?v=MembersOnly">Exclusive Members Breakdown</a>
+      <a class="card-channel" href="/@memberschannel">Members Channel</a>
+    </ytd-rich-item-renderer>
+
+    <ytd-reel-item-renderer data-testid="card-shorts">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/shorts/I82j7AzMU80">
+          <img src="https://i.ytimg.com/vi/I82j7AzMU80/hqdefault.jpg" alt="Shorts Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title-link" class="card-title" href="/shorts/I82j7AzMU80">Quick Short Clip</a>
+    </ytd-reel-item-renderer>
+
+    <ytd-rich-item-renderer data-testid="card-mix">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/watch?v=I82j7AzMU80&list=RD12345">
+          <img src="https://i.ytimg.com/vi/I82j7AzMU80/hqdefault.jpg" alt="Mix Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title-link" class="card-title" href="/watch?v=I82j7AzMU80&list=RD12345">Mix - Coding Music</a>
+    </ytd-rich-item-renderer>
+  </main>
+
+  <div class="top-flip-slot">
+    <ytd-rich-item-renderer data-testid="card-top-flip">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/watch?v=I82j7AzMU80">
+          <img src="https://i.ytimg.com/vi/I82j7AzMU80/hqdefault.jpg" alt="Top Flip Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title-link" class="card-title" href="/watch?v=I82j7AzMU80">Top Edge Flip Video</a>
+    </ytd-rich-item-renderer>
+  </div>
+
+  <div class="sidebar-slot">
+    <ytd-compact-video-renderer data-testid="card-narrow-sidebar">
+      <ytd-thumbnail>
+        <a id="thumbnail" class="card-thumb" href="/watch?v=I82j7AzMU80">
+          <img src="https://i.ytimg.com/vi/I82j7AzMU80/hqdefault.jpg" alt="Sidebar Thumbnail" />
+        </a>
+      </ytd-thumbnail>
+      <a id="video-title" class="card-title" href="/watch?v=I82j7AzMU80">Sidebar Recommendation</a>
+    </ytd-compact-video-renderer>
+  </div>
+
+  <script>
+    window.__tsMountVideoPreview = (selector) => {
+      document.querySelector("ytd-video-preview")?.remove();
+      const target = document.querySelector(selector);
+      if (!target) return false;
+      const rect = target.getBoundingClientRect();
+      const preview = document.createElement("ytd-video-preview");
+      preview.style.left = rect.left + "px";
+      preview.style.top = rect.top + "px";
+      preview.style.width = rect.width + "px";
+      preview.style.height = rect.height + "px";
+      preview.textContent = "Inline preview playing";
+      document.body.append(preview);
+      return true;
+    };
+    window.__tsUnmountVideoPreview = () => {
+      document.querySelector("ytd-video-preview")?.remove();
+    };
+  </script>`;
 
     return `<!doctype html>
 <html lang="en">
@@ -1273,6 +1382,26 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 contentType: "text/html; charset=utf-8",
                 headers: { "cache-control": "no-store" },
                 body: buildYoutubeEmbedHtml(mediaId),
+            });
+        }
+
+        if (mediaId === "MembersOnly") {
+            const membersOnlyJson = JSON.stringify({
+                playabilityStatus: {
+                    status: "UNPLAYABLE",
+                    reason: "Join this channel to get access to members-only content",
+                },
+                videoDetails: { videoId: "MembersOnly" },
+            });
+            return await route.fulfill({
+                status: 200,
+                contentType: "text/html; charset=utf-8",
+                headers: { "cache-control": "no-store" },
+                body: buildYoutubeHtml({
+                    title: "YouTube Members Only Fixture",
+                    playerJson: membersOnlyJson,
+                    isWatchPage: true,
+                }),
             });
         }
 

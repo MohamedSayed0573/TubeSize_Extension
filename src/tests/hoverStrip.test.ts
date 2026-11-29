@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import {
+    computeHoverStripPosition,
+    renderHoverStrip,
+    unmountHoverStrip,
+} from "@/entrypoints/content/hoverPreview/hoverStrip";
+import { setLanguage } from "@/i18n/language";
+
+function makeAnchorRect(rect: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}): DOMRect {
+    return {
+        x: rect.left,
+        y: rect.top,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+        toJSON: () => ({}),
+    };
+}
+
+function getHoverHost(): HTMLDivElement | null {
+    return document.querySelector<HTMLDivElement>("#TubeSize-Hover-Host");
+}
+
+beforeEach(async () => {
+    await setLanguage("en");
+});
+
+afterEach(async () => {
+    unmountHoverStrip();
+    await setLanguage("en");
+});
+
+describe("computeHoverStripPosition", () => {
+    const stripSize = { width: 240, height: 32 };
+    const viewport = { width: 1280, height: 720 };
+
+    test("places the strip 6px above and horizontally centered on the anchor by default", () => {
+        const pos = computeHoverStripPosition(
+            { top: 200, bottom: 380, left: 400, width: 320 },
+            stripSize,
+            viewport,
+        );
+
+        expect(pos).toEqual({
+            top: 162,
+            left: 440,
+            placement: "above",
+        });
+    });
+
+    test("flips 6px below the anchor when placing above would intrude into the 64px YouTube header", () => {
+        const pos = computeHoverStripPosition(
+            { top: 70, bottom: 250, left: 300, width: 320 },
+            stripSize,
+            viewport,
+        );
+
+        expect(pos).toEqual({
+            top: 256,
+            left: 340,
+            placement: "below",
+        });
+    });
+
+    test("clamps left and right edges inside the 8px viewport margin", () => {
+        const nearLeft = computeHoverStripPosition(
+            { top: 200, bottom: 380, left: 0, width: 100 },
+            stripSize,
+            viewport,
+        );
+        expect(nearLeft.left).toBe(8);
+
+        const nearRight = computeHoverStripPosition(
+            { top: 200, bottom: 380, left: 1150, width: 120 },
+            stripSize,
+            viewport,
+        );
+        expect(nearRight.left).toBe(1280 - 240 - 8);
+    });
+
+    test("keeps flipped placement below the 64px YouTube header when anchor is scrolled behind the masthead", () => {
+        const pos = computeHoverStripPosition(
+            { top: -170, bottom: 10, left: 400, width: 320 },
+            stripSize,
+            viewport,
+        );
+
+        expect(pos).toEqual({
+            top: 64,
+            left: 440,
+            placement: "below",
+        });
+    });
+});
+
+describe("renderHoverStrip and unmountHoverStrip", () => {
+    test("renders loading, ready (VOD and Live), and note states inside an open Shadow DOM and reuses the host and style node", () => {
+        const anchorRect = makeAnchorRect({ left: 300, top: 220, width: 320, height: 180 });
+
+        renderHoverStrip({ kind: "loading" }, anchorRect);
+        const host = getHoverHost();
+        expect(host).not.toBeNull();
+        expect(host?.style.position).toBe("fixed");
+        expect(host?.style.pointerEvents).toBe("none");
+        expect(host?.style.zIndex).toBe("2147483647");
+        expect(host?.style.left).toMatch(/^\d+(\.\d+)?px$/);
+        expect(host?.style.top).toMatch(/^\d+(\.\d+)?px$/);
+
+        const shadowRoot = host?.shadowRoot;
+        expect(shadowRoot).not.toBeNull();
+        const initialStyle = shadowRoot?.querySelector("style");
+        expect(initialStyle?.textContent).toContain("#38bdf8");
+        expect(initialStyle?.textContent).not.toContain("#ff4b2b");
+        expect(shadowRoot?.querySelector(".spinner")).not.toBeNull();
+        expect(shadowRoot?.querySelector(".strip")?.textContent).toContain("Estimating");
+
+        renderHoverStrip(
+            {
+                kind: "ready",
+                isLive: false,
+                tiers: [
+                    { label: "1080p", value: "180 MB" },
+                    { label: "720p", value: "90 MB" },
+                ],
+            },
+            anchorRect,
+        );
+        expect(getHoverHost()).toBe(host);
+        expect(shadowRoot?.querySelectorAll("style")).toHaveLength(1);
+        expect(shadowRoot?.querySelector("style")).toBe(initialStyle);
+        expect(shadowRoot?.querySelector(".live-dot")).toBeNull();
+
+        const tiers = [...(shadowRoot?.querySelectorAll(".tier") ?? [])];
+        expect(tiers).toHaveLength(2);
+        expect(tiers[0]?.querySelector(".tier-label")?.textContent).toBe("1080p");
+        expect(tiers[0]?.querySelector(".tier-value")?.textContent).toBe("180 MB");
+        expect(tiers[0]?.querySelector(".tier-value")?.getAttribute("dir")).toBe("ltr");
+        expect(tiers[1]?.querySelector(".tier-label")?.textContent).toBe("720p");
+        expect(tiers[1]?.querySelector(".tier-value")?.textContent).toBe("90 MB");
+
+        renderHoverStrip(
+            {
+                kind: "ready",
+                isLive: true,
+                tiers: [{ label: "1080p", value: "1.8 GB/hour" }],
+            },
+            anchorRect,
+        );
+        expect(shadowRoot?.querySelector(".live-dot")).not.toBeNull();
+        expect(shadowRoot?.querySelector(".tier-value")?.textContent).toBe("1.8 GB/hour");
+
+        renderHoverStrip({ kind: "note", text: "Members-only content" }, anchorRect);
+        expect(shadowRoot?.querySelector(".note")?.textContent).toBe("Members-only content");
+        expect(shadowRoot?.querySelector(".tier")).toBeNull();
+
+        unmountHoverStrip();
+        expect(getHoverHost()).toBeNull();
+    });
+
+    test("applies RTL direction for Arabic while keeping numeric tier values LTR", async () => {
+        await setLanguage("ar");
+
+        renderHoverStrip(
+            {
+                kind: "ready",
+                isLive: false,
+                tiers: [{ label: "1080p", value: "180 MB" }],
+            },
+            makeAnchorRect({ left: 300, top: 220, width: 320, height: 180 }),
+        );
+
+        const shadowRoot = getHoverHost()?.shadowRoot;
+        const strip = shadowRoot?.querySelector(".strip");
+        expect(strip?.getAttribute("lang")).toBe("ar");
+        expect(strip?.getAttribute("dir")).toBe("rtl");
+        expect(strip?.querySelector(".tier-value")?.getAttribute("dir")).toBe("ltr");
+    });
+
+    test("clamps horizontal position using documentElement.clientWidth to clear the vertical scrollbar", () => {
+        const originalClientWidth = Object.getOwnPropertyDescriptor(
+            document.documentElement,
+            "clientWidth",
+        );
+        const originalInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+
+        Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
+        Object.defineProperty(document.documentElement, "clientWidth", {
+            value: 1265,
+            configurable: true,
+        });
+
+        try {
+            renderHoverStrip(
+                {
+                    kind: "ready",
+                    isLive: false,
+                    tiers: [{ label: "1080p", value: "180 MB" }],
+                },
+                makeAnchorRect({ left: 1120, top: 220, width: 140, height: 80 }),
+            );
+
+            // Default fallback strip width in Happy DOM is 240px -> maxLeft = 1265 - 240 - 8 = 1017
+            expect(getHoverHost()?.style.left).toBe("1017px");
+        } finally {
+            if (originalClientWidth) {
+                Object.defineProperty(document.documentElement, "clientWidth", originalClientWidth);
+            } else {
+                Reflect.deleteProperty(document.documentElement, "clientWidth");
+            }
+            if (originalInnerWidth) {
+                Object.defineProperty(window, "innerWidth", originalInnerWidth);
+            }
+        }
+    });
+});

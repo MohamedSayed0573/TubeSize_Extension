@@ -2,9 +2,15 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import useSettings from "@hooks/useSettings";
-import { getSettings, saveSettings } from "@lib/settings";
+import {
+    getPopupIncludeAudio,
+    getSettings,
+    saveSettings,
+    setPopupIncludeAudio,
+} from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
+import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -20,6 +26,12 @@ function AdvancedViewSettingsHarness() {
     const { query } = useSettings();
     if (!query.data) return null;
     return <AdvancedViewSettings settingsState={query.data} />;
+}
+
+function HoverPreviewSettingsHarness() {
+    const { query } = useSettings();
+    if (!query.data) return null;
+    return <HoverPreviewSettings settingsState={query.data} />;
 }
 
 const vodEstimateWithAudio: MediaEstimate = {
@@ -127,8 +139,35 @@ describe("settings and popup switches", () => {
         });
     });
 
+    test("clicking hoverPreviewToggle label toggles and persists hoverPreviewEnabled", async () => {
+        const { container, queryClient, user } = renderApp(<HoverPreviewSettingsHarness />, {
+            providers: "query",
+            retry: false,
+        });
+
+        const switchEl = await screen.findByRole("switch");
+        const label = container.querySelector<HTMLLabelElement>('label[for="hoverPreviewToggle"]');
+        expect(label).not.toBeNull();
+        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+
+        await user.click(label!);
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).hoverPreviewEnabled).toBe(false);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+
+        await user.click(label!);
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).hoverPreviewEnabled).toBe(true);
+            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        });
+    });
+
     test("clicking includeAudioToggle label toggles, persists includeAudio, and updates displayed sizes", async () => {
-        await saveSettings({ advancedView: true, includeAudio: true });
+        await saveSettings({ advancedView: true });
+        await setPopupIncludeAudio(true);
 
         const { container, queryClient, user } = renderApp(
             <FormatView estimate={vodEstimateWithAudio} />,
@@ -144,7 +183,7 @@ describe("settings and popup switches", () => {
         await user.click(label!);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).includeAudio).toBe(false);
+            expect(await getPopupIncludeAudio()).toBe(false);
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
         expect(screen.getByText(/60 MB/)).toBeDefined();
@@ -152,7 +191,7 @@ describe("settings and popup switches", () => {
         await user.click(label!);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).includeAudio).toBe(true);
+            expect(await getPopupIncludeAudio()).toBe(true);
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
         expect(screen.getByText(/100 MB/)).toBeDefined();

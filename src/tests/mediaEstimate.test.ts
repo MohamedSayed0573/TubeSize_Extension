@@ -4,9 +4,11 @@ import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.t
 import type { EstimateMediaMessage } from "@app-types/types";
 import {
     formatEstimateHeader,
+    HOVER_PREVIEW_RESOLUTIONS,
     projectEstimateFormats,
     requestGenericMediaEstimate,
     requestMediaEstimate,
+    selectHoverPreviewFormats,
 } from "@lib/mediaEstimate";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
@@ -302,6 +304,97 @@ describe("projectEstimateFormats", () => {
                 sizePerSecondBytes: 650_000,
             },
         ]);
+    });
+});
+
+describe("selectHoverPreviewFormats", () => {
+    const FOUR_K_VOD: VodMediaEstimate = {
+        ...SAMPLE_YOUTUBE_VOD,
+        formats: [2160, 1440, 1080, 720, 480, 360, 240, 144].map((resolution, idx) => ({
+            kind: "vod" as const,
+            formatId: 300 + idx,
+            resolution,
+            sizeBytes: resolution * 10_000,
+            sizePerSecondBytes: resolution * 100,
+            codec: "vp9",
+            fps: 30,
+        })),
+    };
+
+    test("picks [1080, 720, 480, 360] in descending order from a 4K VOD", () => {
+        const selected = selectHoverPreviewFormats(FOUR_K_VOD);
+        expect(selected.map((format) => format.resolution)).toEqual([...HOVER_PREVIEW_RESOLUTIONS]);
+        expect(selected[0]).toMatchObject({
+            kind: "vod",
+            resolution: 1080,
+            sizeBytes: 1080 * 10_000 + 500_000,
+            sizePerSecondBytes: 1080 * 100 + 500,
+        });
+    });
+
+    test("picks the matching subset in descending order when only partial target resolutions exist", () => {
+        const partialEstimate: VodMediaEstimate = {
+            ...SAMPLE_YOUTUBE_VOD,
+            formats: [360, 1440, 720, 144].map((resolution) => ({
+                kind: "vod" as const,
+                resolution,
+                sizeBytes: resolution * 10_000,
+                sizePerSecondBytes: resolution * 100,
+            })),
+        };
+
+        const selected = selectHoverPreviewFormats(partialEstimate);
+        expect(selected.map((format) => format.resolution)).toEqual([720, 360]);
+    });
+
+    test("falls back to the first up-to-4 projected formats when none of the target resolutions exist", () => {
+        const lowResEstimate: VodMediaEstimate = {
+            ...SAMPLE_YOUTUBE_VOD,
+            formats: [240, 144].map((resolution) => ({
+                kind: "vod" as const,
+                resolution,
+                sizeBytes: resolution * 10_000,
+                sizePerSecondBytes: resolution * 100,
+            })),
+        };
+        expect(
+            selectHoverPreviewFormats(lowResEstimate).map((format) => format.resolution),
+        ).toEqual([240, 144]);
+
+        const manyNonStandardEstimate: VodMediaEstimate = {
+            ...SAMPLE_YOUTUBE_VOD,
+            formats: [2160, 1440, 240, 144, 90].map((resolution) => ({
+                kind: "vod" as const,
+                resolution,
+                sizeBytes: resolution * 10_000,
+                sizePerSecondBytes: resolution * 100,
+            })),
+        };
+        expect(
+            selectHoverPreviewFormats(manyNonStandardEstimate).map((format) => format.resolution),
+        ).toEqual([2160, 1440, 240, 144]);
+    });
+
+    test("projects live stream formats and includes audio for hover previews", () => {
+        const liveEstimate: LiveMediaEstimate = {
+            ...SAMPLE_YOUTUBE_LIVE,
+            formats: [1440, 1080, 720, 480, 360, 240].map((resolution, idx) => ({
+                kind: "live" as const,
+                formatId: 400 + idx,
+                resolution,
+                sizePerSecondBytes: resolution * 10,
+                codec: "vp9",
+                fps: 60,
+            })),
+        };
+
+        const liveWithAudio = selectHoverPreviewFormats(liveEstimate);
+        expect(liveWithAudio.map((format) => format.resolution)).toEqual([1080, 720, 480, 360]);
+        expect(liveWithAudio[0]).toMatchObject({
+            kind: "live",
+            resolution: 1080,
+            sizePerSecondBytes: 10_800 + 1000,
+        });
     });
 });
 
