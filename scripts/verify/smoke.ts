@@ -4,8 +4,10 @@ import { join } from "node:path";
 import type { Page, Worker } from "playwright-core";
 
 import {
+    clearMediaCacheKeys,
     launchExtension,
     openToolbarPopup,
+    readMediaCacheKeys,
     readPageSummary,
     resolveTargetUrl,
     type RuntimeIssue,
@@ -523,6 +525,197 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             });
 
             return `toaster triggered & dismissed, quality badges (${menuAudit.badges["1080p"]} @ 1080p, skipped Premium & Auto), popup settled`;
+        });
+
+        await runStep("youtube-hover-preview", async () => {
+            await clearMediaCacheKeys(serviceWorker);
+            await serviceWorker.evaluate(async () => {
+                await chrome.storage.sync.set({
+                    language: "en",
+                    hoverPreviewEnabled: true,
+                    includeAudio: true,
+                });
+            });
+
+            try {
+                const target = resolveFixtureTarget("fixture:youtube-home", serverPort);
+                await navigateMainPage(mainPage, target);
+
+                const hoverHost = mainPage.locator("#TubeSize-Hover-Host");
+                const vodThumb = mainPage.locator('[data-testid="card-vod-legacy"] #thumbnail');
+                const vodTitle = mainPage.locator(
+                    '[data-testid="card-vod-legacy"] #video-title-link',
+                );
+                const liveThumb = mainPage.locator(
+                    '[data-testid="card-live-lockup"] .yt-lockup-view-model__content-image',
+                );
+                const membersThumb = mainPage.locator(
+                    '[data-testid="card-members-only"] #thumbnail',
+                );
+                const shortsThumb = mainPage.locator('[data-testid="card-shorts"] #thumbnail');
+                const mixThumb = mainPage.locator('[data-testid="card-mix"] #thumbnail');
+                const topFlipThumb = mainPage.locator('[data-testid="card-top-flip"] #thumbnail');
+                const sidebarThumb = mainPage.locator(
+                    '[data-testid="card-narrow-sidebar"] #thumbnail',
+                );
+
+                // Quick hover (<800ms) must not show strip or populate cache.
+                await vodThumb.hover();
+                await Bun.sleep(250);
+                await mainPage.mouse.move(10, 10);
+                await Bun.sleep(650);
+                if ((await hoverHost.count()) > 0) {
+                    throw new Error("Hover strip appeared after a short (<800ms) hover.");
+                }
+                const cacheKeysAfterShort = await readMediaCacheKeys(serviceWorker);
+                if (cacheKeysAfterShort.includes("youtube:I82j7AzMU80")) {
+                    throw new Error("Short hover (<800ms) unexpectedly populated mediaCache.");
+                }
+
+                // 800ms+ hover on uncached legacy VOD card shows 1080p/720p/480p/360p above thumbnail.
+                await vodThumb.hover();
+                await hoverHost
+                    .locator(".tier")
+                    .first()
+                    .waitFor({ state: "visible", timeout: 5_000 });
+                const vodAudit = await mainPage.evaluate(() => {
+                    const host = document.querySelector<HTMLElement>("#TubeSize-Hover-Host");
+                    const strip = host?.shadowRoot?.querySelector<HTMLElement>(".strip");
+                    const labels = Array.from(
+                        host?.shadowRoot?.querySelectorAll(".tier-label") ?? [],
+                    ).map((el) => el.textContent?.trim() ?? "");
+                    const values = Array.from(
+                        host?.shadowRoot?.querySelectorAll(".tier-value") ?? [],
+                    ).map((el) => el.textContent?.trim() ?? "");
+                    return {
+                        placement: strip?.dataset.placement ?? null,
+                        labels,
+                        values,
+                    };
+                });
+                if (
+                    vodAudit.placement !== "above" ||
+                    vodAudit.labels.join(",") !== "1080p,720p,480p,360p"
+                ) {
+                    throw new Error(`Unexpected VOD hover strip: ${JSON.stringify(vodAudit)}`);
+                }
+
+                // Simulated ytd-video-preview overlay must keep strip alive while pointer stays inside.
+                await mainPage.evaluate(() => {
+                    const mount: unknown = Reflect.get(window, "__tsMountVideoPreview");
+                    if (typeof mount === "function") {
+                        mount('[data-testid="card-vod-legacy"] #thumbnail');
+                    }
+                });
+                const vodBox = await vodThumb.boundingBox();
+                if (!vodBox) throw new Error("Missing VOD thumbnail bounding box.");
+                await mainPage.mouse.move(
+                    vodBox.x + vodBox.width / 2,
+                    vodBox.y + vodBox.height / 2,
+                );
+                await Bun.sleep(120);
+                if ((await hoverHost.count()) === 0) {
+                    throw new Error(
+                        "Hover strip vanished when ytd-video-preview covered thumbnail.",
+                    );
+                }
+                await mainPage.evaluate(() => {
+                    const unmount: unknown = Reflect.get(window, "__tsUnmountVideoPreview");
+                    if (typeof unmount === "function") {
+                        unmount();
+                    }
+                });
+
+                // Escape dismisses strip immediately.
+                await mainPage.keyboard.press("Escape");
+                await hoverHost.waitFor({ state: "detached", timeout: 2_000 });
+
+                // Title hover on cached VOD anchors above thumbnail.
+                await vodTitle.hover();
+                await hoverHost
+                    .locator(".tier")
+                    .first()
+                    .waitFor({ state: "visible", timeout: 3_000 });
+                await mainPage.mouse.move(10, 10);
+                await hoverHost.waitFor({ state: "detached", timeout: 2_000 });
+
+                // Live lockup card shows live dot and /hour rates.
+                await liveThumb.hover();
+                await hoverHost.locator(".live-dot").waitFor({ state: "visible", timeout: 5_000 });
+                const liveText = (await hoverHost.locator(".strip").innerText()).trim();
+                if (!/\/hour\b/.test(liveText)) {
+                    throw new Error(`Expected /hour rate on Live hover strip, got ${liveText}`);
+                }
+                await mainPage.mouse.move(10, 10);
+                await hoverHost.waitFor({ state: "detached", timeout: 2_000 });
+
+                // Members-only card shows muted restriction note.
+                await membersThumb.hover();
+                await hoverHost.locator(".note").waitFor({ state: "visible", timeout: 5_000 });
+                const noteText = (await hoverHost.locator(".note").innerText()).trim();
+                if (!/Members-only/i.test(noteText)) {
+                    throw new Error(`Expected Members-only note, got ${JSON.stringify(noteText)}`);
+                }
+                await mainPage.mouse.move(10, 10);
+                await hoverHost.waitFor({ state: "detached", timeout: 2_000 });
+
+                // Shorts and Mix (list=) cards must never show the strip.
+                await shortsThumb.hover();
+                await Bun.sleep(950);
+                if ((await hoverHost.count()) > 0) {
+                    throw new Error("Hover strip unexpectedly appeared on Shorts card.");
+                }
+                await mixThumb.hover();
+                await Bun.sleep(950);
+                if ((await hoverHost.count()) > 0) {
+                    throw new Error("Hover strip unexpectedly appeared on Mix (list=) card.");
+                }
+
+                // Top-edge card flips below header; narrow sidebar card clamps inside right edge.
+                await topFlipThumb.hover();
+                await hoverHost
+                    .locator(".tier")
+                    .first()
+                    .waitFor({ state: "visible", timeout: 3_000 });
+                const flipPlacement = await mainPage.evaluate(
+                    () =>
+                        document
+                            .querySelector("#TubeSize-Hover-Host")
+                            ?.shadowRoot?.querySelector<HTMLElement>(".strip")?.dataset.placement ??
+                        null,
+                );
+                if (flipPlacement !== "below") {
+                    throw new Error(
+                        `Expected top-edge card to flip below, got ${String(flipPlacement)}`,
+                    );
+                }
+
+                await sidebarThumb.hover();
+                await hoverHost
+                    .locator(".tier")
+                    .first()
+                    .waitFor({ state: "visible", timeout: 3_000 });
+                const clampedOk = await mainPage.evaluate(() => {
+                    const host = document.querySelector<HTMLElement>("#TubeSize-Hover-Host");
+                    const rect = host?.shadowRoot?.querySelector(".strip")?.getBoundingClientRect();
+                    return rect ? rect.left >= 8 && rect.right <= window.innerWidth - 7 : false;
+                });
+                if (!clampedOk) {
+                    throw new Error("Narrow sidebar hover strip overflowed viewport bounds.");
+                }
+
+                // Live watchSettings: turning hoverPreviewEnabled off dismisses open strip without reload.
+                await serviceWorker.evaluate(async () => {
+                    await chrome.storage.sync.set({ hoverPreviewEnabled: false });
+                });
+                await hoverHost.waitFor({ state: "detached", timeout: 3_000 });
+
+                return `VOD (${vodAudit.values[0]} @ 1080p), preview handoff, title hover, Live rate, Members-only note, Shorts/Mix skip, flip/clamp, live disable`;
+            } finally {
+                await serviceWorker.evaluate(async () => {
+                    await chrome.storage.sync.set({ hoverPreviewEnabled: true });
+                });
+            }
         });
 
         await runStep("twitch-and-kick-live", async () => {
