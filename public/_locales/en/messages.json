@@ -588,16 +588,16 @@
         }
     },
     "toast_settingsHint": {
-        "message": "You can disable this alert or adjust the threshold in Settings.",
-        "description": "Hint about disabling the alert or adjusting the threshold in Settings"
+        "message": "You can re-enable this alert or adjust the threshold anytime in Settings.",
+        "description": "Hint about re-enabling the alert or adjusting the threshold in Settings"
     },
     "toast_ok": {
         "message": "OK",
         "description": "Toast OK button"
     },
-    "toast_dontShowAgain": {
-        "message": "Don't show again for today",
-        "description": "Toast dismiss button"
+    "toast_disableAlerts": {
+        "message": "Disable alerts",
+        "description": "Toast button to disable high usage alerts"
     },
     "hoverPreview_estimating": {
         "message": "Estimating…",

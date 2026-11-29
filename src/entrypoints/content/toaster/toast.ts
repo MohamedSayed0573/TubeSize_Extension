@@ -9,7 +9,7 @@ export type ToastOptions = {
     thresholdMbph: number;
     format: DisplayFormat;
     okOnClick: () => void;
-    dontShowAgainOnClick: () => void;
+    disableOnClick: () => void;
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -28,7 +28,7 @@ export function createToast({
     thresholdMbph,
     format,
     okOnClick,
-    dontShowAgainOnClick,
+    disableOnClick,
 }: ToastOptions): HTMLElement {
     const language = getLanguage();
     const isArabic = language === "ar";
@@ -55,15 +55,15 @@ export function createToast({
     const okBtn = el("button", "firstBtn", t("toast_ok"));
     okBtn.addEventListener("click", okOnClick);
 
-    const dontShowBtn = el("button", undefined, t("toast_dontShowAgain"));
-    dontShowBtn.addEventListener("click", dontShowAgainOnClick);
+    const disableBtn = el("button", undefined, t("toast_disableAlerts"));
+    disableBtn.addEventListener("click", disableOnClick);
 
     const toast = el("div", "toast", t("toast_body", [currentQuality, thresholdMbph]));
     toast.append(row);
     toast.append(el("span", "settings-hint", t("toast_settingsHint")));
 
     const actions = el("div", "actions");
-    actions.append(okBtn, dontShowBtn);
+    actions.append(okBtn, disableBtn);
 
     container.append(el("div", "title", t("toast_title")), toast, actions);
 
