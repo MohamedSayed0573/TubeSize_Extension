@@ -129,6 +129,18 @@
         "message": "تفعيل العرض المتقدم",
         "description": "Advanced view switch label"
     },
+    "settings_hoverPreview_legend": {
+        "message": "معاينة الحجم عند التمرير",
+        "description": "Thumbnail hover preview setting legend"
+    },
+    "settings_hoverPreview_description": {
+        "message": "اعرض تقدير حجم الفيديو عند تمرير المؤشر فوق صور أو عناوين فيديوهات يوتيوب.",
+        "description": "Thumbnail hover preview setting description"
+    },
+    "settings_hoverPreview_enable": {
+        "message": "تفعيل معاينة الحجم على يوتيوب",
+        "description": "Thumbnail hover preview switch label"
+    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"
@@ -628,6 +640,10 @@
     "toast_dontShowAgain": {
         "message": "لا تعرض مرة أخرى اليوم",
         "description": "Toast dismiss button"
+    },
+    "hoverPreview_estimating": {
+        "message": "جارٍ التقدير…",
+        "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
     "extName": {
         "message": "TubeSize: تتبع استهلاك باقة الإنترنت",

@@ -13,6 +13,7 @@ const CONFIG = {
     DEFAULT_TOASTER_ENABLED: true,
     DEFAULT_ADVANCED_VIEW: false,
     DEFAULT_INCLUDE_AUDIO: true,
+    DEFAULT_HOVER_PREVIEW_ENABLED: true,
     NUMBER_OF_SEGMENTS_TO_CHECK: 10,
     MIN_CHARTED_SITE_BYTES: 1_000_000,
     RANGES: ["today", "week", "month", "lifetime"],

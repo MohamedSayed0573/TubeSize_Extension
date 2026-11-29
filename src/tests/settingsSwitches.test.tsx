@@ -5,6 +5,7 @@ import useSettings from "@hooks/useSettings";
 import { getSettings, saveSettings } from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
+import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -20,6 +21,12 @@ function AdvancedViewSettingsHarness() {
     const { query } = useSettings();
     if (!query.data) return null;
     return <AdvancedViewSettings settingsState={query.data} />;
+}
+
+function HoverPreviewSettingsHarness() {
+    const { query } = useSettings();
+    if (!query.data) return null;
+    return <HoverPreviewSettings settingsState={query.data} />;
 }
 
 const vodEstimateWithAudio: MediaEstimate = {
@@ -124,6 +131,32 @@ describe("settings and popup switches", () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).advancedView).toBe(false);
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+    });
+
+    test("clicking hoverPreviewToggle label toggles and persists hoverPreviewEnabled", async () => {
+        const { container, queryClient, user } = renderApp(<HoverPreviewSettingsHarness />, {
+            providers: "query",
+            retry: false,
+        });
+
+        const switchEl = await screen.findByRole("switch");
+        const label = container.querySelector<HTMLLabelElement>('label[for="hoverPreviewToggle"]');
+        expect(label).not.toBeNull();
+        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+
+        await user.click(label!);
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).hoverPreviewEnabled).toBe(false);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+
+        await user.click(label!);
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).hoverPreviewEnabled).toBe(true);
+            expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
     });
 

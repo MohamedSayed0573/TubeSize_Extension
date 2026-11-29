@@ -1,4 +1,8 @@
-import { getMediaEstimateErrorCode, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import {
+    getMediaEstimateErrorCode,
+    MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
+    type MediaEstimateErrorCode,
+} from "@lib/mediaEstimateError";
 import { cn } from "@lib/utils";
 import {
     AlertTriangle,
@@ -23,7 +27,6 @@ type RetryMode = "none" | "secondary" | "primary";
 
 type ErrorPresentation = {
     icon: LucideIcon;
-    titleKey: MessageKey;
     descriptionKey: MessageKey;
     tone: ErrorTone;
     retry: RetryMode;
@@ -42,77 +45,66 @@ const RETRY_BUTTON_CLASSES: Record<Exclude<RetryMode, "none">, string> = {
 const ERROR_PRESENTATION: Record<MediaEstimateErrorCode, ErrorPresentation> = {
     stream_offline: {
         icon: Radio,
-        titleKey: "popup_error_streamOffline_title",
         descriptionKey: "popup_error_streamOffline_description",
         tone: "neutral",
         retry: "secondary",
     },
     sign_in_required: {
         icon: LogIn,
-        titleKey: "popup_error_signInRequired_title",
         descriptionKey: "popup_error_signInRequired_description",
         tone: "neutral",
         retry: "secondary",
     },
     members_only: {
         icon: Crown,
-        titleKey: "popup_error_membersOnly_title",
         descriptionKey: "popup_error_membersOnly_description",
         tone: "neutral",
         retry: "secondary",
     },
     geo_blocked: {
         icon: GlobeLock,
-        titleKey: "popup_error_geoBlocked_title",
         descriptionKey: "popup_error_geoBlocked_description",
         tone: "neutral",
         retry: "secondary",
     },
     restricted_content: {
         icon: Lock,
-        titleKey: "popup_error_restrictedContent_title",
         descriptionKey: "popup_error_restrictedContent_description",
         tone: "neutral",
         retry: "secondary",
     },
     unavailable: {
         icon: VideoOff,
-        titleKey: "popup_error_unavailable_title",
         descriptionKey: "popup_error_unavailable_description",
         tone: "neutral",
         retry: "secondary",
     },
     rate_limited: {
         icon: Clock,
-        titleKey: "popup_error_rateLimited_title",
         descriptionKey: "popup_error_rateLimited_description",
         tone: "neutral",
         retry: "secondary",
     },
     network_error: {
         icon: WifiOff,
-        titleKey: "popup_error_networkError_title",
         descriptionKey: "popup_error_networkError_description",
         tone: "error",
         retry: "primary",
     },
     no_formats: {
         icon: Film,
-        titleKey: "popup_error_noFormats_title",
         descriptionKey: "popup_error_noFormats_description",
         tone: "neutral",
         retry: "secondary",
     },
     unsupported_url: {
         icon: Link2Off,
-        titleKey: "popup_error_unsupportedUrl_title",
         descriptionKey: "popup_error_unsupportedUrl_description",
         tone: "neutral",
         retry: "none",
     },
     unknown: {
         icon: AlertTriangle,
-        titleKey: "popup_error_unknown_title",
         descriptionKey: "popup_error_unknown_description",
         tone: "error",
         retry: "primary",
@@ -128,6 +120,7 @@ type Props = {
 export default function MediaEstimateErrorCard({ error, isRetrying, onRetry }: Props) {
     const code = getMediaEstimateErrorCode(error);
     const presentation = ERROR_PRESENTATION[code];
+    const titleKey = MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code];
     const Icon = presentation.icon;
 
     return (
@@ -142,9 +135,7 @@ export default function MediaEstimateErrorCard({ error, isRetrying, onRetry }: P
             >
                 <Icon className={cn("size-3.5 shrink-0", ICON_TONE_CLASSES[presentation.tone])} />
             </div>
-            <div className="text-[12.5px] font-semibold text-neutral-50">
-                {t(presentation.titleKey)}
-            </div>
+            <div className="text-[12.5px] font-semibold text-neutral-50">{t(titleKey)}</div>
             <p className="max-w-[202px] text-[11px] leading-relaxed text-zinc-400">
                 {t(presentation.descriptionKey)}
             </p>

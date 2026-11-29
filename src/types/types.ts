@@ -16,6 +16,7 @@ export type SettingsMap = {
     cacheTTL: number;
     advancedView: boolean;
     includeAudio: boolean;
+    hoverPreviewEnabled: boolean;
 };
 
 export type AddUsageMessage = {

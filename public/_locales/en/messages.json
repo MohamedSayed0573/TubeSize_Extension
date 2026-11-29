@@ -129,6 +129,18 @@
         "message": "Enable advanced view",
         "description": "Advanced view switch label"
     },
+    "settings_hoverPreview_legend": {
+        "message": "Thumbnail Hover Preview",
+        "description": "Thumbnail hover preview setting legend"
+    },
+    "settings_hoverPreview_description": {
+        "message": "Show estimated video sizes when hovering over YouTube video thumbnails or titles.",
+        "description": "Thumbnail hover preview setting description"
+    },
+    "settings_hoverPreview_enable": {
+        "message": "Enable YouTube thumbnail hover preview",
+        "description": "Thumbnail hover preview switch label"
+    },
     "settings_errorFailed": {
         "message": "Failed to load your settings.",
         "description": "Settings load error"
@@ -586,6 +598,10 @@
     "toast_dontShowAgain": {
         "message": "Don't show again for today",
         "description": "Toast dismiss button"
+    },
+    "hoverPreview_estimating": {
+        "message": "Estimating…",
+        "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
     "extName": {
         "message": "TubeSize: Internet Usage Tracker",

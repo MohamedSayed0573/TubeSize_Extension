@@ -5,6 +5,7 @@ import { SettingsFooter } from "@pages/settings/settingsFooter";
 import ToasterSettings from "@pages/settings/toasterSettings";
 
 import AdvancedViewSettings from "./advancedViewSettings";
+import HoverPreviewSettings from "./hoverPreviewSettings";
 import { LanguageSettings } from "./langSettings";
 
 export default function Settings() {
@@ -20,6 +21,8 @@ export default function Settings() {
                 <LanguageSettings />
                 <FieldSeparator />
                 <ToasterSettings settingsState={settingsState} />
+                <FieldSeparator />
+                <HoverPreviewSettings settingsState={settingsState} />
                 <FieldSeparator />
                 <AdvancedViewSettings settingsState={settingsState} />
             </div>

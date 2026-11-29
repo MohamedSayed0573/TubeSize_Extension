@@ -114,6 +114,29 @@ export function projectEstimateFormats(
     }));
 }
 
+export const HOVER_PREVIEW_RESOLUTIONS = [1080, 720, 480, 360] as const;
+
+export function selectHoverPreviewFormats(
+    estimate: MediaEstimate,
+    options?: FormatProjectionOptions,
+): DisplayFormat[] {
+    const projected = projectEstimateFormats(estimate, options);
+    const selected: DisplayFormat[] = [];
+
+    for (const resolution of HOVER_PREVIEW_RESOLUTIONS) {
+        const match = projected.find((format) => format.resolution === resolution);
+        if (match) {
+            selected.push(match);
+        }
+    }
+
+    if (selected.length > 0) {
+        return selected;
+    }
+
+    return projected.slice(0, HOVER_PREVIEW_RESOLUTIONS.length);
+}
+
 function formatFallbackTitle(
     platform: EstimateSource,
     contentType: MediaEstimate["contentType"],
