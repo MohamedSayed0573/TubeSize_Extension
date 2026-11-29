@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { getSettings, saveSettings } from "@lib/settings";
+import { waitFor } from "@testing-library/dom";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createToaster, unmountToast } from "@/entrypoints/content/toaster/toaster";
 import { setLanguage } from "@/i18n/language";
@@ -183,7 +185,9 @@ describe("createToaster", () => {
         expect(disableBtn?.textContent).toBe("Disable alerts");
 
         disableBtn?.click();
-        expect(getToastHost()).toBeNull();
+        await waitFor(() => {
+            expect(getToastHost()).toBeNull();
+        });
 
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).toBeNull();
@@ -231,5 +235,95 @@ describe("createToaster", () => {
         await pending;
 
         expect(getToastHost()).toBeNull();
+    });
+
+    test("superseded show() returning toasterEnabled=false does not unmount a newer toast", async () => {
+        const toaster = createToaster();
+        const originalGet = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync);
+        let releaseStaleRead: (() => void) | undefined;
+        let blockedFirstToasterRead = false;
+
+        const getSpy = spyOn(fakeBrowser.storage.sync, "get").mockImplementation(
+            async (keys?: unknown) => {
+                const isToasterKey =
+                    keys === "toasterEnabled" ||
+                    (Array.isArray(keys) && keys.includes("toasterEnabled")) ||
+                    (typeof keys === "object" && keys !== null && "toasterEnabled" in keys);
+                if (isToasterKey && !blockedFirstToasterRead) {
+                    blockedFirstToasterRead = true;
+                    await new Promise<void>((resolve) => {
+                        releaseStaleRead = resolve;
+                    });
+                    return { toasterEnabled: false };
+                }
+                return originalGet(keys as never);
+            },
+        );
+
+        try {
+            const staleShow = toaster.show({
+                formats: vodFormats,
+                currentQuality: 2160,
+                thresholdMbph: 500,
+            });
+            await waitFor(() => {
+                expect(releaseStaleRead).toBeDefined();
+            });
+
+            // A newer show() supersedes the stale call and mounts its toast.
+            await toaster.show({
+                formats: vodFormats,
+                currentQuality: 1440,
+                thresholdMbph: 500,
+            });
+            expect(getToastHost()).not.toBeNull();
+
+            // Now the stale read resolves with toasterEnabled: false.
+            releaseStaleRead!();
+            await staleShow;
+
+            // The newer toast must remain mounted.
+            expect(getToastHost()).not.toBeNull();
+            expect(getToastShadowRoot()?.querySelector(".container")?.textContent).toContain(
+                "Current Quality: 1440p",
+            );
+        } finally {
+            getSpy.mockRestore();
+        }
+    });
+
+    test("failed Disable alerts save keeps the toast visible for retry without unhandled rejection", async () => {
+        const toaster = createToaster();
+        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        const setSpy = spyOn(fakeBrowser.storage.sync, "set").mockImplementationOnce(() =>
+            Promise.reject(new Error("sync quota exceeded")),
+        );
+
+        try {
+            const buttons = getToastShadowRoot()?.querySelectorAll<HTMLButtonElement>("button");
+            const disableBtn = buttons?.[1];
+            expect(disableBtn?.textContent).toBe("Disable alerts");
+
+            disableBtn?.click();
+            await waitFor(() => {
+                expect(consoleErrorSpy).toHaveBeenCalled();
+            });
+
+            // Failed save must not falsely dismiss the toast.
+            expect(getToastHost()).not.toBeNull();
+            expect((await getSettings()).toasterEnabled).toBe(true);
+
+            // Retrying succeeds and dismisses the toast.
+            disableBtn?.click();
+            await waitFor(() => {
+                expect(getToastHost()).toBeNull();
+            });
+            expect((await getSettings()).toasterEnabled).toBe(false);
+        } finally {
+            setSpy.mockRestore();
+            consoleErrorSpy.mockRestore();
+        }
     });
 });

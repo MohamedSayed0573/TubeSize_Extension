@@ -67,14 +67,17 @@ export function createToaster(signal?: AbortSignal): Toaster {
     };
 
     const disable = () => {
-        const write = saveSettings({ toasterEnabled: false });
-        pendingDisable = write;
-        void write.finally(() => {
-            if (pendingDisable === write) {
+        if (pendingDisable) return;
+        pendingDisable = (async () => {
+            try {
+                await saveSettings({ toasterEnabled: false });
+                dismiss();
+            } catch (err: unknown) {
+                console.error("Failed to disable usage alerts:", err);
+            } finally {
                 pendingDisable = undefined;
             }
-        });
-        dismiss();
+        })();
     };
 
     signal?.addEventListener("abort", dismiss, { once: true });
@@ -95,12 +98,14 @@ export function createToaster(signal?: AbortSignal): Toaster {
 
             if (pendingDisable) {
                 await pendingDisable;
+                if (signal?.aborted || requestController.signal.aborted) return;
             }
-            if (!(await getSettings()).toasterEnabled) {
+            const { toasterEnabled } = await getSettings();
+            if (signal?.aborted || requestController.signal.aborted) return;
+            if (!toasterEnabled) {
                 unmountToast();
                 return;
             }
-            if (signal?.aborted || requestController.signal.aborted) return;
 
             mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
         } finally {
