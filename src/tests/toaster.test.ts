@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { toDateKey } from "@lib/dateUtils";
-import { storage } from "@wxt-dev/storage";
+import { getSettings, saveSettings } from "@lib/settings";
 
 import { createToaster, unmountToast } from "@/entrypoints/content/toaster/toaster";
 import { setLanguage } from "@/i18n/language";
@@ -13,7 +12,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
     unmountToast();
-    setSystemTime();
     await setLanguage("en");
 });
 
@@ -133,7 +131,7 @@ describe("createToaster", () => {
         expect(container?.textContent).not.toContain("Total Usage:");
     });
 
-    test("OK button inside Shadow DOM unmounts toast without suppressing future alerts on the same day", async () => {
+    test("OK button inside Shadow DOM unmounts toast without disabling alerts", async () => {
         const controller = new AbortController();
         const toaster = createToaster(controller.signal);
 
@@ -143,7 +141,7 @@ describe("createToaster", () => {
 
         okBtn?.click();
         expect(getToastHost()).toBeNull();
-        expect(await storage.getItem("local:toasterSuppressedDate")).toBeNull();
+        expect((await getSettings()).toasterEnabled).toBe(true);
 
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).not.toBeNull();
@@ -173,31 +171,25 @@ describe("createToaster", () => {
         expect(getToastHost()).not.toBeNull();
     });
 
-    test("Don't show again inside Shadow DOM persists today's DateKey and suppresses further toasts for that day", async () => {
-        const expectedDate = toDateKey("2026-06-04");
-        expect(expectedDate).toBeDefined();
+    test("Disable alerts button persists toasterEnabled=false, shows Settings re-enable hint, and blocks further toasts until re-enabled", async () => {
         const toaster = createToaster();
 
-        setSystemTime(new Date(2026, 5, 4, 12, 0, 0));
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
-        const buttons = getToastShadowRoot()?.querySelectorAll<HTMLButtonElement>("button");
-        const suppressBtn = buttons?.[1];
-        expect(suppressBtn?.textContent).toBe("Don't show again for today");
+        const shadowRoot = getToastShadowRoot();
+        expect(shadowRoot?.querySelector(".settings-hint")?.textContent).toContain("Settings");
 
-        suppressBtn?.click();
-        await Promise.resolve();
+        const buttons = shadowRoot?.querySelectorAll<HTMLButtonElement>("button");
+        const disableBtn = buttons?.[1];
+        expect(disableBtn?.textContent).toBe("Disable alerts");
 
+        disableBtn?.click();
         expect(getToastHost()).toBeNull();
-        expect(await storage.getItem("local:toasterSuppressedDate")).toBe(expectedDate!);
 
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).toBeNull();
-    });
+        expect((await getSettings()).toasterEnabled).toBe(false);
 
-    test("does not leak suppression state across tests on the same calendar day", async () => {
-        setSystemTime(new Date(2026, 5, 4, 12, 0, 0));
-        const toaster = createToaster();
-
+        await saveSettings({ toasterEnabled: true });
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).not.toBeNull();
     });

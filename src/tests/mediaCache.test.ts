@@ -138,7 +138,6 @@ describe("mediaCache", () => {
         await saveMediaCache("twitch", "2748008198", validTwitchVod, 60);
         await saveMediaCache("kick", "12345678-1234-1234-1234-123456789abc", validKickVod, 60);
         await storage.setItem("local:codecSupport", { av1: true, expiry: Date.now() + 60_000 });
-        await storage.setItem("local:toasterSuppressedDate", "2026-06-04");
         await storage.setItem("local:lastSeenVersion", "3.0.4");
 
         await clearMediaCache();
@@ -147,7 +146,6 @@ describe("mediaCache", () => {
         expect(await getMediaCache("twitch", "2748008198")).toBeNull();
         expect(await getMediaCache("kick", "12345678-1234-1234-1234-123456789abc")).toBeNull();
         expect(await storage.getItem("local:codecSupport")).not.toBeNull();
-        expect(await storage.getItem("local:toasterSuppressedDate")).toBe("2026-06-04");
         expect(await storage.getItem("local:lastSeenVersion")).toBe("3.0.4");
     });
 

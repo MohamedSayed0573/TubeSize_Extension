@@ -532,7 +532,6 @@ async function main() {
                                 .sort();
                             return {
                                 lastSeenVersion: all.lastSeenVersion ?? null,
-                                toasterSuppressedDate: all.toasterSuppressedDate ?? null,
                                 codecSupport: all.codecSupport ?? null,
                                 mediaCacheKeys,
                             };

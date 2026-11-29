@@ -132,7 +132,7 @@ bun run verify screenshot .verify-evidence/<name>.png         # Capture 2x PNG p
 - Settings advanced view: `switch "Enable advanced view"` (CSS fallback: `label[for="advancedViewToggle"] ~ [role="switch"]`)
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
-- In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Don't show again for today"`
+- In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Disable alerts"`
 - In-page YouTube quality menu badges: `.ytp-settings-menu`, `.tubesize-quality-menu-panel`
 
 ## Evidence
