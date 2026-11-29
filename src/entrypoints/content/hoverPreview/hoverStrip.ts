@@ -16,7 +16,7 @@ export type HoverStripView =
 const HOST_ID = "TubeSize-Hover-Host";
 const STRIP_GAP_PX = 6;
 const VIEWPORT_MARGIN_PX = 8;
-const YOUTUBE_HEADER_CLEARANCE_PX = 64;
+export const YOUTUBE_HEADER_CLEARANCE_PX = 64;
 const DEFAULT_STRIP_WIDTH_PX = 240;
 const DEFAULT_STRIP_HEIGHT_PX = 32;
 const DEFAULT_VIEWPORT_WIDTH_PX = 1280;
@@ -37,6 +37,7 @@ export function computeHoverStripPosition(
         VIEWPORT_MARGIN_PX,
         viewport.height - stripSize.height - VIEWPORT_MARGIN_PX,
     );
+    const minTop = Math.min(YOUTUBE_HEADER_CLEARANCE_PX, maxTop);
     const maxLeft = Math.max(
         VIEWPORT_MARGIN_PX,
         viewport.width - stripSize.width - VIEWPORT_MARGIN_PX,
@@ -53,7 +54,7 @@ export function computeHoverStripPosition(
     const rawLeft = anchorRect.left + (anchorRect.width - stripSize.width) / 2;
 
     return {
-        top: clamp(rawTop, VIEWPORT_MARGIN_PX, maxTop),
+        top: clamp(rawTop, minTop, maxTop),
         left: clamp(rawLeft, VIEWPORT_MARGIN_PX, maxLeft),
         placement,
     };
@@ -143,9 +144,21 @@ export function renderHoverStrip(view: HoverStripView, anchorRect: DOMRect): voi
         width: measured.width > 0 ? measured.width : DEFAULT_STRIP_WIDTH_PX,
         height: measured.height > 0 ? measured.height : DEFAULT_STRIP_HEIGHT_PX,
     };
+    const clientWidth = document.documentElement.clientWidth;
+    const clientHeight = document.documentElement.clientHeight;
     const viewport = {
-        width: window.innerWidth > 0 ? window.innerWidth : DEFAULT_VIEWPORT_WIDTH_PX,
-        height: window.innerHeight > 0 ? window.innerHeight : DEFAULT_VIEWPORT_HEIGHT_PX,
+        width:
+            clientWidth > 0
+                ? clientWidth
+                : window.innerWidth > 0
+                  ? window.innerWidth
+                  : DEFAULT_VIEWPORT_WIDTH_PX,
+        height:
+            clientHeight > 0
+                ? clientHeight
+                : window.innerHeight > 0
+                  ? window.innerHeight
+                  : DEFAULT_VIEWPORT_HEIGHT_PX,
     };
 
     const position = computeHoverStripPosition(anchorRect, stripSize, viewport);

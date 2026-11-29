@@ -86,6 +86,20 @@ describe("computeHoverStripPosition", () => {
         );
         expect(nearRight.left).toBe(1280 - 240 - 8);
     });
+
+    test("keeps flipped placement below the 64px YouTube header when anchor is scrolled behind the masthead", () => {
+        const pos = computeHoverStripPosition(
+            { top: -170, bottom: 10, left: 400, width: 320 },
+            stripSize,
+            viewport,
+        );
+
+        expect(pos).toEqual({
+            top: 64,
+            left: 440,
+            placement: "below",
+        });
+    });
 });
 
 describe("renderHoverStrip and unmountHoverStrip", () => {
@@ -169,5 +183,42 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
         expect(strip?.getAttribute("lang")).toBe("ar");
         expect(strip?.getAttribute("dir")).toBe("rtl");
         expect(strip?.querySelector(".tier-value")?.getAttribute("dir")).toBe("ltr");
+    });
+
+    test("clamps horizontal position using documentElement.clientWidth to clear the vertical scrollbar", () => {
+        const originalClientWidth = Object.getOwnPropertyDescriptor(
+            document.documentElement,
+            "clientWidth",
+        );
+        const originalInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+
+        Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
+        Object.defineProperty(document.documentElement, "clientWidth", {
+            value: 1265,
+            configurable: true,
+        });
+
+        try {
+            renderHoverStrip(
+                {
+                    kind: "ready",
+                    isLive: false,
+                    tiers: [{ label: "1080p", value: "180 MB" }],
+                },
+                makeAnchorRect({ left: 1120, top: 220, width: 140, height: 80 }),
+            );
+
+            // Default fallback strip width in Happy DOM is 240px -> maxLeft = 1265 - 240 - 8 = 1017
+            expect(getHoverHost()?.style.left).toBe("1017px");
+        } finally {
+            if (originalClientWidth) {
+                Object.defineProperty(document.documentElement, "clientWidth", originalClientWidth);
+            } else {
+                Reflect.deleteProperty(document.documentElement, "clientWidth");
+            }
+            if (originalInnerWidth) {
+                Object.defineProperty(window, "innerWidth", originalInnerWidth);
+            }
+        }
     });
 });

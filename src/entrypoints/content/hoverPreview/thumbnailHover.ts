@@ -19,6 +19,7 @@ import {
     type HoverStripView,
     renderHoverStrip,
     unmountHoverStrip,
+    YOUTUBE_HEADER_CLEARANCE_PX,
 } from "./hoverStrip";
 import {
     isPointerInsideCardHoverZone,
@@ -65,6 +66,32 @@ type NegativeCacheEntry = {
     code: MediaEstimateErrorCode;
     expiresAt: number;
 };
+
+function hasVisibleRect(rect: DOMRect): boolean {
+    return rect.width > 0 && rect.height > 0;
+}
+
+function getAnchorRect(target: YoutubeCardTarget): DOMRect | null {
+    if (target.thumbEl.isConnected) {
+        const thumbRect = target.thumbEl.getBoundingClientRect();
+        if (hasVisibleRect(thumbRect)) {
+            if (thumbRect.bottom <= YOUTUBE_HEADER_CLEARANCE_PX && target.titleEl?.isConnected) {
+                const titleRect = target.titleEl.getBoundingClientRect();
+                if (hasVisibleRect(titleRect) && titleRect.bottom > YOUTUBE_HEADER_CLEARANCE_PX) {
+                    return titleRect;
+                }
+            }
+            return thumbRect;
+        }
+    }
+
+    if (target.titleEl?.isConnected) {
+        const titleRect = target.titleEl.getBoundingClientRect();
+        if (hasVisibleRect(titleRect)) return titleRect;
+    }
+
+    return null;
+}
 
 function formatTierLabel(resolution: number): string {
     if (resolution === 4320) return "8K";
@@ -185,7 +212,7 @@ export function createThumbnailHoverController(
         state = { phase: "waiting", target, timerId: null, token };
 
         await settingsReady;
-        if (disposed || !enabled || !isWaitingToken(token) || !target.thumbEl.isConnected) {
+        if (disposed || !enabled || !isWaitingToken(token) || !getAnchorRect(target)) {
             if (isWaitingToken(token)) resetToIdle(false);
             return;
         }
@@ -197,7 +224,8 @@ export function createThumbnailHoverController(
             console.error("[content] Failed to read hover preview cache", err);
         }
 
-        if (disposed || !enabled || !isWaitingToken(token) || !target.thumbEl.isConnected) {
+        const initialAnchorRect = getAnchorRect(target);
+        if (disposed || !enabled || !isWaitingToken(token) || !initialAnchorRect) {
             if (isWaitingToken(token)) resetToIdle(false);
             return;
         }
@@ -208,7 +236,7 @@ export function createThumbnailHoverController(
                 resetToIdle(false);
                 return;
             }
-            renderStrip(view, target.thumbEl.getBoundingClientRect());
+            renderStrip(view, initialAnchorRect);
             state = { phase: "visible", target };
             return;
         }
@@ -217,7 +245,7 @@ export function createThumbnailHoverController(
         if (cachedErrorCode) {
             renderStrip(
                 { kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[cachedErrorCode]) },
-                target.thumbEl.getBoundingClientRect(),
+                initialAnchorRect,
             );
             state = { phase: "visible", target };
             return;
@@ -230,12 +258,13 @@ export function createThumbnailHoverController(
 
         const requestId = ++nextToken;
         state = { phase: "loading", target, requestId };
-        renderStrip({ kind: "loading" }, target.thumbEl.getBoundingClientRect());
+        renderStrip({ kind: "loading" }, initialAnchorRect);
 
         try {
             const estimate = await fetchEstimate(target.url, { isFromPopup: false });
             if (disposed || !enabled || !isLoadingRequest(requestId)) return;
-            if (!target.thumbEl.isConnected) {
+            const anchorRect = getAnchorRect(target);
+            if (!anchorRect) {
                 resetToIdle(true);
                 return;
             }
@@ -246,7 +275,7 @@ export function createThumbnailHoverController(
                 return;
             }
 
-            renderStrip(view, target.thumbEl.getBoundingClientRect());
+            renderStrip(view, anchorRect);
             state = { phase: "visible", target };
         } catch (err) {
             const code = getMediaEstimateErrorCode(err);
@@ -262,10 +291,11 @@ export function createThumbnailHoverController(
             if (HOVER_PREVIEW_VISIBLE_ERROR_CODES.has(code)) {
                 writeNegativeCache(target.mediaId, code);
                 if (isLoadingRequest(requestId)) {
-                    if (!disposed && enabled && target.thumbEl.isConnected) {
+                    const anchorRect = getAnchorRect(target);
+                    if (!disposed && enabled && anchorRect) {
                         renderStrip(
                             { kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) },
-                            target.thumbEl.getBoundingClientRect(),
+                            anchorRect,
                         );
                         state = { phase: "visible", target };
                     } else {
@@ -328,7 +358,11 @@ export function createThumbnailHoverController(
             return;
         }
 
-        if (isPointerInsideCardHoverZone(state.target, clientX, clientY)) {
+        if (
+            relatedTarget instanceof Node &&
+            state.target.cardEl.contains(relatedTarget) &&
+            isPointerInsideCardHoverZone(state.target, clientX, clientY)
+        ) {
             return;
         }
 

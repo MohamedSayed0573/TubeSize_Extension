@@ -676,4 +676,112 @@ describe("createThumbnailHoverController", () => {
             expect(getStripShadow()).not.toBeNull();
         });
     });
+
+    test("dismisses on exact right/bottom boundary exit and when moving into an external overlapping element", async () => {
+        const clock = createFakeClock();
+        let fetchCount = 0;
+
+        controller = createThumbnailHoverController({
+            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            watchSettings: () => () => {},
+            getMediaCache: async () => null,
+            requestMediaEstimate: async () => {
+                fetchCount++;
+                return SAMPLE_VOD;
+            },
+            now: clock.now,
+            setTimer: clock.setTimer,
+            clearTimer: clock.clearTimer,
+        });
+
+        const { card, thumb, img } = createVideoCard("dQw4w9WgXcQ", 200);
+        const overlayBtn = document.createElement("div");
+        thumb.append(overlayBtn);
+        const masthead = document.createElement("header");
+        document.body.append(masthead);
+
+        // Exiting at exact right edge (100 + 320 = 420) before 800ms cancels the timer
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await clock.advance(200);
+        dispatchPointer("pointerout", img, {
+            relatedTarget: card,
+            clientX: 420,
+            clientY: 250,
+        });
+        await clock.advance(HOVER_DELAY_MS);
+        expect(fetchCount).toBe(0);
+        expect(getStripShadow()).toBeNull();
+
+        // Hover to visible, moving into an internal card overlay inside thumb bounds stays alive
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await clock.advance(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(getStripShadow()).not.toBeNull();
+        });
+        dispatchPointer("pointerout", img, {
+            relatedTarget: overlayBtn,
+            clientX: 210,
+            clientY: 260,
+        });
+        expect(getStripShadow()).not.toBeNull();
+
+        // Moving into external overlapping masthead dismisses even when pointer is inside thumb rect
+        dispatchPointer("pointerout", overlayBtn, {
+            relatedTarget: masthead,
+            clientX: 210,
+            clientY: 220,
+        });
+        expect(getStripShadow()).toBeNull();
+    });
+
+    test("falls back to visible titleEl when thumbEl is hidden or scrolled behind the header, and skips zero-sized targets", async () => {
+        const clock = createFakeClock();
+        const anchoredRects: DOMRect[] = [];
+
+        controller = createThumbnailHoverController({
+            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            watchSettings: () => () => {},
+            getMediaCache: async () => SAMPLE_VOD,
+            renderStrip: (_view, anchorRect) => {
+                anchoredRects.push(anchorRect);
+            },
+            now: clock.now,
+            setTimer: clock.setTimer,
+            clearTimer: clock.clearTimer,
+        });
+
+        // Case 1: hidden 0x0 thumbEl falls back to visible titleEl
+        const hiddenThumbCard = createVideoCard("hidden00001");
+        mockRect(hiddenThumbCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
+        mockRect(hiddenThumbCard.title, { left: 500, top: 460, width: 220, height: 20 });
+        dispatchPointer("pointerover", hiddenThumbCard.title, { clientX: 520, clientY: 470 });
+        await clock.advance(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(anchoredRects).toHaveLength(1);
+        });
+        expect(anchoredRects[0]?.left).toBe(500);
+        expect(anchoredRects[0]?.top).toBe(460);
+
+        // Case 2: thumbnail scrolled behind 64px header falls back to visible titleEl below header
+        controller.dismiss();
+        const scrolledCard = createVideoCard("scroll00002");
+        mockRect(scrolledCard.thumb, { left: 400, top: -170, width: 320, height: 180 });
+        mockRect(scrolledCard.title, { left: 400, top: 60, width: 320, height: 20 });
+        dispatchPointer("pointerover", scrolledCard.title, { clientX: 450, clientY: 70 });
+        await clock.advance(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(anchoredRects).toHaveLength(2);
+        });
+        expect(anchoredRects[1]?.top).toBe(60);
+
+        // Case 3: both thumbEl and titleEl zero-sized -> skips rendering
+        controller.dismiss();
+        const zeroCard = createVideoCard("zero0000003");
+        mockRect(zeroCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
+        mockRect(zeroCard.title, { left: 0, top: 0, width: 0, height: 0 });
+        dispatchPointer("pointerover", zeroCard.title, { clientX: 0, clientY: 0 });
+        await clock.advance(HOVER_DELAY_MS);
+        await Promise.resolve();
+        expect(anchoredRects).toHaveLength(2);
+    });
 });

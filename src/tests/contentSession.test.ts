@@ -532,6 +532,8 @@ describe("content script entrypoint", () => {
             </ytd-thumbnail>
         `;
         document.body.append(card);
+        card.querySelector("ytd-thumbnail")!.getBoundingClientRect = () =>
+            new DOMRect(100, 200, 320, 180);
 
         const { ctx, invalidate } = createFakeContentScriptContext();
         try {
@@ -568,6 +570,8 @@ describe("content script entrypoint", () => {
             </ytd-thumbnail>
         `;
         document.body.append(card);
+        card.querySelector("ytd-thumbnail")!.getBoundingClientRect = () =>
+            new DOMRect(100, 200, 320, 180);
 
         // Non-YouTube page
         (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(

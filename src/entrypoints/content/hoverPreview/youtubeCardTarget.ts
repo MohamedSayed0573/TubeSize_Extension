@@ -26,6 +26,27 @@ const CARD_CONTAINER_SELECTOR = [
 
 const PREVIEW_OVERLAY_SELECTOR = "ytd-video-preview";
 
+const THUMBNAIL_SELECTORS = [
+    "ytd-thumbnail",
+    "yt-thumbnail-view-model",
+    "a#thumbnail",
+    "a.yt-lockup-view-model__content-image",
+] as const;
+
+const TITLE_SELECTOR = [
+    "a#video-title-link",
+    "a#video-title",
+    "a.yt-lockup-metadata-view-model__title",
+    "a.yt-lockup-metadata-view-model-wiz__title",
+].join(", ");
+
+const NON_TITLE_CONTAINER_SELECTOR = [
+    "#description-text",
+    ".metadata-snippet-container",
+    "ytd-expandable-metadata-renderer",
+    "ytd-macro-markers-list-item-renderer",
+].join(", ");
+
 function toElement(node: EventTarget | null): Element | null {
     if (node instanceof Element) return node;
     if (node instanceof Node) return node.parentElement;
@@ -53,13 +74,25 @@ function parseYoutubeAnchorMediaId(anchor: Element): string | null {
     return parsed.mediaId;
 }
 
+function thumbnailMatchesMediaId(thumbEl: Element, mediaId: string): boolean {
+    const outerAnchor = thumbEl.closest("a[href]");
+    if (outerAnchor) {
+        return parseYoutubeAnchorMediaId(outerAnchor) === mediaId;
+    }
+
+    for (const innerAnchor of thumbEl.querySelectorAll("a[href]")) {
+        if (parseYoutubeAnchorMediaId(innerAnchor) === mediaId) return true;
+    }
+
+    return false;
+}
+
 function findThumbnailElement(cardEl: Element, mediaId: string): Element | null {
-    const direct =
-        cardEl.querySelector("ytd-thumbnail") ??
-        cardEl.querySelector("yt-thumbnail-view-model") ??
-        cardEl.querySelector("a#thumbnail") ??
-        cardEl.querySelector("a.yt-lockup-view-model__content-image");
-    if (direct) return direct;
+    for (const selector of THUMBNAIL_SELECTORS) {
+        for (const candidate of cardEl.querySelectorAll(selector)) {
+            if (thumbnailMatchesMediaId(candidate, mediaId)) return candidate;
+        }
+    }
 
     for (const link of cardEl.querySelectorAll("a[href]")) {
         if (!link.querySelector("img")) continue;
@@ -69,24 +102,17 @@ function findThumbnailElement(cardEl: Element, mediaId: string): Element | null 
     return null;
 }
 
-function findTitleElement(cardEl: Element, thumbEl: Element, anchor: Element): Element | null {
-    const direct =
-        cardEl.querySelector("a#video-title-link") ??
-        cardEl.querySelector("a#video-title") ??
-        cardEl.querySelector("a.yt-lockup-metadata-view-model__title") ??
-        cardEl.querySelector("a.yt-lockup-metadata-view-model-wiz__title");
-    if (direct) return direct;
-
-    return thumbEl.contains(anchor) ? null : anchor;
+function findDirectTitleElement(cardEl: Element, mediaId: string): Element | null {
+    for (const candidate of cardEl.querySelectorAll(TITLE_SELECTOR)) {
+        if (parseYoutubeAnchorMediaId(candidate) === mediaId) return candidate;
+    }
+    return null;
 }
 
 function isPointInRect(rect: DOMRect, clientX: number, clientY: number): boolean {
     if (rect.width <= 0 || rect.height <= 0) return false;
     return (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
+        clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom
     );
 }
 
@@ -107,7 +133,21 @@ export function resolveYoutubeCardTarget(node: EventTarget | null): YoutubeCardT
     const thumbEl = findThumbnailElement(cardEl, mediaId);
     if (!thumbEl) return null;
 
-    const titleEl = findTitleElement(cardEl, thumbEl, anchor);
+    const isThumbAnchor = thumbEl.contains(anchor) || anchor.contains(thumbEl);
+    const directTitle = findDirectTitleElement(cardEl, mediaId);
+
+    let titleEl: Element | null;
+    if (isThumbAnchor) {
+        titleEl = directTitle;
+    } else if (directTitle) {
+        if (anchor !== directTitle) return null;
+        titleEl = directTitle;
+    } else {
+        if (cardEl.querySelector(TITLE_SELECTOR) || anchor.closest(NON_TITLE_CONTAINER_SELECTOR)) {
+            return null;
+        }
+        titleEl = anchor;
+    }
 
     return {
         mediaId,

@@ -698,7 +698,9 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 const clampedOk = await mainPage.evaluate(() => {
                     const host = document.querySelector<HTMLElement>("#TubeSize-Hover-Host");
                     const rect = host?.shadowRoot?.querySelector(".strip")?.getBoundingClientRect();
-                    return rect ? rect.left >= 8 && rect.right <= window.innerWidth - 7 : false;
+                    return rect
+                        ? rect.left >= 8 && rect.right <= document.documentElement.clientWidth - 7
+                        : false;
                 });
                 if (!clampedOk) {
                     throw new Error("Narrow sidebar hover strip overflowed viewport bounds.");

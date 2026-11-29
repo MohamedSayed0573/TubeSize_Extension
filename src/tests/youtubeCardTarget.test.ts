@@ -174,6 +174,29 @@ describe("resolveYoutubeCardTarget", () => {
         expect(resolveYoutubeCardTarget(card.querySelector("a.channel"))).toBeNull();
     });
 
+    test("rejects description and chapter links inside cards, whether pointing to another video or the same video", () => {
+        const card = document.createElement("ytd-video-renderer");
+        card.innerHTML = `
+            <ytd-thumbnail><a id="thumbnail" href="/watch?v=I82j7AzMU80"><img /></a></ytd-thumbnail>
+            <a id="video-title" href="/watch?v=I82j7AzMU80">Main VOD Video</a>
+            <div id="description-text">
+                <a class="desc-other" href="/live/feSFplc7tMY">Other stream</a>
+                <a class="desc-same" href="/watch?v=I82j7AzMU80&t=60s">Timestamp link</a>
+            </div>
+            <ytd-macro-markers-list-item-renderer>
+                <a class="chapter-link" href="/watch?v=I82j7AzMU80&t=120s">Chapter 1</a>
+            </ytd-macro-markers-list-item-renderer>
+        `;
+        document.body.append(card);
+
+        expect(resolveYoutubeCardTarget(card.querySelector("a.desc-other"))).toBeNull();
+        expect(resolveYoutubeCardTarget(card.querySelector("a.desc-same"))).toBeNull();
+        expect(resolveYoutubeCardTarget(card.querySelector("a.chapter-link"))).toBeNull();
+        expect(resolveYoutubeCardTarget(card.querySelector("a#video-title"))?.mediaId).toBe(
+            "I82j7AzMU80",
+        );
+    });
+
     test("rejects cards without a thumbnail element and non-element targets", () => {
         const card = document.createElement("ytd-video-renderer");
         card.innerHTML = `<a id="video-title" href="/watch?v=dQw4w9WgXcQ">No Thumb</a>`;
@@ -200,8 +223,13 @@ describe("isPointerInsideCardHoverZone", () => {
         mockRect(target.thumbEl, { left: 100, top: 100, width: 320, height: 180 });
         mockRect(target.titleEl!, { left: 100, top: 290, width: 300, height: 36 });
 
+        expect(isPointerInsideCardHoverZone(target, 100, 100)).toBe(true);
         expect(isPointerInsideCardHoverZone(target, 200, 150)).toBe(true);
+        expect(isPointerInsideCardHoverZone(target, 420, 150)).toBe(false);
+        expect(isPointerInsideCardHoverZone(target, 200, 280)).toBe(false);
         expect(isPointerInsideCardHoverZone(target, 150, 300)).toBe(true);
+        expect(isPointerInsideCardHoverZone(target, 400, 300)).toBe(false);
+        expect(isPointerInsideCardHoverZone(target, 150, 326)).toBe(false);
         expect(isPointerInsideCardHoverZone(target, 200, 285)).toBe(false);
         expect(isPointerInsideCardHoverZone(target, 200, 350)).toBe(false);
     });
