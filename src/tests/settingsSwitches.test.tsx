@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import useSettings from "@hooks/useSettings";
+import CONFIG from "@lib/constants";
 import {
     getPopupIncludeAudio,
     getSettings,
@@ -110,6 +111,40 @@ describe("settings and popup switches", () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).toasterEnabled).toBe(true);
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        });
+    });
+
+    test("toasterThreshold slider supports values up to 3000 MB/hr and persists changes", async () => {
+        await saveSettings({ toasterEnabled: true, toasterThreshold: 2500 });
+
+        const { container, queryClient, user } = renderApp(<ToasterSettingsHarness />, {
+            providers: "query",
+            retry: false,
+        });
+
+        await screen.findByRole("switch");
+        const slider = container.querySelector<HTMLInputElement>('input[type="range"]');
+        expect(slider).not.toBeNull();
+        expect(slider!.min).toBe(String(CONFIG.TOASTER_THRESHOLD_MIN));
+        expect(slider!.max).toBe(String(CONFIG.TOASTER_THRESHOLD_MAX));
+        expect(slider!.step).toBe(String(CONFIG.TOASTER_THRESHOLD_STEP));
+        expect(slider!.value).toBe("2500");
+
+        await user.click(slider!);
+        await user.keyboard("{ArrowRight}");
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).toasterThreshold).toBe(
+                2500 + CONFIG.TOASTER_THRESHOLD_STEP,
+            );
+            expect(slider!.value).toBe(String(2500 + CONFIG.TOASTER_THRESHOLD_STEP));
+        });
+
+        await user.keyboard("{End}");
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).toasterThreshold).toBe(CONFIG.TOASTER_THRESHOLD_MAX);
+            expect(slider!.value).toBe(String(CONFIG.TOASTER_THRESHOLD_MAX));
         });
     });
 
