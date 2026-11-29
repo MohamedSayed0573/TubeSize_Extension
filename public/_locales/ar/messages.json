@@ -130,15 +130,15 @@
         "description": "Advanced view switch label"
     },
     "settings_hoverPreview_legend": {
-        "message": "معاينة الحجم عند التمرير",
+        "message": "عرض حجم الفيديو قبل التشغيل",
         "description": "Thumbnail hover preview setting legend"
     },
     "settings_hoverPreview_description": {
-        "message": "اعرض تقدير حجم الفيديو عند تمرير المؤشر فوق صور أو عناوين فيديوهات يوتيوب.",
+        "message": "اعرض الحجم المتوقع عند الوقوف بالماوس على الفيديو في يوتيوب.",
         "description": "Thumbnail hover preview setting description"
     },
     "settings_hoverPreview_enable": {
-        "message": "تفعيل معاينة الحجم على يوتيوب",
+        "message": "تفعيل عرض الحجم على يوتيوب",
         "description": "Thumbnail hover preview switch label"
     },
     "settings_errorFailed": {
@@ -642,7 +642,7 @@
         "description": "Toast dismiss button"
     },
     "hoverPreview_estimating": {
-        "message": "جارٍ التقدير…",
+        "message": "جارٍ التحميل…",
         "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
     "extName": {
