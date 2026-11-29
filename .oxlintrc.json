@@ -332,6 +332,11 @@
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
                             },
                             {
+                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
+                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
+                            },
+                            {
                                 "regex": "^(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)(?:/|$)",
                                 "message": "Content scripts must stay lightweight and vanilla DOM; do not import React, UI libraries, or heavy dependencies (offload heavy work to background via @/messaging)."
                             },
@@ -410,6 +415,11 @@
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": ["onBackgroundMessage", "sendTabMessage"],
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
+                            },
+                            {
+                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
+                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
+                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
                             },
                             {
                                 "regex": "^(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)(?:/|$)",

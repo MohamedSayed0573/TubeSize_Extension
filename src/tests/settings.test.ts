@@ -2,7 +2,13 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { SettingsMap } from "@app-types/types";
 import CONFIG from "@lib/constants";
-import { getSettings, saveSettings, watchSettings } from "@lib/settings";
+import {
+    getPopupIncludeAudio,
+    getSettings,
+    saveSettings,
+    setPopupIncludeAudio,
+    watchSettings,
+} from "@lib/settings";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { waitFor } from "./render";
@@ -22,16 +28,15 @@ describe("settings", () => {
             toasterThreshold: CONFIG.DEFAULT_TOASTER_THRESHOLD,
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
-            includeAudio: CONFIG.DEFAULT_INCLUDE_AUDIO,
             hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
         });
+        expect(await getPopupIncludeAudio()).toBe(CONFIG.DEFAULT_INCLUDE_AUDIO);
     });
 
     test("persists partial updates without clobbering other settings", async () => {
         await saveSettings({ toasterEnabled: false, toasterThreshold: 750 });
         await saveSettings({
             advancedView: true,
-            includeAudio: false,
             cacheTTL: 3600,
             hoverPreviewEnabled: false,
         });
@@ -41,12 +46,14 @@ describe("settings", () => {
             toasterThreshold: 750,
             cacheTTL: 3600,
             advancedView: true,
-            includeAudio: false,
             hoverPreviewEnabled: false,
         });
+
+        await setPopupIncludeAudio(false);
+        expect(await getPopupIncludeAudio()).toBe(false);
     });
 
-    test("watchSettings notifies with consistent full settings and stops notifying after unsubscribe", async () => {
+    test("watchSettings notifies with consistent full settings and ignores popup-only includeAudio changes", async () => {
         const snapshots: SettingsMap[] = [];
         const unwatch = watchSettings((next) => {
             snapshots.push(next);
@@ -63,11 +70,14 @@ describe("settings", () => {
             toasterThreshold: CONFIG.DEFAULT_TOASTER_THRESHOLD,
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
-            includeAudio: CONFIG.DEFAULT_INCLUDE_AUDIO,
             hoverPreviewEnabled: false,
         });
 
-        await saveSettings({ includeAudio: false });
+        await setPopupIncludeAudio(false);
+        await Promise.resolve();
+        expect(snapshots.length).toBe(1);
+
+        await saveSettings({ advancedView: true });
 
         await waitFor(() => {
             expect(snapshots.length).toBe(2);
@@ -76,13 +86,12 @@ describe("settings", () => {
             toasterEnabled: CONFIG.DEFAULT_TOASTER_ENABLED,
             toasterThreshold: CONFIG.DEFAULT_TOASTER_THRESHOLD,
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
-            advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
-            includeAudio: false,
+            advancedView: true,
             hoverPreviewEnabled: false,
         });
 
         unwatch();
-        await saveSettings({ hoverPreviewEnabled: true, advancedView: true });
+        await saveSettings({ hoverPreviewEnabled: true, advancedView: false });
         await Promise.resolve();
 
         expect(snapshots.length).toBe(2);
@@ -116,7 +125,7 @@ describe("settings", () => {
         const firstBatchCount = gates.length;
         expect(firstBatchCount).toBeGreaterThan(0);
 
-        await saveSettings({ includeAudio: false });
+        await saveSettings({ toasterEnabled: false });
         const secondBatchGates = gates.slice(firstBatchCount);
         expect(secondBatchGates.length).toBeGreaterThan(0);
 
@@ -127,7 +136,7 @@ describe("settings", () => {
             expect(snapshots.length).toBe(1);
         });
         expect(snapshots[0]?.hoverPreviewEnabled).toBe(false);
-        expect(snapshots[0]?.includeAudio).toBe(false);
+        expect(snapshots[0]?.toasterEnabled).toBe(false);
 
         for (const release of gates.slice(0, firstBatchCount)) {
             release();

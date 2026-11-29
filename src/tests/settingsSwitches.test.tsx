@@ -2,7 +2,12 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import useSettings from "@hooks/useSettings";
-import { getSettings, saveSettings } from "@lib/settings";
+import {
+    getPopupIncludeAudio,
+    getSettings,
+    saveSettings,
+    setPopupIncludeAudio,
+} from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
 import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
@@ -161,7 +166,8 @@ describe("settings and popup switches", () => {
     });
 
     test("clicking includeAudioToggle label toggles, persists includeAudio, and updates displayed sizes", async () => {
-        await saveSettings({ advancedView: true, includeAudio: true });
+        await saveSettings({ advancedView: true });
+        await setPopupIncludeAudio(true);
 
         const { container, queryClient, user } = renderApp(
             <FormatView estimate={vodEstimateWithAudio} />,
@@ -177,7 +183,7 @@ describe("settings and popup switches", () => {
         await user.click(label!);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).includeAudio).toBe(false);
+            expect(await getPopupIncludeAudio()).toBe(false);
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
         expect(screen.getByText(/60 MB/)).toBeDefined();
@@ -185,7 +191,7 @@ describe("settings and popup switches", () => {
         await user.click(label!);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).includeAudio).toBe(true);
+            expect(await getPopupIncludeAudio()).toBe(true);
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
         expect(screen.getByText(/100 MB/)).toBeDefined();

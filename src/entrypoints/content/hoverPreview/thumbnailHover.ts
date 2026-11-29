@@ -99,8 +99,8 @@ function formatTierLabel(resolution: number): string {
     return resolution > 0 ? `${resolution}p` : t("common_video");
 }
 
-function buildReadyView(estimate: MediaEstimate, includeAudio: boolean): HoverStripView | null {
-    const formats = selectHoverPreviewFormats(estimate, { includeAudio });
+function buildReadyView(estimate: MediaEstimate): HoverStripView | null {
+    const formats = selectHoverPreviewFormats(estimate);
     if (formats.length === 0) return null;
 
     const tiers: HoverStripTier[] = formats.map((format) => ({
@@ -133,7 +133,6 @@ export function createThumbnailHoverController(
     let nextToken = 0;
     let disposed = false;
     let enabled: boolean = CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED;
-    let includeAudio: boolean = CONFIG.DEFAULT_INCLUDE_AUDIO;
     let settingsSyncedByWatch = false;
     let rateLimitedUntil = 0;
     const negativeCache = new Map<string, NegativeCacheEntry>();
@@ -154,9 +153,8 @@ export function createThumbnailHoverController(
         resetToIdle(true);
     };
 
-    const applySettings = (settings: Pick<SettingsMap, "hoverPreviewEnabled" | "includeAudio">) => {
+    const applySettings = (settings: Pick<SettingsMap, "hoverPreviewEnabled">) => {
         enabled = settings.hoverPreviewEnabled;
-        includeAudio = settings.includeAudio;
         if (!enabled) {
             dismiss();
         }
@@ -244,7 +242,7 @@ export function createThumbnailHoverController(
         }
 
         if (cached) {
-            const view = buildReadyView(cached, includeAudio);
+            const view = buildReadyView(cached);
             if (!view) {
                 resetToIdle(false);
                 return;
@@ -274,7 +272,7 @@ export function createThumbnailHoverController(
                 return;
             }
 
-            const view = buildReadyView(estimate, includeAudio);
+            const view = buildReadyView(estimate);
             if (!view) {
                 resetToIdle(true);
                 return;

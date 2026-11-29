@@ -7,6 +7,7 @@ import type {
 } from "@app-types/platforms.types";
 import type { SettingsMap } from "@app-types/types";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { setPopupIncludeAudio } from "@lib/settings";
 import { waitFor } from "@testing-library/dom";
 
 import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
@@ -130,7 +131,6 @@ const DEFAULT_SETTINGS: SettingsMap = {
     toasterThreshold: 500,
     cacheTTL: 259_200,
     advancedView: false,
-    includeAudio: true,
     hoverPreviewEnabled: true,
 };
 
@@ -253,18 +253,14 @@ describe("createThumbnailHoverController", () => {
         expect(getStripShadow()).toBeNull();
     });
 
-    test("cached hit at 800ms fires zero fetches and respects includeAudio", async () => {
+    test("cached hit at 800ms fires zero fetches and always includes audio regardless of popup includeAudio", async () => {
         const clock = createFakeClock();
         let fetchCount = 0;
-        let currentSettings: SettingsMap = { ...DEFAULT_SETTINGS, includeAudio: true };
-        let onSettingsChange: ((settings: SettingsMap) => void) | undefined;
+        await setPopupIncludeAudio(false);
 
         controller = createThumbnailHoverController({
-            getSettings: async () => currentSettings,
-            watchSettings: (cb) => {
-                onSettingsChange = cb;
-                return () => {};
-            },
+            getSettings: async () => DEFAULT_SETTINGS,
+            watchSettings: () => () => {},
             getMediaCache: async (_platform, id) => (id === "dQw4w9WgXcQ" ? SAMPLE_VOD : null),
             requestMediaEstimate: async () => {
                 fetchCount++;
@@ -289,23 +285,6 @@ describe("createThumbnailHoverController", () => {
             { label: "480p", value: "55 MB" },
             { label: "360p", value: "30 MB" },
         ]);
-
-        controller.dismiss();
-        currentSettings = { ...DEFAULT_SETTINGS, includeAudio: false };
-        onSettingsChange?.(currentSettings);
-
-        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
-
-        await waitFor(() => {
-            expect(getTierTexts()).toEqual([
-                { label: "1080p", value: "180 MB" },
-                { label: "720p", value: "90 MB" },
-                { label: "480p", value: "45 MB" },
-                { label: "360p", value: "20 MB" },
-            ]);
-        });
-        expect(fetchCount).toBe(0);
     });
 
     test("uncached hover shows Estimating... then renders 4 tiers, and renders live dot for live estimates", async () => {
@@ -314,7 +293,7 @@ describe("createThumbnailHoverController", () => {
         const calls: Array<{ url: string; isFromPopup?: boolean }> = [];
 
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: (url, opts) => {
@@ -347,10 +326,10 @@ describe("createThumbnailHoverController", () => {
         });
         expect(getStripShadow()?.querySelector(".live-dot")).toBeNull();
         expect(getTierTexts()).toEqual([
-            { label: "1080p", value: "180 MB" },
-            { label: "720p", value: "90 MB" },
-            { label: "480p", value: "45 MB" },
-            { label: "360p", value: "20 MB" },
+            { label: "1080p", value: "190 MB" },
+            { label: "720p", value: "100 MB" },
+            { label: "480p", value: "55 MB" },
+            { label: "360p", value: "30 MB" },
         ]);
 
         controller.dismiss();
@@ -374,7 +353,7 @@ describe("createThumbnailHoverController", () => {
     test("ytd-video-preview handoff keeps timer and strip alive until real exit, while moving to channel name dismisses", async () => {
         const clock = createFakeClock();
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
             now: clock.now,
@@ -437,7 +416,7 @@ describe("createThumbnailHoverController", () => {
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {
         const clock = createFakeClock();
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
             now: clock.now,
@@ -584,7 +563,7 @@ describe("createThumbnailHoverController", () => {
         const fetchedUrls: string[] = [];
 
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async (_platform, id) => (id === "cached12345" ? SAMPLE_VOD : null),
             requestMediaEstimate: async (url) => {
@@ -643,7 +622,7 @@ describe("createThumbnailHoverController", () => {
         let onSettingsChange: ((settings: SettingsMap) => void) | undefined;
 
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: (cb) => {
                 onSettingsChange = cb;
                 return () => {};
@@ -671,7 +650,7 @@ describe("createThumbnailHoverController", () => {
         expect(getStripShadow()).toBeNull();
 
         // Toggling back on restores hover preview
-        onSettingsChange?.({ ...DEFAULT_SETTINGS, hoverPreviewEnabled: true, includeAudio: false });
+        onSettingsChange?.({ ...DEFAULT_SETTINGS, hoverPreviewEnabled: true });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await clock.advance(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -684,7 +663,7 @@ describe("createThumbnailHoverController", () => {
         let fetchCount = 0;
 
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: async () => {
@@ -741,7 +720,7 @@ describe("createThumbnailHoverController", () => {
         const anchoredRects: DOMRect[] = [];
 
         controller = createThumbnailHoverController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, includeAudio: false }),
+            getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
             renderStrip: (_view, anchorRect) => {

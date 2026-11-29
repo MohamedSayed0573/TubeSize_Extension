@@ -7,6 +7,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import useCurrentQuality from "@/hooks/useCurrentQuality";
+import usePopupIncludeAudio from "@/hooks/usePopupIncludeAudio";
 import useTab from "@/hooks/useTab";
 import { t } from "@/i18n/t";
 
@@ -25,13 +26,19 @@ export default function FormatView({ estimate, currentQualityOverride }: Props) 
         currentQualityOverride !== undefined || estimate.platform === "generic";
     const { currentQuality } = useCurrentQuality(skipTabQualityQuery ? undefined : tabData?.tabId);
     const activeQuality = skipTabQualityQuery ? currentQualityOverride : currentQuality?.quality;
-    const { query, updateSettingsMutation } = useSettings();
-    const { mutate: updateSettings, isPending } = updateSettingsMutation;
+    const { query } = useSettings();
+    const { query: includeAudioQuery, updateMutation: updateIncludeAudioMutation } =
+        usePopupIncludeAudio();
+    const { mutate: updateIncludeAudio, isPending } = updateIncludeAudioMutation;
 
-    if (query.isPending) return <Spinner />;
+    if (query.isPending || (query.data?.advancedView && includeAudioQuery.isPending)) {
+        return <Spinner />;
+    }
     if (query.isError) throw query.error;
+    if (query.data.advancedView && includeAudioQuery.isError) throw includeAudioQuery.error;
 
-    const { advancedView, includeAudio } = query.data;
+    const { advancedView } = query.data;
+    const includeAudio = includeAudioQuery.data ?? true;
 
     const { audio } = estimate;
     const showAudioControls = advancedView && audio !== undefined;
@@ -56,7 +63,7 @@ export default function FormatView({ estimate, currentQualityOverride }: Props) 
                             className="cursor-pointer"
                             checked={includeAudio}
                             disabled={isPending}
-                            onCheckedChange={(checked) => updateSettings({ includeAudio: checked })}
+                            onCheckedChange={(checked) => updateIncludeAudio(checked)}
                         />
                     </Field>
                 </FieldGroup>

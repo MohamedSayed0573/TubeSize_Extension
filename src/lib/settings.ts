@@ -18,7 +18,7 @@ const advancedViewItem = storage.defineItem<boolean>("sync:advancedView", {
     fallback: CONFIG.DEFAULT_ADVANCED_VIEW,
 });
 
-const includeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
+const popupIncludeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
     fallback: CONFIG.DEFAULT_INCLUDE_AUDIO,
 });
 
@@ -31,33 +31,24 @@ const SETTINGS_ITEMS = [
     toasterThresholdItem,
     cacheTTLItem,
     advancedViewItem,
-    includeAudioItem,
     hoverPreviewEnabledItem,
 ] as const;
 
 export async function getSettings(): Promise<SettingsMap> {
-    const [
-        toasterEnabled,
-        toasterThreshold,
-        cacheTTL,
-        advancedView,
-        includeAudio,
-        hoverPreviewEnabled,
-    ] = await Promise.all([
-        toasterEnabledItem.getValue(),
-        toasterThresholdItem.getValue(),
-        cacheTTLItem.getValue(),
-        advancedViewItem.getValue(),
-        includeAudioItem.getValue(),
-        hoverPreviewEnabledItem.getValue(),
-    ]);
+    const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
+        await Promise.all([
+            toasterEnabledItem.getValue(),
+            toasterThresholdItem.getValue(),
+            cacheTTLItem.getValue(),
+            advancedViewItem.getValue(),
+            hoverPreviewEnabledItem.getValue(),
+        ]);
 
     return {
         toasterEnabled,
         toasterThreshold,
         cacheTTL,
         advancedView,
-        includeAudio,
         hoverPreviewEnabled,
     };
 }
@@ -77,14 +68,19 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     if (settings.advancedView !== undefined) {
         updates.push(advancedViewItem.setValue(settings.advancedView));
     }
-    if (settings.includeAudio !== undefined) {
-        updates.push(includeAudioItem.setValue(settings.includeAudio));
-    }
     if (settings.hoverPreviewEnabled !== undefined) {
         updates.push(hoverPreviewEnabledItem.setValue(settings.hoverPreviewEnabled));
     }
 
     await Promise.all(updates);
+}
+
+export async function getPopupIncludeAudio(): Promise<boolean> {
+    return popupIncludeAudioItem.getValue();
+}
+
+export async function setPopupIncludeAudio(includeAudio: boolean): Promise<void> {
+    await popupIncludeAudioItem.setValue(includeAudio);
 }
 
 export function watchSettings(onChange: (settings: SettingsMap) => void): () => void {

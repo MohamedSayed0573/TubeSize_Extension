@@ -375,7 +375,7 @@ describe("selectHoverPreviewFormats", () => {
         ).toEqual([2160, 1440, 240, 144]);
     });
 
-    test("projects live stream formats and respects includeAudio: false", () => {
+    test("projects live stream formats and includes audio for hover previews", () => {
         const liveEstimate: LiveMediaEstimate = {
             ...SAMPLE_YOUTUBE_LIVE,
             formats: [1440, 1080, 720, 480, 360, 240].map((resolution, idx) => ({
@@ -394,21 +394,6 @@ describe("selectHoverPreviewFormats", () => {
             kind: "live",
             resolution: 1080,
             sizePerSecondBytes: 10_800 + 1000,
-        });
-
-        const liveWithoutAudio = selectHoverPreviewFormats(liveEstimate, { includeAudio: false });
-        expect(liveWithoutAudio[0]).toMatchObject({
-            kind: "live",
-            resolution: 1080,
-            sizePerSecondBytes: 10_800,
-        });
-
-        const vodWithoutAudio = selectHoverPreviewFormats(FOUR_K_VOD, { includeAudio: false });
-        expect(vodWithoutAudio[0]).toMatchObject({
-            kind: "vod",
-            resolution: 1080,
-            sizeBytes: 1080 * 10_000,
-            sizePerSecondBytes: 1080 * 100,
         });
     });
 });

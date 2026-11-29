@@ -533,7 +533,6 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 await chrome.storage.sync.set({
                     language: "en",
                     hoverPreviewEnabled: true,
-                    includeAudio: true,
                 });
             });
 
