@@ -8,22 +8,30 @@ import {
     TableHeader,
     TableRow,
 } from "@components/ui/table";
+import { usePagination } from "@hooks/usePagination";
 import { isFirefox } from "@lib/browser";
 import type { SiteUsageTotal } from "@lib/domain";
 import { formatBytes } from "@lib/format";
 import { aggregateSitesUsage } from "@lib/usage";
+import TablePagination from "@pages/dashboard/shared/tablePagination";
 import { Globe } from "lucide-react";
+import { useMemo, useRef } from "react";
 
 import type { SiteUsage } from "@/db";
 import { t } from "@/i18n/t";
 
 export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
-    const rows = aggregateSitesUsage(usage);
-    const totalUsage = rows.reduce((total, { bytes }) => total + bytes, 0);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const rows = useMemo(() => aggregateSitesUsage(usage), [usage]);
+    const totalUsage = useMemo(() => rows.reduce((total, { bytes }) => total + bytes, 0), [rows]);
+    const pagination = usePagination(rows);
 
     return (
         <section className="flex-1 px-4 py-4">
-            <div className="mx-auto flex max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900">
+            <div
+                ref={containerRef}
+                className="mx-auto flex max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900"
+            >
                 <Table className="font-mono text-sm">
                     <TableHeader className="bg-neutral-800/60 text-xs tracking-wider text-neutral-400 uppercase">
                         <TableRow className="border-neutral-800 hover:bg-transparent">
@@ -34,9 +42,16 @@ export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {rows.map((row, index) => {
+                        {pagination.pageItems.map((row, index) => {
                             const share = totalUsage ? (row.bytes / totalUsage) * 100 : 0;
-                            return <SiteRow key={row.site} index={index} row={row} share={share} />;
+                            return (
+                                <SiteRow
+                                    key={row.site}
+                                    index={pagination.startIndex + index}
+                                    row={row}
+                                    share={share}
+                                />
+                            );
                         })}
                     </TableBody>
                     <TableFooter className="border-neutral-800 bg-neutral-800/40">
@@ -50,6 +65,21 @@ export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
                         </TableRow>
                     </TableFooter>
                 </Table>
+
+                {pagination.shouldPaginate && (
+                    <TablePagination
+                        page={pagination.page}
+                        totalPages={pagination.totalPages}
+                        pageSize={pagination.pageSize}
+                        pageSizeOptions={pagination.pageSizeOptions}
+                        totalItems={pagination.totalItems}
+                        startIndex={pagination.startIndex}
+                        endIndex={pagination.endIndex}
+                        onPageChange={pagination.setPage}
+                        onPageSizeChange={pagination.setPageSize}
+                        scrollTargetRef={containerRef}
+                    />
+                )}
             </div>
         </section>
     );
@@ -57,10 +87,7 @@ export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
 
 function SiteRow({ index, row, share }: { index: number; row: SiteUsageTotal; share: number }) {
     return (
-        <TableRow
-            key={index}
-            className="border-neutral-800/80 transition-colors hover:bg-neutral-800/50"
-        >
+        <TableRow className="border-neutral-800/80 transition-colors hover:bg-neutral-800/50">
             <TableCell className="text-center text-neutral-500">{index + 1}</TableCell>
             <TableCell>
                 <div className="flex items-center gap-2.5">

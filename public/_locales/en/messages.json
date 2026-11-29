@@ -539,6 +539,62 @@
         "message": "Nothing to export — start browsing to collect usage",
         "description": "Empty export error"
     },
+    "dashboard_pagination_nav": {
+        "message": "Table pagination",
+        "description": "Accessible label for dashboard table pagination controls"
+    },
+    "dashboard_pagination_showing": {
+        "message": "Showing $1–$2 of $3",
+        "description": "Summary of the visible row range in a paginated table",
+        "placeholders": {
+            "start": {
+                "content": "$1",
+                "example": "1"
+            },
+            "end": {
+                "content": "$2",
+                "example": "25"
+            },
+            "total": {
+                "content": "$3",
+                "example": "120"
+            }
+        }
+    },
+    "dashboard_pagination_rowsPerPage": {
+        "message": "Rows per page",
+        "description": "Label for the rows-per-page selector in paginated dashboard tables"
+    },
+    "dashboard_pagination_pageOf": {
+        "message": "Page $1 of $2",
+        "description": "Current page number out of total pages",
+        "placeholders": {
+            "page": {
+                "content": "$1",
+                "example": "1"
+            },
+            "totalPages": {
+                "content": "$2",
+                "example": "5"
+            }
+        }
+    },
+    "dashboard_pagination_first": {
+        "message": "First page",
+        "description": "Accessible label for jumping to the first page"
+    },
+    "dashboard_pagination_previous": {
+        "message": "Previous page",
+        "description": "Accessible label for going to the previous page"
+    },
+    "dashboard_pagination_next": {
+        "message": "Next page",
+        "description": "Accessible label for going to the next page"
+    },
+    "dashboard_pagination_last": {
+        "message": "Last page",
+        "description": "Accessible label for jumping to the last page"
+    },
     "toast_title": {
         "message": "TubeSize | Warning: High Data Usage",
         "description": "High usage toast title"

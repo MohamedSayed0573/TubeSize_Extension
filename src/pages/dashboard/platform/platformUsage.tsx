@@ -41,11 +41,15 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                     </div>
                 </div>
 
-                <div className="flex flex-1 flex-col rounded-2xl border border-neutral-800 bg-neutral-900">
+                <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900">
                     {rows.length === 0 ? (
                         <NoUsageData />
                     ) : (
-                        <VideosTable rows={rows} platform={platform} />
+                        <VideosTable
+                            key={`${platform}:${scope.type === "date" ? scope.date : scope.range}`}
+                            rows={rows}
+                            platform={platform}
+                        />
                     )}
                 </div>
             </div>

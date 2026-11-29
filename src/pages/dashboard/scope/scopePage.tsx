@@ -53,7 +53,10 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
             <DashboardHeader title={getTitle(scope)} totalDataUsage={getUsageNumber(usage)} />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <PlatformCards scope={scope} />
-                <AllSitesTable usage={usage} />
+                <AllSitesTable
+                    key={scope.type === "date" ? scope.date : scope.range}
+                    usage={usage}
+                />
             </div>
         </>
     );
