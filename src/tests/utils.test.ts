@@ -238,6 +238,26 @@ describe("fetchAndRetry", () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(delays).toEqual([]);
     });
+
+    test("attaches a default timeout AbortSignal when caller omits options.signal", async () => {
+        const seenSignals: Array<AbortSignal | null | undefined> = [];
+        const fetchMock = jest.fn(async (_input: string | URL, init?: RequestInit) => {
+            seenSignals.push(init?.signal);
+            return new Response("ok", { status: 200 });
+        });
+
+        const result = await fetchAndRetry(
+            "https://gql.twitch.tv/gql",
+            { method: "POST" },
+            0,
+            async () => {},
+            fetchMock,
+        );
+
+        expect(result.success).toBe(true);
+        expect(seenSignals).toHaveLength(1);
+        expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
+    });
 });
 
 describe("domain key helpers", () => {

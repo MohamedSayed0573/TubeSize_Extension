@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 import { formatSupportedPlatforms } from "@lib/platformUrl";
 
@@ -9,6 +11,22 @@ import ar from "../../public/_locales/ar/messages.json";
 import en from "../../public/_locales/en/messages.json";
 
 const ARABIC_ONLY_PLURAL_SUFFIX = /_(two|few|many)$/;
+const PLURAL_KEY_SUFFIX = /_(one|other)$/;
+const REPO_ROOT = path.resolve(import.meta.dir, "../..");
+
+function collectSourceFiles(dir: string): string[] {
+    const results: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            if (entry.name === "tests") continue;
+            results.push(...collectSourceFiles(fullPath));
+        } else if (/\.[cm]?[jt]sx?$/.test(entry.name)) {
+            results.push(fullPath);
+        }
+    }
+    return results;
+}
 
 function extractPlaceholders(message: string): string[] {
     return [...new Set(message.match(/\$[1-9]/g) ?? [])].sort();
@@ -107,5 +125,29 @@ describe("EN/AR locale parity", () => {
                 extractPlaceholders(enBase!.message),
             );
         }
+    });
+
+    it("has no unused English locale keys outside manifest and runtime source references", () => {
+        const sourceFiles = [
+            ...collectSourceFiles(path.join(REPO_ROOT, "src")),
+            path.join(REPO_ROOT, "wxt.config.ts"),
+        ];
+        const corpus = sourceFiles.map((file) => readFileSync(file, "utf8")).join("\n");
+
+        const unusedKeys = enEntries
+            .map(([key]) => key)
+            .filter((key) => {
+                if (corpus.includes(`__MSG_${key}__`)) return false;
+                if (corpus.includes(`"${key}"`) || corpus.includes(`'${key}'`)) return false;
+                if (PLURAL_KEY_SUFFIX.test(key)) {
+                    const prefix = key.replace(PLURAL_KEY_SUFFIX, "");
+                    if (corpus.includes(`"${prefix}"`) || corpus.includes(`'${prefix}'`)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+        expect(unusedKeys).toEqual([]);
     });
 });
