@@ -45,6 +45,8 @@ export default function VideoTableRow({
                             className="h-full w-full rounded-lg object-cover"
                             src={imageUrl}
                             alt={t("common_video")}
+                            loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                                 e.currentTarget.src = PLATFORM_THEME[platform].placeholderImage;
                             }}

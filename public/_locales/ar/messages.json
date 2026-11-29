@@ -581,6 +581,62 @@
         "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
         "description": "Empty export error"
     },
+    "dashboard_pagination_nav": {
+        "message": "ترقيم صفحات الجدول",
+        "description": "Accessible label for dashboard table pagination controls"
+    },
+    "dashboard_pagination_showing": {
+        "message": "عرض $1–$2 من $3",
+        "description": "Summary of the visible row range in a paginated table",
+        "placeholders": {
+            "start": {
+                "content": "$1",
+                "example": "1"
+            },
+            "end": {
+                "content": "$2",
+                "example": "25"
+            },
+            "total": {
+                "content": "$3",
+                "example": "120"
+            }
+        }
+    },
+    "dashboard_pagination_rowsPerPage": {
+        "message": "صفوف لكل صفحة",
+        "description": "Label for the rows-per-page selector in paginated dashboard tables"
+    },
+    "dashboard_pagination_pageOf": {
+        "message": "صفحة $1 من $2",
+        "description": "Current page number out of total pages",
+        "placeholders": {
+            "page": {
+                "content": "$1",
+                "example": "1"
+            },
+            "totalPages": {
+                "content": "$2",
+                "example": "5"
+            }
+        }
+    },
+    "dashboard_pagination_first": {
+        "message": "الصفحة الأولى",
+        "description": "Accessible label for jumping to the first page"
+    },
+    "dashboard_pagination_previous": {
+        "message": "الصفحة السابقة",
+        "description": "Accessible label for going to the previous page"
+    },
+    "dashboard_pagination_next": {
+        "message": "الصفحة التالية",
+        "description": "Accessible label for going to the next page"
+    },
+    "dashboard_pagination_last": {
+        "message": "الصفحة الأخيرة",
+        "description": "Accessible label for jumping to the last page"
+    },
     "toast_title": {
         "message": "TubeSize | تحذير: استهلاك بيانات مرتفع",
         "description": "High usage toast title"

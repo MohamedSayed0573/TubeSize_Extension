@@ -26,7 +26,11 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
         <>
             <DashboardHeader title={siteName} totalDataUsage={report.totalBytes} />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
-                <DailyUsageTable usage={report.days} totalUsage={report.totalBytes} />
+                <DailyUsageTable
+                    key={targetSite}
+                    usage={report.days}
+                    totalUsage={report.totalBytes}
+                />
             </div>
         </>
     );
