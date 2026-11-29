@@ -15,15 +15,15 @@ import { formatBytes } from "@lib/format";
 import { aggregateSitesUsage } from "@lib/usage";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
 import { Globe } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import type { SiteUsage } from "@/db";
 import { t } from "@/i18n/t";
 
 export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const rows = useMemo(() => aggregateSitesUsage(usage), [usage]);
-    const totalUsage = useMemo(() => rows.reduce((total, { bytes }) => total + bytes, 0), [rows]);
+    const rows = aggregateSitesUsage(usage);
+    const totalUsage = rows.reduce((total, { bytes }) => total + bytes, 0);
     const pagination = usePagination(rows);
 
     return (

@@ -13,5 +13,6 @@
     ],
     "tags": ["-lintignore"],
     "ignore": ["src/components/ui/**", "website/**"],
+    "ignoreDependencies": ["oxc-transform-react"],
     "vite": true
 }

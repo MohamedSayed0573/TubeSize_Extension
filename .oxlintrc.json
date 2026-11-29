@@ -145,6 +145,21 @@
                         "object": "tabs",
                         "property": "connect",
                         "message": "Direct tabs.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
+                    },
+                    {
+                        "object": "React",
+                        "property": "useMemo",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
+                    },
+                    {
+                        "object": "React",
+                        "property": "useCallback",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
+                    },
+                    {
+                        "object": "React",
+                        "property": "memo",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.memo."
                     }
                 ],
                 "no-restricted-syntax": [
@@ -165,6 +180,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -604,6 +626,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -633,6 +662,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -658,6 +694,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -691,6 +734,11 @@
                                 "name": "react",
                                 "importNames": ["default", "useEffect"],
                                 "message": "Avoid useEffect (and default/namespace React imports) in UI components; use named imports with useLiveDbQuery, TanStack Query, or an explicit primitive in src/hooks/."
+                            },
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
                             }
                         ],
                         "patterns": [
@@ -764,6 +812,21 @@
                         "object": "React",
                         "property": "useEffect",
                         "message": "Avoid useEffect in UI components; use useLiveDbQuery, TanStack Query, or an explicit primitive in src/hooks/."
+                    },
+                    {
+                        "object": "React",
+                        "property": "useMemo",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
+                    },
+                    {
+                        "object": "React",
+                        "property": "useCallback",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
+                    },
+                    {
+                        "object": "React",
+                        "property": "memo",
+                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.memo."
                     }
                 ]
             }

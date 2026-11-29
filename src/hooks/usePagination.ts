@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 const DEFAULT_PAGE_SIZE = 25;
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
@@ -38,10 +38,7 @@ export function usePagination<T>(
     const endIndex = Math.min(startIndex + pageSize, totalItems);
     const shouldPaginate = totalItems > minPageSize;
 
-    const pageItems = useMemo(
-        () => items.slice(startIndex, endIndex),
-        [items, startIndex, endIndex],
-    );
+    const pageItems = items.slice(startIndex, endIndex);
 
     const setPage = (nextPage: number) => {
         if (!Number.isFinite(nextPage)) return;

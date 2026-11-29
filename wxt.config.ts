@@ -69,6 +69,11 @@ export default defineConfig({
     manifestVersion: 3,
     imports: false,
     modules: ["@wxt-dev/module-react"],
+    react: {
+        vite: {
+            compiler: true,
+        },
+    },
     alias: {
         "@": "src",
         "@components": "src/components",

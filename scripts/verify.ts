@@ -141,6 +141,14 @@ function printBundleBudgets(evaluation: BundleBudgetEvaluation): void {
         const mark = check.passed ? "✓" : "✗";
         const targetLabel = check.target.padEnd(11);
         const metricLabel = check.metric.padEnd(metricWidth);
+        if (check.metric === "react-compiler") {
+            const count = check.actualBytes ?? 0;
+            const detail = check.passed
+                ? `${count} compiled chunk(s)`
+                : "0 compiled chunks (enable React Compiler in wxt.config.ts)";
+            out(`  [${mark}] ${targetLabel}  ${metricLabel}  ${detail}`);
+            continue;
+        }
         if (check.reason === "unbudgeted-content-script") {
             const actual =
                 check.actualBytes === null ? "missing" : formatSiBytes(check.actualBytes);

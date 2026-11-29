@@ -35,6 +35,7 @@ interface BundleBuildReport {
     largestFiles: BundleFileEntry[];
     fileBytes: Record<string, number>;
     manifestContentScripts: string[] | null;
+    reactCompilerChunkCount: number;
 }
 
 export interface BundlePerfReport {
@@ -61,7 +62,8 @@ interface BundleBudgetCheck {
         | "missing-file"
         | "over-budget"
         | "invalid-manifest"
-        | "unbudgeted-content-script";
+        | "unbudgeted-content-script"
+        | "missing-react-compiler";
 }
 
 export interface BundleBudgetEvaluation {
@@ -237,6 +239,18 @@ function readManifestContentScripts(buildDir: string): string[] | null {
     }
 }
 
+const REACT_COMPILER_SENTINEL_RE = /[=!]==\s*Symbol\.for\(["'`]react\.memo_cache_sentinel["'`]\)/;
+
+function countReactCompilerChunks(buildDir: string, files: BundleFileEntry[]): number {
+    let count = 0;
+    for (const file of files) {
+        if (!file.path.startsWith("chunks/") || !file.path.endsWith(".js")) continue;
+        const source = readFileSync(join(buildDir, file.path), "utf8");
+        if (REACT_COMPILER_SENTINEL_RE.test(source)) count += 1;
+    }
+    return count;
+}
+
 function scanBuildDir(rootDir: string, buildDir: string): BundleBuildReport | null {
     if (!existsSync(buildDir)) return null;
     const files: BundleFileEntry[] = [];
@@ -273,6 +287,7 @@ function scanBuildDir(rootDir: string, buildDir: string): BundleBuildReport | nu
         largestFiles,
         fileBytes,
         manifestContentScripts: readManifestContentScripts(buildDir),
+        reactCompilerChunkCount: countReactCompilerChunks(buildDir, files),
     };
 }
 
@@ -387,6 +402,16 @@ export function evaluateBundleBudgets(
                 reason: "unbudgeted-content-script",
             });
         }
+
+        const reactCompilerPassed = build.reactCompilerChunkCount > 0;
+        checks.push({
+            target,
+            metric: "react-compiler",
+            actualBytes: build.reactCompilerChunkCount,
+            budgetBytes: 1,
+            passed: reactCompilerPassed,
+            ...(reactCompilerPassed ? {} : { reason: "missing-react-compiler" as const }),
+        });
     }
 
     const failures = checks.filter((c) => !c.passed);
