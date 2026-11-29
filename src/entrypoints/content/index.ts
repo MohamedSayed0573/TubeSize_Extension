@@ -1,4 +1,4 @@
-import { PLATFORM_MATCH_PATTERNS } from "@lib/platformUrl";
+import { parsePlatformUrl, PLATFORM_MATCH_PATTERNS } from "@lib/platformUrl";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { initializeLanguage } from "@/i18n/language";
@@ -6,6 +6,7 @@ import { onTabMessage } from "@/messaging";
 
 import { createContentSession, isSamePageNavigation } from "./contentSession";
 import { getCurrentResolution } from "./resolution";
+import { createThumbnailHoverController } from "./thumbnailHover";
 
 export default defineContentScript({
     matches: PLATFORM_MATCH_PATTERNS,
@@ -25,8 +26,17 @@ export default defineContentScript({
         ctx.onInvalidated(() => session.dispose());
         void session.navigate();
 
+        const thumbnailHover =
+            window === window.top && parsePlatformUrl(location.href)?.platform === "youtube"
+                ? createThumbnailHoverController()
+                : undefined;
+        if (thumbnailHover) {
+            ctx.onInvalidated(() => thumbnailHover.dispose());
+        }
+
         ctx.addEventListener(window, "wxt:locationchange", ({ oldUrl, newUrl }) => {
             if (isSamePageNavigation(oldUrl, newUrl)) return;
+            thumbnailHover?.dismiss();
             void session.navigate(newUrl.href);
         });
 

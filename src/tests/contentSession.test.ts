@@ -6,6 +6,7 @@ import type {
     VodMediaEstimate,
 } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
+import { saveMediaCache } from "@lib/mediaCache";
 import { saveSettings } from "@lib/settings";
 import { waitFor } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
@@ -15,7 +16,9 @@ import {
     createContentSession,
     isSamePageNavigation,
 } from "@/entrypoints/content/contentSession";
+import { unmountHoverStrip } from "@/entrypoints/content/hoverStrip";
 import contentScript from "@/entrypoints/content/index";
+import { HOVER_DELAY_MS } from "@/entrypoints/content/thumbnailHover";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 
@@ -135,6 +138,7 @@ afterEach(() => {
     while (messageCleanups.length > 0) messageCleanups.pop()?.();
     session?.dispose();
     session = undefined;
+    unmountHoverStrip();
 });
 
 describe("createContentSession", () => {
@@ -513,6 +517,96 @@ describe("content script entrypoint", () => {
             expect(requests).toHaveLength(2);
         } finally {
             invalidate();
+        }
+    });
+
+    test("mounts hover preview on top-frame YouTube and dismisses it on wxt:locationchange", async () => {
+        await saveSettings({ hoverPreviewEnabled: true, toasterEnabled: false });
+        await saveMediaCache("youtube", "dQw4w9WgXcQ", HIGH_BITRATE_VOD, 3600);
+        window.history.replaceState({}, "", "/");
+
+        const card = document.createElement("ytd-rich-item-renderer");
+        card.innerHTML = `
+            <ytd-thumbnail>
+                <a id="thumbnail" href="/watch?v=dQw4w9WgXcQ"><img /></a>
+            </ytd-thumbnail>
+        `;
+        document.body.append(card);
+
+        const { ctx, invalidate } = createFakeContentScriptContext();
+        try {
+            await contentScript.main(ctx);
+
+            card.querySelector("img")!.dispatchEvent(
+                new PointerEvent("pointerover", { bubbles: true }),
+            );
+            await waitFor(
+                () => {
+                    expect(document.querySelector("#TubeSize-Hover-Host")).not.toBeNull();
+                },
+                { timeout: HOVER_DELAY_MS + 600 },
+            );
+
+            dispatchLocationChange(
+                "https://www.youtube.com/",
+                "https://www.youtube.com/feed/subscriptions",
+            );
+            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+        } finally {
+            invalidate();
+        }
+    });
+
+    test("does not mount hover preview on non-YouTube pages or in iframes", async () => {
+        await saveSettings({ hoverPreviewEnabled: true, toasterEnabled: false });
+        await saveMediaCache("youtube", "dQw4w9WgXcQ", HIGH_BITRATE_VOD, 3600);
+
+        const card = document.createElement("ytd-rich-item-renderer");
+        card.innerHTML = `
+            <ytd-thumbnail>
+                <a id="thumbnail" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"><img /></a>
+            </ytd-thumbnail>
+        `;
+        document.body.append(card);
+
+        // Non-YouTube page
+        (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
+            "https://www.twitch.tv/directory",
+        );
+        const twitchRun = createFakeContentScriptContext();
+        try {
+            await contentScript.main(twitchRun.ctx);
+            card.querySelector("img")!.dispatchEvent(
+                new PointerEvent("pointerover", { bubbles: true }),
+            );
+            await new Promise((resolve) => setTimeout(resolve, HOVER_DELAY_MS + 100));
+            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+        } finally {
+            twitchRun.invalidate();
+        }
+
+        // YouTube iframe (window !== window.top)
+        (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
+            "https://www.youtube.com/",
+        );
+        const originalTopDescriptor = Object.getOwnPropertyDescriptor(window, "top");
+        Object.defineProperty(window, "top", {
+            value: {},
+            configurable: true,
+        });
+        const iframeRun = createFakeContentScriptContext();
+        try {
+            await contentScript.main(iframeRun.ctx);
+            card.querySelector("img")!.dispatchEvent(
+                new PointerEvent("pointerover", { bubbles: true }),
+            );
+            await new Promise((resolve) => setTimeout(resolve, HOVER_DELAY_MS + 100));
+            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+        } finally {
+            iframeRun.invalidate();
+            if (originalTopDescriptor) {
+                Object.defineProperty(window, "top", originalTopDescriptor);
+            }
         }
     });
 });
