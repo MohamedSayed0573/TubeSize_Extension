@@ -4,7 +4,7 @@ import type { DisplayFormat } from "@app-types/platforms.types";
 import { toDateKey } from "@lib/dateUtils";
 import { storage } from "@wxt-dev/storage";
 
-import { createToaster, unmountToast } from "@/entrypoints/content/toaster";
+import { createToaster, unmountToast } from "@/entrypoints/content/toaster/toaster";
 import { setLanguage } from "@/i18n/language";
 
 beforeEach(async () => {

@@ -345,7 +345,7 @@
             }
         },
         {
-            "files": ["src/entrypoints/content/toaster.ts"],
+            "files": ["src/entrypoints/content/toaster/toaster.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",

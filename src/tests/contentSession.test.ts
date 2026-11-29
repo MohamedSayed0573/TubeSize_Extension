@@ -16,9 +16,9 @@ import {
     createContentSession,
     isSamePageNavigation,
 } from "@/entrypoints/content/contentSession";
-import { unmountHoverStrip } from "@/entrypoints/content/hoverStrip";
+import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
+import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview/thumbnailHover";
 import contentScript from "@/entrypoints/content/index";
-import { HOVER_DELAY_MS } from "@/entrypoints/content/thumbnailHover";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 

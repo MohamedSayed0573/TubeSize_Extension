@@ -4,7 +4,7 @@ import {
     isPointerInsideCardHoverZone,
     isYoutubePreviewOverlay,
     resolveYoutubeCardTarget,
-} from "@/entrypoints/content/youtubeCardTarget";
+} from "@/entrypoints/content/hoverPreview/youtubeCardTarget";
 
 function mockRect(el: Element, rect: { left: number; top: number; width: number; height: number }) {
     const domRect: DOMRect = {

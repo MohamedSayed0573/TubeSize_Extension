@@ -9,7 +9,7 @@ import type { SettingsMap } from "@app-types/types";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { waitFor } from "@testing-library/dom";
 
-import { unmountHoverStrip } from "@/entrypoints/content/hoverStrip";
+import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
 import {
     createThumbnailHoverController,
     HOVER_DELAY_MS,
@@ -17,7 +17,7 @@ import {
     NEGATIVE_CACHE_TTL_MS,
     RATE_LIMIT_COOLDOWN_MS,
     type ThumbnailHoverController,
-} from "@/entrypoints/content/thumbnailHover";
+} from "@/entrypoints/content/hoverPreview/thumbnailHover";
 import { setLanguage } from "@/i18n/language";
 
 type FakeTimerEntry = {

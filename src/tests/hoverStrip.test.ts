@@ -4,7 +4,7 @@ import {
     computeHoverStripPosition,
     renderHoverStrip,
     unmountHoverStrip,
-} from "@/entrypoints/content/hoverStrip";
+} from "@/entrypoints/content/hoverPreview/hoverStrip";
 import { setLanguage } from "@/i18n/language";
 
 function makeAnchorRect(rect: {

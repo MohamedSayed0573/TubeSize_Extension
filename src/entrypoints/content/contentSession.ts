@@ -5,7 +5,7 @@ import { getSettings } from "@lib/settings";
 
 import { CONTENT_PLATFORM_HOOKS, type ContentPlatformHooks } from "./platformHooks";
 import { trackResolutionChanges } from "./resolution";
-import { createToaster, unmountToast } from "./toaster";
+import { createToaster, unmountToast } from "./toaster/toaster";
 
 export type ContentSession = {
     navigate: (url?: string) => Promise<void>;

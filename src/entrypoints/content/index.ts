@@ -5,8 +5,8 @@ import { initializeLanguage } from "@/i18n/language";
 import { onTabMessage } from "@/messaging";
 
 import { createContentSession, isSamePageNavigation } from "./contentSession";
+import { createThumbnailHoverController } from "./hoverPreview/thumbnailHover";
 import { getCurrentResolution } from "./resolution";
-import { createThumbnailHoverController } from "./thumbnailHover";
 
 export default defineContentScript({
     matches: PLATFORM_MATCH_PATTERNS,
