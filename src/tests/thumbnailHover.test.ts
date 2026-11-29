@@ -579,7 +579,7 @@ describe("createThumbnailHoverController", () => {
         });
     });
 
-    test("rate_limited hides silently and pauses fresh fetches for 5 minutes while cached videos still work", async () => {
+    test("rate_limited shows paused note and pauses fresh fetches for 5 minutes while cached videos still work", async () => {
         const clock = createFakeClock();
         const fetchedUrls: string[] = [];
 
@@ -603,19 +603,21 @@ describe("createThumbnailHoverController", () => {
         const uncached2 = createVideoCard("uncached002");
         const cachedCard = createVideoCard("cached12345");
 
-        // First uncached hover hits 429 -> hides silently and starts cooldown
+        // First uncached hover hits 429 -> shows rate-limited note and starts cooldown
         dispatchPointer("pointerover", uncached1.img, { clientX: 200, clientY: 250 });
         await clock.advance(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchedUrls).toHaveLength(1);
-            expect(getStripShadow()).toBeNull();
+            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
         });
 
-        // Another uncached hover during cooldown is skipped silently
+        // Another uncached hover during cooldown shows the paused note without fetching
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
         await clock.advance(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
+        });
         expect(fetchedUrls).toHaveLength(1);
-        expect(getStripShadow()).toBeNull();
 
         // Cached video still renders during cooldown with zero network calls
         dispatchPointer("pointerover", cachedCard.img, { clientX: 200, clientY: 250 });

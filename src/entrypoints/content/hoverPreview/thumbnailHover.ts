@@ -207,6 +207,19 @@ export function createThumbnailHoverController(
         }
     };
 
+    const showErrorNote = (
+        target: YoutubeCardTarget,
+        code: MediaEstimateErrorCode,
+        rect: DOMRect | null,
+    ) => {
+        if (!disposed && enabled && rect) {
+            renderStrip({ kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) }, rect);
+            state = { phase: "visible", target };
+            return;
+        }
+        resetToIdle(true);
+    };
+
     const handleHoverReady = async (target: YoutubeCardTarget, token: number) => {
         if (!isWaitingToken(token)) return;
         state = { phase: "waiting", target, timerId: null, token };
@@ -241,18 +254,10 @@ export function createThumbnailHoverController(
             return;
         }
 
-        const cachedErrorCode = readNegativeCache(target.mediaId);
-        if (cachedErrorCode) {
-            renderStrip(
-                { kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[cachedErrorCode]) },
-                initialAnchorRect,
-            );
-            state = { phase: "visible", target };
-            return;
-        }
-
-        if (rateLimitedUntil > now()) {
-            resetToIdle(false);
+        const guardErrorCode =
+            readNegativeCache(target.mediaId) ?? (rateLimitedUntil > now() ? "rate_limited" : null);
+        if (guardErrorCode) {
+            showErrorNote(target, guardErrorCode, initialAnchorRect);
             return;
         }
 
@@ -279,34 +284,16 @@ export function createThumbnailHoverController(
             state = { phase: "visible", target };
         } catch (err) {
             const code = getMediaEstimateErrorCode(err);
-
             if (code === "rate_limited") {
                 rateLimitedUntil = now() + RATE_LIMIT_COOLDOWN_MS;
-                if (isLoadingRequest(requestId)) {
-                    resetToIdle(true);
-                }
-                return;
-            }
-
-            if (HOVER_PREVIEW_VISIBLE_ERROR_CODES.has(code)) {
+            } else if (HOVER_PREVIEW_VISIBLE_ERROR_CODES.has(code)) {
                 writeNegativeCache(target.mediaId, code);
-                if (isLoadingRequest(requestId)) {
-                    const anchorRect = getAnchorRect(target);
-                    if (!disposed && enabled && anchorRect) {
-                        renderStrip(
-                            { kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) },
-                            anchorRect,
-                        );
-                        state = { phase: "visible", target };
-                    } else {
-                        resetToIdle(true);
-                    }
-                }
+            } else {
+                if (isLoadingRequest(requestId)) resetToIdle(true);
                 return;
             }
-
             if (isLoadingRequest(requestId)) {
-                resetToIdle(true);
+                showErrorNote(target, code, getAnchorRect(target));
             }
         }
     };
