@@ -211,6 +211,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -231,6 +238,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -251,6 +265,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -283,6 +304,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -419,44 +447,6 @@
             }
         },
         {
-            "files": ["src/entrypoints/content/toaster/toaster.ts"],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "patterns": [
-                            {
-                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
-                            },
-                            {
-                                "regex": "^@webext-core/messaging(?:/|$)",
-                                "message": "Do not import @webext-core/messaging directly; use the typed context-scoped helpers from @/messaging."
-                            },
-                            {
-                                "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
-                                "importNames": ["onBackgroundMessage", "sendTabMessage"],
-                                "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
-                            },
-                            {
-                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
-                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
-                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
-                            },
-                            {
-                                "regex": "^(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)(?:/|$)",
-                                "message": "Content scripts must stay lightweight and vanilla DOM; do not import React, UI libraries, or heavy dependencies (offload heavy work to background via @/messaging)."
-                            },
-                            {
-                                "regex": "^(?:@(?:components|pages|layouts|hooks)|@/(?:components|pages|layouts|hooks|db)|(?:\\.\\./)+(?:components|pages|layouts|hooks|db))(?:/|$)",
-                                "message": "Content scripts must stay vanilla DOM and cannot import React components, pages, layouts, hooks, or db directly."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
             "files": ["src/entrypoints/usageBridge.content.ts"],
             "rules": {
                 "no-restricted-imports": [
@@ -507,6 +497,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
@@ -544,6 +541,13 @@
                 "no-restricted-imports": [
                     "error",
                     {
+                        "paths": [
+                            {
+                                "name": "react",
+                                "importNames": ["useMemo", "useCallback", "memo"],
+                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            }
+                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
