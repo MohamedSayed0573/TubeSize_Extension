@@ -251,7 +251,6 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                     toasterEnabled: true,
                     toasterThreshold: 500,
                 });
-                await chrome.storage.local.remove("toasterSuppressedDate");
             });
 
             const target = resolveFixtureTarget("fixture:usage-site", serverPort);

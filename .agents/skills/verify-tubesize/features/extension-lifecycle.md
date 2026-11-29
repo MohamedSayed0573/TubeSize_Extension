@@ -4,7 +4,7 @@ Extension lifecycle & Firefox parity ensures install and update events clear sta
 
 ## Sub-features
 
-- `lifecycle-cache-cleanup` clears only `local:youtube:*`, `local:twitch:*`, and `local:kick:*` media cache keys on `install` and `update`, preserving `sync:*` settings, `local:lastSeenVersion`, `local:codecSupport`, `local:toasterSuppressedDate`, and IndexedDB.
+- `lifecycle-cache-cleanup` clears only `local:youtube:*`, `local:twitch:*`, and `local:kick:*` media cache keys on `install` and `update`, preserving `sync:*` settings, `local:lastSeenVersion`, `local:codecSupport`, and IndexedDB.
 - `lifecycle-migrations` removes legacy keys (such as `sync:qualityIds`) safely inside per-migration `try/catch` blocks on every extension `update`.
 - `lifecycle-badge-rollover` attaches `onInstalled`, `onStartup`, and `chrome.alarms.onAlarm` (`tubesize-midnight-badge-rollover`) listeners in `setupBadgeRollover` to refresh the toolbar usage badge and reschedule the next local-midnight rollover.
 - `lifecycle-firefox-build` strips Chromium-only `"favicon"` permission, emits `background.scripts: ["background.js"]` and `browser_specific_settings.gecko` in `.output/firefox-mv3/manifest.json`, avoids `"extraHeaders"` in `webRequest` listeners, reads `originUrl`/`documentUrl` where `initiator` is absent (filtering `moz-extension://` across usage and download tracking), uses `element.openOrClosedShadowRoot` in `detectTabVideo`, falls back to direct origin `/favicon.ico` in popup `SiteIcon`, and renders a `<Globe />` placeholder in Dashboard `AllSitesTable` to avoid contacting closed-tab sites.

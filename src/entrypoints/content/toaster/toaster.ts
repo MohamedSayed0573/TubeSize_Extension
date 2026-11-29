@@ -1,23 +1,12 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import type { DateKey } from "@app-types/types";
-import { getDateKey } from "@lib/dateUtils";
 import { megabytesPerHour } from "@lib/format";
-import { storage } from "@wxt-dev/storage";
+import { getSettings, saveSettings } from "@lib/settings";
 
 import { createToast } from "./toast";
 
 import toastCss from "@styles/toast.css?inline";
 
 const HOST_ID = "TubeSize-Toast-Host";
-const toasterSuppressedDate = storage.defineItem<DateKey>("local:toasterSuppressedDate");
-
-async function isSuppressedForToday(): Promise<boolean> {
-    return (await toasterSuppressedDate.getValue()) === getDateKey();
-}
-
-async function suppressForToday(): Promise<void> {
-    await toasterSuppressedDate.setValue(getDateKey());
-}
 
 export function unmountToast() {
     document.querySelector(`#${HOST_ID}`)?.remove();
@@ -30,6 +19,7 @@ function mountToast(
         format: DisplayFormat;
     },
     dismiss: () => void,
+    disable: () => void,
 ) {
     let host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`);
     if (!host) {
@@ -50,10 +40,7 @@ function mountToast(
         createToast({
             ...options,
             okOnClick: dismiss,
-            dontShowAgainOnClick: () => {
-                void suppressForToday();
-                dismiss();
-            },
+            disableOnClick: disable,
         }),
     );
 }
@@ -71,11 +58,23 @@ type Toaster = {
 
 export function createToaster(signal?: AbortSignal): Toaster {
     let pendingController: AbortController | undefined;
+    let pendingDisable: Promise<void> | undefined;
 
     const dismiss = () => {
         pendingController?.abort();
         pendingController = undefined;
         unmountToast();
+    };
+
+    const disable = () => {
+        const write = saveSettings({ toasterEnabled: false });
+        pendingDisable = write;
+        void write.finally(() => {
+            if (pendingDisable === write) {
+                pendingDisable = undefined;
+            }
+        });
+        dismiss();
     };
 
     signal?.addEventListener("abort", dismiss, { once: true });
@@ -94,10 +93,16 @@ export function createToaster(signal?: AbortSignal): Toaster {
                 return;
             }
 
-            if (await isSuppressedForToday()) return;
+            if (pendingDisable) {
+                await pendingDisable;
+            }
+            if (!(await getSettings()).toasterEnabled) {
+                unmountToast();
+                return;
+            }
             if (signal?.aborted || requestController.signal.aborted) return;
 
-            mountToast({ currentQuality, thresholdMbph, format }, dismiss);
+            mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
         } finally {
             if (pendingController === requestController) {
                 pendingController = undefined;
