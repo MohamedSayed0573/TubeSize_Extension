@@ -83,14 +83,6 @@
         "message": "Could not save your language. Please try again.",
         "description": "Language preference save failure"
     },
-    "settings_language_arabic": {
-        "message": "Arabic",
-        "description": "Arabic language name"
-    },
-    "settings_language_english": {
-        "message": "English",
-        "description": "English language name"
-    },
     "settings_toaster_legend": {
         "message": "Video Usage Limit Exceeded Alert",
         "description": "Toaster setting legend"
@@ -395,10 +387,6 @@
         "message": "Days",
         "description": "Plural day label (count shown separately)"
     },
-    "dashboard_usageMb": {
-        "message": "Usage (MB)",
-        "description": "Usage in MB label"
-    },
     "dashboard_allSites": {
         "message": "All",
         "description": "All sites chart label"
@@ -412,10 +400,6 @@
                 "example": "3"
             }
         }
-    },
-    "dashboard_sites": {
-        "message": "Sites",
-        "description": "Sites label"
     },
     "dashboard_totalDataUsed": {
         "message": "Total Data Used",

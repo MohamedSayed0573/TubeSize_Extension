@@ -83,14 +83,6 @@
         "message": "تعذّر حفظ اللغة. يُرجى المحاولة مرة أخرى.",
         "description": "Language preference save failure"
     },
-    "settings_language_arabic": {
-        "message": "العربية",
-        "description": "Arabic language name"
-    },
-    "settings_language_english": {
-        "message": "الإنجليزية",
-        "description": "English language name"
-    },
     "settings_toaster_legend": {
         "message": "تنبيه تجاوز حد استهلاك الفيديو",
         "description": "Toaster setting legend"
@@ -407,10 +399,6 @@
         "message": "أيام",
         "description": "Other days label"
     },
-    "dashboard_usageMb": {
-        "message": "الاستهلاك (ميجابايت)",
-        "description": "Usage in MB label"
-    },
     "dashboard_allSites": {
         "message": "الكل",
         "description": "All sites chart label"
@@ -424,10 +412,6 @@
                 "example": "3"
             }
         }
-    },
-    "dashboard_sites": {
-        "message": "المواقع",
-        "description": "Sites label"
     },
     "dashboard_totalDataUsed": {
         "message": "إجمالي البيانات المستهلكة",
