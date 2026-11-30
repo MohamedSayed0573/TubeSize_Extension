@@ -40,12 +40,9 @@ describe("popup embedded and generic video detection", () => {
             })),
         );
 
-        const { container } = renderApp(<Popup />);
+        renderApp(<Popup />);
 
-        await waitFor(() => {
-            expect(container.querySelector("[data-popup-state='unsupported']")).not.toBeNull();
-        });
-        expect(screen.getByText("Size estimates unavailable")).toBeDefined();
+        expect(await screen.findByText("Size estimates unavailable")).toBeDefined();
     });
 
     test("renders a detected generic video and displays Video fallback instead of 0p", async () => {
@@ -145,12 +142,9 @@ describe("popup embedded and generic video detection", () => {
             })),
         );
 
-        const { container, unmount } = renderApp(<Popup />);
+        const { unmount } = renderApp(<Popup />);
 
-        await waitFor(() => {
-            expect(container.querySelector("[data-popup-state='multiple-idle']")).not.toBeNull();
-        });
-        expect(screen.getByText("Multiple videos detected")).toBeDefined();
+        expect(await screen.findByText("Multiple videos detected")).toBeDefined();
         expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
 
         unmount();

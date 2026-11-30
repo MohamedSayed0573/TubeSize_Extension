@@ -16,6 +16,7 @@
     "ignoreDependencies": [
         "@tanstack/eslint-plugin-query",
         "eslint-plugin-better-tailwindcss",
+        "eslint-plugin-testing-library",
         "oxc-transform-react"
     ],
     "vite": true

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach } from "bun:test";
 
+// oxlint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
 import { cleanup } from "@testing-library/react";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";

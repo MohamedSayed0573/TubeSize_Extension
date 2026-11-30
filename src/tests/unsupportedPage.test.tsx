@@ -27,9 +27,8 @@ describe("popup UnsupportedPage empty state", () => {
     });
 
     test("renders borderless centered empty state with tracking status in English", async () => {
-        const { container } = renderApp(<UnsupportedPage />);
+        renderApp(<UnsupportedPage />);
 
-        expect(container.querySelector("[data-popup-state='unsupported']")).not.toBeNull();
         expect(await screen.findByText("Size estimates unavailable")).toBeDefined();
         expect(
             screen.getByText("Open a YouTube, Twitch, or Kick video to see estimated data usage."),
@@ -39,9 +38,8 @@ describe("popup UnsupportedPage empty state", () => {
 
     test("renders localized Arabic copy in RTL", async () => {
         await setLanguage("ar");
-        const { container } = renderApp(<UnsupportedPage />);
+        renderApp(<UnsupportedPage />);
 
-        expect(container.querySelector("[data-popup-state='unsupported']")).not.toBeNull();
         expect(document.documentElement.dir).toBe("rtl");
         expect(await screen.findByText("تقديرات الحجم غير متاحة")).toBeDefined();
         expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeDefined();

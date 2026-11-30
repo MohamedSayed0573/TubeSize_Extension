@@ -1,7 +1,11 @@
 // Categories: correctness (definite bugs), suspicious (likely bugs), perf (faster code), pedantic (stricter checks), style (conventions), restriction (explicit bans — cherry-pick only), nursery (experimental).
 {
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
-    "jsPlugins": ["@tanstack/eslint-plugin-query", "eslint-plugin-better-tailwindcss"],
+    "jsPlugins": [
+        "@tanstack/eslint-plugin-query",
+        "eslint-plugin-better-tailwindcss",
+        "eslint-plugin-testing-library"
+    ],
     "settings": {
         "better-tailwindcss": {
             "entryPoint": "src/styles/popup.css"
@@ -867,6 +871,35 @@
                 "typescript/no-unsafe-type-assertion": "off",
                 "react/only-export-components": "off",
                 "no-await-in-loop": "off",
+                "testing-library/await-async-events": [
+                    "error",
+                    {
+                        "eventModule": "userEvent"
+                    }
+                ],
+                "testing-library/await-async-queries": "error",
+                "testing-library/await-async-utils": "error",
+                "testing-library/no-await-sync-events": [
+                    "error",
+                    {
+                        "eventModules": ["fire-event"]
+                    }
+                ],
+                "testing-library/no-await-sync-queries": "error",
+                "testing-library/no-debugging-utils": "warn",
+                "testing-library/no-global-regexp-flag-in-query": "error",
+                "testing-library/no-manual-cleanup": "error",
+                "testing-library/no-promise-in-fire-event": "error",
+                "testing-library/no-render-in-lifecycle": "error",
+                "testing-library/no-unnecessary-act": "error",
+                "testing-library/no-wait-for-multiple-assertions": "error",
+                "testing-library/no-wait-for-side-effects": "error",
+                "testing-library/no-wait-for-snapshot": "error",
+                "testing-library/prefer-find-by": "error",
+                "testing-library/prefer-presence-queries": "error",
+                "testing-library/prefer-query-by-disappearance": "error",
+                "testing-library/prefer-screen-queries": "error",
+                "testing-library/render-result-naming-convention": "error",
                 "no-restricted-globals": "off",
                 "no-restricted-imports": [
                     "error",
@@ -904,6 +937,14 @@
                         "message": "Do not hand-roll waitFor polling helpers in tests; import waitFor from ./render (React tests) or @testing-library/dom (DOM tests)."
                     }
                 ]
+            }
+        },
+        {
+            "files": ["src/tests/**/*.tsx"],
+            "rules": {
+                "testing-library/no-container": "error",
+                "testing-library/no-dom-import": ["error", "react"],
+                "testing-library/no-node-access": "error"
             }
         },
         {
