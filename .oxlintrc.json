@@ -55,7 +55,6 @@
         "bun/no-negative-repeat-count": "error",
         "bun/no-redundant-catch-type": "warn",
         "bun/no-unhandled-emitter-errors": "error",
-        "bun/no-useless-spread-fallback": "warn",
         "bun/prefer-timeout-signal": "warn",
         "bun/react-no-latest-value-ref": "error",
         "bun/react-no-local-render-helpers": "warn",
