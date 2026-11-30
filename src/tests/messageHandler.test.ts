@@ -32,10 +32,10 @@ function attachWrappedRootListener() {
             message,
             {
                 ...sender,
-                ...(senderTabUrl !== undefined
-                    ? { tab: { url: senderTabUrl } as chrome.tabs.Tab }
-                    : {}),
-                ...(senderFrameUrl !== undefined ? { url: senderFrameUrl } : {}),
+                ...(senderTabUrl !== undefined && {
+                    tab: { url: senderTabUrl } as chrome.tabs.Tab,
+                }),
+                ...(senderFrameUrl !== undefined && { url: senderFrameUrl }),
             },
             sendResponse,
         ),

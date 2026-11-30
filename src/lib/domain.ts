@@ -97,7 +97,7 @@ export function toOrigin(url: string): Origin | undefined {
 }
 
 export function getSiteKey(url: Origin | string): SiteKey {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- branded SiteKey constructor
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- branded SiteKey constructor
     return (getGoogleSubdomainHost(url) ?? getOriginDomain(url)) as SiteKey;
 }
 

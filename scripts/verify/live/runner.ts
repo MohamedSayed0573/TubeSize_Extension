@@ -69,7 +69,7 @@ export async function runLiveChecks(opts: {
         const browser = await ctl.trackLaunch(
             launchExtension(opts.extDir, opts.timeoutMs, {
                 enableCdp: true,
-                ...(extraArgs.length > 0 ? { extraArgs } : {}),
+                ...(extraArgs.length > 0 && { extraArgs }),
             }),
         );
 
@@ -186,7 +186,7 @@ export async function runLiveChecks(opts: {
                 status,
                 durationMs: Math.round(performance.now() - startedAt),
                 detail,
-                ...(error ? { error } : {}),
+                ...(error ? { error } : undefined),
                 issues: stepExtIssues,
             });
         }

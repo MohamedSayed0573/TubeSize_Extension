@@ -248,11 +248,11 @@ function toGenericSource(
         return {
             kind,
             url,
-            ...(durationSeconds ? { durationSeconds } : {}),
-            ...(video?.videoHeight ? { videoHeight: video.videoHeight } : {}),
+            ...(durationSeconds ? { durationSeconds } : undefined),
+            ...(video?.videoHeight ? { videoHeight: video.videoHeight } : undefined),
         };
     }
-    return { kind, url, ...(durationSeconds ? { durationSeconds } : {}) };
+    return { kind, url, ...(durationSeconds ? { durationSeconds } : undefined) };
 }
 
 function findPlayableSource(

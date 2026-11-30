@@ -808,8 +808,10 @@ export async function launchExtension(
     const extId = computeExtensionId(absExt);
     // Avoid Linux 108-byte Unix socket path limit when TMPDIR is deeply nested.
     const safeTmp =
+        // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
         process.platform !== "win32" && tmpdir().length > 40 && existsSync("/tmp")
-            ? "/tmp"
+            ? // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
+              "/tmp"
             : tmpdir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-"));
     const downloadsDir = join(profileDir, "downloads");

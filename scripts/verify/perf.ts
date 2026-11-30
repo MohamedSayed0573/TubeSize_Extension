@@ -330,7 +330,7 @@ export function evaluateBundleBudgets(
             actualBytes: build.totalBytes,
             budgetBytes: budgets.totalBytes,
             passed: totalPassed,
-            ...(totalPassed ? {} : { reason: "over-budget" as const }),
+            ...(!totalPassed && { reason: "over-budget" as const }),
         });
 
         if (build.manifestContentScripts === null) {
@@ -357,7 +357,7 @@ export function evaluateBundleBudgets(
                 actualBytes: manifestTotalBytes,
                 budgetBytes: budgets.contentScriptsTotalBytes,
                 passed: manifestTotalPassed,
-                ...(manifestTotalPassed ? {} : { reason: "over-budget" as const }),
+                ...(!manifestTotalPassed && { reason: "over-budget" as const }),
             });
         }
 
@@ -382,7 +382,7 @@ export function evaluateBundleBudgets(
                 actualBytes: actual,
                 budgetBytes,
                 passed: filePassed,
-                ...(filePassed ? {} : { reason: "over-budget" as const }),
+                ...(!filePassed && { reason: "over-budget" as const }),
             });
         }
 
@@ -410,7 +410,7 @@ export function evaluateBundleBudgets(
             actualBytes: build.reactCompilerChunkCount,
             budgetBytes: 1,
             passed: reactCompilerPassed,
-            ...(reactCompilerPassed ? {} : { reason: "missing-react-compiler" as const }),
+            ...(!reactCompilerPassed && { reason: "missing-react-compiler" as const }),
         });
     }
 

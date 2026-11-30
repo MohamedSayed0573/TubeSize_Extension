@@ -79,7 +79,7 @@ export async function requestGenericMediaEstimate(
         isFromPopup: true,
         generic: {
             ...video.source,
-            ...(video.title ? { title: video.title } : {}),
+            ...(video.title ? { title: video.title } : undefined),
         },
     });
 
@@ -104,7 +104,7 @@ export function projectEstimateFormats(
                 key: format.formatId ?? format.resolution,
                 sizeBytes: format.sizeBytes + audioSizeBytes,
                 sizePerSecondBytes: totalRate,
-                ...(hideRate ? { hideRate: true } : {}),
+                ...(hideRate && { hideRate: true }),
             };
         });
     }

@@ -29,18 +29,12 @@ export function recordVideoMetadata(
 }
 
 async function fetchPageHtml(url: string, timeoutMs: number): Promise<string | undefined> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        const res = await fetch(url, {
-            credentials: "include",
-            signal: controller.signal,
-        });
-        if (!res.ok) return undefined;
-        return await res.text();
-    } finally {
-        clearTimeout(timeoutId);
-    }
+    const res = await fetch(url, {
+        credentials: "include",
+        signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return undefined;
+    return await res.text();
 }
 
 function fetchPlatformMetadata(

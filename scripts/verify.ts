@@ -854,6 +854,9 @@ async function main(): Promise<number> {
                 detached: true,
                 stdio: ["ignore", fd, fd],
             });
+            child.on("error", (err) => {
+                console.error(`Failed to start verify server: ${err.message}`);
+            });
             child.unref();
             closeSync(fd);
 
@@ -928,7 +931,10 @@ async function main(): Promise<number> {
                 mkdirSync(dirname(dest), { recursive: true });
                 const content = `${aria}\n`;
                 writeFileSync(dest, content);
-                const lines = aria ? aria.split("\n").length : 0;
+                let lines = aria ? 1 : 0;
+                for (let idx = aria.indexOf("\n"); idx !== -1; idx = aria.indexOf("\n", idx + 1)) {
+                    lines += 1;
+                }
                 const bytes = Buffer.byteLength(content, "utf8");
                 out(`# Saved → ${relative(ROOT, dest)} (${lines} lines, ${bytes} B)`);
                 if (values.quiet) return 0;

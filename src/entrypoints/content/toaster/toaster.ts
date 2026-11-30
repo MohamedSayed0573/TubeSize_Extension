@@ -72,7 +72,7 @@ export function createToaster(signal?: AbortSignal): Toaster {
             try {
                 await saveSettings({ toasterEnabled: false });
                 dismiss();
-            } catch (err: unknown) {
+            } catch (err) {
                 console.error("Failed to disable usage alerts:", err);
             } finally {
                 pendingDisable = undefined;

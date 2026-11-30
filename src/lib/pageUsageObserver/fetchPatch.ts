@@ -31,7 +31,7 @@ export function patchFetch(
             readers.add(reader);
             void (async () => {
                 for (;;) {
-                    // oxlint-disable-next-line no-await-in-loop -- streaming response chunks must be read sequentially
+                    // eslint-disable-next-line no-await-in-loop -- streaming response chunks must be read sequentially
                     const { done, value } = await reader.read();
                     if (done || !m.live()) break;
                     m.add(value.byteLength);

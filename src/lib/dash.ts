@@ -155,8 +155,8 @@ function parseAdaptationSets(
                 videoByResolution.set(resolution, {
                     resolution,
                     bandwidth,
-                    ...(fps !== undefined ? { fps } : {}),
-                    ...(codec ? { codec } : {}),
+                    ...(fps !== undefined && { fps }),
+                    ...(codec ? { codec } : undefined),
                 });
             }
         });
@@ -174,8 +174,8 @@ function toBaseFormat(video: DashVideoCandidate) {
     return {
         resolution: video.resolution,
         sizePerSecondBytes: video.bandwidth / 8,
-        ...(video.fps !== undefined ? { fps: video.fps } : {}),
-        ...(video.codec ? { codec: video.codec } : {}),
+        ...(video.fps !== undefined && { fps: video.fps }),
+        ...(video.codec ? { codec: video.codec } : undefined),
     };
 }
 
@@ -255,7 +255,7 @@ export async function estimateGenericDash(
         const bytesPerSecond = selectedAudio.bandwidth / 8;
         audio = {
             formatId: 0,
-            ...(selectedAudio.codec ? { codec: selectedAudio.codec } : {}),
+            ...(selectedAudio.codec ? { codec: selectedAudio.codec } : undefined),
             bitrate: selectedAudio.bandwidth,
             bytesPerSecond,
             sizeBytes: Math.round(bytesPerSecond * (isVod ? durationSeconds : 3600)),
@@ -265,8 +265,8 @@ export async function estimateGenericDash(
 
     const shared = {
         platform: "generic" as const,
-        ...(options.title ? { title: options.title } : {}),
-        ...(audio ? { audio } : {}),
+        ...(options.title ? { title: options.title } : undefined),
+        ...(audio && { audio }),
     };
 
     if (isVod) {

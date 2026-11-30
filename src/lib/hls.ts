@@ -82,13 +82,11 @@ async function probeSegments(
 ) {
     return Promise.allSettled(
         segments.map(async (segment) => {
-            const abortController = new AbortController();
-            const timeout = setTimeout(() => abortController.abort(), SEGMENT_PROBE_TIMEOUT_MS);
             let res: Response | undefined;
             try {
                 res = await fetchFn(segment.url, {
                     headers: { Range: "bytes=0-0" },
-                    signal: abortController.signal,
+                    signal: AbortSignal.timeout(SEGMENT_PROBE_TIMEOUT_MS),
                 });
 
                 if (!res.ok) {
@@ -105,7 +103,6 @@ async function probeSegments(
                     fullSize,
                 };
             } finally {
-                clearTimeout(timeout);
                 await res?.body?.cancel();
             }
         }),

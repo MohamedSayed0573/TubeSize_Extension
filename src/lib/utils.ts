@@ -3,7 +3,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function typedEntries<K extends string, V>(record: Readonly<Record<K, V>>): Array<[K, V]> {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.entries widens branded string keys to string
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Object.entries widens branded string keys to string
     return Object.entries(record) as Array<[K, V]>;
 }
 
@@ -49,7 +49,7 @@ export async function fetchAndRetry(
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-            // oxlint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
+            // eslint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
             const response = await fetchFn(url, requestOptions);
             if (response.ok) return { success: true, response };
 
@@ -86,7 +86,7 @@ export async function fetchAndRetry(
         }
 
         if (maxRetries > attempt) {
-            // oxlint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
+            // eslint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
             await sleep(Math.pow(2, attempt) * 1000);
         }
     }
@@ -94,7 +94,7 @@ export async function fetchAndRetry(
     return {
         success: false,
         kind: lastKind,
-        ...(lastStatus !== undefined ? { status: lastStatus } : {}),
+        ...(lastStatus !== undefined && { status: lastStatus }),
         error: lastError ?? new Error("Unknown error"),
     };
 }

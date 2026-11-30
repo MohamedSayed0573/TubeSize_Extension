@@ -47,7 +47,7 @@ export function DetectedVideoView({ video }: { video: DetectedVideo }) {
     const { id, source, title } = video;
     const query = useQuery({
         queryKey: ["detectedVideoEstimate", id, source, title],
-        queryFn: () => requestGenericMediaEstimate({ source, ...(title ? { title } : {}) }),
+        queryFn: () => requestGenericMediaEstimate({ source, ...(title ? { title } : undefined) }),
         retry: false,
     });
 
