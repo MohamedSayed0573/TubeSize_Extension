@@ -30,7 +30,7 @@ export default function SettingsErrorPage({ error }: { error: unknown }) {
                 </p>
                 <div
                     dir="ltr"
-                    className="mt-0.5 w-full rounded-md border border-white/8 bg-white/4 px-2.5 py-2 text-start font-mono text-[10px] leading-relaxed break-words text-zinc-300"
+                    className="mt-0.5 w-full rounded-md border border-white/8 bg-white/4 px-2.5 py-2 text-start font-mono text-[10px] leading-relaxed wrap-break-word text-zinc-300"
                 >
                     {message}
                 </div>

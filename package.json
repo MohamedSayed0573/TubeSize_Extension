@@ -67,6 +67,7 @@
         "@types/react-dom": "^19.3.0",
         "@webext-core/fake-browser": "^2.0.2",
         "@wxt-dev/module-react": "^1.2.2",
+        "eslint-plugin-better-tailwindcss": "^4.11.0",
         "fake-indexeddb": "^6.2.8",
         "happy-dom": "^21.0.4",
         "husky": "^9.1.7",

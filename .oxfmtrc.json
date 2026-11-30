@@ -2,5 +2,7 @@
     "printWidth": 100,
     "tabWidth": 4,
     "sortImports": true,
-    "sortTailwindcss": true
+    "sortTailwindcss": {
+        "functions": ["cn", "cva"]
+    }
 }

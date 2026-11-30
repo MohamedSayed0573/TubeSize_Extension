@@ -15,7 +15,7 @@ export function AlertDestructive({
 }) {
     return (
         <div className="fixed top-1/20 right-1/20 z-50 flex items-center justify-center px-4">
-            <Alert variant="destructive" className="w-full/2">
+            <Alert variant="destructive">
                 <AlertCircleIcon />
                 <AlertTitle className="text-base">{title}</AlertTitle>
                 <AlertAction>

@@ -9,7 +9,7 @@ export function PlatformLogo({ platform }: { platform: PlatformId }) {
     return (
         <div
             className={cn(
-                "flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-neutral-950 p-2 shadow-lg ring-1",
+                "flex size-14 shrink-0 items-center justify-center rounded-xl bg-neutral-950 p-2 shadow-lg ring-1",
                 theme.ring,
             )}
         >

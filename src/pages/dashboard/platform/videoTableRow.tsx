@@ -42,7 +42,7 @@ export default function VideoTableRow({
                 <AspectRatio ratio={16 / 9} className="w-32">
                     <a target="_blank" rel="noreferrer" href={url}>
                         <img
-                            className="h-full w-full rounded-lg object-cover"
+                            className="size-full rounded-lg object-cover"
                             src={imageUrl}
                             alt={t("common_video")}
                             loading="lazy"
