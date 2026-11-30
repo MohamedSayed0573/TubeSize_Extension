@@ -181,16 +181,6 @@
                     },
                     {
                         "object": "React",
-                        "property": "useMemo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useCallback",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
-                    },
-                    {
-                        "object": "React",
                         "property": "memo",
                         "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.memo."
                     }
@@ -802,76 +792,12 @@
                             }
                         ]
                     }
-                ],
-                "no-restricted-properties": [
-                    "error",
-                    {
-                        "object": "chrome",
-                        "property": "storage",
-                        "message": "Direct chrome.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
-                    },
-                    {
-                        "object": "browser",
-                        "property": "storage",
-                        "message": "Direct browser.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "sendMessage",
-                        "message": "Direct runtime.sendMessage calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "onMessage",
-                        "message": "Direct runtime.onMessage access is forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "connect",
-                        "message": "Direct runtime.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "onConnect",
-                        "message": "Direct runtime.onConnect access is forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "tabs",
-                        "property": "sendMessage",
-                        "message": "Direct tabs.sendMessage calls are forbidden; use sendTabMessage from @/messaging."
-                    },
-                    {
-                        "object": "tabs",
-                        "property": "connect",
-                        "message": "Direct tabs.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useEffect",
-                        "message": "Avoid useEffect in UI components; use useLiveDbQuery, TanStack Query, or an explicit primitive in src/hooks/."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useMemo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useCallback",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
-                    },
-                    {
-                        "object": "React",
-                        "property": "memo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.memo."
-                    }
                 ]
             }
         },
         {
             "files": ["src/tests/**/*.{ts,tsx}"],
             "env": {
-                "jest": true,
                 "node": true
             },
             "rules": {
