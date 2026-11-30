@@ -1,6 +1,7 @@
 // Categories: correctness (definite bugs), suspicious (likely bugs), perf (faster code), pedantic (stricter checks), style (conventions), restriction (explicit bans — cherry-pick only), nursery (experimental).
 {
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
+    "jsPlugins": ["@tanstack/eslint-plugin-query"],
     "categories": {
         "correctness": "error",
         "suspicious": "warn",
@@ -46,6 +47,13 @@
                 "allow": ["**/*.css"]
             }
         ],
+        "@tanstack/query/exhaustive-deps": "error",
+        "@tanstack/query/no-rest-destructuring": "warn",
+        "@tanstack/query/stable-query-client": "error",
+        "@tanstack/query/no-unstable-deps": "error",
+        "@tanstack/query/infinite-query-property-order": "error",
+        "@tanstack/query/no-void-query-fn": "error",
+        "@tanstack/query/mutation-property-order": "error",
         "react/react-in-jsx-scope": "off",
         "react/rules-of-hooks": "error",
         "react/only-export-components": [

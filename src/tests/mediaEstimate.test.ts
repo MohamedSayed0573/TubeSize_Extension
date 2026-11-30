@@ -497,14 +497,12 @@ describe("formatEstimateHeader", () => {
         );
 
         const estimate = await requestGenericMediaEstimate({
-            id: "direct:https://cdn.example.com/clip.mp4",
             source: {
                 kind: "direct",
                 url: "https://cdn.example.com/clip.mp4",
                 videoHeight: 720,
             },
             title: "Clip",
-            isPlaying: true,
         });
 
         expect(estimate).toEqual(genericEstimate);

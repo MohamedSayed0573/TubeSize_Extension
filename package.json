@@ -55,6 +55,7 @@
     },
     "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
+        "@tanstack/eslint-plugin-query": "^5.108.4",
         "@testing-library/dom": "^10.4.2",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.13",

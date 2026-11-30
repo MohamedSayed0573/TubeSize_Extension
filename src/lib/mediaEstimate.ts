@@ -61,7 +61,9 @@ export async function requestMediaEstimate(
     return unwrapEstimateResponse(response);
 }
 
-export async function requestGenericMediaEstimate(video: DetectedVideo): Promise<MediaEstimate> {
+export async function requestGenericMediaEstimate(
+    video: Pick<DetectedVideo, "source" | "title">,
+): Promise<MediaEstimate> {
     if (video.source.kind === "platform-embed") {
         const av1Supported = await detectAv1Support();
         const response = await sendBackgroundMessage("estimateMedia", {

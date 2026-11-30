@@ -44,15 +44,16 @@ export function PlayVideoPrompt() {
 }
 
 export function DetectedVideoView({ video }: { video: DetectedVideo }) {
+    const { id, source, title } = video;
     const query = useQuery({
-        queryKey: ["detectedVideoEstimate", video.id, video.source],
-        queryFn: () => requestGenericMediaEstimate(video),
+        queryKey: ["detectedVideoEstimate", id, source, title],
+        queryFn: () => requestGenericMediaEstimate({ source, ...(title ? { title } : {}) }),
         retry: false,
     });
 
     return (
         <EstimateQueryView
-            retryKey={video.id}
+            retryKey={id}
             query={query}
             currentQualityOverride={video.currentResolution}
         />
