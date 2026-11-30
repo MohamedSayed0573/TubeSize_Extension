@@ -31,9 +31,9 @@ export default function VideosTableSkeleton({ rows = 8 }: { rows?: number }) {
                     <table className="border-collapse border-spacing-0">
                         <thead className="border-b border-neutral-800 font-mono text-sm uppercase">
                             <tr>
-                                <th className="w-15 px-3.5 py-3.5 text-center">#</th>
-                                <th className="px-3.5 py-3.5 text-left">VIDEO</th>
-                                <th className="px-3.5 py-3.5 text-left">DATA USED</th>
+                                <th className="w-15 p-3.5 text-center">#</th>
+                                <th className="p-3.5 text-left">VIDEO</th>
+                                <th className="p-3.5 text-left">DATA USED</th>
                             </tr>
                         </thead>
                         <tbody>

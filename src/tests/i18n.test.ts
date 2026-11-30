@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -29,7 +29,7 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 function extractPlaceholders(message: string): string[] {
-    return [...new Set(message.match(/\$[1-9]/g) ?? [])].sort();
+    return [...new Set(message.match(/\$[1-9]/g) ?? [])].toSorted();
 }
 
 describe("i18n t() and tPlural()", () => {
@@ -37,7 +37,7 @@ describe("i18n t() and tPlural()", () => {
         await setLanguage("en");
     });
 
-    it("returns localized strings for English and Arabic", async () => {
+    test("returns localized strings for English and Arabic", async () => {
         await setLanguage("en");
         expect(t("settings_header_title")).toBe("Settings");
 
@@ -45,7 +45,7 @@ describe("i18n t() and tPlural()", () => {
         expect(t("settings_header_title")).toBe("الإعدادات");
     });
 
-    it("substitutes string and array placeholders and replaces missing values with empty string", async () => {
+    test("substitutes string and array placeholders and replaces missing values with empty string", async () => {
         await setLanguage("en");
         expect(t("popup_siteUsage", "youtube.com")).toBe("youtube.com Usage");
         expect(t("toast_body", [1080, 500])).toBe(
@@ -59,7 +59,7 @@ describe("i18n t() and tPlural()", () => {
         );
     });
 
-    it("selects English and Arabic plural variants with fallback to _other", async () => {
+    test("selects English and Arabic plural variants with fallback to _other", async () => {
         await setLanguage("en");
         expect(tPlural("dashboard_days", 1)).toBe("Day");
         expect(tPlural("dashboard_days", 5)).toBe("Days");
@@ -83,7 +83,7 @@ describe("EN/AR locale parity", () => {
     const enMap = new Map(enEntries);
     const arMap = new Map(arEntries);
 
-    it("has every English key present in Arabic with non-empty messages", () => {
+    test("has every English key present in Arabic with non-empty messages", () => {
         const missingInAr = enEntries.map(([key]) => key).filter((key) => !arMap.has(key));
         expect(missingInAr).toEqual([]);
 
@@ -95,7 +95,7 @@ describe("EN/AR locale parity", () => {
         }
     });
 
-    it("allows only Arabic _two/_few/_many plural variants beyond English keys", () => {
+    test("allows only Arabic _two/_few/_many plural variants beyond English keys", () => {
         const unexpectedInAr = arEntries
             .map(([key]) => key)
             .filter((key) => {
@@ -107,7 +107,7 @@ describe("EN/AR locale parity", () => {
         expect(unexpectedInAr).toEqual([]);
     });
 
-    it("keeps placeholder counts and indices identical between EN and AR", () => {
+    test("keeps placeholder counts and indices identical between EN and AR", () => {
         for (const [key, enEntry] of enEntries) {
             const arEntry = arMap.get(key);
             expect(arEntry, `missing ar key ${key}`).toBeDefined();
@@ -127,7 +127,7 @@ describe("EN/AR locale parity", () => {
         }
     });
 
-    it("has no unused English locale keys outside manifest and runtime source references", () => {
+    test("has no unused English locale keys outside manifest and runtime source references", () => {
         const sourceFiles = [
             ...collectSourceFiles(path.join(REPO_ROOT, "src")),
             path.join(REPO_ROOT, "wxt.config.ts"),

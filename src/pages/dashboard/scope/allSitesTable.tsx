@@ -27,7 +27,7 @@ export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
     const pagination = usePagination(rows);
 
     return (
-        <section className="flex-1 px-4 py-4">
+        <section className="flex-1 p-4">
             <div
                 ref={containerRef}
                 className="mx-auto flex max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900"
@@ -91,15 +91,15 @@ function SiteRow({ index, row, share }: { index: number; row: SiteUsageTotal; sh
             <TableCell className="text-center text-neutral-500">{index + 1}</TableCell>
             <TableCell>
                 <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-neutral-700 bg-neutral-950 p-1">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-neutral-700 bg-neutral-950 p-1">
                         {isFirefox() ? (
                             // Placeholder: no icon endpoint on Firefox, and
                             // fetching here would contact closed-tab sites.
-                            <Globe className="h-full w-full rounded-sm" />
+                            <Globe className="size-full rounded-sm" />
                         ) : (
                             <SiteIcon
                                 origin={row.origin}
-                                className="h-full w-full rounded-sm"
+                                className="size-full rounded-sm"
                                 alt={t("common_website")}
                             />
                         )}

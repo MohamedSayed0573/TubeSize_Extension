@@ -112,14 +112,11 @@ describe("popup actionable platform error states", () => {
                 };
             });
 
-            const { container, unmount } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+            const { unmount } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
             try {
-                await waitFor(() => {
-                    expect(
-                        container.querySelector(`[data-error-code="${testCase.code}"]`),
-                    ).not.toBeNull();
-                    expect(screen.getByText("Total Usage Today")).toBeDefined();
-                });
+                const alert = await screen.findByRole("alert");
+                expect(alert.getAttribute("data-error-code")).toBe(testCase.code);
+                expect(await screen.findByText("Total Usage Today")).toBeDefined();
 
                 expect(callCount).toBe(1);
                 expect(screen.getByText("Settings")).toBeDefined();
@@ -165,10 +162,9 @@ describe("popup actionable platform error states", () => {
             }),
         );
 
-        const { container, user } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
-        await waitFor(() => {
-            expect(container.querySelector('[data-error-code="network_error"]')).not.toBeNull();
-        });
+        const { user } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        const alert = await screen.findByRole("alert");
+        expect(alert.getAttribute("data-error-code")).toBe("network_error");
 
         expect(attempts).toBe(1);
         expect(screen.getByText("Connection issue")).toBeDefined();
@@ -203,10 +199,9 @@ describe("popup actionable platform error states", () => {
             })),
         );
 
-        const { container } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
-        await waitFor(() => {
-            expect(container.querySelector('[data-error-code="stream_offline"]')).not.toBeNull();
-        });
+        renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        const alert = await screen.findByRole("alert");
+        expect(alert.getAttribute("data-error-code")).toBe("stream_offline");
 
         expect(document.documentElement.dir).toBe("rtl");
         expect(screen.getByText("البث غير متصل")).toBeDefined();

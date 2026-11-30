@@ -31,7 +31,7 @@ export default function ChangelogNotice() {
                 type="button"
                 onClick={dismiss}
                 aria-label={t("popup_dismissNotice")}
-                className="ms-auto -me-0.5 shrink-0 rounded p-0.5 text-zinc-400 transition-colors hover:bg-white/8 hover:text-zinc-200"
+                className="ms-auto -me-0.5 shrink-0 rounded-sm p-0.5 text-zinc-400 transition-colors hover:bg-white/8 hover:text-zinc-200"
             >
                 <X className="size-3.5" aria-hidden="true" />
             </button>

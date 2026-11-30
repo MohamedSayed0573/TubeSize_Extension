@@ -50,7 +50,7 @@ export function findFirefoxExecutable(): string | null {
         if (!existsSync(cache)) continue;
         const dirs = readdirSync(cache)
             .filter((n) => /^firefox-\d+$/.test(n))
-            .sort((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
+            .toSorted((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
         for (const d of dirs) {
             for (const rel of [
                 "firefox/firefox",
@@ -105,8 +105,10 @@ export async function launchFirefoxExtension(
     }
 
     const safeTmp =
+        // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
         process.platform !== "win32" && tmpdir().length > 40 && existsSync("/tmp")
-            ? "/tmp"
+            ? // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
+              "/tmp"
             : tmpdir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-ff-"));
     const downloadsDir = join(profileDir, "downloads");

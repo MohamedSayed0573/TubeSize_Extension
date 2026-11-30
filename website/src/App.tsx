@@ -173,7 +173,7 @@ export default function App() {
                             <h2 className="mb-1.5 text-2xl font-extrabold tracking-tight text-[#14181f]">
                                 {copy.afterTitle}
                             </h2>
-                            <p className="max-w-[60ch] text-sm leading-relaxed text-[#526071]">
+                            <p className="max-w-[60ch] text-sm/relaxed text-[#526071]">
                                 {copy.afterDesc}
                             </p>
                         </div>

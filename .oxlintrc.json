@@ -1,8 +1,20 @@
+// Categories: correctness (definite bugs), suspicious (likely bugs), perf (faster code), pedantic (stricter checks), style (conventions), restriction (explicit bans — cherry-pick only), nursery (experimental).
 {
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
+    "jsPlugins": [
+        "@tanstack/eslint-plugin-query",
+        "eslint-plugin-better-tailwindcss",
+        "eslint-plugin-testing-library"
+    ],
+    "settings": {
+        "better-tailwindcss": {
+            "entryPoint": "src/styles/popup.css"
+        }
+    },
     "categories": {
         "correctness": "error",
-        "suspicious": "warn"
+        "suspicious": "warn",
+        "perf": "warn"
     },
     "options": {
         "typeAware": true
@@ -25,11 +37,9 @@
         "coverage",
         "src/components/ui",
         "devTest",
-        "website"
+        "website/dist"
     ],
     "rules": {
-        "typescript/consistent-return": "off",
-        "typescript/no-unsafe-type-assertion": "error",
         "no-console": [
             "warn",
             {
@@ -37,10 +47,21 @@
             }
         ],
         "no-empty": "error",
-        "no-unused-vars": "off",
-        "typescript/no-empty-object-type": "off",
+        "bun/consistent-directive-prefix": "error",
+        "bun/jsx-no-forbidden-nesting": "error",
+        "bun/no-array-just-to-count": "warn",
+        "bun/no-cast-to-brand": "error",
+        "bun/no-literal-temp-dir": "error",
+        "bun/no-negative-repeat-count": "error",
+        "bun/no-redundant-catch-type": "warn",
+        "bun/no-unhandled-emitter-errors": "error",
+        "bun/prefer-timeout-signal": "warn",
+        "bun/react-no-latest-value-ref": "error",
+        "bun/react-no-local-render-helpers": "warn",
+        "bun/react-no-namespace-hooks": "error",
+        "bun/react-prefer-updater-function": "warn",
         "typescript/no-explicit-any": "error",
-        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/consistent-return": "off",
         "import/no-cycle": "error",
         "import/no-unassigned-import": [
             "warn",
@@ -48,9 +69,22 @@
                 "allow": ["**/*.css"]
             }
         ],
-        "react/exhaustive-deps": "error",
-        "react/rules-of-hooks": "error",
+        "@tanstack/query/exhaustive-deps": "error",
+        "@tanstack/query/no-rest-destructuring": "warn",
+        "@tanstack/query/stable-query-client": "error",
+        "@tanstack/query/no-unstable-deps": "error",
+        "@tanstack/query/infinite-query-property-order": "error",
+        "@tanstack/query/no-void-query-fn": "error",
+        "@tanstack/query/mutation-property-order": "error",
+        "better-tailwindcss/no-deprecated-classes": "warn",
+        "better-tailwindcss/no-duplicate-classes": "warn",
+        "better-tailwindcss/no-unnecessary-whitespace": "warn",
+        "better-tailwindcss/enforce-canonical-classes": "warn",
+        "better-tailwindcss/no-concatenated-classes": "error",
+        "better-tailwindcss/no-conflicting-classes": "error",
+        "better-tailwindcss/no-unknown-classes": "error",
         "react/react-in-jsx-scope": "off",
+        "react/rules-of-hooks": "error",
         "react/only-export-components": [
             "error",
             {
@@ -69,8 +103,7 @@
             {
                 "case": "camelCase"
             }
-        ],
-        "unicorn/no-array-sort": "off"
+        ]
     },
     "overrides": [
         {
@@ -145,16 +178,6 @@
                         "object": "tabs",
                         "property": "connect",
                         "message": "Direct tabs.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useMemo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useCallback",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
                     },
                     {
                         "object": "React",
@@ -769,76 +792,12 @@
                             }
                         ]
                     }
-                ],
-                "no-restricted-properties": [
-                    "error",
-                    {
-                        "object": "chrome",
-                        "property": "storage",
-                        "message": "Direct chrome.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
-                    },
-                    {
-                        "object": "browser",
-                        "property": "storage",
-                        "message": "Direct browser.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "sendMessage",
-                        "message": "Direct runtime.sendMessage calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "onMessage",
-                        "message": "Direct runtime.onMessage access is forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "connect",
-                        "message": "Direct runtime.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "runtime",
-                        "property": "onConnect",
-                        "message": "Direct runtime.onConnect access is forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "tabs",
-                        "property": "sendMessage",
-                        "message": "Direct tabs.sendMessage calls are forbidden; use sendTabMessage from @/messaging."
-                    },
-                    {
-                        "object": "tabs",
-                        "property": "connect",
-                        "message": "Direct tabs.connect calls are forbidden; use typed context-scoped helpers from @/messaging."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useEffect",
-                        "message": "Avoid useEffect in UI components; use useLiveDbQuery, TanStack Query, or an explicit primitive in src/hooks/."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useMemo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useMemo."
-                    },
-                    {
-                        "object": "React",
-                        "property": "useCallback",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.useCallback."
-                    },
-                    {
-                        "object": "React",
-                        "property": "memo",
-                        "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual React.memo."
-                    }
                 ]
             }
         },
         {
             "files": ["src/tests/**/*.{ts,tsx}"],
             "env": {
-                "jest": true,
                 "node": true
             },
             "rules": {
@@ -850,6 +809,53 @@
                 ],
                 "typescript/no-unsafe-type-assertion": "off",
                 "react/only-export-components": "off",
+                "no-await-in-loop": "off",
+                "bun:test/no-focused-tests": "error",
+                "bun:test/no-disabled-tests": "warn",
+                "bun:test/no-identical-title": "error",
+                "bun:test/no-standalone-expect": "error",
+                "bun:test/valid-expect": "error",
+                "bun:test/valid-expect-in-promise": "error",
+                "bun:test/valid-describe-callback": "error",
+                "bun:test/no-duplicate-hooks": "error",
+                "bun:test/consistent-test-it": [
+                    "warn",
+                    {
+                        "fn": "test",
+                        "withinDescribe": "test"
+                    }
+                ],
+                "bun:test/prefer-to-be": "warn",
+                "bun:test/prefer-to-have-length": "warn",
+                "testing-library/await-async-events": [
+                    "error",
+                    {
+                        "eventModule": "userEvent"
+                    }
+                ],
+                "testing-library/await-async-queries": "error",
+                "testing-library/await-async-utils": "error",
+                "testing-library/no-await-sync-events": [
+                    "error",
+                    {
+                        "eventModules": ["fire-event"]
+                    }
+                ],
+                "testing-library/no-await-sync-queries": "error",
+                "testing-library/no-debugging-utils": "warn",
+                "testing-library/no-global-regexp-flag-in-query": "error",
+                "testing-library/no-manual-cleanup": "error",
+                "testing-library/no-promise-in-fire-event": "error",
+                "testing-library/no-render-in-lifecycle": "error",
+                "testing-library/no-unnecessary-act": "error",
+                "testing-library/no-wait-for-multiple-assertions": "error",
+                "testing-library/no-wait-for-side-effects": "error",
+                "testing-library/no-wait-for-snapshot": "error",
+                "testing-library/prefer-find-by": "error",
+                "testing-library/prefer-presence-queries": "error",
+                "testing-library/prefer-query-by-disappearance": "error",
+                "testing-library/prefer-screen-queries": "error",
+                "testing-library/render-result-naming-convention": "error",
                 "no-restricted-globals": "off",
                 "no-restricted-imports": [
                     "error",
@@ -890,6 +896,14 @@
             }
         },
         {
+            "files": ["src/tests/**/*.tsx"],
+            "rules": {
+                "testing-library/no-container": "error",
+                "testing-library/no-dom-import": ["error", "react"],
+                "testing-library/no-node-access": "error"
+            }
+        },
+        {
             "files": ["src/tests/happyDom.ts", "src/tests/setup.ts"],
             "rules": {
                 "no-restricted-imports": [
@@ -916,7 +930,22 @@
                 "node": true
             },
             "rules": {
-                "typescript/no-unsafe-type-assertion": "off"
+                "typescript/no-unsafe-type-assertion": "off",
+                "no-await-in-loop": "off"
+            }
+        },
+        {
+            "files": ["website/**/*.{ts,tsx}"],
+            "rules": {
+                "unicorn/filename-case": [
+                    "error",
+                    {
+                        "cases": {
+                            "camelCase": true,
+                            "pascalCase": true
+                        }
+                    }
+                ]
             }
         }
     ]

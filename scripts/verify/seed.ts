@@ -1,4 +1,4 @@
-/* oxlint-disable unicorn/consistent-function-scoping -- serialized into Playwright Worker.evaluate */
+/* eslint-disable unicorn/consistent-function-scoping -- serialized into Playwright Worker.evaluate */
 import type { Worker } from "playwright-core";
 
 import { DB_IDB_VERSION, DB_NAME, DB_STORE_NAMES, DB_STORES } from "../../src/lib/dbSchema";
@@ -305,7 +305,7 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                           )
                         : Promise.resolve([]),
                 ]);
-                const days = sites.map((r) => r.day).sort();
+                const days = sites.map((r) => r.day).toSorted();
                 const siteTotals: Record<string, number> = {};
                 for (const { usage } of sites) {
                     for (const [site, bytes] of Object.entries(usage ?? {})) {

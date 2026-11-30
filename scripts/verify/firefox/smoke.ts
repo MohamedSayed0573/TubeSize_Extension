@@ -110,7 +110,7 @@ export async function runFirefoxSmoke(opts: {
                 passed: !error,
                 durationMs: Math.round(performance.now() - startedAt),
                 detail,
-                ...(error ? { error } : {}),
+                ...(error ? { error } : undefined),
                 issues: stepIssues,
             });
         };

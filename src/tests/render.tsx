@@ -3,6 +3,7 @@ import { afterEach } from "bun:test";
 import { AppProviders } from "@layouts/appProviders";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+    // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
     cleanup,
     render as rtlRender,
     renderHook as rtlRenderHook,
@@ -29,8 +30,8 @@ function createTestQueryClient(options: { retry?: boolean } = {}): QueryClient {
     const { retry } = options;
     const client = new QueryClient({
         defaultOptions: {
-            queries: { gcTime: 0, ...(retry !== undefined ? { retry } : {}) },
-            mutations: { gcTime: 0, ...(retry !== undefined ? { retry } : {}) },
+            queries: { gcTime: 0, ...(retry !== undefined && { retry }) },
+            mutations: { gcTime: 0, ...(retry !== undefined && { retry }) },
         },
     });
     activeQueryClients.push(client);
@@ -80,12 +81,12 @@ export function renderApp(ui: ReactElement, options: RenderAppOptions = {}) {
     } = options;
 
     const user = userEvent.setup();
-    const result = rtlRender(ui, {
+    const view = rtlRender(ui, {
         wrapper: buildWrapper(providers, queryClient, wrapper),
         ...renderOptions,
     });
 
-    return { ...result, queryClient, user };
+    return { ...view, queryClient, user };
 }
 
 interface RenderAppHookOptions<Props> extends Omit<RenderHookOptions<Props>, "wrapper"> {
@@ -107,10 +108,10 @@ export function renderAppHook<Result, Props = undefined>(
         ...hookOptions
     } = options;
 
-    const result = rtlRenderHook(hook, {
+    const utils = rtlRenderHook(hook, {
         wrapper: buildWrapper(providers, queryClient, wrapper),
         ...hookOptions,
     });
 
-    return { ...result, queryClient };
+    return { ...utils, queryClient };
 }

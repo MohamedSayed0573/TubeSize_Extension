@@ -15,9 +15,7 @@ export default function PlatformCards({ scope }: { scope: UsageScope }) {
     if (isPending || totals.length === 0) return null;
 
     return (
-        <div
-            className={cn("mx-auto flex w-full max-w-4xl flex-wrap justify-center gap-3 px-4 py-4")}
-        >
+        <div className={cn("mx-auto flex w-full max-w-4xl flex-wrap justify-center gap-3 p-4")}>
             {totals.map(({ platform, bytes }) => {
                 return (
                     <Link

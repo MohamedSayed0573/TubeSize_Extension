@@ -21,20 +21,17 @@ async function probeWithTimeout<T>(
     fetchFn: FetchLike,
     read: (res: Response) => T | undefined,
 ): Promise<T | undefined> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
     let res: Response | undefined;
     try {
         res = await fetchFn(url, {
             ...init,
             credentials: "include",
-            signal: controller.signal,
+            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
         });
         return read(res);
     } catch {
         return undefined;
     } finally {
-        clearTimeout(timeout);
         await res?.body?.cancel();
     }
 }
@@ -91,7 +88,7 @@ export async function estimateDirectVideo(
     return {
         platform: "generic",
         contentType: "vod",
-        ...(options.title ? { title: options.title } : {}),
+        ...(options.title ? { title: options.title } : undefined),
         durationSeconds,
         formats: [
             {

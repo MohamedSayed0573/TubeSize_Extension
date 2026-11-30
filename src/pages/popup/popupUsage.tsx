@@ -75,7 +75,7 @@ function UsageIcon({ variant, origin }: { variant?: string; origin?: string }) {
 
     return (
         <div className="size-6.5">
-            <SiteIcon origin={origin} className="h-full w-full object-cover" />
+            <SiteIcon origin={origin} className="size-full object-cover" />
         </div>
     );
 }

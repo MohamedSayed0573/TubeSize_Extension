@@ -43,8 +43,8 @@ export function parsePopupFormatRows(text: string): PopupFormatRow[] {
             resolution,
             label: resStr ? `${resStr}p` : (videoLabel ?? "Video"),
             sizeBytes: isLive ? 0 : primaryBytes,
-            ...(rateBytesPerMin !== undefined ? { rateBytesPerMin } : {}),
-            ...(isLive ? { isLive: true } : {}),
+            ...(rateBytesPerMin !== undefined && { rateBytesPerMin }),
+            ...(isLive && { isLive: true }),
         });
     }
     return rows;

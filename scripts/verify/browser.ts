@@ -24,7 +24,7 @@ export async function readMediaCacheKeys(serviceWorker: Worker): Promise<string[
         const all = await chrome.storage.local.get(null);
         return Object.keys(all)
             .filter((key) => prefixes.some((prefix) => key.startsWith(prefix)))
-            .sort();
+            .toSorted();
     }, MEDIA_CACHE_PREFIXES);
 }
 
@@ -73,7 +73,7 @@ export function findChromiumExecutable(): string | null {
         if (!existsSync(cache)) continue;
         const dirs = readdirSync(cache)
             .filter((n) => /^chromium-\d+$/.test(n))
-            .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
+            .toSorted((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
         for (const d of dirs) {
             for (const rel of [
                 "chrome-linux64/chrome",
@@ -808,8 +808,10 @@ export async function launchExtension(
     const extId = computeExtensionId(absExt);
     // Avoid Linux 108-byte Unix socket path limit when TMPDIR is deeply nested.
     const safeTmp =
+        // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
         process.platform !== "win32" && tmpdir().length > 40 && existsSync("/tmp")
-            ? "/tmp"
+            ? // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
+              "/tmp"
             : tmpdir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-"));
     const downloadsDir = join(profileDir, "downloads");

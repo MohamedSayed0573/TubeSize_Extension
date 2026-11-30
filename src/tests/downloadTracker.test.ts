@@ -47,7 +47,7 @@ function makeDownloadItem(
         danger: "safe",
         exists: true,
         fileSize: -1,
-        filename: "/tmp/file.bin",
+        filename: "/downloads/file.bin",
         finalUrl: overrides.url ?? "https://cdn.example.com/file.bin",
         incognito: false,
         mime: "application/octet-stream",

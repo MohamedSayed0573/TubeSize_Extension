@@ -74,7 +74,7 @@ function getGoogleSubdomainHost(url: string) {
 }
 
 function getGoogleProduct(host: string) {
-    return getSubdomain(host)?.split(".").filter(Boolean).at(-1) ?? "";
+    return getSubdomain(host)?.split(".").findLast(Boolean) ?? "";
 }
 
 export function isOrigin(value: unknown): value is Origin {
@@ -97,7 +97,7 @@ export function toOrigin(url: string): Origin | undefined {
 }
 
 export function getSiteKey(url: Origin | string): SiteKey {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- branded SiteKey constructor
+    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- branded SiteKey constructor
     return (getGoogleSubdomainHost(url) ?? getOriginDomain(url)) as SiteKey;
 }
 

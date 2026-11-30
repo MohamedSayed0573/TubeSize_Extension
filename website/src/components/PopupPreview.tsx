@@ -17,7 +17,7 @@ const FORMATS: readonly FormatOption[] = [
 
 export function PopupPreview({ copy }: { copy: Copy }) {
     const [selectedRes, setSelectedRes] = useState("1080p");
-    const todayDate = new Date().getDate();
+    const [todayDate] = useState(() => new Date().getDate());
 
     return (
         <div

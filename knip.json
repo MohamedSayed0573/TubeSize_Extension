@@ -13,6 +13,11 @@
     ],
     "tags": ["-lintignore"],
     "ignore": ["src/components/ui/**", "website/**"],
-    "ignoreDependencies": ["oxc-transform-react"],
+    "ignoreDependencies": [
+        "@tanstack/eslint-plugin-query",
+        "eslint-plugin-better-tailwindcss",
+        "eslint-plugin-testing-library",
+        "oxc-transform-react"
+    ],
     "vite": true
 }

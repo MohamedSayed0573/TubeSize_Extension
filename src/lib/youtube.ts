@@ -680,8 +680,8 @@ function pickVideoFormat(
         const matchingCodec = formats.filter((format) => getVideoCodec(format) === codec);
         if (matchingCodec.length === 0) continue;
 
-        const sdrFormats = matchingCodec.filter((format) => !format.qualityLabel?.includes("HDR"));
-        return sdrFormats[0] ?? matchingCodec[0];
+        const sdrFormat = matchingCodec.find((format) => !format.qualityLabel?.includes("HDR"));
+        return sdrFormat ?? matchingCodec[0];
     }
 
     return formats[0];

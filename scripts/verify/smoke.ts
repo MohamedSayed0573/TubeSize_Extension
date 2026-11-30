@@ -235,7 +235,7 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 passed: !error,
                 durationMs: Math.round(performance.now() - startedAt),
                 detail,
-                ...(error ? { error } : {}),
+                ...(error ? { error } : undefined),
                 issues: stepIssues,
             });
         };

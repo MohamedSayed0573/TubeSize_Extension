@@ -24,12 +24,12 @@ export default function DashboardErrorPage({ error }: { error: unknown }) {
                     <div className="text-sm font-semibold text-neutral-50">
                         {t("common_somethingWentWrong")}
                     </div>
-                    <p className="max-w-xs text-xs leading-relaxed text-zinc-400">
+                    <p className="max-w-xs text-xs/relaxed text-zinc-400">
                         {t("dashboard_failedToLoadUsage")}
                     </p>
                     <div
                         dir="ltr"
-                        className="mt-1 w-full rounded-md border border-white/8 bg-white/4 px-3 py-2.5 text-start font-mono text-xs leading-relaxed break-words text-zinc-300"
+                        className="mt-1 w-full rounded-md border border-white/8 bg-white/4 px-3 py-2.5 text-start font-mono text-xs/relaxed wrap-break-word text-zinc-300"
                     >
                         {message}
                     </div>

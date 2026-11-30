@@ -31,7 +31,7 @@ async function toBackgroundResponse<T>(
         return {
             success: false,
             message: err instanceof Error ? err.message : String(err),
-            ...(errorCode !== undefined ? { errorCode } : {}),
+            ...(errorCode !== undefined && { errorCode }),
         };
     }
 }
