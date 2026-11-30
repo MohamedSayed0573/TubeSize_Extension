@@ -49,6 +49,7 @@ export async function fetchAndRetry(
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
+            // oxlint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
             const response = await fetchFn(url, requestOptions);
             if (response.ok) return { success: true, response };
 
@@ -85,6 +86,7 @@ export async function fetchAndRetry(
         }
 
         if (maxRetries > attempt) {
+            // oxlint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
             await sleep(Math.pow(2, attempt) * 1000);
         }
     }

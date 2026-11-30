@@ -290,9 +290,12 @@ export function createDownloadTracker(
             itemsToReconcile.push(item);
         }
 
-        for (const id of trackedIds) {
-            if (seenInProgress.has(id)) continue;
-            const found = await safeSearch({ id });
+        const missingIds = trackedIds.filter((id) => !seenInProgress.has(id));
+        const searchResults = await Promise.all(
+            missingIds.map(async (id) => ({ id, found: await safeSearch({ id }) })),
+        );
+
+        for (const { id, found } of searchResults) {
             if (!found) {
                 allSearchesSucceeded = false;
                 continue;

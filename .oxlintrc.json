@@ -3,7 +3,8 @@
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
     "categories": {
         "correctness": "error",
-        "suspicious": "warn"
+        "suspicious": "warn",
+        "perf": "warn"
     },
     "options": {
         "typeAware": true
@@ -845,6 +846,7 @@
                 ],
                 "typescript/no-unsafe-type-assertion": "off",
                 "react/only-export-components": "off",
+                "no-await-in-loop": "off",
                 "no-restricted-globals": "off",
                 "no-restricted-imports": [
                     "error",
@@ -911,7 +913,8 @@
                 "node": true
             },
             "rules": {
-                "typescript/no-unsafe-type-assertion": "off"
+                "typescript/no-unsafe-type-assertion": "off",
+                "no-await-in-loop": "off"
             }
         }
     ]

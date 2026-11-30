@@ -74,7 +74,7 @@ function getGoogleSubdomainHost(url: string) {
 }
 
 function getGoogleProduct(host: string) {
-    return getSubdomain(host)?.split(".").filter(Boolean).at(-1) ?? "";
+    return getSubdomain(host)?.split(".").findLast(Boolean) ?? "";
 }
 
 export function isOrigin(value: unknown): value is Origin {

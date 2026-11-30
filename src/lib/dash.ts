@@ -281,9 +281,8 @@ export async function estimateGenericDash(
         return { ...shared, contentType: "vod", durationSeconds, formats };
     }
 
-    const formats: LiveMediaFormat[] = videos.map((video) => ({
-        kind: "live",
-        ...toBaseFormat(video),
-    }));
+    const formats: LiveMediaFormat[] = videos.map((video) =>
+        Object.assign({ kind: "live" as const }, toBaseFormat(video)),
+    );
     return { ...shared, contentType: "live", formats };
 }

@@ -1448,8 +1448,8 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
             });
         }
 
-        const parts = url.pathname.split("/").filter(Boolean);
-        if (parts[0] === "directory") {
+        const firstSegment = url.pathname.split("/").find(Boolean);
+        if (firstSegment === "directory") {
             return await route.fulfill({
                 status: 200,
                 contentType: "text/html; charset=utf-8",
@@ -1462,7 +1462,7 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 }),
             });
         }
-        if (parts[0] === "videos") {
+        if (firstSegment === "videos") {
             return await route.fulfill({
                 status: 200,
                 contentType: "text/html; charset=utf-8",
@@ -1475,7 +1475,7 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 }),
             });
         }
-        const channelName = parts[0] ?? "hivise";
+        const channelName = firstSegment ?? "hivise";
         await route.fulfill({
             status: 200,
             contentType: "text/html; charset=utf-8",

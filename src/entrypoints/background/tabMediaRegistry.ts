@@ -198,7 +198,7 @@ export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaR
         },
         async getTabMedia(tabId) {
             await startQueue();
-            return (tabs.get(tabId) ?? []).map((entry) => ({ ...entry }));
+            return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },
         getFrameUrl(tabId, frameId) {
             if (tabId === NO_TAB_ID || frameId <= MAIN_FRAME_ID) return undefined;

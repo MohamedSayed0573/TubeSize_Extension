@@ -64,8 +64,8 @@ function ChartSkeleton() {
                     ))}
                 </div>
                 <div className="flex justify-around pt-2 font-mono text-xs text-neutral-500">
-                    {BAR_HEIGHTS.map((_, index) => (
-                        <Skeleton key={index} className="h-3 max-w-9.5 flex-1" />
+                    {BAR_HEIGHTS.map((height) => (
+                        <Skeleton key={height} className="h-3 max-w-9.5 flex-1" />
                     ))}
                 </div>
             </div>
