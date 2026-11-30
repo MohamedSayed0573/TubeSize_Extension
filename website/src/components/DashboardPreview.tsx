@@ -249,8 +249,8 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                 onClick={() => setChartMode("daily")}
                                 className={
                                     chartMode === "daily"
-                                        ? "cursor-pointer rounded bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
-                                        : "cursor-pointer rounded px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
+                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
+                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
                                 }
                             >
                                 {copy.byDay}
@@ -260,8 +260,8 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                 onClick={() => setChartMode("sites")}
                                 className={
                                     chartMode === "sites"
-                                        ? "cursor-pointer rounded bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
-                                        : "cursor-pointer rounded px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
+                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
+                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
                                 }
                             >
                                 {copy.bySite}

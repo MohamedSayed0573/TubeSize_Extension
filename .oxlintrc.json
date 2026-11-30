@@ -37,7 +37,7 @@
         "coverage",
         "src/components/ui",
         "devTest",
-        "website"
+        "website/dist"
     ],
     "rules": {
         "no-console": [
@@ -1007,6 +1007,20 @@
             "rules": {
                 "typescript/no-unsafe-type-assertion": "off",
                 "no-await-in-loop": "off"
+            }
+        },
+        {
+            "files": ["website/**/*.{ts,tsx}"],
+            "rules": {
+                "unicorn/filename-case": [
+                    "error",
+                    {
+                        "cases": {
+                            "camelCase": true,
+                            "pascalCase": true
+                        }
+                    }
+                ]
             }
         }
     ]
