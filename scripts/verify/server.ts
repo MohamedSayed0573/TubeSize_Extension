@@ -529,7 +529,7 @@ async function main() {
                             const all = await chrome.storage.local.get(null);
                             const mediaCacheKeys = Object.keys(all)
                                 .filter((key) => prefixes.some((prefix) => key.startsWith(prefix)))
-                                .sort();
+                                .toSorted();
                             return {
                                 lastSeenVersion: all.lastSeenVersion ?? null,
                                 codecSupport: all.codecSupport ?? null,

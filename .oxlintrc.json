@@ -1,3 +1,4 @@
+// Categories: correctness (definite bugs), suspicious (likely bugs), perf (faster code), pedantic (stricter checks), style (conventions), restriction (explicit bans — cherry-pick only), nursery (experimental).
 {
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
     "categories": {
@@ -28,8 +29,6 @@
         "website"
     ],
     "rules": {
-        "typescript/consistent-return": "off",
-        "typescript/no-unsafe-type-assertion": "error",
         "no-console": [
             "warn",
             {
@@ -37,10 +36,8 @@
             }
         ],
         "no-empty": "error",
-        "no-unused-vars": "off",
-        "typescript/no-empty-object-type": "off",
         "typescript/no-explicit-any": "error",
-        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/consistent-return": "off",
         "import/no-cycle": "error",
         "import/no-unassigned-import": [
             "warn",
@@ -48,9 +45,8 @@
                 "allow": ["**/*.css"]
             }
         ],
-        "react/exhaustive-deps": "error",
-        "react/rules-of-hooks": "error",
         "react/react-in-jsx-scope": "off",
+        "react/rules-of-hooks": "error",
         "react/only-export-components": [
             "error",
             {
@@ -69,8 +65,7 @@
             {
                 "case": "camelCase"
             }
-        ],
-        "unicorn/no-array-sort": "off"
+        ]
     },
     "overrides": [
         {

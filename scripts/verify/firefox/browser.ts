@@ -50,7 +50,7 @@ export function findFirefoxExecutable(): string | null {
         if (!existsSync(cache)) continue;
         const dirs = readdirSync(cache)
             .filter((n) => /^firefox-\d+$/.test(n))
-            .sort((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
+            .toSorted((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
         for (const d of dirs) {
             for (const rel of [
                 "firefox/firefox",

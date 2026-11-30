@@ -29,7 +29,7 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 function extractPlaceholders(message: string): string[] {
-    return [...new Set(message.match(/\$[1-9]/g) ?? [])].sort();
+    return [...new Set(message.match(/\$[1-9]/g) ?? [])].toSorted();
 }
 
 describe("i18n t() and tPlural()", () => {

@@ -305,7 +305,7 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                           )
                         : Promise.resolve([]),
                 ]);
-                const days = sites.map((r) => r.day).sort();
+                const days = sites.map((r) => r.day).toSorted();
                 const siteTotals: Record<string, number> = {};
                 for (const { usage } of sites) {
                     for (const [site, bytes] of Object.entries(usage ?? {})) {
