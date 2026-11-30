@@ -885,6 +885,23 @@
                 "typescript/no-unsafe-type-assertion": "off",
                 "react/only-export-components": "off",
                 "no-await-in-loop": "off",
+                "bun:test/no-focused-tests": "error",
+                "bun:test/no-disabled-tests": "warn",
+                "bun:test/no-identical-title": "error",
+                "bun:test/no-standalone-expect": "error",
+                "bun:test/valid-expect": "error",
+                "bun:test/valid-expect-in-promise": "error",
+                "bun:test/valid-describe-callback": "error",
+                "bun:test/no-duplicate-hooks": "error",
+                "bun:test/consistent-test-it": [
+                    "warn",
+                    {
+                        "fn": "test",
+                        "withinDescribe": "test"
+                    }
+                ],
+                "bun:test/prefer-to-be": "warn",
+                "bun:test/prefer-to-have-length": "warn",
                 "testing-library/await-async-events": [
                     "error",
                     {

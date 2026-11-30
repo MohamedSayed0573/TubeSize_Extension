@@ -63,7 +63,7 @@ describe("settings", () => {
         await saveSettings({ hoverPreviewEnabled: false });
 
         await waitFor(() => {
-            expect(snapshots.length).toBe(1);
+            expect(snapshots).toHaveLength(1);
         });
         expect(snapshots[0]).toEqual({
             toasterEnabled: CONFIG.DEFAULT_TOASTER_ENABLED,
@@ -75,12 +75,12 @@ describe("settings", () => {
 
         await setPopupIncludeAudio(false);
         await Promise.resolve();
-        expect(snapshots.length).toBe(1);
+        expect(snapshots).toHaveLength(1);
 
         await saveSettings({ advancedView: true });
 
         await waitFor(() => {
-            expect(snapshots.length).toBe(2);
+            expect(snapshots).toHaveLength(2);
         });
         expect(snapshots[1]).toEqual({
             toasterEnabled: CONFIG.DEFAULT_TOASTER_ENABLED,
@@ -94,7 +94,7 @@ describe("settings", () => {
         await saveSettings({ hoverPreviewEnabled: true, advancedView: false });
         await Promise.resolve();
 
-        expect(snapshots.length).toBe(2);
+        expect(snapshots).toHaveLength(2);
     });
 
     test("watchSettings ignores stale reads from superseded updates or after unsubscribe", async () => {
@@ -133,7 +133,7 @@ describe("settings", () => {
             release();
         }
         await waitFor(() => {
-            expect(snapshots.length).toBe(1);
+            expect(snapshots).toHaveLength(1);
         });
         expect(snapshots[0]?.hoverPreviewEnabled).toBe(false);
         expect(snapshots[0]?.toasterEnabled).toBe(false);
@@ -142,7 +142,7 @@ describe("settings", () => {
             release();
         }
         await Promise.resolve();
-        expect(snapshots.length).toBe(1);
+        expect(snapshots).toHaveLength(1);
 
         const beforeUnsubscribeCount = gates.length;
         await saveSettings({ advancedView: true });
@@ -151,6 +151,6 @@ describe("settings", () => {
             release();
         }
         await Promise.resolve();
-        expect(snapshots.length).toBe(1);
+        expect(snapshots).toHaveLength(1);
     });
 });
