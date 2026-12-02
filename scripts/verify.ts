@@ -594,7 +594,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
 
     return await withManagedSession(async (ctl) => {
         if (isFirefox) {
-            const session = await ctl.trackLaunch(launchFirefoxExtension(extDir, timeoutMs));
+            const session = await launchFirefoxExtension(ctl, extDir, timeoutMs);
             try {
                 await session.evalBg(
                     `browser.tabs.create({ url: browser.runtime.getURL("popup.html#/") })`,
@@ -649,7 +649,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
             }
         }
 
-        const browser = await ctl.trackLaunch(launchExtension(extDir, timeoutMs));
+        const browser = await launchExtension(ctl, extDir, timeoutMs);
         try {
             await browser.page.goto(`chrome-extension://${browser.extId}/popup.html#/`, {
                 waitUntil: "domcontentloaded",

@@ -226,7 +226,10 @@ export async function readPageSummary(page: Page): Promise<PageSummary> {
     return { url, hash, dir, heading, textLength, hasErrorBoundary };
 }
 
-interface ManagedSessionContext {
+const MANAGED_SESSION_BRAND: unique symbol = Symbol("ManagedSessionContext");
+
+export interface ManagedSessionContext {
+    readonly [MANAGED_SESSION_BRAND]: true;
     readonly interrupted: boolean;
     registerCleanup: (fn: () => Promise<void> | void) => void;
     trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;
@@ -280,6 +283,7 @@ export async function withManagedSession<T>(
     process.on("SIGTERM", onSignal);
 
     const ctl: ManagedSessionContext = {
+        [MANAGED_SESSION_BRAND]: true,
         get interrupted() {
             return interrupted;
         },
@@ -787,6 +791,24 @@ async function readPageTargetId(page: Page): Promise<string> {
 }
 
 export async function launchExtension(
+    ctl: ManagedSessionContext,
+    extDir: string,
+    timeoutMs = 30_000,
+    options?: { enableCdp?: boolean; extraArgs?: string[] },
+): Promise<{
+    extId: string;
+    profileDir: string;
+    context: BrowserContext;
+    page: Page;
+    serviceWorker: Worker;
+    cdpPort?: number;
+    issues: RuntimeIssue[];
+    close: () => Promise<void>;
+}> {
+    return await ctl.trackLaunch(launchExtensionImpl(extDir, timeoutMs, options));
+}
+
+async function launchExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
     options?: { enableCdp?: boolean; extraArgs?: string[] },

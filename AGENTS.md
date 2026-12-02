@@ -47,7 +47,7 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 | Keep EN/AR locale catalogs in parity and free of unused/orphaned keys                                                                       | `src/tests/i18n.test.ts`                                                                                                                                                             |
 | Define IndexedDB name, schema version, and stores once in `src/lib/dbSchema.ts` (`DB_STORES`, `DB_SCHEMA_VERSION`, `DB_IDB_VERSION`)        | `src/db.ts`, `scripts/verify/seed.ts`, `scripts/verify/firefox/browser.ts`                                                                                                           |
 | Derive media cache key prefixes via `MEDIA_CACHE_PREFIXES`, `readMediaCacheKeys`, and `clearMediaCacheKeys` in `scripts/verify/browser.ts`  | `scripts/verify/browser.ts`, `scripts/verify/server.ts`, `scripts/verify/perf.ts`                                                                                                    |
-| Wrap `scripts/verify/` browser runners in `withManagedSession` and use standalone `inspectUiReadiness` from `scripts/verify/browser.ts`     | `scripts/verify/browser.ts`, `scripts/verify/smoke.ts`, `scripts/verify/firefox/smoke.ts`, `scripts/verify.ts`                                                                       |
+| Launch `scripts/verify/` browsers via `withManagedSession` (`ManagedSessionContext`) and check UI readiness via `inspectUiReadiness`        | `scripts/verify/browser.ts` (unforgeable `ManagedSessionContext` brand), `scripts/verify/firefox/browser.ts`, `tsconfig.scripts.json`                                                |
 
 ## Runtime Verification
 

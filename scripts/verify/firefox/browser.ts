@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { type BrowserContext, firefox, type Page } from "playwright-core";
 
 import { DB_NAME, DB_STORE_NAMES } from "../../../src/lib/dbSchema";
-import { getFreePort, type RuntimeIssue } from "../browser";
+import { getFreePort, type ManagedSessionContext, type RuntimeIssue } from "../browser";
 import {
     type FirefoxAddonDescriptor,
     FirefoxRdpClient,
@@ -93,6 +93,14 @@ function attachFirefoxPageListeners(p: Page, baseUrl: string, issues: RuntimeIss
 }
 
 export async function launchFirefoxExtension(
+    ctl: ManagedSessionContext,
+    extDir: string,
+    timeoutMs = 30_000,
+): Promise<FirefoxExtensionSession> {
+    return await ctl.trackLaunch(launchFirefoxExtensionImpl(extDir, timeoutMs));
+}
+
+async function launchFirefoxExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
 ): Promise<FirefoxExtensionSession> {

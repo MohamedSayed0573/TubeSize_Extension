@@ -66,12 +66,10 @@ export async function runLiveChecks(opts: {
     const suiteStartedAt = performance.now();
     return await withManagedSession(async (ctl) => {
         const extraArgs = [...new Set(opts.checks.flatMap((check) => check.extraArgs ?? []))];
-        const browser = await ctl.trackLaunch(
-            launchExtension(opts.extDir, opts.timeoutMs, {
-                enableCdp: true,
-                ...(extraArgs.length > 0 && { extraArgs }),
-            }),
-        );
+        const browser = await launchExtension(ctl, opts.extDir, opts.timeoutMs, {
+            enableCdp: true,
+            ...(extraArgs.length > 0 && { extraArgs }),
+        });
 
         let closePopupFn: (() => Promise<void>) | null = null;
         const closeActivePopup = async () => {
