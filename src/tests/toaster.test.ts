@@ -326,4 +326,23 @@ describe("createToaster", () => {
             consoleErrorSpy.mockRestore();
         }
     });
+
+    test("handles getSettings() rejection inside show() without throwing or mounting a toast", async () => {
+        const toaster = createToaster();
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        const getSpy = spyOn(fakeBrowser.storage.sync, "get").mockImplementation(() =>
+            Promise.reject(new Error("Extension context invalidated")),
+        );
+
+        try {
+            await expect(
+                toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 }),
+            ).resolves.toBeUndefined();
+            expect(getToastHost()).toBeNull();
+            expect(consoleErrorSpy).toHaveBeenCalled();
+        } finally {
+            getSpy.mockRestore();
+            consoleErrorSpy.mockRestore();
+        }
+    });
 });

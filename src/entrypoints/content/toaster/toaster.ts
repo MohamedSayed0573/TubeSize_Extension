@@ -108,6 +108,9 @@ export function createToaster(signal?: AbortSignal): Toaster {
             }
 
             mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
+        } catch (err) {
+            if (signal?.aborted || requestController.signal.aborted) return;
+            console.error("Failed to show usage alert toast:", err);
         } finally {
             if (pendingController === requestController) {
                 pendingController = undefined;
