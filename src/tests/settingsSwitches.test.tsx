@@ -12,6 +12,7 @@ import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
 import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
 import ToasterSettings from "@pages/settings/toasterSettings";
+import { onlineManager } from "@tanstack/react-query";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { t } from "@/i18n/t";
@@ -65,6 +66,7 @@ describe("settings and popup switches", () => {
     const spies: Array<{ mockRestore: () => void }> = [];
 
     afterEach(() => {
+        onlineManager.setOnline(true);
         for (const spy of spies.splice(0)) {
             spy.mockRestore();
         }
@@ -191,5 +193,25 @@ describe("settings and popup switches", () => {
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
         expect(screen.getByText(/100 MB/)).toBeDefined();
+    });
+
+    test("reads and persists settings while offline", async () => {
+        onlineManager.setOnline(false);
+
+        const { queryClient, user } = renderApp(<ToasterSettingsHarness />, {
+            providers: "query",
+            retry: false,
+        });
+
+        const switchEl = await screen.findByRole("switch");
+        const label = screen.getByText(t("settings_toaster_enable"));
+        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+
+        await user.click(label);
+        await waitFor(async () => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect((await getSettings()).toasterEnabled).toBe(false);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
     });
 });

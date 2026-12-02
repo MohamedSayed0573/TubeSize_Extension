@@ -202,6 +202,10 @@
                     {
                         "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
                         "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
+                    },
+                    {
+                        "selector": "NewExpression[callee.name='QueryClient']",
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
                     }
                 ],
                 "no-restricted-imports": [
@@ -389,6 +393,10 @@
                     {
                         "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
                         "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
+                    },
+                    {
+                        "selector": "NewExpression[callee.name='QueryClient']",
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
                     }
                 ],
                 "no-restricted-imports": [
@@ -562,6 +570,30 @@
                                 "message": "src/lib/ runs in shared contexts and may only import sendBackgroundMessage from @/messaging."
                             }
                         ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/lib/queryClient.ts"],
+            "rules": {
+                "no-restricted-syntax": [
+                    "error",
+                    {
+                        "selector": "MemberExpression[object.property.name=/^(chrome|browser)$/][property.name='storage']",
+                        "message": "Direct chrome.storage / browser.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
+                    },
+                    {
+                        "selector": "MemberExpression[object.property.name='runtime'][property.name=/^(sendMessage|onMessage|connect|onConnect)$/]",
+                        "message": "Direct runtime messaging APIs are forbidden; use typed context-scoped helpers from @/messaging."
+                    },
+                    {
+                        "selector": "MemberExpression[object.property.name='tabs'][property.name=/^(sendMessage|connect)$/]",
+                        "message": "Direct tabs messaging APIs are forbidden; use sendTabMessage from @/messaging."
+                    },
+                    {
+                        "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
+                        "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
                     }
                 ]
             }
@@ -899,6 +931,10 @@
                     {
                         "selector": "VariableDeclarator[id.name=/^waitFor/]",
                         "message": "Do not hand-roll waitFor polling helpers in tests; import waitFor from ./render (React tests) or @testing-library/dom (DOM tests)."
+                    },
+                    {
+                        "selector": "NewExpression[callee.name='QueryClient']",
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient (or renderApp / renderAppHook from ./render) so tests match production offline networkMode behavior."
                     }
                 ]
             }

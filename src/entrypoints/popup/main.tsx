@@ -1,5 +1,6 @@
 import { AppProviders } from "@layouts/appProviders";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createAppQueryClient } from "@lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 
 import "@styles/popup.css";
@@ -13,7 +14,7 @@ const domRoot = document.querySelector("#root");
 if (!domRoot) throw new Error("Root element not found");
 
 const root = createRoot(domRoot);
-const queryClient = new QueryClient();
+const queryClient = createAppQueryClient();
 
 root.render(
     <StrictMode>

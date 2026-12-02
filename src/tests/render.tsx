@@ -1,7 +1,8 @@
 import { afterEach } from "bun:test";
 
 import { AppProviders } from "@layouts/appProviders";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createAppQueryClient } from "@lib/queryClient";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import {
     // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
     cleanup,
@@ -28,11 +29,9 @@ afterEach(async () => {
 
 function createTestQueryClient(options: { retry?: boolean } = {}): QueryClient {
     const { retry } = options;
-    const client = new QueryClient({
-        defaultOptions: {
-            queries: { gcTime: 0, ...(retry !== undefined && { retry }) },
-            mutations: { gcTime: 0, ...(retry !== undefined && { retry }) },
-        },
+    const client = createAppQueryClient({
+        queries: { gcTime: 0, ...(retry !== undefined && { retry }) },
+        mutations: { gcTime: 0, ...(retry !== undefined && { retry }) },
     });
     activeQueryClients.push(client);
     return client;
