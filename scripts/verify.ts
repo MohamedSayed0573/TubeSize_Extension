@@ -681,7 +681,10 @@ async function runStop(quiet = false): Promise<number> {
         return 0;
     }
     try {
-        await fetch(`http://127.0.0.1:${s.port}/stop`, { method: "POST" });
+        await fetch(`http://127.0.0.1:${s.port}/stop`, {
+            method: "POST",
+            signal: AbortSignal.timeout(5000),
+        });
     } catch {
         try {
             process.kill(s.pid, "SIGTERM");
@@ -864,7 +867,9 @@ async function main(): Promise<number> {
             while (Date.now() < deadline) {
                 const s = readSession();
                 if (s) {
-                    const res = await fetch(`http://127.0.0.1:${s.port}/health`).catch(() => null);
+                    const res = await fetch(`http://127.0.0.1:${s.port}/health`, {
+                        signal: AbortSignal.timeout(2000),
+                    }).catch(() => null);
                     if (res?.ok) {
                         const data = (await res.json()) as VerifyResponse;
                         const failed =

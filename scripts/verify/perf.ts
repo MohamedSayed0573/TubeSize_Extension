@@ -429,7 +429,9 @@ async function queryServiceWorkerHeap(
 ): Promise<MemoryPerfReport["serviceWorker"]> {
     if (!cdpPort) return null;
     try {
-        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+            signal: AbortSignal.timeout(3000),
+        });
         if (!res.ok) return null;
         const targets = (await res.json()) as Array<{
             type?: string;

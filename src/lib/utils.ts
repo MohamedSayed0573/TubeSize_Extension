@@ -32,9 +32,13 @@ function getErrorName(value: unknown): string | undefined {
     return undefined;
 }
 
+type FetchAndRetryOptions = RequestInit & {
+    timeoutMs?: number;
+};
+
 export async function fetchAndRetry(
     url: string | URL,
-    options: RequestInit = {},
+    options: FetchAndRetryOptions = {},
     maxRetries: number = CONFIG.DEFAULT_MAX_RETRIES,
     sleep: (ms: number) => Promise<void> = delay,
     fetchFn: FetchLike = defaultFetch,
@@ -42,12 +46,13 @@ export async function fetchAndRetry(
     let lastError: Error | undefined;
     let lastKind: FetchFailureKind = "network";
     let lastStatus: number | undefined;
-    const requestOptions: RequestInit =
-        options.signal !== undefined
-            ? options
-            : { ...options, signal: AbortSignal.timeout(CONFIG.FETCH_HTML_TIMEOUT) };
+    const { timeoutMs = CONFIG.FETCH_HTML_TIMEOUT, ...fetchInit } = options;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const attemptSignal = fetchInit.signal ?? AbortSignal.timeout(timeoutMs);
+        const requestOptions: RequestInit =
+            fetchInit.signal != null ? fetchInit : { ...fetchInit, signal: attemptSignal };
+
         try {
             // eslint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
             const response = await fetchFn(url, requestOptions);
@@ -67,10 +72,9 @@ export async function fetchAndRetry(
             lastError = new Error(`Server Error: ${response.status}`);
         } catch (err) {
             const error = err instanceof Error ? err : new Error(String(err));
-            const reasonName = getErrorName(requestOptions.signal?.reason);
+            const reasonName = getErrorName(attemptSignal.reason);
             const isTimeout = error.name === "TimeoutError" || reasonName === "TimeoutError";
-            const isAborted =
-                isTimeout || requestOptions.signal?.aborted === true || error.name === "AbortError";
+            const isAborted = isTimeout || attemptSignal.aborted || error.name === "AbortError";
 
             if (isAborted) {
                 return {

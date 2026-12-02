@@ -1,21 +1,12 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import CONFIG from "@lib/constants";
 import { isValidDateKey, toDateKey } from "@lib/dateUtils";
 import { fetchAndRetry } from "@lib/utils";
 
 describe("fetchAndRetry", () => {
-    const originalFetch = globalThis.fetch;
-
-    afterEach(() => {
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = originalFetch;
-    });
-
     test("should fail after exhausting all retries", async () => {
         const fetchMock = jest.fn().mockRejectedValue(new Error("failed"));
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
         const delays: number[] = [];
 
         const result = await fetchAndRetry(
@@ -25,6 +16,7 @@ describe("fetchAndRetry", () => {
             async (ms) => {
                 delays.push(ms);
             },
+            fetchMock,
         );
         expect(result).toEqual({
             success: false,
@@ -43,8 +35,6 @@ describe("fetchAndRetry", () => {
             .mockRejectedValueOnce(new Error("failed 2"))
             .mockRejectedValueOnce(new Error("failed 3"))
             .mockResolvedValueOnce(response);
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
         const delays: number[] = [];
 
         const result = await fetchAndRetry(
@@ -54,6 +44,7 @@ describe("fetchAndRetry", () => {
             async (ms) => {
                 delays.push(ms);
             },
+            fetchMock,
         );
         expect(result).toEqual({
             success: true,
@@ -68,8 +59,6 @@ describe("fetchAndRetry", () => {
             status: 400,
             ok: false,
         });
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
         const delays: number[] = [];
 
         const result = await fetchAndRetry(
@@ -79,6 +68,7 @@ describe("fetchAndRetry", () => {
             async (ms) => {
                 delays.push(ms);
             },
+            fetchMock,
         );
         expect(result).toEqual({
             success: false,
@@ -122,8 +112,7 @@ describe("fetchAndRetry", () => {
     });
 
     test("should retry on server errors 5xx", async () => {
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = jest
+        const fetchMock = jest
             .fn()
             .mockResolvedValueOnce({
                 status: 500,
@@ -132,7 +121,7 @@ describe("fetchAndRetry", () => {
             .mockResolvedValueOnce({
                 status: 200,
                 ok: true,
-            }) as unknown as typeof fetch;
+            });
         const delays: number[] = [];
 
         const result = await fetchAndRetry(
@@ -142,6 +131,7 @@ describe("fetchAndRetry", () => {
             async (ms) => {
                 delays.push(ms);
             },
+            fetchMock,
         );
         expect(result).toEqual({
             success: true,
@@ -156,8 +146,6 @@ describe("fetchAndRetry", () => {
     test("should not retry when the request is aborted", async () => {
         const abortError = new DOMException("Aborted", "AbortError");
         const fetchMock = jest.fn().mockRejectedValue(abortError);
-        // eslint-disable-next-line unicorn/no-global-object-property-assignment
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
         const delays: number[] = [];
 
         const result = await fetchAndRetry(
@@ -167,6 +155,7 @@ describe("fetchAndRetry", () => {
             async (ms) => {
                 delays.push(ms);
             },
+            fetchMock,
         );
         expect(result).toEqual({
             success: false,
@@ -239,24 +228,113 @@ describe("fetchAndRetry", () => {
         expect(delays).toEqual([]);
     });
 
-    test("attaches a default timeout AbortSignal when caller omits options.signal", async () => {
+    test("attaches a default timeout AbortSignal with CONFIG.FETCH_HTML_TIMEOUT when caller omits options.signal", async () => {
+        const timeoutSpy = spyOn(AbortSignal, "timeout");
         const seenSignals: Array<AbortSignal | null | undefined> = [];
         const fetchMock = jest.fn(async (_input: string | URL, init?: RequestInit) => {
             seenSignals.push(init?.signal);
             return new Response("ok", { status: 200 });
         });
 
-        const result = await fetchAndRetry(
-            "https://gql.twitch.tv/gql",
-            { method: "POST" },
-            0,
-            async () => {},
-            fetchMock,
+        try {
+            const result = await fetchAndRetry(
+                "https://gql.twitch.tv/gql",
+                { method: "POST" },
+                0,
+                async () => {},
+                fetchMock,
+            );
+
+            expect(result.success).toBe(true);
+            expect(timeoutSpy).toHaveBeenCalledWith(CONFIG.FETCH_HTML_TIMEOUT);
+            expect(seenSignals).toHaveLength(1);
+            expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
+        } finally {
+            timeoutSpy.mockRestore();
+        }
+    });
+
+    test("creates a fresh default timeout signal per retry attempt so retries after backoff do not expire early", async () => {
+        const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(25));
+        const seenSignals: Array<AbortSignal | null | undefined> = [];
+        let attempts = 0;
+
+        const fetchMock = jest.fn(async (_input: string | URL, init?: RequestInit) => {
+            const signal = init?.signal;
+            seenSignals.push(signal);
+            if (signal?.aborted) {
+                throw signal.reason;
+            }
+            attempts++;
+            if (attempts < 3) {
+                return new Response("Server Error", { status: 503 });
+            }
+            return new Response("ok", { status: 200 });
+        });
+
+        try {
+            const result = await fetchAndRetry(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE",
+                {},
+                2,
+                // Longer than the 25ms per-attempt timer so a single pre-loop signal would abort.
+                async () => {
+                    await new Promise((resolve) => setTimeout(resolve, 35));
+                },
+                fetchMock,
+            );
+
+            expect(result.success).toBe(true);
+            expect(timeoutSpy).toHaveBeenCalledTimes(3);
+            expect(seenSignals).toHaveLength(3);
+            expect(new Set(seenSignals).size).toBe(3);
+            expect(seenSignals[2]?.aborted).toBe(false);
+        } finally {
+            timeoutSpy.mockRestore();
+        }
+    });
+
+    test("times out through the default-signal path when a request hangs past its deadline", async () => {
+        const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(15));
+        const delays: number[] = [];
+        const fetchMock = jest.fn(
+            (_input: string | URL, init?: RequestInit) =>
+                new Promise<Response>((_resolve, reject) => {
+                    const signal = init?.signal;
+                    if (!signal) return;
+                    const rejectOnAbort = () => reject(signal.reason);
+                    if (signal.aborted) {
+                        rejectOnAbort();
+                        return;
+                    }
+                    signal.addEventListener("abort", rejectOnAbort, { once: true });
+                }),
         );
 
-        expect(result.success).toBe(true);
-        expect(seenSignals).toHaveLength(1);
-        expect(seenSignals[0]).toBeInstanceOf(AbortSignal);
+        try {
+            const result = await fetchAndRetry(
+                "https://gql.twitch.tv/gql",
+                { method: "POST" },
+                CONFIG.DEFAULT_MAX_RETRIES,
+                async (ms) => {
+                    delays.push(ms);
+                },
+                fetchMock,
+            );
+
+            expect(result).toEqual({
+                success: false,
+                kind: "timeout",
+                error: new Error("Request timed out"),
+            });
+            expect(timeoutSpy).toHaveBeenCalledWith(CONFIG.FETCH_HTML_TIMEOUT);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(delays).toEqual([]);
+        } finally {
+            timeoutSpy.mockRestore();
+        }
     });
 });
 
