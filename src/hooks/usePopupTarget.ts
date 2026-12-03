@@ -7,6 +7,7 @@ import { sendBackgroundMessage } from "@/messaging";
 
 export type PopupTarget =
     | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
+    | { kind: "youtube-playlist"; tabId?: number; tabUrl: string; playlistId: string }
     | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
     | { kind: "no-video"; tabUrl?: string };
 
@@ -18,8 +19,10 @@ export function usePopupTarget(): PopupTargetState {
     const tabId = tab?.tabId;
     const tabUrl = tab?.tabUrl;
     const parsed = tabUrl ? parsePlatformUrl(tabUrl) : undefined;
-    const isDirectPlatformVideo = Boolean(tabUrl && parsed?.kind === "media");
-    const shouldScanTab = !isTabPending && !isDirectPlatformVideo && tabId !== undefined;
+    const isDirectPlatformTarget = Boolean(
+        tabUrl && (parsed?.kind === "media" || parsed?.kind === "playlist"),
+    );
+    const shouldScanTab = !isTabPending && !isDirectPlatformTarget && tabId !== undefined;
 
     const scanQuery = useQuery({
         queryKey: ["scanTabVideos", tabId, tabUrl],
@@ -44,6 +47,18 @@ export function usePopupTarget(): PopupTargetState {
                 tabId,
                 tabUrl,
                 parsed,
+            },
+        };
+    }
+
+    if (tabUrl && parsed?.kind === "playlist") {
+        return {
+            status: "ready",
+            target: {
+                kind: "youtube-playlist",
+                tabId,
+                tabUrl,
+                playlistId: parsed.playlistId,
             },
         };
     }

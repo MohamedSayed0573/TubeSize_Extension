@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { VideoKey } from "@app-types/types";
 import {
     buildPlatformVideoUrl,
+    extractYoutubePlaylistTarget,
     getPlatformDisplayName,
     isKickVideoUuid,
     isPlatformId,
@@ -74,6 +75,57 @@ describe("parsePlatformUrl", () => {
                 platform: "youtube",
             });
         }
+    });
+
+    test("parses YouTube playlist pages and watch-in-playlist URLs while ignoring radio mixes", () => {
+        expect(
+            parsePlatformUrl("https://www.youtube.com/playlist?list=PL1234567890abcdef"),
+        ).toEqual({
+            kind: "playlist",
+            platform: "youtube",
+            playlistId: "PL1234567890abcdef",
+        });
+
+        expect(
+            parsePlatformUrl(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PL1234567890abcdef&index=4",
+            ),
+        ).toEqual({
+            kind: "media",
+            platform: "youtube",
+            mediaId: "yaodD79Q4iE",
+            isShorts: false,
+            playlistId: "PL1234567890abcdef",
+            playlistIndex: 4,
+        });
+
+        expect(parsePlatformUrl("https://www.youtube.com/playlist?list=RDMM123456")).toEqual({
+            kind: "page",
+            platform: "youtube",
+        });
+
+        expect(
+            extractYoutubePlaylistTarget("https://www.youtube.com/playlist?list=PLcourse01"),
+        ).toEqual({ playlistId: "PLcourse01" });
+
+        expect(
+            extractYoutubePlaylistTarget(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PLcourse01&index=3",
+            ),
+        ).toEqual({
+            playlistId: "PLcourse01",
+            currentVideoId: "yaodD79Q4iE",
+            currentIndex: 3,
+        });
+
+        expect(
+            extractYoutubePlaylistTarget(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=RDyaodD79Q4iE",
+            ),
+        ).toBeUndefined();
+        expect(
+            extractYoutubePlaylistTarget("https://www.youtube.com/watch?v=yaodD79Q4iE"),
+        ).toBeUndefined();
     });
 
     test("parses Twitch live, VOD, and non-media pages across twitch.tv and twitch.com", () => {

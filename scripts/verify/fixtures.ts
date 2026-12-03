@@ -18,6 +18,8 @@ const FIXTURE_TARGETS = [
     "fixture:youtube-shorts",
     "fixture:youtube-live",
     "fixture:youtube-home",
+    "fixture:youtube-playlist",
+    "fixture:youtube-watch-playlist",
     "fixture:twitch-live",
     "fixture:twitch-live-ads",
     "fixture:twitch-vod",
@@ -64,6 +66,16 @@ export function resolveFixtureTarget(
             return { url: "https://www.youtube.com/live/feSFplc7tMY", viewport };
         case "fixture:youtube-home":
             return { url: "https://www.youtube.com/", viewport };
+        case "fixture:youtube-playlist":
+            return {
+                url: "https://www.youtube.com/playlist?list=PLTubeSizeDemo1",
+                viewport,
+            };
+        case "fixture:youtube-watch-playlist":
+            return {
+                url: "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLTubeSizeDemo1&index=2",
+                viewport,
+            };
         case "fixture:twitch-live":
             return { url: "https://www.twitch.tv/hivise", viewport };
         case "fixture:twitch-live-ads":
@@ -1358,6 +1370,97 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
             });
         }
 
+        if (url.pathname === "/playlist") {
+            const playlistId = url.searchParams.get("list") ?? "PLTubeSizeDemo1";
+            const playlistData = {
+                metadata: { playlistMetadataRenderer: { title: "TubeSize Demo Course" } },
+                header: {
+                    playlistHeaderRenderer: {
+                        title: { simpleText: "TubeSize Demo Course" },
+                        ownerText: { runs: [{ text: "TubeSize Academy" }] },
+                        numVideosText: { runs: [{ text: "3 videos" }] },
+                    },
+                },
+                contents: {
+                    twoColumnBrowseResultsRenderer: {
+                        tabs: [
+                            {
+                                tabRenderer: {
+                                    content: {
+                                        sectionListRenderer: {
+                                            contents: [
+                                                {
+                                                    itemSectionRenderer: {
+                                                        contents: [
+                                                            {
+                                                                playlistVideoListRenderer: {
+                                                                    playlistId,
+                                                                    contents: [
+                                                                        {
+                                                                            playlistVideoRenderer: {
+                                                                                videoId:
+                                                                                    "I82j7AzMU80",
+                                                                                isPlayable: true,
+                                                                                thumbnailOverlays: [
+                                                                                    {
+                                                                                        thumbnailOverlayResumePlaybackRenderer:
+                                                                                            {
+                                                                                                percentDurationWatched: 100,
+                                                                                            },
+                                                                                    },
+                                                                                ],
+                                                                            },
+                                                                        },
+                                                                        {
+                                                                            playlistVideoRenderer: {
+                                                                                videoId:
+                                                                                    "PlVid000002",
+                                                                                isPlayable: true,
+                                                                            },
+                                                                        },
+                                                                        {
+                                                                            playlistVideoRenderer: {
+                                                                                videoId:
+                                                                                    "MembersOnly",
+                                                                                isPlayable: true,
+                                                                            },
+                                                                        },
+                                                                    ],
+                                                                },
+                                                            },
+                                                        ],
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                },
+            };
+
+            return await route.fulfill({
+                status: 200,
+                contentType: "text/html; charset=utf-8",
+                headers: { "cache-control": "no-store" },
+                body: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <title>TubeSize Demo Course - YouTube</title>
+  <script>var ytInitialData = ${JSON.stringify(playlistData)};</script>
+</head>
+<body>
+  <h1>TubeSize Demo Course</h1>
+  <p>YouTube Playlist Fixture (${playlistId})</p>
+</body>
+</html>`,
+            });
+        }
+
         const mediaId =
             url.pathname === "/watch"
                 ? url.searchParams.get("v")
@@ -1382,6 +1485,65 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 contentType: "text/html; charset=utf-8",
                 headers: { "cache-control": "no-store" },
                 body: buildYoutubeEmbedHtml(mediaId),
+            });
+        }
+
+        if (mediaId === "PlVid000002") {
+            const secondVodJson = JSON.stringify({
+                playabilityStatus: { status: "OK" },
+                videoDetails: {
+                    videoId: "PlVid000002",
+                    title: "Lecture 2: Deep Modules",
+                    lengthSeconds: "600",
+                    author: "TubeSize Academy",
+                    thumbnail: {
+                        thumbnails: [
+                            {
+                                url: "https://i.ytimg.com/vi/PlVid000002/hqdefault.jpg",
+                                width: 480,
+                                height: 360,
+                            },
+                        ],
+                    },
+                },
+                streamingData: {
+                    adaptiveFormats: [
+                        {
+                            itag: 247,
+                            height: 720,
+                            fps: 30,
+                            qualityLabel: "720p",
+                            contentLength: "60000000",
+                            bitrate: 800000,
+                            mimeType: 'video/webm; codecs="vp9"',
+                        },
+                        {
+                            itag: 244,
+                            height: 480,
+                            fps: 30,
+                            qualityLabel: "480p",
+                            contentLength: "30000000",
+                            bitrate: 400000,
+                            mimeType: 'video/webm; codecs="vp9"',
+                        },
+                        {
+                            itag: 251,
+                            contentLength: "10000000",
+                            bitrate: 128000,
+                            mimeType: 'audio/webm; codecs="opus"',
+                        },
+                    ],
+                },
+            });
+            return await route.fulfill({
+                status: 200,
+                contentType: "text/html; charset=utf-8",
+                headers: { "cache-control": "no-store" },
+                body: buildYoutubeHtml({
+                    title: "Lecture 2: Deep Modules",
+                    playerJson: secondVodJson,
+                    isWatchPage: true,
+                }),
             });
         }
 

@@ -1,0 +1,121 @@
+:host {
+    all: initial;
+    position: fixed !important;
+    bottom: 16px !important;
+    inset-inline-end: 16px !important;
+    z-index: 2147483646 !important;
+    font-family:
+        system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 220px;
+    max-width: 360px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    background: rgba(18, 18, 22, 0.96);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.title {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.close {
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.65);
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 4px;
+}
+
+.close:hover {
+    color: #fff;
+}
+
+.tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 2px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.tab,
+.btn {
+    border: 0;
+    border-radius: 5px;
+    padding: 4px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.72);
+    background: transparent;
+}
+
+.tab[aria-pressed="true"],
+.btn {
+    background: rgba(13, 148, 136, 0.78);
+    color: #fff;
+}
+
+.tiers {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tier {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.tier + .tier {
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.label {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.val {
+    font-size: 12px;
+    font-weight: 700;
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.note {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.72);
+}

@@ -6,6 +6,7 @@ import { clearDownloadCheckpoints } from "@/db";
 import { setupBadgeRollover } from "./badgeRollover";
 import { createDownloadDedup } from "./downloadDedup";
 import { createDownloadTracker } from "./downloadTracker";
+import { createPlaylistEstimator } from "./estimatePlaylist";
 import { setupInstallCleanup } from "./installCleanup";
 import { attachMessageHandler } from "./messageHandler";
 import { createTabMediaRegistry } from "./tabMediaRegistry";
@@ -15,11 +16,12 @@ import { setupTrackUsage } from "./usageTracker";
 export default defineBackground(() => {
     const usageIngestion = createUsageIngestion();
     const tabMediaRegistry = createTabMediaRegistry();
+    const playlistEstimator = createPlaylistEstimator();
     const downloadDedup = createDownloadDedup((tabUrl, bytes) => {
         usageIngestion.bufferTabUsage(tabUrl, bytes);
     });
 
-    attachMessageHandler(usageIngestion, tabMediaRegistry);
+    attachMessageHandler(usageIngestion, tabMediaRegistry, playlistEstimator);
 
     setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
     gateByOptionalPermission("downloads", {

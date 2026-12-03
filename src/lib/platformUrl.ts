@@ -6,6 +6,20 @@ export type ParsedYoutubeMedia = {
     platform: "youtube";
     mediaId: string;
     isShorts: boolean;
+    playlistId?: string;
+    playlistIndex?: number;
+};
+
+type ParsedYoutubePlaylist = {
+    kind: "playlist";
+    platform: "youtube";
+    playlistId: string;
+};
+
+export type YoutubePlaylistTarget = {
+    playlistId: string;
+    currentVideoId?: string;
+    currentIndex?: number;
 };
 
 export type ParsedTwitchMedia =
@@ -36,7 +50,10 @@ export type ParsedKickMedia =
 
 export type ParsedPlatformMedia = ParsedYoutubeMedia | ParsedTwitchMedia | ParsedKickMedia;
 
-export type ParsedPlatformUrl = { kind: "page"; platform: PlatformId } | ParsedPlatformMedia;
+export type ParsedPlatformUrl =
+    | { kind: "page"; platform: PlatformId }
+    | ParsedPlatformMedia
+    | ParsedYoutubePlaylist;
 
 type PlatformDescriptor<P extends PlatformId = PlatformId> = {
     readonly id: P;
@@ -79,8 +96,25 @@ const KICK_NON_STREAM_PATHS = new Set([
 ]);
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+const YOUTUBE_PLAYLIST_ID_REGEX = /^[a-zA-Z0-9_-]{2,}$/;
+const YOUTUBE_RADIO_MIX_PREFIX_REGEX = /^RD/i;
+const POSITIVE_INT_REGEX = /^[1-9]\d*$/;
 const TWITCH_VOD_ID_REGEX = /^[0-9]+$/;
 const KICK_VIDEO_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isEstimableYoutubePlaylistId(value: string | null | undefined): value is string {
+    return (
+        typeof value === "string" &&
+        YOUTUBE_PLAYLIST_ID_REGEX.test(value) &&
+        !YOUTUBE_RADIO_MIX_PREFIX_REGEX.test(value)
+    );
+}
+
+function parsePositiveIndex(value: string | null): number | undefined {
+    if (!value || !POSITIVE_INT_REGEX.test(value)) return undefined;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
 
 export function isPlatformId(value: unknown): value is PlatformId {
     return typeof value === "string" && PLATFORM_IDS.has(value);
@@ -92,11 +126,27 @@ export function isKickVideoUuid(value: string): boolean {
 
 function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPlatformUrl {
     const [first, second] = segments;
+
+    if (segments.length === 1 && first === "playlist") {
+        const list = parsedUrl.searchParams.get("list");
+        if (isEstimableYoutubePlaylistId(list)) {
+            return { kind: "playlist", platform: "youtube", playlistId: list };
+        }
+        return { kind: "page", platform: "youtube" };
+    }
+
     let mediaId: string | null | undefined;
     let isShorts = false;
+    let playlistId: string | undefined;
+    let playlistIndex: number | undefined;
 
     if (segments.length === 1 && first === "watch") {
         mediaId = parsedUrl.searchParams.get("v");
+        const list = parsedUrl.searchParams.get("list");
+        if (isEstimableYoutubePlaylistId(list)) {
+            playlistId = list;
+            playlistIndex = parsePositiveIndex(parsedUrl.searchParams.get("index"));
+        }
     } else if (segments.length === 2 && first === "shorts") {
         mediaId = second;
         isShorts = true;
@@ -105,7 +155,14 @@ function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPla
     }
 
     if (mediaId && YOUTUBE_VIDEO_ID_REGEX.test(mediaId)) {
-        return { kind: "media", platform: "youtube", mediaId, isShorts };
+        return {
+            kind: "media",
+            platform: "youtube",
+            mediaId,
+            isShorts,
+            ...(playlistId !== undefined && { playlistId }),
+            ...(playlistIndex !== undefined && { playlistIndex }),
+        };
     }
 
     return { kind: "page", platform: "youtube" };
@@ -250,6 +307,25 @@ export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
 
     const segments = parsedUrl.pathname.split("/").filter(Boolean);
     return descriptor.parseUrl(parsedUrl, segments);
+}
+
+export function extractYoutubePlaylistTarget(url: string): YoutubePlaylistTarget | undefined {
+    const parsed = parsePlatformUrl(url);
+    if (!parsed) return undefined;
+
+    if (parsed.kind === "playlist") {
+        return { playlistId: parsed.playlistId };
+    }
+
+    if (parsed.kind === "media" && parsed.platform === "youtube" && parsed.playlistId) {
+        return {
+            playlistId: parsed.playlistId,
+            currentVideoId: parsed.mediaId,
+            ...(parsed.playlistIndex !== undefined && { currentIndex: parsed.playlistIndex }),
+        };
+    }
+
+    return undefined;
 }
 
 function toHttpUrl(url: string): URL | undefined {

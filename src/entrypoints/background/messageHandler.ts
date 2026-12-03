@@ -4,6 +4,7 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
+import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
 import { scanTabVideos } from "./scanTabVideos";
 import { createTabMediaRegistry, type TabMediaRegistry } from "./tabMediaRegistry";
 import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
@@ -59,10 +60,16 @@ async function recordUsageFromTab(
 export function attachMessageHandler(
     ingestion: UsageIngestion = createUsageIngestion(),
     tabMediaRegistry: TabMediaRegistry = createTabMediaRegistry(),
+    playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
+        ),
+        onBackgroundMessage("estimatePlaylist", ({ data }) =>
+            toBackgroundResponse(() => playlistEstimator.handle(data), {
+                defaultErrorCode: "unknown",
+            }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
             toBackgroundResponse(() => recordUsageFromTab(ingestion, data, sender), {
