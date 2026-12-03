@@ -810,7 +810,7 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 },
             );
 
-            // 5b. Generic HLS MSE player (master + variant grouped via TabMediaRegistry)
+            // 5b. Generic HLS MSE player (master + variant grouped via ManifestObserver)
             await navigateMainPage(
                 mainPage,
                 resolveFixtureTarget("fixture:generic-hls", serverPort),

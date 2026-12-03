@@ -3,7 +3,7 @@ import { isFirefox } from "@lib/browser";
 import { MAX_SAFE_BYTES } from "@/db";
 
 import { type DownloadDedup, isAttachmentNavigation } from "./downloadDedup";
-import type { TabMediaRegistry } from "./tabMediaRegistry";
+import type { ManifestObserver } from "./manifestObserver";
 import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
 
 const CONTENT_LENGTH_HEADER = "content-length";
@@ -24,7 +24,7 @@ function stripHash(url: string): string {
 export function setupTrackUsage(
     ingestion: UsageIngestion = createUsageIngestion(),
     dedup?: DownloadDedup,
-    tabMediaRegistry?: TabMediaRegistry,
+    manifestObserver?: ManifestObserver,
 ): () => void {
     const lastTabUrl = new Map<number, string>();
     const onBeforeFrameRequest = (
@@ -33,9 +33,9 @@ export function setupTrackUsage(
         if (details.tabId !== NO_TAB_ID) {
             if (details.type === "main_frame") {
                 lastTabUrl.set(details.tabId, stripHash(details.url));
-                tabMediaRegistry?.clearTab(details.tabId);
+                manifestObserver?.clearTab(details.tabId);
             } else if (details.type === "sub_frame") {
-                tabMediaRegistry?.observeSubFrame(details.tabId, details.frameId, details.url);
+                manifestObserver?.observeSubFrame(details.tabId, details.frameId, details.url);
             }
         }
         return undefined;
@@ -46,23 +46,23 @@ export function setupTrackUsage(
         const previous = lastTabUrl.get(tabId);
         lastTabUrl.set(tabId, normalized);
         if (previous !== normalized) {
-            tabMediaRegistry?.clearTab(tabId);
+            manifestObserver?.clearTab(tabId);
         }
     };
     const onRequestCompleted = (details: CompletedRequestDetails) => {
-        tabMediaRegistry?.observeRequest(details);
-        void trackRequest(ingestion, details, dedup, tabMediaRegistry);
+        manifestObserver?.observeRequest(details);
+        void trackRequest(ingestion, details, dedup, manifestObserver);
     };
     const onTabRemoved = (tabId: number) => {
         lastTabUrl.delete(tabId);
-        tabMediaRegistry?.clearTab(tabId);
+        manifestObserver?.clearTab(tabId);
         if (!ingestion.hasPendingUsage) return;
         void ingestion.flush().catch((err: unknown) => {
             console.error("Failed to flush usage on tab close:", err);
         });
     };
 
-    if (tabMediaRegistry) {
+    if (manifestObserver) {
         chrome.webRequest.onBeforeRequest.addListener(onBeforeFrameRequest, {
             urls: ["<all_urls>"],
             types: ["main_frame", "sub_frame"],
@@ -80,7 +80,7 @@ export function setupTrackUsage(
     const stopAutoFlush = ingestion.startAutoFlush();
 
     return () => {
-        if (tabMediaRegistry) {
+        if (manifestObserver) {
             chrome.webRequest.onBeforeRequest.removeListener(onBeforeFrameRequest);
             chrome.tabs.onUpdated.removeListener(onTabUpdated);
         }
@@ -111,7 +111,7 @@ export async function trackRequest(
     ingestion: UsageIngestion,
     details: CompletedRequestDetails,
     dedup?: DownloadDedup,
-    tabMediaRegistry?: TabMediaRegistry,
+    manifestObserver?: ManifestObserver,
 ) {
     try {
         if (!isCountableRequest(details)) return;
@@ -122,7 +122,7 @@ export async function trackRequest(
         const frameUrl =
             details.frameId > 0
                 ? (details.documentUrl ??
-                  tabMediaRegistry?.getFrameUrl(details.tabId, details.frameId))
+                  manifestObserver?.getFrameUrl(details.tabId, details.frameId))
                 : undefined;
 
         const tabUrl = await resolveRequestTabUrl(details);

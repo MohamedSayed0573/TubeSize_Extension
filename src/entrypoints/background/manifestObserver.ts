@@ -17,35 +17,37 @@ type ObservedRequestDetails = Pick<
     "tabId" | "frameId" | "type" | "url" | "statusCode" | "responseHeaders"
 >;
 
-type PersistedTabMedia = Array<[number, ObservedMedia[]]>;
+type PersistedTabManifests = Array<[number, ObservedMedia[]]>;
 
-export type TabMediaStorage = {
-    get(): Promise<PersistedTabMedia | null | undefined>;
-    set(value: PersistedTabMedia): Promise<void>;
+export type ManifestObserverStorage = {
+    get(): Promise<PersistedTabManifests | null | undefined>;
+    set(value: PersistedTabManifests): Promise<void>;
 };
 
-export type TabMediaRegistry = {
+export type ManifestObserver = {
     observeRequest(details: ObservedRequestDetails): void;
     observeSubFrame(tabId: number, frameId: number, url: string): void;
-    getTabMedia(tabId: number): Promise<ObservedMedia[]>;
+    getManifests(tabId: number): Promise<ObservedMedia[]>;
     getFrameUrl(tabId: number, frameId: number): string | undefined;
     clearTab(tabId: number): void;
 };
 
-type RegistryOptions = {
+type ManifestObserverOptions = {
     maxEntriesPerTab?: number;
-    storage?: TabMediaStorage | null;
+    storage?: ManifestObserverStorage | null;
 };
 
 const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
 const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
 
-const tabMediaSessionItem = wxtStorage.defineItem<PersistedTabMedia>("session:tabMediaRegistry");
+const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
+    "session:manifestObserver",
+);
 
-const defaultSessionStorage: TabMediaStorage = {
-    get: () => tabMediaSessionItem.getValue(),
-    set: (value) => tabMediaSessionItem.setValue(value),
+const defaultSessionStorage: ManifestObserverStorage = {
+    get: () => manifestObserverSessionItem.getValue(),
+    set: (value) => manifestObserverSessionItem.setValue(value),
 };
 
 function getContentType(details: ObservedRequestDetails): string | undefined {
@@ -77,7 +79,7 @@ function upsertEntry(entries: ObservedMedia[], entry: ObservedMedia, maxEntriesP
     while (entries.length > maxEntriesPerTab) entries.shift();
 }
 
-export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaRegistry {
+export function createManifestObserver(options: ManifestObserverOptions = {}): ManifestObserver {
     const maxEntriesPerTab = options.maxEntriesPerTab ?? 20;
     const storage =
         options.storage === null ? undefined : (options.storage ?? defaultSessionStorage);
@@ -107,7 +109,7 @@ export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaR
 
     async function persist() {
         if (!storage) return;
-        const snapshot: PersistedTabMedia = [...tabs.entries()].map(([tabId, entries]) => [
+        const snapshot: PersistedTabManifests = [...tabs.entries()].map(([tabId, entries]) => [
             tabId,
             entries.map((entry) => ({ ...entry })),
         ]);
@@ -194,7 +196,7 @@ export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaR
             }
             embedFrames.set(tabId, frames);
         },
-        async getTabMedia(tabId) {
+        async getManifests(tabId) {
             await startQueue();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },

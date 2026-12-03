@@ -7,21 +7,21 @@ import { setupBadgeRollover } from "./badgeRollover";
 import { createDownloadDedup } from "./downloadDedup";
 import { createDownloadTracker } from "./downloadTracker";
 import { setupInstallCleanup } from "./installCleanup";
+import { createManifestObserver } from "./manifestObserver";
 import { attachMessageHandler } from "./messageHandler";
-import { createTabMediaRegistry } from "./tabMediaRegistry";
 import { createUsageIngestion } from "./usageIngestion";
 import { setupTrackUsage } from "./usageTracker";
 
 export default defineBackground(() => {
     const usageIngestion = createUsageIngestion();
-    const tabMediaRegistry = createTabMediaRegistry();
+    const manifestObserver = createManifestObserver();
     const downloadDedup = createDownloadDedup((tabUrl, bytes) => {
         usageIngestion.bufferTabUsage(tabUrl, bytes);
     });
 
-    attachMessageHandler(usageIngestion, tabMediaRegistry);
+    attachMessageHandler(usageIngestion, manifestObserver);
 
-    setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
+    setupTrackUsage(usageIngestion, downloadDedup, manifestObserver);
     gateByOptionalPermission("downloads", {
         initialGranted: Boolean(chrome.downloads),
         mount: () => {

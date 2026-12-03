@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+    createManifestObserver,
+    type ObservedMedia,
+    type ManifestObserverStorage,
+} from "@/entrypoints/background/manifestObserver";
+import {
     scanFrameDom,
     scanTabVideos,
     selectPageVideos,
     type FrameScanResult,
 } from "@/entrypoints/background/scanTabVideos";
-import {
-    createTabMediaRegistry,
-    type ObservedMedia,
-    type TabMediaStorage,
-} from "@/entrypoints/background/tabMediaRegistry";
 
 type ScannedVideo = FrameScanResult["videos"][number];
 
@@ -64,8 +64,8 @@ function makeObserved(
     };
 }
 
-function createMemoryStorage(): TabMediaStorage {
-    let saved: Awaited<ReturnType<TabMediaStorage["get"]>> = null;
+function createMemoryStorage(): ManifestObserverStorage {
+    let saved: Awaited<ReturnType<ManifestObserverStorage["get"]>> = null;
     return {
         async get() {
             return structuredClone(saved);
@@ -76,9 +76,9 @@ function createMemoryStorage(): TabMediaStorage {
     };
 }
 
-describe("createTabMediaRegistry", () => {
+describe("createManifestObserver", () => {
     test("observes HLS and DASH manifests while ignoring non-manifests, errors, and tabless requests", async () => {
-        const registry = createTabMediaRegistry({ storage: null });
+        const registry = createManifestObserver({ storage: null });
 
         registry.observeRequest(makeRequest({ url: "https://cdn.example.com/live/master.m3u8" }));
         registry.observeRequest(
@@ -104,7 +104,7 @@ describe("createTabMediaRegistry", () => {
         );
         registry.observeRequest(makeRequest({ tabId: -1 }));
 
-        expect(await registry.getTabMedia(1)).toMatchObject([
+        expect(await registry.getManifests(1)).toMatchObject([
             { kind: "hls", url: "https://cdn.example.com/live/master.m3u8", frameId: 0 },
             { kind: "hls", url: "https://cdn.example.com/stream/playlist", frameId: 0 },
             { kind: "dash", url: "https://cdn.example.com/dash/manifest.mpd", frameId: 0 },
@@ -112,7 +112,7 @@ describe("createTabMediaRegistry", () => {
     });
 
     test("deduplicates URLs, enforces per-tab bounds, and clears on clearTab", async () => {
-        const registry = createTabMediaRegistry({
+        const registry = createManifestObserver({
             maxEntriesPerTab: 2,
             storage: null,
         });
@@ -122,40 +122,40 @@ describe("createTabMediaRegistry", () => {
         registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/a.m3u8" }));
         registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/c.m3u8" }));
 
-        expect((await registry.getTabMedia(1)).map((entry) => entry.url)).toEqual([
+        expect((await registry.getManifests(1)).map((entry) => entry.url)).toEqual([
             "https://cdn.example.com/a.m3u8",
             "https://cdn.example.com/c.m3u8",
         ]);
 
         registry.clearTab(1);
-        expect(await registry.getTabMedia(1)).toEqual([]);
+        expect(await registry.getManifests(1)).toEqual([]);
     });
 
     test("persists observations across worker restarts and honors pre-hydration clearTab", async () => {
         const storage = createMemoryStorage();
 
-        const firstWorker = createTabMediaRegistry({ storage });
+        const firstWorker = createManifestObserver({ storage });
         firstWorker.observeRequest(
             makeRequest({ tabId: 7, url: "https://cdn.example.com/a/master.m3u8" }),
         );
         firstWorker.observeRequest(
             makeRequest({ tabId: 8, url: "https://cdn.example.com/b/master.m3u8" }),
         );
-        await firstWorker.getTabMedia(7);
+        await firstWorker.getManifests(7);
 
-        const secondWorker = createTabMediaRegistry({ storage });
-        expect(await secondWorker.getTabMedia(7)).toMatchObject([
+        const secondWorker = createManifestObserver({ storage });
+        expect(await secondWorker.getManifests(7)).toMatchObject([
             { kind: "hls", url: "https://cdn.example.com/a/master.m3u8", frameId: 0 },
         ]);
 
-        const thirdWorker = createTabMediaRegistry({ storage });
+        const thirdWorker = createManifestObserver({ storage });
         thirdWorker.clearTab(7);
-        expect(await thirdWorker.getTabMedia(7)).toEqual([]);
-        expect(await thirdWorker.getTabMedia(8)).toHaveLength(1);
+        expect(await thirdWorker.getManifests(7)).toEqual([]);
+        expect(await thirdWorker.getManifests(8)).toHaveLength(1);
     });
 
     test("tracks embedded sub_frame URLs and clears only navigated subframe media", async () => {
-        const registry = createTabMediaRegistry({ storage: null });
+        const registry = createManifestObserver({ storage: null });
         registry.observeSubFrame(12, 5, "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1");
         registry.observeSubFrame(12, 6, "https://example.com/non-embed");
         expect(registry.getFrameUrl(12, 5)).toBe(
@@ -172,7 +172,7 @@ describe("createTabMediaRegistry", () => {
 
         registry.observeSubFrame(12, 5, "https://example.com/other");
         expect(registry.getFrameUrl(12, 5)).toBeUndefined();
-        expect((await registry.getTabMedia(12)).map((entry) => entry.url)).toEqual([
+        expect((await registry.getManifests(12)).map((entry) => entry.url)).toEqual([
             "https://cdn.example.com/main/master.m3u8",
         ]);
     });
@@ -460,7 +460,7 @@ describe("selectPageVideos", () => {
     });
 
     test("scanTabVideos resolves playing tab stream and returns empty list on restricted pages", async () => {
-        const registry = createTabMediaRegistry({ storage: null });
+        const registry = createManifestObserver({ storage: null });
         registry.observeRequest(
             makeRequest({ tabId: 42, url: "https://cdn.example.com/live/master.m3u8" }),
         );

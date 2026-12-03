@@ -329,7 +329,7 @@
         {
             "files": [
                 "src/entrypoints/background/migrations.ts",
-                "src/entrypoints/background/tabMediaRegistry.ts"
+                "src/entrypoints/background/manifestObserver.ts"
             ],
             "rules": {
                 "no-restricted-imports": [

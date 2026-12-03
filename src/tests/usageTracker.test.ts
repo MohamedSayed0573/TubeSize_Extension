@@ -6,9 +6,9 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, clearDatabaseData, getAllSiteUsage, getAllWatchHistory } from "@/db";
 import {
-    createTabMediaRegistry,
-    type TabMediaStorage,
-} from "@/entrypoints/background/tabMediaRegistry";
+    createManifestObserver,
+    type ManifestObserverStorage,
+} from "@/entrypoints/background/manifestObserver";
 import { createUsageIngestion } from "@/entrypoints/background/usageIngestion";
 import {
     type CompletedRequestDetails,
@@ -479,7 +479,7 @@ describe("setupTrackUsage", () => {
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
     });
 
-    test("clears tabMediaRegistry on main_frame navigation and attributes embedded sub_frame bytes to watchHistory", async () => {
+    test("clears manifestObserver on main_frame navigation and attributes embedded sub_frame bytes to watchHistory", async () => {
         await addVideoMetadata({
             type: "youtube",
             mediaId: "bHQqvYy5KYo",
@@ -490,7 +490,7 @@ describe("setupTrackUsage", () => {
         });
 
         const ingestion = createUsageIngestion();
-        const registry = createTabMediaRegistry({ storage: null });
+        const registry = createManifestObserver({ storage: null });
         const teardown = setupTrackUsage(ingestion, undefined, registry);
         cleanups.push(teardown);
 
@@ -537,7 +537,7 @@ describe("setupTrackUsage", () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         await ingestion.flush();
 
-        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://developers.google.com")]: 250_000,
         });
@@ -552,16 +552,16 @@ describe("setupTrackUsage", () => {
                 url: "https://developers.google.com/next",
             }),
         );
-        expect(await registry.getTabMedia(tabId)).toEqual([]);
+        expect(await registry.getManifests(tabId)).toEqual([]);
 
         teardown();
         expect(fakeWebRequest.onBeforeRequest.hasListeners()).toBe(false);
         expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
     });
 
-    test("clears tabMediaRegistry on SPA URL changes while preserving manifests across initial commit and hash jumps", async () => {
+    test("clears manifestObserver on SPA URL changes while preserving manifests across initial commit and hash jumps", async () => {
         const ingestion = createUsageIngestion();
-        const registry = createTabMediaRegistry({ storage: null });
+        const registry = createManifestObserver({ storage: null });
         cleanups.push(setupTrackUsage(ingestion, undefined, registry));
 
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
@@ -589,7 +589,7 @@ describe("setupTrackUsage", () => {
             { url: "https://www.twitch.tv/shroud" },
             tab,
         );
-        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
 
         // Hash-only navigation keeps manifests intact.
         await fakeBrowser.tabs.onUpdated.trigger(
@@ -597,7 +597,7 @@ describe("setupTrackUsage", () => {
             { url: "https://www.twitch.tv/shroud#chat" },
             tab,
         );
-        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
 
         // SPA navigation to a different path clears stale manifests.
         await fakeBrowser.tabs.onUpdated.trigger(
@@ -605,12 +605,12 @@ describe("setupTrackUsage", () => {
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await registry.getTabMedia(tabId)).toEqual([]);
+        expect(await registry.getManifests(tabId)).toEqual([]);
     });
 
-    test("clears hydrated tabMediaRegistry entries on the first SPA URL change after a worker restart", async () => {
-        let persisted: Awaited<ReturnType<TabMediaStorage["get"]>> = null;
-        const storage: TabMediaStorage = {
+    test("clears hydrated manifestObserver entries on the first SPA URL change after a worker restart", async () => {
+        let persisted: Awaited<ReturnType<ManifestObserverStorage["get"]>> = null;
+        const storage: ManifestObserverStorage = {
             get: async () => persisted,
             set: async (value) => {
                 persisted = value;
@@ -621,7 +621,7 @@ describe("setupTrackUsage", () => {
         const tabId = tab.id!;
 
         // Worker instance 1 observes a stream manifest and persists it to session storage.
-        const registry1 = createTabMediaRegistry({ storage });
+        const registry1 = createManifestObserver({ storage });
         const teardown1 = setupTrackUsage(createUsageIngestion(), undefined, registry1);
         fakeWebRequest.onBeforeRequest.trigger(
             makeDetails({
@@ -638,11 +638,11 @@ describe("setupTrackUsage", () => {
                 url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
             }),
         );
-        expect(await registry1.getTabMedia(tabId)).toHaveLength(1);
+        expect(await registry1.getManifests(tabId)).toHaveLength(1);
         teardown1();
 
         // Worker instance 2 starts with an empty in-memory lastTabUrl map and hydrated storage.
-        const registry2 = createTabMediaRegistry({ storage });
+        const registry2 = createManifestObserver({ storage });
         cleanups.push(setupTrackUsage(createUsageIngestion(), undefined, registry2));
 
         // First SPA navigation after restart clears the persisted stream manifest.
@@ -651,6 +651,6 @@ describe("setupTrackUsage", () => {
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await registry2.getTabMedia(tabId)).toEqual([]);
+        expect(await registry2.getManifests(tabId)).toEqual([]);
     });
 });
