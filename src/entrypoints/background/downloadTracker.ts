@@ -1,6 +1,6 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
-import { DOWNLOADS_PERMISSION, hasDownloadsPermissionIn } from "@lib/downloadPermission";
+import { hasOptionalPermission, watchOptionalPermission } from "@lib/optionalPermissions";
 
 import { refreshUsageBadge } from "@/badge";
 import {
@@ -508,25 +508,19 @@ export function createOptionalDownloadTracker(
         dedup.setActive(false);
     }
 
-    const onAdded = (perms: chrome.permissions.Permissions) => {
-        if (!hasDownloadsPermissionIn(perms)) return;
-        hasLiveEvent = true;
-        reconcile(true);
-    };
-
-    const onRemoved = (perms: chrome.permissions.Permissions) => {
-        if (!hasDownloadsPermissionIn(perms)) return;
-        hasLiveEvent = true;
-        reconcile(false);
-    };
-
-    permissions?.onAdded.addListener(onAdded);
-    permissions?.onRemoved.addListener(onRemoved);
+    const unwatchPermission = watchOptionalPermission(
+        "downloads",
+        (granted) => {
+            hasLiveEvent = true;
+            reconcile(granted);
+        },
+        permissions,
+    );
 
     const readyPromise: Promise<void> = permissions
         ? (async () => {
               try {
-                  const granted = await permissions.contains(DOWNLOADS_PERMISSION);
+                  const granted = await hasOptionalPermission("downloads", permissions);
                   if (!isDisposed && !hasLiveEvent) {
                       reconcile(granted);
                   }
@@ -550,8 +544,7 @@ export function createOptionalDownloadTracker(
         dispose() {
             if (isDisposed) return;
             isDisposed = true;
-            permissions?.onAdded.removeListener(onAdded);
-            permissions?.onRemoved.removeListener(onRemoved);
+            unwatchPermission();
             tracker?.dispose();
             tracker = undefined;
             dedup.setActive(false);

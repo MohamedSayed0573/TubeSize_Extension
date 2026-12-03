@@ -1,4 +1,4 @@
-import useDownloadTrackingPermission from "@hooks/useDownloadTrackingPermission";
+import useOptionalPermission from "@hooks/useOptionalPermission";
 
 import {
     Field,
@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
 
 export default function DownloadTrackingSettings() {
-    const { query, toggleMutation } = useDownloadTrackingPermission();
+    const { query, toggleMutation } = useOptionalPermission("downloads");
     const isEnabled = query.data ?? false;
     const isDisabled = query.isPending || toggleMutation.isPending;
 
