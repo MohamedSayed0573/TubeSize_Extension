@@ -36,6 +36,8 @@ jobs:
 
             - name: Build website
               working-directory: website
+              env:
+                  VITE_SITE_URL: ${{ vars.WEBSITE_URL || 'https://mohamedsayed0573.github.io/TubeSize_Extension/' }}
               run: bun run build
 
             - name: Upload Pages artifact
