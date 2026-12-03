@@ -1,55 +1,88 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import CONFIG from "@lib/constants";
 import { isValidDateKey, toDateKey } from "@lib/dateUtils";
 import { fetchAndRetry } from "@lib/utils";
 
-import { stubFastTimeouts, stubFetch, stubFetchSequence } from "./fetchStub";
+import { stubFetch } from "./fetchStub";
+
+function fakeAbortSignalTimeout(ms: number): AbortSignal {
+    const controller = new AbortController();
+    setTimeout(
+        () => controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
+        ms,
+    );
+    return controller.signal;
+}
+
+function getRetryDelays(attemptTimestamps: readonly number[]): number[] {
+    return attemptTimestamps
+        .slice(1)
+        .map((timestamp, index) => timestamp - attemptTimestamps[index]!);
+}
 
 describe("fetchAndRetry", () => {
-    test("should fail after exhausting all retries", async () => {
-        const timers = stubFastTimeouts();
-        const fetchSpy = stubFetch(() => Promise.reject(new Error("failed")));
+    beforeEach(() => {
+        jest.useFakeTimers();
+    });
 
-        const result = await fetchAndRetry(
+    test("should fail after exhausting all retries", async () => {
+        const attemptTimestamps: number[] = [];
+        const fetchSpy = stubFetch(() => {
+            attemptTimestamps.push(Date.now());
+            return Promise.reject(new Error("failed"));
+        });
+
+        const promise = fetchAndRetry(
             "https://www.youtube.com/watch?v=yaodD79Q4iE",
             {},
             CONFIG.DEFAULT_MAX_RETRIES,
         );
+        await jest.runAllTimersAsync();
+        const result = await promise;
+
         expect(result).toEqual({
             success: false,
             kind: "network",
             error: new Error("failed"),
         });
         expect(fetchSpy).toHaveBeenCalledTimes(4);
-        expect(timers.delays).toEqual([1000, 2000, 4000]);
+        expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
     });
 
     test("should succeed after 3 failed attempts", async () => {
         const response = new Response("ok", { status: 200 });
-        const timers = stubFastTimeouts();
-        const fetchSpy = stubFetchSequence([
+        const attemptTimestamps: number[] = [];
+        const sequence = [
             new Error("failed 1"),
             new Error("failed 2"),
             new Error("failed 3"),
             response,
-        ]);
+        ];
+        const fetchSpy = stubFetch(() => {
+            attemptTimestamps.push(Date.now());
+            const next = sequence.shift();
+            if (next instanceof Error) throw next;
+            return next!;
+        });
 
-        const result = await fetchAndRetry(
+        const promise = fetchAndRetry(
             "https://www.youtube.com/watch?v=yaodD79Q4iE",
             {},
             CONFIG.DEFAULT_MAX_RETRIES,
         );
+        await jest.runAllTimersAsync();
+        const result = await promise;
+
         expect(result).toEqual({
             success: true,
             response,
         });
         expect(fetchSpy).toHaveBeenCalledTimes(4);
-        expect(timers.delays).toEqual([1000, 2000, 4000]);
+        expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
     });
 
     test("should not retry on client errors 4xx", async () => {
-        const timers = stubFastTimeouts();
         const fetchSpy = stubFetch(() => new Response("Bad Request", { status: 400 }));
 
         const result = await fetchAndRetry(
@@ -65,11 +98,10 @@ describe("fetchAndRetry", () => {
         });
 
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(timers.delays).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
     });
 
     test("preserves HTTP status on 429 rate-limit and exhausted 5xx responses", async () => {
-        stubFastTimeouts();
         stubFetch(() => new Response("Too Many Requests", { status: 429 }));
         const rateLimitResult = await fetchAndRetry(
             "https://www.youtube.com/watch?v=yaodD79Q4iE",
@@ -84,11 +116,13 @@ describe("fetchAndRetry", () => {
         });
 
         stubFetch(() => new Response("Service Unavailable", { status: 503 }));
-        const serverErrorResult = await fetchAndRetry(
+        const serverErrorPromise = fetchAndRetry(
             "https://www.youtube.com/watch?v=yaodD79Q4iE",
             {},
             2,
         );
+        await jest.runAllTimersAsync();
+        const serverErrorResult = await serverErrorPromise;
         expect(serverErrorResult).toEqual({
             success: false,
             kind: "http",
@@ -99,24 +133,30 @@ describe("fetchAndRetry", () => {
 
     test("should retry on server errors 5xx", async () => {
         const okResponse = new Response("ok", { status: 200 });
-        const timers = stubFastTimeouts();
-        stubFetchSequence([new Response("Server Error", { status: 500 }), okResponse]);
+        const attemptTimestamps: number[] = [];
+        const sequence = [new Response("Server Error", { status: 500 }), okResponse];
+        stubFetch(() => {
+            attemptTimestamps.push(Date.now());
+            return sequence.shift()!;
+        });
 
-        const result = await fetchAndRetry(
+        const promise = fetchAndRetry(
             "https://www.youtube.com/watch?v=yaodD79Q4iE",
             {},
             CONFIG.DEFAULT_MAX_RETRIES,
         );
+        await jest.runAllTimersAsync();
+        const result = await promise;
+
         expect(result).toEqual({
             success: true,
             response: okResponse,
         });
-        expect(timers.delays).toEqual([1000]);
+        expect(getRetryDelays(attemptTimestamps)).toEqual([1000]);
     });
 
     test("should not retry when the request is aborted", async () => {
         const abortError = new DOMException("Aborted", "AbortError");
-        const timers = stubFastTimeouts();
         const fetchSpy = stubFetch(() => Promise.reject(abortError));
 
         const result = await fetchAndRetry(
@@ -130,11 +170,10 @@ describe("fetchAndRetry", () => {
             error: new Error("Request aborted"),
         });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(timers.delays).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
     });
 
     test("should not retry or sleep when AbortSignal.timeout() fires", async () => {
-        const timers = stubFastTimeouts();
         const fetchSpy = stubFetch(
             (_input, init) =>
                 new Promise<Response>((_resolve, reject) => {
@@ -149,24 +188,30 @@ describe("fetchAndRetry", () => {
                 }),
         );
 
-        const result = await fetchAndRetry(
-            "https://www.youtube.com/watch?v=yaodD79Q4iE",
-            { signal: AbortSignal.timeout(15) },
-            CONFIG.DEFAULT_MAX_RETRIES,
-        );
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
+        try {
+            const promise = fetchAndRetry(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE",
+                { signal: AbortSignal.timeout(15) },
+                CONFIG.DEFAULT_MAX_RETRIES,
+            );
+            await jest.advanceTimersByTimeAsync(15);
+            const result = await promise;
 
-        expect(result).toEqual({
-            success: false,
-            kind: "timeout",
-            error: new Error("Request timed out"),
-        });
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(timers.delays).toEqual([]);
+            expect(result).toEqual({
+                success: false,
+                kind: "timeout",
+                error: new Error("Request timed out"),
+            });
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            timeoutSpy.mockRestore();
+        }
     });
 
     test("should not retry when options.signal is aborted with a custom reason", async () => {
         const controller = new AbortController();
-        const timers = stubFastTimeouts();
         const fetchSpy = stubFetch(async () => {
             controller.abort(new Error("cancelled by caller"));
             throw new Error("cancelled by caller");
@@ -184,7 +229,7 @@ describe("fetchAndRetry", () => {
             error: new Error("Request aborted"),
         });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(timers.delays).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
     });
 
     test("attaches a default timeout AbortSignal with CONFIG.FETCH_HTML_TIMEOUT when caller omits options.signal", async () => {
@@ -208,38 +253,40 @@ describe("fetchAndRetry", () => {
     });
 
     test("creates a fresh default timeout signal per retry attempt so retries after backoff do not expire early", async () => {
-        const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(25));
-        // Longer than the 25ms per-attempt timer so a single pre-loop signal would abort.
-        const timers = stubFastTimeouts({ delayMs: 35 });
+        // Shorter than the 1000ms first backoff so a single pre-loop signal would already be aborted on retry.
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() =>
+            fakeAbortSignalTimeout(500),
+        );
+        const attemptTimestamps: number[] = [];
         const seenSignals: Array<AbortSignal | null | undefined> = [];
-        let attempts = 0;
+        const sequence = [
+            new Response("Server Error", { status: 503 }),
+            new Response("Server Error", { status: 503 }),
+            new Response("ok", { status: 200 }),
+        ];
 
         stubFetch(async (_input, init) => {
+            attemptTimestamps.push(Date.now());
             const signal = init?.signal;
             seenSignals.push(signal);
             if (signal?.aborted) {
                 throw signal.reason;
             }
-            attempts++;
-            if (attempts < 3) {
-                return new Response("Server Error", { status: 503 });
-            }
-            return new Response("ok", { status: 200 });
+            return sequence.shift()!;
         });
 
         try {
-            const result = await fetchAndRetry(
-                "https://www.youtube.com/watch?v=yaodD79Q4iE",
-                {},
-                2,
-            );
+            const promise = fetchAndRetry("https://www.youtube.com/watch?v=yaodD79Q4iE", {}, 2);
+            await jest.advanceTimersByTimeAsync(1000);
+            await jest.advanceTimersByTimeAsync(2000);
+            const result = await promise;
 
             expect(result.success).toBe(true);
-            expect(timers.delays).toEqual([1000, 2000]);
+            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000]);
             expect(timeoutSpy).toHaveBeenCalledTimes(3);
             expect(seenSignals).toHaveLength(3);
             expect(new Set(seenSignals).size).toBe(3);
+            expect(seenSignals[0]?.aborted).toBe(true);
             expect(seenSignals[2]?.aborted).toBe(false);
         } finally {
             timeoutSpy.mockRestore();
@@ -247,9 +294,7 @@ describe("fetchAndRetry", () => {
     });
 
     test("times out through the default-signal path when a request hangs past its deadline", async () => {
-        const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(15));
-        const timers = stubFastTimeouts();
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
         const fetchSpy = stubFetch(
             (_input, init) =>
                 new Promise<Response>((_resolve, reject) => {
@@ -265,11 +310,13 @@ describe("fetchAndRetry", () => {
         );
 
         try {
-            const result = await fetchAndRetry(
+            const promise = fetchAndRetry(
                 "https://gql.twitch.tv/gql",
                 { method: "POST" },
                 CONFIG.DEFAULT_MAX_RETRIES,
             );
+            await jest.advanceTimersByTimeAsync(CONFIG.FETCH_HTML_TIMEOUT);
+            const result = await promise;
 
             expect(result).toEqual({
                 success: false,
@@ -278,7 +325,7 @@ describe("fetchAndRetry", () => {
             });
             expect(timeoutSpy).toHaveBeenCalledWith(CONFIG.FETCH_HTML_TIMEOUT);
             expect(fetchSpy).toHaveBeenCalledTimes(1);
-            expect(timers.delays).toEqual([]);
+            expect(jest.getTimerCount()).toBe(0);
         } finally {
             timeoutSpy.mockRestore();
         }

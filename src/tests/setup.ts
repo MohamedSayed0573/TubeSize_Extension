@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from "bun:test";
+import { afterEach, beforeEach, jest } from "bun:test";
 
 // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
 import { cleanup } from "@testing-library/react";
@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    jest.useRealTimers();
     restoreFetchStubs();
     cleanup();
 });

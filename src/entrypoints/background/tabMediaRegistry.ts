@@ -34,7 +34,6 @@ export type TabMediaRegistry = {
 
 type RegistryOptions = {
     maxEntriesPerTab?: number;
-    now?: () => number;
     storage?: TabMediaStorage | null;
 };
 
@@ -80,7 +79,6 @@ function upsertEntry(entries: ObservedMedia[], entry: ObservedMedia, maxEntriesP
 
 export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaRegistry {
     const maxEntriesPerTab = options.maxEntriesPerTab ?? 20;
-    const now = options.now ?? Date.now;
     const storage =
         options.storage === null ? undefined : (options.storage ?? defaultSessionStorage);
 
@@ -159,7 +157,7 @@ export function createTabMediaRegistry(options: RegistryOptions = {}): TabMediaR
                 kind,
                 url: url.href,
                 frameId: details.frameId,
-                observedAt: now(),
+                observedAt: Date.now(),
             });
         },
         observeSubFrame(tabId, frameId, url) {

@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 
 import { estimateKick } from "@lib/kick";
 import { getMediaCache } from "@lib/mediaCache";
 
-import { stubFastTimeouts, stubFetch } from "./fetchStub";
+import { stubFetch } from "./fetchStub";
 
 const MASTER_M3U8 = `#EXTM3U
 #EXT-X-VERSION:3
@@ -25,10 +25,6 @@ https://cdn.kick.example/seg-2.ts
 #EXTINF:2.0,live
 https://cdn.kick.example/seg-3.ts
 `;
-
-beforeEach(() => {
-    stubFastTimeouts();
-});
 
 describe("estimateKick (live)", () => {
     test("extracts escaped streamId, POSTs playback info, and uses BANDWIDTH for non-popup requests", async () => {
@@ -241,23 +237,28 @@ describe("estimateKick (live)", () => {
             "https://web.kick.com/api/v1/stream/stream-1/playback",
         ]);
 
+        jest.useFakeTimers();
         stubFetch(() => new Response("Service Unavailable", { status: 503 }));
 
-        await expect(
-            estimateKick(
-                {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "live",
-                    mediaId: "broken",
-                    channelName: "broken",
-                },
-                { isFromPopup: false },
-            ),
-        ).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "network_error",
-        });
+        await Promise.all([
+            expect(
+                estimateKick(
+                    {
+                        kind: "media",
+                        platform: "kick",
+                        contentType: "live",
+                        mediaId: "broken",
+                        channelName: "broken",
+                    },
+                    { isFromPopup: false },
+                ),
+            ).rejects.toMatchObject({
+                name: "MediaEstimateError",
+                code: "network_error",
+            }),
+            jest.runAllTimersAsync(),
+        ]);
+        jest.useRealTimers();
 
         stubFetch(() => {
             const response = new Response("", { status: 200 });
@@ -471,21 +472,25 @@ describe("estimateKick (vod)", () => {
             code: "restricted_content",
         });
 
+        jest.useFakeTimers();
         stubFetch(() => {
             throw new Error("Connection reset");
         });
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
+        await Promise.all([
+            expect(
+                estimateKick({
+                    kind: "media",
+                    platform: "kick",
+                    contentType: "vod",
+                    mediaId: uuid,
+                    channelName: "xqc",
+                }),
+            ).rejects.toMatchObject({
+                name: "MediaEstimateError",
+                code: "network_error",
             }),
-        ).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "network_error",
-        });
+            jest.runAllTimersAsync(),
+        ]);
     });
 
     test("throws when UUID VOD metadata has missing source, null livestream, or non-positive duration", async () => {

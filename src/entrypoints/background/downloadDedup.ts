@@ -1,16 +1,10 @@
 const CONTENT_DISPOSITION_HEADER = "content-disposition";
 const ATTACHMENT_DISPOSITION_RE = /^\s*attachment(?:\s*;|\s*$)/i;
-const DEFAULT_HOLD_MS = 500;
-const DEFAULT_FINISHED_TTL_MS = 2_000;
+export const DOWNLOAD_DEDUP_HOLD_MS = 500;
+export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
 const MAX_RECENT_FINISHED = 256;
 
 type WebRequestCandidate = Pick<chrome.webRequest.OnCompletedDetails, "url" | "type">;
-
-export interface DownloadDedupOptions {
-    now?: () => number;
-    holdMs?: number;
-    finishedTtlMs?: number;
-}
 
 export interface DownloadDedup {
     setActive(active: boolean): void;
@@ -63,12 +57,7 @@ function isCandidateType(type: WebRequestCandidate["type"]): boolean {
 
 export function createDownloadDedup(
     onRelease: (tabUrl: string, bytes: number) => void,
-    options: DownloadDedupOptions = {},
 ): DownloadDedup {
-    const now = options.now ?? Date.now;
-    const holdMs = options.holdMs ?? DEFAULT_HOLD_MS;
-    const finishedTtlMs = options.finishedTtlMs ?? DEFAULT_FINISHED_TTL_MS;
-
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
     const held: HeldRequest[] = [];
@@ -145,9 +134,9 @@ export function createDownloadDedup(
         const cancelled = cancelHeldMatching(allUrls);
         if (cancelled || active?.matched) return;
 
-        const currentTime = now();
+        const currentTime = Date.now();
         pruneFinished(currentTime);
-        const expiresAt = currentTime + finishedTtlMs;
+        const expiresAt = currentTime + DOWNLOAD_DEDUP_FINISHED_TTL_MS;
         for (const url of allUrls) {
             recentlyFinished.delete(url);
             recentlyFinished.set(url, expiresAt);
@@ -172,7 +161,7 @@ export function createDownloadDedup(
 
         if (matchActiveUrl(details.url)) return true;
 
-        pruneFinished(now());
+        pruneFinished(Date.now());
         if (recentlyFinished.delete(details.url)) return true;
 
         const entry: HeldRequest = {
@@ -184,7 +173,7 @@ export function createDownloadDedup(
                 if (idx === -1) return;
                 held.splice(idx, 1);
                 if (!isDisposed) onRelease(entry.tabUrl, entry.bytes);
-            }, holdMs),
+            }, DOWNLOAD_DEDUP_HOLD_MS),
         };
         held.push(entry);
         return true;

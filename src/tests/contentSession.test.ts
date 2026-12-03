@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
 import type {
     LiveMediaEstimate,
@@ -521,6 +521,7 @@ describe("content script entrypoint", () => {
     });
 
     test("mounts hover preview on top-frame YouTube and dismisses it on wxt:locationchange", async () => {
+        jest.useFakeTimers();
         await saveSettings({ hoverPreviewEnabled: true, toasterEnabled: false });
         await saveMediaCache("youtube", "dQw4w9WgXcQ", HIGH_BITRATE_VOD, 3600);
         window.history.replaceState({}, "", "/");
@@ -542,12 +543,8 @@ describe("content script entrypoint", () => {
             card.querySelector("img")!.dispatchEvent(
                 new PointerEvent("pointerover", { bubbles: true }),
             );
-            await waitFor(
-                () => {
-                    expect(document.querySelector("#TubeSize-Hover-Host")).not.toBeNull();
-                },
-                { timeout: HOVER_DELAY_MS + 600 },
-            );
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+            expect(document.querySelector("#TubeSize-Hover-Host")).not.toBeNull();
 
             dispatchLocationChange(
                 "https://www.youtube.com/",
@@ -560,6 +557,7 @@ describe("content script entrypoint", () => {
     });
 
     test("does not mount hover preview on non-YouTube pages or in iframes", async () => {
+        jest.useFakeTimers();
         await saveSettings({ hoverPreviewEnabled: true, toasterEnabled: false });
         await saveMediaCache("youtube", "dQw4w9WgXcQ", HIGH_BITRATE_VOD, 3600);
 
@@ -583,7 +581,7 @@ describe("content script entrypoint", () => {
             card.querySelector("img")!.dispatchEvent(
                 new PointerEvent("pointerover", { bubbles: true }),
             );
-            await new Promise((resolve) => setTimeout(resolve, HOVER_DELAY_MS + 100));
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS + 100);
             expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
         } finally {
             twitchRun.invalidate();
@@ -604,7 +602,7 @@ describe("content script entrypoint", () => {
             card.querySelector("img")!.dispatchEvent(
                 new PointerEvent("pointerover", { bubbles: true }),
             );
-            await new Promise((resolve) => setTimeout(resolve, HOVER_DELAY_MS + 100));
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS + 100);
             expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
         } finally {
             iframeRun.invalidate();
