@@ -236,7 +236,6 @@ async function fetchYoutubeHtml(mediaId: string) {
         method: "GET",
         credentials: "include",
         headers: { "Accept-Language": "en-US,en;q=0.9" },
-        signal: AbortSignal.timeout(CONFIG.FETCH_HTML_TIMEOUT),
     });
     if (!res.success) {
         throw classifyFetchFailure(res, `HTTP ${res.error.message}`);
