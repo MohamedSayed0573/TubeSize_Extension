@@ -16,16 +16,23 @@ export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & {
     documentUrl?: string;
 };
 
+function stripHash(url: string): string {
+    const hashIndex = url.indexOf("#");
+    return hashIndex === -1 ? url : url.slice(0, hashIndex);
+}
+
 export function setupTrackUsage(
     ingestion: UsageIngestion = createUsageIngestion(),
     dedup?: DownloadDedup,
     tabMediaRegistry?: TabMediaRegistry,
 ): () => void {
+    const lastTabUrl = new Map<number, string>();
     const onBeforeFrameRequest = (
         details: chrome.webRequest.OnBeforeRequestDetails,
     ): chrome.webRequest.BlockingResponse | undefined => {
         if (details.tabId !== NO_TAB_ID) {
             if (details.type === "main_frame") {
+                lastTabUrl.set(details.tabId, stripHash(details.url));
                 tabMediaRegistry?.clearTab(details.tabId);
             } else if (details.type === "sub_frame") {
                 tabMediaRegistry?.observeSubFrame(details.tabId, details.frameId, details.url);
@@ -33,11 +40,21 @@ export function setupTrackUsage(
         }
         return undefined;
     };
+    const onTabUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
+        if (!changeInfo.url) return;
+        const normalized = stripHash(changeInfo.url);
+        const previous = lastTabUrl.get(tabId);
+        lastTabUrl.set(tabId, normalized);
+        if (previous !== undefined && previous !== normalized) {
+            tabMediaRegistry?.clearTab(tabId);
+        }
+    };
     const onRequestCompleted = (details: CompletedRequestDetails) => {
         tabMediaRegistry?.observeRequest(details);
         void trackRequest(ingestion, details, dedup, tabMediaRegistry);
     };
     const onTabRemoved = (tabId: number) => {
+        lastTabUrl.delete(tabId);
         tabMediaRegistry?.clearTab(tabId);
         if (!ingestion.hasPendingUsage) return;
         void ingestion.flush().catch((err: unknown) => {
@@ -50,6 +67,7 @@ export function setupTrackUsage(
             urls: ["<all_urls>"],
             types: ["main_frame", "sub_frame"],
         });
+        chrome.tabs.onUpdated.addListener(onTabUpdated);
     }
     // `extraHeaders` is Chromium-only; Firefox rejects it.
     chrome.webRequest.onCompleted.addListener(
@@ -64,6 +82,7 @@ export function setupTrackUsage(
     return () => {
         if (tabMediaRegistry) {
             chrome.webRequest.onBeforeRequest.removeListener(onBeforeFrameRequest);
+            chrome.tabs.onUpdated.removeListener(onTabUpdated);
         }
         chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
         chrome.tabs.onRemoved.removeListener(onTabRemoved);

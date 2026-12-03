@@ -588,4 +588,56 @@ describe("setupTrackUsage", () => {
         );
         expect(await registry.getTabMedia(tabId)).toEqual([]);
     });
+
+    test("clears tabMediaRegistry on SPA URL changes while preserving manifests across initial commit and hash jumps", async () => {
+        const webRequest = stubWebRequestCompleted();
+        const beforeRequest = stubWebRequestBefore();
+
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const registry = createTabMediaRegistry({ storage: null });
+        cleanups.push(setupTrackUsage(ingestion, undefined, registry));
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
+        const tabId = tab.id!;
+
+        beforeRequest.emit(
+            makeDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://www.twitch.tv/shroud",
+            }),
+        );
+        webRequest.emit(
+            makeDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
+            }),
+        );
+
+        // Initial URL commit matching main_frame keeps manifests intact.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+
+        // Hash-only navigation keeps manifests intact.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud#chat" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+
+        // SPA navigation to a different path clears stale manifests.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/directory" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toEqual([]);
+    });
 });
