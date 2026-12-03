@@ -39,16 +39,12 @@ export type ThumbnailHoverController = {
 };
 
 export type ThumbnailHoverDeps = {
-    hoverDelayMs?: number;
     getSettings?: typeof getSettings;
     watchSettings?: typeof watchSettings;
     getMediaCache?: typeof getMediaCache;
     requestMediaEstimate?: typeof requestMediaEstimate;
     renderStrip?: typeof renderHoverStrip;
     unmountStrip?: typeof unmountHoverStrip;
-    now?: () => number;
-    setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-    clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
 };
 
 type HoverState =
@@ -118,16 +114,12 @@ function buildReadyView(estimate: MediaEstimate): HoverStripView | null {
 export function createThumbnailHoverController(
     customDeps?: ThumbnailHoverDeps,
 ): ThumbnailHoverController {
-    const hoverDelayMs = customDeps?.hoverDelayMs ?? HOVER_DELAY_MS;
     const readSettings = customDeps?.getSettings ?? getSettings;
     const subscribeSettings = customDeps?.watchSettings ?? watchSettings;
     const readMediaCache = customDeps?.getMediaCache ?? getMediaCache;
     const fetchEstimate = customDeps?.requestMediaEstimate ?? requestMediaEstimate;
     const renderStrip = customDeps?.renderStrip ?? renderHoverStrip;
     const unmountStrip = customDeps?.unmountStrip ?? unmountHoverStrip;
-    const now = customDeps?.now ?? Date.now;
-    const setTimer = customDeps?.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-    const clearTimer = customDeps?.clearTimer ?? ((id) => clearTimeout(id));
 
     let state: HoverState = { phase: "idle" };
     let nextToken = 0;
@@ -141,7 +133,7 @@ export function createThumbnailHoverController(
     const resetToIdle = (shouldUnmount: boolean) => {
         nextToken += 1;
         if (state.phase === "waiting" && state.timerId !== null) {
-            clearTimer(state.timerId);
+            clearTimeout(state.timerId);
         }
         state = { phase: "idle" };
         if (shouldUnmount) {
@@ -185,7 +177,7 @@ export function createThumbnailHoverController(
     const readNegativeCache = (mediaId: string): MediaEstimateErrorCode | null => {
         const entry = negativeCache.get(mediaId);
         if (!entry) return null;
-        if (entry.expiresAt <= now()) {
+        if (entry.expiresAt <= Date.now()) {
             negativeCache.delete(mediaId);
             return null;
         }
@@ -196,7 +188,7 @@ export function createThumbnailHoverController(
         negativeCache.delete(mediaId);
         negativeCache.set(mediaId, {
             code,
-            expiresAt: now() + NEGATIVE_CACHE_TTL_MS,
+            expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS,
         });
         while (negativeCache.size > NEGATIVE_CACHE_MAX_ENTRIES) {
             const oldestKey = negativeCache.keys().next().value;
@@ -253,7 +245,8 @@ export function createThumbnailHoverController(
         }
 
         const guardErrorCode =
-            readNegativeCache(target.mediaId) ?? (rateLimitedUntil > now() ? "rate_limited" : null);
+            readNegativeCache(target.mediaId) ??
+            (rateLimitedUntil > Date.now() ? "rate_limited" : null);
         if (guardErrorCode) {
             showErrorNote(target, guardErrorCode, initialAnchorRect);
             return;
@@ -283,7 +276,7 @@ export function createThumbnailHoverController(
         } catch (err) {
             const code = getMediaEstimateErrorCode(err);
             if (code === "rate_limited") {
-                rateLimitedUntil = now() + RATE_LIMIT_COOLDOWN_MS;
+                rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
             } else if (HOVER_PREVIEW_VISIBLE_ERROR_CODES.has(code)) {
                 writeNegativeCache(target.mediaId, code);
             } else {
@@ -315,9 +308,9 @@ export function createThumbnailHoverController(
 
         resetToIdle(true);
         const token = ++nextToken;
-        const timerId = setTimer(() => {
+        const timerId = setTimeout(() => {
             void handleHoverReady(target, token);
-        }, hoverDelayMs);
+        }, HOVER_DELAY_MS);
         state = { phase: "waiting", target, timerId, token };
     };
 

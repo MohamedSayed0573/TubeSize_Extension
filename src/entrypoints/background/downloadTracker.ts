@@ -14,7 +14,7 @@ import {
 import { type DownloadDedup, collectUrls } from "./downloadDedup";
 import { isExtensionUrl } from "./usageIngestion";
 
-const DEFAULT_POLL_INTERVAL_MS = 1_000;
+export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
 const MAX_HYDRATE_RETRIES = 3;
 
 export interface DownloadApi {
@@ -26,7 +26,6 @@ export interface DownloadApi {
 
 export interface DownloadTrackerDeps {
     downloads?: DownloadApi;
-    pollIntervalMs?: number;
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
     commitProgress?: (batch: DownloadCommitBatch) => Promise<void>;
     refreshBadge?: () => Promise<void>;
@@ -74,7 +73,6 @@ export function createDownloadTracker(
     deps: DownloadTrackerDeps = {},
 ): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
-    const pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
     const commitProgress = deps.commitProgress ?? commitDownloadProgress;
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
@@ -126,7 +124,7 @@ export function createDownloadTracker(
                     pollQueued = false;
                 }
             });
-        }, pollIntervalMs);
+        }, DOWNLOAD_POLL_INTERVAL_MS);
     }
 
     function getMatchingCheckpoint(
@@ -336,7 +334,7 @@ export function createDownloadTracker(
             hydrateRetryTimerId = undefined;
             if (isDisposed) return;
             enqueue(hydrate);
-        }, pollIntervalMs);
+        }, DOWNLOAD_POLL_INTERVAL_MS);
     }
 
     async function hydrate() {

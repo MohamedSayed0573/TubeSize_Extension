@@ -445,7 +445,7 @@ describe("setupTrackUsage", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
         const webRequest = stubWebRequestCompleted();
 
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const ingestion = createUsageIngestion();
         const teardown = setupTrackUsage(ingestion);
         cleanups.push(teardown);
 
@@ -484,7 +484,6 @@ describe("setupTrackUsage", () => {
             new Error("idb unavailable"),
         );
         const ingestion = createUsageIngestion({
-            flushIntervalMs: 60_000,
             writeSiteUsage,
         });
         const teardown = setupTrackUsage(ingestion);
@@ -533,7 +532,7 @@ describe("setupTrackUsage", () => {
             thumbnailUrl: "",
         });
 
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const ingestion = createUsageIngestion();
         const registry = createTabMediaRegistry({ storage: null });
         cleanups.push(setupTrackUsage(ingestion, undefined, registry));
 

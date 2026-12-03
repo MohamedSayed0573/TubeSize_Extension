@@ -12,7 +12,7 @@ import { recordVideoMetadata } from "@lib/videoMetadata";
 import { refreshUsageBadge } from "@/badge";
 import { MAX_SAFE_BYTES, addSafeBytes, addSiteUsage, addWatchHistory } from "@/db";
 
-const DEFAULT_FLUSH_INTERVAL_MS = 3000;
+export const USAGE_FLUSH_INTERVAL_MS = 3000;
 
 interface UsageSnapshot {
     origins: Record<Origin, number>;
@@ -24,7 +24,6 @@ export interface UsageIngestionDeps {
     writeWatchHistory?: (watchHistory: Record<VideoKey, number>) => Promise<void>;
     refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
-    flushIntervalMs?: number;
 }
 
 export interface UsageIngestion {
@@ -67,7 +66,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const writeWatchHistory = deps.writeWatchHistory ?? addWatchHistory;
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
-    const flushIntervalMs = deps.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -173,7 +171,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
             void flush().catch((err: unknown) => {
                 console.error("Failed to flush usage:", err);
             });
-        }, flushIntervalMs);
+        }, USAGE_FLUSH_INTERVAL_MS);
 
         return stopAutoFlush;
     }

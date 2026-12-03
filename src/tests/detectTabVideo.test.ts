@@ -78,8 +78,7 @@ function createMemoryStorage(): TabMediaStorage {
 
 describe("createTabMediaRegistry", () => {
     test("observes HLS and DASH manifests while ignoring non-manifests, errors, and tabless requests", async () => {
-        let tick = 1000;
-        const registry = createTabMediaRegistry({ now: () => ++tick, storage: null });
+        const registry = createTabMediaRegistry({ storage: null });
 
         registry.observeRequest(makeRequest({ url: "https://cdn.example.com/live/master.m3u8" }));
         registry.observeRequest(
@@ -113,10 +112,8 @@ describe("createTabMediaRegistry", () => {
     });
 
     test("deduplicates URLs, enforces per-tab bounds, and clears on clearTab", async () => {
-        let tick = 100;
         const registry = createTabMediaRegistry({
             maxEntriesPerTab: 2,
-            now: () => ++tick,
             storage: null,
         });
 
@@ -136,9 +133,8 @@ describe("createTabMediaRegistry", () => {
 
     test("persists observations across worker restarts and honors pre-hydration clearTab", async () => {
         const storage = createMemoryStorage();
-        let tick = 500;
 
-        const firstWorker = createTabMediaRegistry({ now: () => ++tick, storage });
+        const firstWorker = createTabMediaRegistry({ storage });
         firstWorker.observeRequest(
             makeRequest({ tabId: 7, url: "https://cdn.example.com/a/master.m3u8" }),
         );
@@ -147,12 +143,12 @@ describe("createTabMediaRegistry", () => {
         );
         await firstWorker.getTabMedia(7);
 
-        const secondWorker = createTabMediaRegistry({ now: () => ++tick, storage });
+        const secondWorker = createTabMediaRegistry({ storage });
         expect(await secondWorker.getTabMedia(7)).toMatchObject([
             { kind: "hls", url: "https://cdn.example.com/a/master.m3u8", frameId: 0 },
         ]);
 
-        const thirdWorker = createTabMediaRegistry({ now: () => ++tick, storage });
+        const thirdWorker = createTabMediaRegistry({ storage });
         thirdWorker.clearTab(7);
         expect(await thirdWorker.getTabMedia(7)).toEqual([]);
         expect(await thirdWorker.getTabMedia(8)).toHaveLength(1);

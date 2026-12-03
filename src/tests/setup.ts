@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from "bun:test";
+import { afterEach, beforeEach, jest as bunJest } from "bun:test";
 
 // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
 import { cleanup } from "@testing-library/react";
@@ -31,6 +31,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    bunJest.useRealTimers();
     restoreFetchStubs();
     cleanup();
 });
+
+// TODO: Remove once @types/bun declares Bun 1.4.6+ async fake-timer helpers on `jest`.
+declare module "bun:test" {
+    namespace jest {
+        function advanceTimersByTimeAsync(milliseconds: number): Promise<void>;
+    }
+}

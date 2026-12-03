@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -12,7 +13,11 @@ import {
     getAllWatchHistory,
     getVideoMetadataByVideoKey,
 } from "@/db";
-import { createUsageIngestion, isExtensionUrl } from "@/entrypoints/background/usageIngestion";
+import {
+    createUsageIngestion,
+    isExtensionUrl,
+    USAGE_FLUSH_INTERVAL_MS,
+} from "@/entrypoints/background/usageIngestion";
 
 import { stubFetch } from "./fetchStub";
 
@@ -268,12 +273,12 @@ describe("createUsageIngestion", () => {
     });
 
     test("auto-flushes on interval, logs flush errors without throwing, and stops cleanly", async () => {
+        jest.useFakeTimers();
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let failOnce = true;
         const ingestion = createUsageIngestion({
-            flushIntervalMs: 15,
             writeSiteUsage: async (batch) => {
                 if (failOnce) {
                     failOnce = false;
@@ -288,14 +293,18 @@ describe("createUsageIngestion", () => {
 
         ingestion.bufferTabUsage("https://example.com/auto", 3_000);
 
-        await new Promise((resolve) => setTimeout(resolve, 75));
+        await jest.advanceTimersByTimeAsync(USAGE_FLUSH_INTERVAL_MS);
+        await jest.advanceTimersByTimeAsync(USAGE_FLUSH_INTERVAL_MS);
         stop();
+        jest.useRealTimers();
 
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("3K");
+        });
         expect(consoleErrorSpy).toHaveBeenCalledWith("Failed to flush usage:", expect.any(Error));
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://example.com")]: 3_000,
         });
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("3K");
     });
 
     test("rejects out-of-range byte counts and saturates accumulated totals at MAX_SAFE_INTEGER", async () => {
