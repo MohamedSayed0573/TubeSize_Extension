@@ -1,12 +1,8 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { estimateGenericDash } from "@lib/dash";
 
-import { stubFastTimeouts, stubFetch } from "./fetchStub";
-
-beforeEach(() => {
-    stubFastTimeouts();
-});
+import { stubFetch } from "./fetchStub";
 
 describe("estimateGenericDash", () => {
     test("parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track", async () => {

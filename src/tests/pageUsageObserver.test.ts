@@ -8,7 +8,10 @@ import {
     SITE_USAGE_EVENT,
 } from "@lib/pageUsageObserver";
 
-const flushAsync = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
+const FLUSH_INTERVAL_MS = 3_000;
+const flushAsync = async () => {
+    await jest.advanceTimersByTimeAsync(0);
+};
 
 const readProp = (proto: object, key: string) =>
     Object.getOwnPropertyDescriptor(proto, key)?.value as unknown;
@@ -208,20 +211,7 @@ function setupHarness(
         revokedUrls.push(url);
     });
 
-    let intervalTick: (() => void) | undefined;
-    let intervalMs: number | undefined;
-    let intervalCleared = false;
-    const setIntervalSpy = jest.spyOn(globalThis, "setInterval").mockImplementation(((
-        cb: () => void,
-        ms?: number,
-    ) => {
-        intervalTick = cb;
-        intervalMs = ms;
-        return 42 as unknown as ReturnType<typeof setInterval>;
-    }) as typeof setInterval);
-    const clearIntervalSpy = jest.spyOn(globalThis, "clearInterval").mockImplementation(() => {
-        intervalCleared = true;
-    });
+    jest.useFakeTimers();
 
     const errors: unknown[] = [];
     const errorSpy = jest.spyOn(console, "error").mockImplementation((err: unknown) => {
@@ -243,8 +233,6 @@ function setupHarness(
         delete (document as unknown as Record<string, unknown>).visibilityState;
         createUrlSpy.mockRestore();
         revokeUrlSpy.mockRestore();
-        setIntervalSpy.mockRestore();
-        clearIntervalSpy.mockRestore();
         errorSpy.mockRestore();
         Object.assign(scope, saved);
     });
@@ -257,7 +245,9 @@ function setupHarness(
         errors,
         createdBlobs,
         revokedUrls,
-        triggerTick: () => intervalTick?.(),
+        triggerTick: () => {
+            jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
+        },
         triggerPageHide: () => window.dispatchEvent(new Event("pagehide")),
         triggerVisibilityChange: (state: DocumentVisibilityState) => {
             Object.defineProperty(document, "visibilityState", {
@@ -266,8 +256,6 @@ function setupHarness(
             });
             document.dispatchEvent(new Event("visibilitychange"));
         },
-        getIntervalMs: () => intervalMs,
-        isIntervalCleared: () => intervalCleared,
     };
 }
 
@@ -329,7 +317,6 @@ describe("createPageUsageObserver", () => {
             return makeStreamResponse([1_200, 800]);
         });
         harness.observer.install();
-        expect(harness.getIntervalMs()).toBe(3000);
 
         for (const req of [
             "https://example.com/fixed",
@@ -346,7 +333,10 @@ describe("createPageUsageObserver", () => {
         }
         await flushAsync();
 
-        harness.triggerTick();
+        jest.advanceTimersByTime(FLUSH_INTERVAL_MS - 1);
+        expect(harness.posted).toEqual([]);
+
+        jest.advanceTimersByTime(1);
         harness.triggerTick();
         expect(harness.posted).toEqual([4_600]);
         expect(harness.errors).toEqual([]);
@@ -897,7 +887,7 @@ describe("createPageUsageObserver", () => {
         harness.observer.dispose();
         harness.observer.dispose();
 
-        expect(harness.isIntervalCleared()).toBe(true);
+        expect(jest.getTimerCount()).toBe(0);
         expect(removeWindowSpy).toHaveBeenCalledWith("pagehide", expect.any(Function));
         expect(removeDocumentSpy).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
         expect(globalThis.fetch).toBe(baseFetch as unknown as typeof fetch);
