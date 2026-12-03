@@ -882,7 +882,7 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 });
             });
 
-            // 5e. Multi-video switcher while paused -> play second -> playing clip ranked first
+            // 5e. Multi-video switcher stays in page order while the second clip plays
             await navigateMainPage(
                 mainPage,
                 resolveFixtureTarget("fixture:multi-video", serverPort),
@@ -921,16 +921,25 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             await withToolbarPopup(async (popupPage) => {
                 await assertPopupSettles({
                     popupPage,
+                    requireResolutionLabel: false,
+                    requiredPatterns: [
+                        { label: "first clip still first in page order", pattern: /First Clip/ },
+                        { label: "page order counter 1 / 2", pattern: /1 \/ 2/ },
+                    ],
+                });
+                await popupPage.getByRole("button", { name: "Next video" }).click();
+                await assertPopupSettles({
+                    popupPage,
                     requiredPatterns: [
                         { label: "playing clip title", pattern: /Second Clip/ },
                         { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
                         { label: "60 MB probed size", pattern: /60 MB/ },
-                        { label: "playing clip ranked 1 / 2", pattern: /1 \/ 2/ },
+                        { label: "page order counter 2 / 2", pattern: /2 \/ 2/ },
                     ],
                 });
             });
 
-            return "embedded YouTube (+watchHistory), generic HLS/DASH (Shadow DOM)/direct, and multi-video switcher + play ranking verified";
+            return "embedded YouTube (+watchHistory), generic HLS/DASH (Shadow DOM)/direct, and multi-video switcher in page order verified";
         });
 
         // 6. Settings persistence + Arabic RTL reload
