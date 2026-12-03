@@ -1,16 +1,9 @@
 import type { LiveMediaFormat, MediaEstimate, VodMediaFormat } from "@app-types/platforms.types";
 import CONFIG from "@lib/constants";
-import {
-    classifyFetchFailure,
-    fetchBoundedText,
-    MediaEstimateError,
-    readResponseText,
-    type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
-import { fetchAndRetry } from "@lib/utils";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import { fetchBoundedText, probeContentLength } from "@lib/mediaFetch";
 import { Parser, type Manifest, type PlaylistItem } from "m3u8-parser";
 
-const SEGMENT_PROBE_TIMEOUT_MS = 5000;
 const MIN_LIVE_SEGMENTS = 4;
 const MIN_SAMPLED_DURATION_SECONDS = 4;
 
@@ -19,212 +12,34 @@ interface ResolveHlsOptions {
     notFoundCode?: MediaEstimateErrorCode;
 }
 
-function parseM3u8(m3u8Text: string): Manifest {
-    const parser = new Parser();
-    parser.push(m3u8Text);
-    parser.end();
-    return parser.manifest;
-}
-
-function extractBandwidthStreams(playlists: PlaylistItem[]): LiveMediaFormat[] {
-    const streams: LiveMediaFormat[] = [];
-
-    for (const item of playlists) {
-        const height = item.attributes.RESOLUTION?.height;
-        const bandwidth = item.attributes.BANDWIDTH;
-        if (!height || !bandwidth) continue;
-
-        streams.push({
-            kind: "live",
-            resolution: height,
-            sizePerSecondBytes: bandwidth / 8,
-        });
-    }
-
-    return streams.toSorted((a, b) => b.resolution - a.resolution);
-}
-
-function mediaPlaylistUrlByHeight(playlists: PlaylistItem[]): Map<number, string> {
-    const urls = new Map<number, string>();
-    for (const item of playlists) {
-        const height = item.attributes.RESOLUTION?.height;
-        const url = item.uri;
-        if (!height || !url) continue;
-        urls.set(height, url);
-    }
-    return urls;
-}
-
-async function fetchMediaPlaylist(url: string | URL): Promise<Manifest> {
-    const res = await fetchAndRetry(url, { cache: "no-store" });
-    if (!res.success) {
-        throw classifyFetchFailure(res, `Error fetching media playlist M3U8: ${res.error.message}`);
-    }
-    return parseM3u8(await readResponseText(res.response, "Error reading media playlist M3U8"));
-}
-
-function hasAdInterruption(manifest: Manifest): boolean {
-    const liveSegments = manifest.segments.filter((segment) => segment.title === "live");
-    return liveSegments.length < MIN_LIVE_SEGMENTS;
-}
-
-async function probeSegments(segments: Array<{ duration: number; url: string }>) {
-    return Promise.allSettled(
-        segments.map(async (segment) => {
-            let res: Response | undefined;
-            try {
-                res = await fetch(segment.url, {
-                    headers: { Range: "bytes=0-0" },
-                    signal: AbortSignal.timeout(SEGMENT_PROBE_TIMEOUT_MS),
-                });
-
-                if (!res.ok) {
-                    throw new Error(`Error fetching segment: ${res.statusText}`);
-                }
-
-                const fullSize =
-                    res.status === 206
-                        ? res.headers.get("content-range")?.split("/", 2)[1]
-                        : res.headers.get("content-length");
-
-                return {
-                    duration: segment.duration,
-                    fullSize,
-                };
-            } finally {
-                await res?.body?.cancel();
-            }
-        }),
-    );
-}
-
-async function sampleVariantBytesPerSecond(manifest: Manifest): Promise<number> {
-    const liveSegments = manifest.segments
-        .filter((segment) => segment.title === "live")
-        .slice(0, CONFIG.NUMBER_OF_SEGMENTS_TO_CHECK)
-        .map((segment) => ({
-            duration: segment.duration,
-            url: segment.uri,
-        }));
-
-    const probed = await probeSegments(liveSegments);
-
-    let totalBytes = 0;
-    let totalDuration = 0;
-
-    for (const segment of probed) {
-        if (segment.status === "rejected") continue;
-
-        const { duration, fullSize } = segment.value;
-        if (!fullSize || fullSize === "*" || fullSize === "0") continue;
-
-        const size = Number(fullSize);
-        if (!Number.isFinite(size) || !(duration > 0)) continue;
-
-        totalBytes += size;
-        totalDuration += duration;
-    }
-
-    return totalDuration >= MIN_SAMPLED_DURATION_SECONDS ? totalBytes / totalDuration : 0;
-}
-
-function bandwidthFallbackForHeight(playlists: PlaylistItem[], height: number): number {
-    const match = playlists.find((candidate) => candidate.attributes.RESOLUTION?.height === height);
-    const bandwidth = match?.attributes.BANDWIDTH;
-    return bandwidth ? bandwidth / 8 : 0;
-}
-
-async function sampleHlsStreams(playlists: PlaylistItem[]): Promise<LiveMediaFormat[]> {
-    const mediaUrls = mediaPlaylistUrlByHeight(playlists);
-    const firstEntry = mediaUrls.entries().next().value;
-    if (!firstEntry) {
-        return extractBandwidthStreams(playlists);
-    }
-
-    const [firstHeight, firstUrl] = firstEntry;
-    let firstManifest: Manifest;
-    try {
-        firstManifest = await fetchMediaPlaylist(firstUrl);
-    } catch {
-        return extractBandwidthStreams(playlists);
-    }
-    if (hasAdInterruption(firstManifest)) {
-        return extractBandwidthStreams(playlists);
-    }
-
-    const streams = await Promise.all(
-        [...mediaUrls].map(async ([height, url]): Promise<LiveMediaFormat> => {
-            try {
-                const manifest =
-                    height === firstHeight ? firstManifest : await fetchMediaPlaylist(url);
-                const sampledRate = await sampleVariantBytesPerSecond(manifest);
-
-                return {
-                    kind: "live",
-                    resolution: height,
-                    sizePerSecondBytes:
-                        sampledRate > 0
-                            ? sampledRate
-                            : bandwidthFallbackForHeight(playlists, height),
-                };
-            } catch {
-                return {
-                    kind: "live",
-                    resolution: height,
-                    sizePerSecondBytes: bandwidthFallbackForHeight(playlists, height),
-                };
-            }
-        }),
-    );
-
-    return streams.toSorted((a, b) => b.resolution - a.resolution);
-}
-
-export async function resolveHlsStreams(
-    masterUrl: string | URL,
-    options: ResolveHlsOptions = {},
-): Promise<LiveMediaFormat[]> {
-    const masterRes = await fetchAndRetry(masterUrl);
-    if (!masterRes.success) {
-        throw classifyFetchFailure(
-            masterRes,
-            `Error fetching master M3U8: ${masterRes.error.message}`,
-            {
-                notFoundCode: options.notFoundCode,
-            },
-        );
-    }
-
-    const playlists = parseM3u8(
-        await readResponseText(masterRes.response, "Error reading master M3U8"),
-    ).playlists;
-    if (!playlists || playlists.length === 0) {
-        throw new MediaEstimateError("no_formats", "No playlists found in master M3U8");
-    }
-
-    return options.sampleSegments
-        ? sampleHlsStreams(playlists)
-        : extractBandwidthStreams(playlists);
-}
-
-export function toVodFormats(
-    streams: readonly LiveMediaFormat[],
-    durationSeconds: number,
-): VodMediaFormat[] {
-    return streams.map((stream) => ({
-        kind: "vod",
-        resolution: stream.resolution,
-        sizeBytes: Math.round(stream.sizePerSecondBytes * durationSeconds),
-        sizePerSecondBytes: stream.sizePerSecondBytes,
-    }));
-}
-
 export type GenericHlsOptions = {
     durationSeconds?: number;
     title?: string;
     timeoutMs?: number;
     maxManifestBytes?: number;
 };
+
+type HlsVariant = {
+    resolution: number;
+    bandwidth: number;
+    url: string;
+};
+
+type FetchManifestOptions = {
+    init?: RequestInit;
+    timeoutMs?: number;
+    maxBytes?: number;
+    notFoundCode?: MediaEstimateErrorCode;
+    fetchErrorPrefix: string;
+    readErrorPrefix: string;
+};
+
+function parseM3u8(m3u8Text: string): Manifest {
+    const parser = new Parser();
+    parser.push(m3u8Text);
+    parser.end();
+    return parser.manifest;
+}
 
 function resolveRelativeUrl(uri: string, baseUrl: string): string {
     try {
@@ -252,10 +67,20 @@ function getVariantBandwidth(item: PlaylistItem): number | undefined {
     );
 }
 
-function extractGenericVariants(
+async function fetchM3u8Manifest(
+    url: string | URL,
+    options: FetchManifestOptions,
+): Promise<{ manifest: Manifest; url: string }> {
+    const { text, url: finalUrl } = await fetchBoundedText(url, options);
+    return { manifest: parseM3u8(text), url: finalUrl };
+}
+
+function extractMasterVariants(
     playlists: readonly PlaylistItem[],
-): Array<{ resolution: number; bandwidth: number; uri: string }> {
-    const byResolution = new Map<number, { resolution: number; bandwidth: number; uri: string }>();
+    baseUrl: string,
+    options: { requireResolution: boolean },
+): HlsVariant[] {
+    const byResolution = new Map<number, HlsVariant>();
 
     for (const item of playlists) {
         const bandwidth = getVariantBandwidth(item);
@@ -266,19 +91,171 @@ function extractGenericVariants(
             typeof rawHeight === "number" && Number.isFinite(rawHeight) && rawHeight > 0
                 ? rawHeight
                 : 0;
+        if (options.requireResolution && resolution === 0) continue;
+
+        const url = item.uri ? resolveRelativeUrl(item.uri, baseUrl) : "";
         const existing = byResolution.get(resolution);
         if (!existing || bandwidth > existing.bandwidth) {
-            byResolution.set(resolution, { resolution, bandwidth, uri: item.uri });
+            byResolution.set(resolution, { resolution, bandwidth, url });
         }
     }
 
     const variants = [...byResolution.values()];
-    const hasResolvedHeight = variants.some((variant) => variant.resolution > 0);
-    const filtered = hasResolvedHeight
-        ? variants.filter((variant) => variant.resolution > 0)
-        : variants;
+    if (!options.requireResolution && variants.some((variant) => variant.resolution > 0)) {
+        return variants.filter((variant) => variant.resolution > 0);
+    }
 
-    return filtered.toSorted((a, b) => b.resolution - a.resolution);
+    return variants;
+}
+
+async function fetchMasterVariants(
+    masterUrl: string | URL,
+    options: FetchManifestOptions & {
+        emptyPlaylistsMessage: string;
+        requireResolution: boolean;
+    },
+): Promise<HlsVariant[]> {
+    const { manifest, url: fetchedMasterUrl } = await fetchM3u8Manifest(masterUrl, options);
+    if (!manifest.playlists || manifest.playlists.length === 0) {
+        throw new MediaEstimateError("no_formats", options.emptyPlaylistsMessage);
+    }
+
+    return extractMasterVariants(manifest.playlists, fetchedMasterUrl, {
+        requireResolution: options.requireResolution,
+    });
+}
+
+function toLiveFormats(variants: readonly HlsVariant[]): LiveMediaFormat[] {
+    return variants
+        .map((variant): LiveMediaFormat => ({
+            kind: "live",
+            resolution: variant.resolution,
+            sizePerSecondBytes: variant.bandwidth / 8,
+        }))
+        .toSorted((a, b) => b.resolution - a.resolution);
+}
+
+function hasAdInterruption(manifest: Manifest): boolean {
+    const liveSegments = manifest.segments.filter((segment) => segment.title === "live");
+    return liveSegments.length < MIN_LIVE_SEGMENTS;
+}
+
+async function sampleVariantBytesPerSecond(
+    manifest: Manifest,
+    mediaPlaylistUrl: string,
+): Promise<number> {
+    const liveSegments = manifest.segments
+        .filter((segment) => segment.title === "live")
+        .slice(0, CONFIG.NUMBER_OF_SEGMENTS_TO_CHECK)
+        .map((segment) => ({
+            duration: segment.duration,
+            url: resolveRelativeUrl(segment.uri, mediaPlaylistUrl),
+        }));
+
+    const probed = await Promise.allSettled(
+        liveSegments.map(async (segment) => ({
+            duration: segment.duration,
+            size: await probeContentLength(segment.url),
+        })),
+    );
+
+    let totalBytes = 0;
+    let totalDuration = 0;
+
+    for (const result of probed) {
+        if (result.status !== "fulfilled") continue;
+        const { duration, size } = result.value;
+        if (size === undefined || !(duration > 0)) continue;
+        totalBytes += size;
+        totalDuration += duration;
+    }
+
+    return totalDuration >= MIN_SAMPLED_DURATION_SECONDS ? totalBytes / totalDuration : 0;
+}
+
+async function sampleHlsStreams(variants: readonly HlsVariant[]): Promise<LiveMediaFormat[]> {
+    const firstVariant = variants.find((variant) => variant.url !== "");
+    if (!firstVariant) {
+        return toLiveFormats(variants);
+    }
+
+    const mediaFetchOptions: FetchManifestOptions = {
+        init: { cache: "no-store" },
+        fetchErrorPrefix: "Error fetching media playlist M3U8",
+        readErrorPrefix: "Error reading media playlist M3U8",
+    };
+
+    let firstMedia: { manifest: Manifest; url: string };
+    try {
+        firstMedia = await fetchM3u8Manifest(firstVariant.url, mediaFetchOptions);
+    } catch {
+        return toLiveFormats(variants);
+    }
+    if (hasAdInterruption(firstMedia.manifest)) {
+        return toLiveFormats(variants);
+    }
+
+    const streams = await Promise.all(
+        variants.map(async (variant): Promise<LiveMediaFormat> => {
+            const fallbackRate = variant.bandwidth / 8;
+            if (!variant.url) {
+                return {
+                    kind: "live",
+                    resolution: variant.resolution,
+                    sizePerSecondBytes: fallbackRate,
+                };
+            }
+
+            try {
+                const media =
+                    variant === firstVariant
+                        ? firstMedia
+                        : await fetchM3u8Manifest(variant.url, mediaFetchOptions);
+                const sampledRate = await sampleVariantBytesPerSecond(media.manifest, media.url);
+
+                return {
+                    kind: "live",
+                    resolution: variant.resolution,
+                    sizePerSecondBytes: sampledRate > 0 ? sampledRate : fallbackRate,
+                };
+            } catch {
+                return {
+                    kind: "live",
+                    resolution: variant.resolution,
+                    sizePerSecondBytes: fallbackRate,
+                };
+            }
+        }),
+    );
+
+    return streams.toSorted((a, b) => b.resolution - a.resolution);
+}
+
+export async function resolveHlsStreams(
+    masterUrl: string | URL,
+    options: ResolveHlsOptions = {},
+): Promise<LiveMediaFormat[]> {
+    const variants = await fetchMasterVariants(masterUrl, {
+        notFoundCode: options.notFoundCode,
+        fetchErrorPrefix: "Error fetching master M3U8",
+        readErrorPrefix: "Error reading master M3U8",
+        emptyPlaylistsMessage: "No playlists found in master M3U8",
+        requireResolution: true,
+    });
+
+    return options.sampleSegments ? sampleHlsStreams(variants) : toLiveFormats(variants);
+}
+
+export function toVodFormats(
+    streams: readonly LiveMediaFormat[],
+    durationSeconds: number,
+): VodMediaFormat[] {
+    return streams.map((stream) => ({
+        kind: "vod",
+        resolution: stream.resolution,
+        sizeBytes: Math.round(stream.sizePerSecondBytes * durationSeconds),
+        sizePerSecondBytes: stream.sizePerSecondBytes,
+    }));
 }
 
 function sumSegmentDurations(manifest: Manifest): number {
@@ -303,44 +280,35 @@ export async function estimateGenericHls(
     url: string,
     options: GenericHlsOptions = {},
 ): Promise<MediaEstimate> {
-    const { text: playlistText, url: fetchedPlaylistUrl } = await fetchBoundedText(url, {
+    const variants = await fetchMasterVariants(url, {
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxManifestBytes,
         fetchErrorPrefix: "Error fetching HLS playlist",
         readErrorPrefix: "Error reading HLS playlist",
+        emptyPlaylistsMessage: "No playlists found in HLS manifest",
+        requireResolution: false,
     });
 
-    const manifest = parseM3u8(playlistText);
-    if (!manifest.playlists || manifest.playlists.length === 0) {
-        throw new MediaEstimateError("no_formats", "No playlists found in HLS manifest");
-    }
-
-    const variants = extractGenericVariants(manifest.playlists);
     if (variants.length === 0) {
         throw new MediaEstimateError("no_formats", "No usable variants found in HLS playlist");
     }
 
+    const sortedVariants = variants.toSorted((a, b) => b.resolution - a.resolution);
     const titleMeta = options.title ? { title: options.title } : {};
     const explicitDuration = toPositiveDuration(options.durationSeconds);
-    const liveFormats: LiveMediaFormat[] = variants.map((variant) => ({
-        kind: "live",
-        resolution: variant.resolution,
-        sizePerSecondBytes: variant.bandwidth / 8,
-    }));
+    const liveFormats = toLiveFormats(sortedVariants);
 
-    const firstVariantUri = variants.find((variant) => variant.uri)?.uri;
-    if (firstVariantUri) {
+    const firstVariantUrl = sortedVariants.find((variant) => variant.url !== "")?.url;
+    if (firstVariantUrl) {
         try {
-            const variantUrl = resolveRelativeUrl(firstVariantUri, fetchedPlaylistUrl);
-            const { text: variantText } = await fetchBoundedText(variantUrl, {
+            const { manifest: mediaManifest } = await fetchM3u8Manifest(firstVariantUrl, {
                 init: { cache: "no-store", credentials: "include" },
                 timeoutMs: options.timeoutMs,
                 maxBytes: options.maxManifestBytes,
                 fetchErrorPrefix: "Error fetching media playlist M3U8",
                 readErrorPrefix: "Error reading media playlist M3U8",
             });
-            const mediaManifest = parseM3u8(variantText);
             if (!isVodPlaylist(mediaManifest)) {
                 return {
                     platform: "generic",

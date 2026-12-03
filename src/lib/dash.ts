@@ -6,7 +6,9 @@ import type {
     VideoCodec,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import { fetchBoundedText, MediaEstimateError } from "@lib/mediaEstimateError";
+import { parseAudioCodec, parseVideoCodec } from "@lib/mediaCodecs";
+import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { fetchBoundedText } from "@lib/mediaFetch";
 import * as cheerio from "cheerio";
 
 const ISO_DURATION_REGEX =
@@ -56,24 +58,6 @@ function parseFrameRate(raw: string | undefined): number | undefined {
 
     if (!Number.isFinite(fps) || fps <= 0) return undefined;
     return Math.round(fps);
-}
-
-function parseVideoCodec(codecs: string | undefined): VideoCodec | undefined {
-    if (!codecs) return undefined;
-    const lower = codecs.toLowerCase();
-    if (lower.includes("av01")) return "av01";
-    if (lower.includes("vp9") || lower.includes("vp09")) return "vp9";
-    if (lower.includes("avc1") || lower.includes("avc3")) return "avc";
-    return undefined;
-}
-
-function parseAudioCodec(codecs: string | undefined): AudioCodec | undefined {
-    if (!codecs) return undefined;
-    const lower = codecs.toLowerCase();
-    if (lower.includes("opus")) return "opus";
-    if (lower.includes("mp4a")) return "aac";
-    if (lower.includes("vorbis")) return "vorbis";
-    return undefined;
 }
 
 function parsePositiveNumber(raw: string | undefined): number | undefined {

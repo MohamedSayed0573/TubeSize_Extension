@@ -5,12 +5,8 @@ import type {
 } from "@app-types/platforms.types";
 import { resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
-import {
-    classifyFetchFailure,
-    MediaEstimateError,
-    readResponseJson,
-    readResponseText,
-} from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { classifyFetchFailure, readResponseJson, readResponseText } from "@lib/mediaFetch";
 import { isKickVideoUuid, type ParsedKickMedia } from "@lib/platformUrl";
 import { fetchAndRetry, type PageHtmlFetcher } from "@lib/utils";
 import * as cheerio from "cheerio";
