@@ -45,7 +45,7 @@ export function setupTrackUsage(
         const normalized = stripHash(changeInfo.url);
         const previous = lastTabUrl.get(tabId);
         lastTabUrl.set(tabId, normalized);
-        if (previous !== undefined && previous !== normalized) {
+        if (previous !== normalized) {
             tabMediaRegistry?.clearTab(tabId);
         }
     };
