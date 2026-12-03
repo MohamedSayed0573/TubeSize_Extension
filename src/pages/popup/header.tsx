@@ -9,14 +9,15 @@ import { t } from "@/i18n/t";
 
 type Props = {
     estimate?: MediaEstimate;
+    fallbackTitle?: string;
 };
 
-export default function Header({ estimate }: Props) {
+export default function Header({ estimate, fallbackTitle }: Props) {
     const navigate = useNavigate();
     const isLive = estimate?.contentType === "live";
     const { title, duration }: HeaderViewData = estimate
         ? formatEstimateHeader(estimate)
-        : { title: "TubeSize" };
+        : { title: fallbackTitle || "TubeSize" };
 
     return (
         <div className="border-b-2 border-white/8 px-2.5 py-1.5">

@@ -3,8 +3,8 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
-import { detectTabVideo } from "./detectTabVideo";
 import { estimateMedia } from "./estimateMedia";
+import { scanTabVideos } from "./scanTabVideos";
 import { createTabMediaRegistry, type TabMediaRegistry } from "./tabMediaRegistry";
 import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
 
@@ -69,8 +69,8 @@ export function attachMessageHandler(
                 logError: true,
             }),
         ),
-        onBackgroundMessage("detectTabVideo", ({ data }) =>
-            toBackgroundResponse(() => detectTabVideo(data.tabId, tabMediaRegistry)),
+        onBackgroundMessage("scanTabVideos", ({ data }) =>
+            toBackgroundResponse(() => scanTabVideos(data.tabId, tabMediaRegistry)),
         ),
     ];
 

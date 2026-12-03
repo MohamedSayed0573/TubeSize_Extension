@@ -232,11 +232,6 @@ export function getPlatformDisplayName(platform: PlatformId): string {
     return PLATFORM_DESCRIPTORS[platform].displayName;
 }
 
-export function formatSupportedPlatforms(locale: string): string {
-    const names = CONFIG.PLATFORMS.map(getPlatformDisplayName);
-    return new Intl.ListFormat(locale, { style: "long", type: "disjunction" }).format(names);
-}
-
 export function buildPlatformVideoUrl(
     platform: PlatformId,
     mediaId: string,

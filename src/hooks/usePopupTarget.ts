@@ -1,0 +1,78 @@
+import type { PageVideo } from "@app-types/types";
+import useTab from "@hooks/useTab";
+import { type ParsedPlatformMedia, parsePlatformUrl } from "@lib/platformUrl";
+import { useQuery } from "@tanstack/react-query";
+
+import { sendBackgroundMessage } from "@/messaging";
+
+export type PopupTarget =
+    | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
+    | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
+    | { kind: "no-video"; tabUrl?: string };
+
+export type PopupTargetState = { status: "pending" } | { status: "ready"; target: PopupTarget };
+
+export function usePopupTarget(): PopupTargetState {
+    const { data: tab, error, isPending: isTabPending, isError } = useTab();
+
+    const tabId = tab?.tabId;
+    const tabUrl = tab?.tabUrl;
+    const parsed = tabUrl ? parsePlatformUrl(tabUrl) : undefined;
+    const isDirectPlatformVideo = Boolean(tabUrl && parsed?.kind === "media");
+    const shouldScanTab = !isTabPending && !isDirectPlatformVideo && tabId !== undefined;
+
+    const scanQuery = useQuery({
+        queryKey: ["scanTabVideos", tabId, tabUrl],
+        queryFn: async () => {
+            const response = await sendBackgroundMessage("scanTabVideos", {
+                tabId: tabId!,
+            });
+            return response.success ? response.data : [];
+        },
+        enabled: shouldScanTab,
+        retry: false,
+    });
+
+    if (isError) throw error;
+    if (isTabPending) return { status: "pending" };
+
+    if (tabUrl && parsed?.kind === "media") {
+        return {
+            status: "ready",
+            target: {
+                kind: "platform-video",
+                tabId,
+                tabUrl,
+                parsed,
+            },
+        };
+    }
+
+    if (tabId === undefined) {
+        return {
+            status: "ready",
+            target: { kind: "no-video", tabUrl },
+        };
+    }
+
+    if (scanQuery.isPending) {
+        return { status: "pending" };
+    }
+
+    const videos = scanQuery.data ?? [];
+    if (videos.length > 0) {
+        return {
+            status: "ready",
+            target: {
+                kind: "page-videos",
+                tabUrl,
+                videos,
+            },
+        };
+    }
+
+    return {
+        status: "ready",
+        target: { kind: "no-video", tabUrl },
+    };
+}

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-    detectTabVideo,
     scanFrameDom,
-    selectDetectedVideo,
+    scanTabVideos,
+    selectPageVideos,
     type FrameScanResult,
-} from "@/entrypoints/background/detectTabVideo";
+} from "@/entrypoints/background/scanTabVideos";
 import {
     createTabMediaRegistry,
     type ObservedMedia,
@@ -178,18 +178,22 @@ describe("createTabMediaRegistry", () => {
     });
 });
 
-describe("selectDetectedVideo", () => {
-    test("selects the playing video across direct and embed frames and returns multiple_idle when none plays", () => {
+describe("selectPageVideos", () => {
+    test("ranks playing videos first, then viewport visibleArea, then DOM order across iframes and videos", () => {
         const directHero = makeVideo({
             currentSrc: "https://cdn.example.com/hero.mp4",
             durationSeconds: 95,
             videoHeight: 1080,
             isPlaying: true,
             title: "Hero Video",
+            visibleArea: 40_000,
+            order: 0,
         });
         const embedIframe = {
             url: "https://www.youtube-nocookie.com/embed/yaodD79Q4iE",
             title: "Embedded Talk",
+            visibleArea: 120_000,
+            order: 1,
         };
         const embedVideo = makeVideo({
             currentSrc: "blob:https://www.youtube-nocookie.com/internal",
@@ -209,9 +213,8 @@ describe("selectDetectedVideo", () => {
             videos: [embedVideo],
         });
 
-        expect(selectDetectedVideo([baseMainFrame, baseEmbedFrame], [])).toEqual({
-            status: "video",
-            video: {
+        expect(selectPageVideos([baseMainFrame, baseEmbedFrame], [])).toEqual([
+            {
                 id: "direct:https://cdn.example.com/hero.mp4",
                 title: "Hero Video",
                 isPlaying: true,
@@ -223,36 +226,60 @@ describe("selectDetectedVideo", () => {
                     videoHeight: 1080,
                 },
             },
-        });
-
-        const embedPlaying = [
-            { ...baseMainFrame, videos: [{ ...directHero, isPlaying: false }] },
-            { ...baseEmbedFrame, videos: [{ ...embedVideo, isPlaying: true }] },
-        ];
-        expect(selectDetectedVideo(embedPlaying, [])).toEqual({
-            status: "video",
-            video: {
+            {
                 id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
                 title: "Embedded Talk",
-                isPlaying: true,
+                isPlaying: false,
                 currentResolution: 720,
                 source: {
                     kind: "platform-embed",
                     url: "https://youtube.com/watch?v=yaodD79Q4iE",
                 },
             },
+        ]);
+
+        const embedPlaying = [
+            { ...baseMainFrame, videos: [{ ...directHero, isPlaying: false }] },
+            { ...baseEmbedFrame, videos: [{ ...embedVideo, isPlaying: true }] },
+        ];
+        expect(selectPageVideos(embedPlaying, [])[0]).toEqual({
+            id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+            title: "Embedded Talk",
+            isPlaying: true,
+            currentResolution: 720,
+            source: {
+                kind: "platform-embed",
+                url: "https://youtube.com/watch?v=yaodD79Q4iE",
+            },
         });
 
+        // When all are idle, the larger visible area in the viewport wins over earlier DOM order.
         const allIdle = [
             { ...baseMainFrame, videos: [{ ...directHero, isPlaying: false }] },
             baseEmbedFrame,
         ];
-        expect(selectDetectedVideo(allIdle, [])).toEqual({ status: "multiple_idle" });
+        expect(selectPageVideos(allIdle, []).map((v) => v.id)).toEqual([
+            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+            "direct:https://cdn.example.com/hero.mp4",
+        ]);
+
+        // Equal visible area breaks ties by document order even when an iframe appears after a <video>.
+        const tieArea = [
+            makeFrame({
+                iframes: [{ ...embedIframe, visibleArea: 50_000, order: 2 }],
+                videos: [{ ...directHero, isPlaying: false, visibleArea: 50_000, order: 1 }],
+            }),
+            baseEmbedFrame,
+        ];
+        expect(selectPageVideos(tieArea, []).map((v) => v.id)).toEqual([
+            "direct:https://cdn.example.com/hero.mp4",
+            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+        ]);
     });
 
     test("selects a sole idle video (direct, embed, or MSE with HLS variant grouping)", () => {
         expect(
-            selectDetectedVideo(
+            selectPageVideos(
                 [
                     makeFrame({
                         pageTitle: "Standalone Clip",
@@ -267,9 +294,8 @@ describe("selectDetectedVideo", () => {
                 ],
                 [],
             ),
-        ).toEqual({
-            status: "video",
-            video: {
+        ).toEqual([
+            {
                 id: "direct:https://cdn.example.com/clip.mp4",
                 title: "Standalone Clip",
                 isPlaying: false,
@@ -281,10 +307,10 @@ describe("selectDetectedVideo", () => {
                     videoHeight: 720,
                 },
             },
-        });
+        ]);
 
         expect(
-            selectDetectedVideo(
+            selectPageVideos(
                 [
                     makeFrame({
                         iframes: [
@@ -307,9 +333,8 @@ describe("selectDetectedVideo", () => {
                 ],
                 [],
             ),
-        ).toEqual({
-            status: "video",
-            video: {
+        ).toEqual([
+            {
                 id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
                 title: "Idle Talk",
                 isPlaying: false,
@@ -319,7 +344,7 @@ describe("selectDetectedVideo", () => {
                     url: "https://youtube.com/watch?v=yaodD79Q4iE",
                 },
             },
-        });
+        ]);
 
         const mseFrames = [
             makeFrame({
@@ -338,9 +363,8 @@ describe("selectDetectedVideo", () => {
             makeObserved("https://cdn.example.com/main/1080p.m3u8", { observedAt: 2 }),
         ];
 
-        expect(selectDetectedVideo(mseFrames, hlsObserved)).toEqual({
-            status: "video",
-            video: {
+        expect(selectPageVideos(mseFrames, hlsObserved)).toEqual([
+            {
                 id: "hls:https://cdn.example.com/main/master.m3u8",
                 source: {
                     kind: "hls",
@@ -351,7 +375,7 @@ describe("selectDetectedVideo", () => {
                 isPlaying: false,
                 currentResolution: 1080,
             },
-        });
+        ]);
     });
 
     test("pairs playing MSE player with latest manifest, handles in-page switches, and groups nested HLS variants", () => {
@@ -374,18 +398,17 @@ describe("selectDetectedVideo", () => {
             }),
         ];
         expect(
-            selectDetectedVideo(singleManifestFrames, [
+            selectPageVideos(singleManifestFrames, [
                 makeObserved("https://cdn.example.com/b/manifest.mpd", { observedAt: 2 }),
             ]),
-        ).toMatchObject({
-            status: "video",
-            video: {
+        ).toMatchObject([
+            {
                 id: "dash:https://cdn.example.com/b/manifest.mpd",
                 title: "Active Stream",
                 isPlaying: true,
                 source: { kind: "dash", durationSeconds: 180 },
             },
-        });
+        ]);
 
         // In-page video switch (1 blob player, older lesson-1 group + newer lesson-2 group):
         const switchedFrames = [
@@ -406,13 +429,12 @@ describe("selectDetectedVideo", () => {
             makeObserved("https://cdn.example.com/lesson-2/master.m3u8", { observedAt: 50 }),
             makeObserved("https://cdn.example.com/lesson-2/720p.m3u8", { observedAt: 51 }),
         ];
-        expect(selectDetectedVideo(switchedFrames, switchedObserved)).toMatchObject({
-            status: "video",
-            video: {
+        expect(selectPageVideos(switchedFrames, switchedObserved)).toMatchObject([
+            {
                 id: "hls:https://cdn.example.com/lesson-2/master.m3u8",
                 title: "Lesson 2",
             },
-        });
+        ]);
 
         // Nested variant paths (e.g. Mux/hls.js) group under their parent master playlist.
         const muxFrames = [
@@ -432,19 +454,18 @@ describe("selectDetectedVideo", () => {
                 observedAt: 11,
             }),
         ];
-        expect(selectDetectedVideo(muxFrames, muxObserved)).toMatchObject({
-            status: "video",
-            video: { id: "hls:https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
-        });
+        expect(selectPageVideos(muxFrames, muxObserved)).toMatchObject([
+            { id: "hls:https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+        ]);
     });
 
-    test("detectTabVideo resolves playing tab stream and returns none on restricted pages", async () => {
+    test("scanTabVideos resolves playing tab stream and returns empty list on restricted pages", async () => {
         const registry = createTabMediaRegistry({ storage: null });
         registry.observeRequest(
             makeRequest({ tabId: 42, url: "https://cdn.example.com/live/master.m3u8" }),
         );
 
-        const detected = await detectTabVideo(42, registry, async () => [
+        const detected = await scanTabVideos(42, registry, async () => [
             {
                 frameId: 0,
                 result: {
@@ -457,23 +478,22 @@ describe("selectDetectedVideo", () => {
                 },
             },
         ]);
-        expect(detected).toMatchObject({
-            status: "video",
-            video: {
+        expect(detected).toMatchObject([
+            {
                 title: "Live Page",
                 isPlaying: true,
                 source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
             },
-        });
+        ]);
 
-        const restricted = await detectTabVideo(99, registry, async () => {
+        const restricted = await scanTabVideos(99, registry, async () => {
             throw new Error("Cannot access a chrome:// URL");
         });
-        expect(restricted).toEqual({ status: "none" });
+        expect(restricted).toEqual([]);
     });
 
     test("emits a platform embed from its scanned child frame when the parent iframe URL redirected", () => {
-        const result = selectDetectedVideo(
+        const result = selectPageVideos(
             [
                 {
                     frameId: 0,
@@ -499,9 +519,8 @@ describe("selectDetectedVideo", () => {
             [],
         );
 
-        expect(result).toEqual({
-            status: "video",
-            video: {
+        expect(result).toEqual([
+            {
                 id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
                 source: {
                     kind: "platform-embed",
@@ -511,11 +530,11 @@ describe("selectDetectedVideo", () => {
                 isPlaying: true,
                 currentResolution: 1080,
             },
-        });
+        ]);
     });
 
     test("prefers active blob MSE playback over inactive fallback <source> children", () => {
-        const result = selectDetectedVideo(
+        const result = selectPageVideos(
             [
                 {
                     frameId: 0,
@@ -548,9 +567,8 @@ describe("selectDetectedVideo", () => {
             ],
         );
 
-        expect(result).toEqual({
-            status: "video",
-            video: {
+        expect(result).toEqual([
+            {
                 id: "hls:https://cdn.example.com/live/master.m3u8",
                 source: {
                     kind: "hls",
@@ -561,10 +579,10 @@ describe("selectDetectedVideo", () => {
                 isPlaying: true,
                 currentResolution: 1080,
             },
-        });
+        ]);
     });
 
-    test("scanFrameDom collects document iframes and videos inside open and closed shadow roots", () => {
+    test("scanFrameDom collects document iframes and videos inside open and closed shadow roots in DOM order", () => {
         document.title = "Shadow Page";
 
         const iframe = document.createElement("iframe");
@@ -602,12 +620,17 @@ describe("selectDetectedVideo", () => {
         try {
             const scan = scanFrameDom();
             expect(scan.pageTitle).toBe("Shadow Page");
-            expect(scan.iframes).toEqual([
-                { url: "https://www.youtube.com/embed/yaodD79Q4iE", title: "Lazy YouTube" },
+            expect(scan.iframes).toMatchObject([
+                {
+                    url: "https://www.youtube.com/embed/yaodD79Q4iE",
+                    title: "Lazy YouTube",
+                    order: 0,
+                },
             ]);
             expect(scan.videos).toMatchObject([
                 {
                     title: "Shadow Clip",
+                    order: 1,
                     sources: [
                         {
                             url: "https://assets.example.com/clips/shadow.mp4",
@@ -617,6 +640,7 @@ describe("selectDetectedVideo", () => {
                 },
                 {
                     title: "Closed Shadow Clip",
+                    order: 2,
                     sources: [{ url: "https://assets.example.com/clips/closed.mp4" }],
                 },
             ]);
