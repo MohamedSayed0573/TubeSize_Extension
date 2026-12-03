@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { type BrowserContext, firefox, type Page } from "playwright-core";
 
 import { DB_NAME, DB_STORE_NAMES } from "../../../src/lib/dbSchema";
-import { getFreePort, type RuntimeIssue } from "../browser";
+import { getFreePort, type ManagedSessionContext, type RuntimeIssue } from "../browser";
 import {
     type FirefoxAddonDescriptor,
     FirefoxRdpClient,
@@ -93,6 +93,14 @@ function attachFirefoxPageListeners(p: Page, baseUrl: string, issues: RuntimeIss
 }
 
 export async function launchFirefoxExtension(
+    ctl: ManagedSessionContext,
+    extDir: string,
+    timeoutMs = 30_000,
+): Promise<FirefoxExtensionSession> {
+    return await ctl.trackLaunch(launchFirefoxExtensionImpl(extDir, timeoutMs));
+}
+
+async function launchFirefoxExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
 ): Promise<FirefoxExtensionSession> {
@@ -111,40 +119,19 @@ export async function launchFirefoxExtension(
               "/tmp"
             : tmpdir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-ff-"));
-    const downloadsDir = join(profileDir, "downloads");
-    mkdirSync(downloadsDir, { recursive: true });
-    const rdpPort = await getFreePort();
-
-    const context = await firefox.launchPersistentContext(profileDir, {
-        executablePath: firefoxPath,
-        headless: true,
-        args: ["-start-debugger-server", String(rdpPort)],
-        firefoxUserPrefs: {
-            "devtools.debugger.remote-enabled": true,
-            "devtools.debugger.prompt-connection": false,
-            "devtools.chrome.enabled": true,
-            "xpinstall.signatures.required": false,
-            "extensions.manifestV3.enabled": true,
-            "browser.download.folderList": 2,
-            "browser.download.dir": downloadsDir,
-            "browser.download.useDownloadDir": true,
-            "browser.helperApps.neverAsk.saveToDisk": "application/octet-stream",
-        },
-        env: { ...process.env, TMPDIR: safeTmp },
-        viewport: { width: 1280, height: 800 },
-        acceptDownloads: true,
-    });
-
+    let context: BrowserContext | null = null;
     let rdp: FirefoxRdpClient | null = null;
     let closed = false;
     const close = async () => {
         if (closed) return;
         closed = true;
         rdp?.close();
-        try {
-            await context.close();
-        } catch {
-            // Context already closed.
+        if (context) {
+            try {
+                await context.close();
+            } catch {
+                // Context already closed.
+            }
         }
         try {
             rmSync(profileDir, { recursive: true, force: true });
@@ -154,6 +141,31 @@ export async function launchFirefoxExtension(
     };
 
     try {
+        const downloadsDir = join(profileDir, "downloads");
+        mkdirSync(downloadsDir, { recursive: true });
+        const rdpPort = await getFreePort();
+
+        const launchedContext = await firefox.launchPersistentContext(profileDir, {
+            executablePath: firefoxPath,
+            headless: true,
+            args: ["-start-debugger-server", String(rdpPort)],
+            firefoxUserPrefs: {
+                "devtools.debugger.remote-enabled": true,
+                "devtools.debugger.prompt-connection": false,
+                "devtools.chrome.enabled": true,
+                "xpinstall.signatures.required": false,
+                "extensions.manifestV3.enabled": true,
+                "browser.download.folderList": 2,
+                "browser.download.dir": downloadsDir,
+                "browser.download.useDownloadDir": true,
+                "browser.helperApps.neverAsk.saveToDisk": "application/octet-stream",
+            },
+            env: { ...process.env, TMPDIR: safeTmp },
+            viewport: { width: 1280, height: 800 },
+            acceptDownloads: true,
+        });
+        context = launchedContext;
+
         rdp = await FirefoxRdpClient.connect(rdpPort, Math.min(timeoutMs, 15_000));
         const issues: RuntimeIssue[] = [];
         const targets: FirefoxTargetDescriptor[] = [];
@@ -231,9 +243,9 @@ export async function launchFirefoxExtension(
         const bgTarget = await waitForTarget("_generated_background_page.html", timeoutMs);
         const bgConsoleActor = bgTarget.consoleActor!;
 
-        for (const p of context.pages()) attachFirefoxPageListeners(p, baseUrl, issues);
-        context.on("page", (p) => attachFirefoxPageListeners(p, baseUrl, issues));
-        const page = context.pages()[0] ?? (await context.newPage());
+        for (const p of launchedContext.pages()) attachFirefoxPageListeners(p, baseUrl, issues);
+        launchedContext.on("page", (p) => attachFirefoxPageListeners(p, baseUrl, issues));
+        const page = launchedContext.pages()[0] ?? (await launchedContext.newPage());
 
         const rdpClient = rdp;
         const evalBg = async <T = unknown>(expression: string): Promise<T> =>
@@ -252,7 +264,7 @@ export async function launchFirefoxExtension(
             extId: addon.id,
             baseUrl,
             profileDir,
-            context,
+            context: launchedContext,
             page,
             addon,
             issues,

@@ -226,7 +226,10 @@ export async function readPageSummary(page: Page): Promise<PageSummary> {
     return { url, hash, dir, heading, textLength, hasErrorBoundary };
 }
 
-interface ManagedSessionContext {
+const MANAGED_SESSION_BRAND: unique symbol = Symbol("ManagedSessionContext");
+
+export interface ManagedSessionContext {
+    readonly [MANAGED_SESSION_BRAND]: true;
     readonly interrupted: boolean;
     registerCleanup: (fn: () => Promise<void> | void) => void;
     trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;
@@ -280,6 +283,7 @@ export async function withManagedSession<T>(
     process.on("SIGTERM", onSignal);
 
     const ctl: ManagedSessionContext = {
+        [MANAGED_SESSION_BRAND]: true,
         get interrupted() {
             return interrupted;
         },
@@ -787,6 +791,24 @@ async function readPageTargetId(page: Page): Promise<string> {
 }
 
 export async function launchExtension(
+    ctl: ManagedSessionContext,
+    extDir: string,
+    timeoutMs = 30_000,
+    options?: { enableCdp?: boolean; extraArgs?: string[] },
+): Promise<{
+    extId: string;
+    profileDir: string;
+    context: BrowserContext;
+    page: Page;
+    serviceWorker: Worker;
+    cdpPort?: number;
+    issues: RuntimeIssue[];
+    close: () => Promise<void>;
+}> {
+    return await ctl.trackLaunch(launchExtensionImpl(extDir, timeoutMs, options));
+}
+
+async function launchExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
     options?: { enableCdp?: boolean; extraArgs?: string[] },
@@ -814,30 +836,7 @@ export async function launchExtension(
               "/tmp"
             : tmpdir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-"));
-    const downloadsDir = join(profileDir, "downloads");
-    mkdirSync(downloadsDir, { recursive: true });
-    const cdpPort = options?.enableCdp ? await getFreePort() : undefined;
-
-    const context = await chromium.launchPersistentContext(profileDir, {
-        executablePath: chromePath,
-        headless: false,
-        args: [
-            "--headless=new",
-            ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`] : []),
-            `--disable-extensions-except=${absExt}`,
-            `--load-extension=${absExt}`,
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-gpu",
-            ...(options?.extraArgs ?? []),
-        ],
-        env: { ...process.env, TMPDIR: safeTmp },
-        viewport: { width: 1280, height: 800 },
-        deviceScaleFactor: 2,
-        acceptDownloads: true,
-        downloadsPath: downloadsDir,
-    });
-
+    let context: BrowserContext | null = null;
     let closed = false;
     let serviceWorkerMonitor: ServiceWorkerMonitor | null = null;
     const close = async () => {
@@ -846,10 +845,12 @@ export async function launchExtension(
         if (serviceWorkerMonitor) {
             await serviceWorkerMonitor.detach().catch(() => {});
         }
-        try {
-            await context.close();
-        } catch {
-            // Context already closed.
+        if (context) {
+            try {
+                await context.close();
+            } catch {
+                // Context already closed.
+            }
         }
         try {
             rmSync(profileDir, { recursive: true, force: true });
@@ -859,28 +860,55 @@ export async function launchExtension(
     };
 
     try {
+        const downloadsDir = join(profileDir, "downloads");
+        mkdirSync(downloadsDir, { recursive: true });
+        const cdpPort = options?.enableCdp ? await getFreePort() : undefined;
+
+        const launchedContext = await chromium.launchPersistentContext(profileDir, {
+            executablePath: chromePath,
+            headless: false,
+            args: [
+                "--headless=new",
+                ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`] : []),
+                `--disable-extensions-except=${absExt}`,
+                `--load-extension=${absExt}`,
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-gpu",
+                ...(options?.extraArgs ?? []),
+            ],
+            env: { ...process.env, TMPDIR: safeTmp },
+            viewport: { width: 1280, height: 800 },
+            deviceScaleFactor: 2,
+            acceptDownloads: true,
+            downloadsPath: downloadsDir,
+        });
+        context = launchedContext;
+
         const workerUrl = `chrome-extension://${extId}/background.js`;
         const issues: RuntimeIssue[] = [];
-        serviceWorkerMonitor = await createServiceWorkerMonitor(context, workerUrl, issues);
+        serviceWorkerMonitor = await createServiceWorkerMonitor(launchedContext, workerUrl, issues);
         const monitor = serviceWorkerMonitor;
-        contextRestoreDownloads.set(context, () => monitor.setDownloadBehavior(downloadsDir));
+        contextRestoreDownloads.set(launchedContext, () =>
+            monitor.setDownloadBehavior(downloadsDir),
+        );
 
         const serviceWorker =
-            context.serviceWorkers().find((w) => w.url() === workerUrl) ??
-            (await context.waitForEvent("serviceworker", {
+            launchedContext.serviceWorkers().find((w) => w.url() === workerUrl) ??
+            (await launchedContext.waitForEvent("serviceworker", {
                 predicate: (w) => w.url() === workerUrl,
                 timeout: timeoutMs,
             }));
         await serviceWorkerMonitor.attachExisting();
 
-        for (const p of context.pages()) attachPageListeners(p, extId, issues);
-        context.on("page", (p) => attachPageListeners(p, extId, issues));
-        const page = context.pages()[0] ?? (await context.newPage());
+        for (const p of launchedContext.pages()) attachPageListeners(p, extId, issues);
+        launchedContext.on("page", (p) => attachPageListeners(p, extId, issues));
+        const page = launchedContext.pages()[0] ?? (await launchedContext.newPage());
 
         return {
             extId,
             profileDir,
-            context,
+            context: launchedContext,
             page,
             serviceWorker,
             cdpPort,

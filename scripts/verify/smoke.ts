@@ -160,11 +160,9 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             throw new Error("Smoke fixture server failed to bind a local port.");
         }
 
-        const browser = await ctl.trackLaunch(
-            launchExtension(opts.extDir, opts.timeoutMs, {
-                enableCdp: true,
-            }),
-        );
+        const browser = await launchExtension(ctl, opts.extDir, opts.timeoutMs, {
+            enableCdp: true,
+        });
 
         let closePopupFn: (() => Promise<void>) | null = null;
         const closeActivePopup = async () => {

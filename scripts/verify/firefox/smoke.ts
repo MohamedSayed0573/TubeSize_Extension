@@ -86,7 +86,7 @@ export async function runFirefoxSmoke(opts: {
         const serverPort = server.port ?? 0;
         if (!serverPort) throw new Error("Firefox smoke fixture server failed to bind.");
 
-        const session = await ctl.trackLaunch(launchFirefoxExtension(opts.extDir, opts.timeoutMs));
+        const session = await launchFirefoxExtension(ctl, opts.extDir, opts.timeoutMs);
         const { context, page, issues, addon } = session;
         await installPlatformRoutes(context);
 
