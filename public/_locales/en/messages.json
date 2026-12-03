@@ -133,6 +133,18 @@
         "message": "Enable YouTube thumbnail hover preview",
         "description": "Thumbnail hover preview switch label"
     },
+    "settings_downloadTracking_legend": {
+        "message": "Browser Download Tracking",
+        "description": "Browser download tracking setting legend"
+    },
+    "settings_downloadTracking_description": {
+        "message": "Count browser file downloads toward your daily usage. Requires the optional downloads permission.",
+        "description": "Browser download tracking setting description"
+    },
+    "settings_downloadTracking_enable": {
+        "message": "Track browser file downloads",
+        "description": "Browser download tracking switch label"
+    },
     "settings_errorFailed": {
         "message": "Failed to load your settings.",
         "description": "Settings load error"

@@ -10,6 +10,7 @@ import {
 } from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
+import DownloadTrackingSettings from "@pages/settings/downloadTrackingSettings";
 import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 import { onlineManager } from "@tanstack/react-query";
@@ -211,6 +212,123 @@ describe("settings and popup switches", () => {
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).toasterEnabled).toBe(false);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+    });
+
+    test("DownloadTrackingSettings reflects permission state, requests/removes downloads permission, handles denial, and reacts to external events", async () => {
+        let granted = false;
+        let nextRequestResult = true;
+        const requested: chrome.permissions.Permissions[] = [];
+        const removed: chrome.permissions.Permissions[] = [];
+        const addedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+        const removedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+
+        const originalPermissions = chrome.permissions;
+        const mockPermissions = {
+            contains: async (perms: chrome.permissions.Permissions) =>
+                Boolean(perms.permissions?.includes("downloads")) && granted,
+            request: async (perms: chrome.permissions.Permissions) => {
+                requested.push(perms);
+                if (nextRequestResult && perms.permissions?.includes("downloads")) {
+                    granted = true;
+                    for (const cb of addedListeners) cb(perms);
+                    return true;
+                }
+                return false;
+            },
+            remove: async (perms: chrome.permissions.Permissions) => {
+                removed.push(perms);
+                if (perms.permissions?.includes("downloads")) {
+                    granted = false;
+                    for (const cb of removedListeners) cb(perms);
+                    return true;
+                }
+                return false;
+            },
+            onAdded: {
+                addListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
+                    addedListeners.add(cb);
+                },
+                removeListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
+                    addedListeners.delete(cb);
+                },
+            },
+            onRemoved: {
+                addListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
+                    removedListeners.add(cb);
+                },
+                removeListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
+                    removedListeners.delete(cb);
+                },
+            },
+        };
+        Object.defineProperty(chrome, "permissions", {
+            value: mockPermissions,
+            configurable: true,
+            writable: true,
+        });
+        spies.push({
+            mockRestore: () => {
+                Object.defineProperty(chrome, "permissions", {
+                    value: originalPermissions,
+                    configurable: true,
+                    writable: true,
+                });
+            },
+        });
+
+        const { queryClient, user } = renderApp(<DownloadTrackingSettings />, {
+            providers: "query",
+            retry: false,
+        });
+
+        const switchEl = await screen.findByRole("switch");
+        const label = screen.getByText(t("settings_downloadTracking_enable"));
+        await waitFor(() => {
+            expect(switchEl.getAttribute("aria-disabled")).not.toBe("true");
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+
+        // Denied permission prompt keeps switch unchecked.
+        nextRequestResult = false;
+        await user.click(label);
+        await waitFor(() => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect(requested).toEqual([{ permissions: ["downloads"] }]);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+
+        // Granted permission prompt enables switch.
+        nextRequestResult = true;
+        await user.click(label);
+        await waitFor(() => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect(requested).toEqual([
+                { permissions: ["downloads"] },
+                { permissions: ["downloads"] },
+            ]);
+            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        });
+
+        // Toggling off removes permission.
+        await user.click(label);
+        await waitFor(() => {
+            expect(queryClient.isMutating()).toBe(0);
+            expect(removed).toEqual([{ permissions: ["downloads"] }]);
+            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        });
+
+        // External onAdded / onRemoved events update switch state.
+        granted = true;
+        for (const cb of addedListeners) cb({ permissions: ["downloads"] });
+        await waitFor(() => {
+            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        });
+
+        granted = false;
+        for (const cb of removedListeners) cb({ permissions: ["downloads"] });
+        await waitFor(() => {
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
     });

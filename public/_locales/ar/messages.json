@@ -133,6 +133,18 @@
         "message": "تفعيل عرض الحجم على يوتيوب",
         "description": "Thumbnail hover preview switch label"
     },
+    "settings_downloadTracking_legend": {
+        "message": "تتبّع تنزيلات المتصفح",
+        "description": "Browser download tracking setting legend"
+    },
+    "settings_downloadTracking_description": {
+        "message": "احسب تنزيلات الملفات من المتصفح ضمن استهلاكك اليومي. يتطلب إذن التنزيلات الاختياري.",
+        "description": "Browser download tracking setting description"
+    },
+    "settings_downloadTracking_enable": {
+        "message": "تتبّع تنزيلات ملفات المتصفح",
+        "description": "Browser download tracking switch label"
+    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"
