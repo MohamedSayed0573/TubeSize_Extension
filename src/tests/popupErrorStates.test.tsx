@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { VodMediaEstimate } from "@app-types/platforms.types";
 import { toOrigin } from "@lib/domain";
 import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import { DetectedVideoView } from "@pages/popup/detectedVideoView";
 import { PlatformView } from "@pages/popup/platforms/platformView";
 import PopupError from "@pages/popup/popupError";
+import { onlineManager } from "@tanstack/react-query";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
@@ -186,6 +188,91 @@ describe("popup actionable platform error states", () => {
 
         expect(screen.getByText("Recovered Video")).toBeDefined();
         expect(attempts).toBe(2);
+    });
+
+    test("automatically refetches failed media estimates when the browser reconnects", async () => {
+        let attempts = 0;
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", () => {
+                attempts++;
+                if (attempts === 1) {
+                    return {
+                        success: false,
+                        message: "Offline",
+                        errorCode: "network_error",
+                    };
+                }
+                return {
+                    success: true,
+                    data: SAMPLE_ESTIMATE,
+                };
+            }),
+        );
+
+        onlineManager.setOnline(false);
+        try {
+            renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+            const alert = await screen.findByRole("alert");
+            expect(alert.getAttribute("data-error-code")).toBe("network_error");
+            expect(attempts).toBe(1);
+
+            onlineManager.setOnline(true);
+
+            await waitFor(() => {
+                expect(screen.queryByRole("alert")).toBeNull();
+                expect(screen.getByText("Recovered Video")).toBeDefined();
+            });
+            expect(attempts).toBe(2);
+        } finally {
+            onlineManager.setOnline(true);
+        }
+    });
+
+    test("automatically refetches failed detected video estimates when the browser reconnects", async () => {
+        let attempts = 0;
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", () => {
+                attempts++;
+                if (attempts === 1) {
+                    return {
+                        success: false,
+                        message: "Offline",
+                        errorCode: "network_error",
+                    };
+                }
+                return {
+                    success: true,
+                    data: SAMPLE_ESTIMATE,
+                };
+            }),
+        );
+
+        onlineManager.setOnline(false);
+        try {
+            renderApp(
+                <DetectedVideoView
+                    video={{
+                        id: "direct-1",
+                        title: "Clip",
+                        isPlaying: true,
+                        source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
+                    }}
+                />,
+            );
+            const alert = await screen.findByRole("alert");
+            expect(alert.getAttribute("data-error-code")).toBe("network_error");
+            expect(attempts).toBe(1);
+
+            onlineManager.setOnline(true);
+
+            await waitFor(() => {
+                expect(screen.queryByRole("alert")).toBeNull();
+                expect(screen.getByText("Recovered Video")).toBeDefined();
+            });
+            expect(attempts).toBe(2);
+        } finally {
+            onlineManager.setOnline(true);
+        }
     });
 
     test("renders localized Arabic RTL copy for popup error states", async () => {
