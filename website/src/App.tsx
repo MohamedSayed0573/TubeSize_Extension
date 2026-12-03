@@ -18,7 +18,7 @@ import {
 const ALL_BROWSERS: readonly BrowserId[] = ["chrome", "firefox", "edge"];
 
 export default function App() {
-    const [lang] = useState<Lang>(() => detectInitialLang());
+    const lang: Lang = detectInitialLang();
     const [primaryBrowser] = useState<BrowserId>(() => detectBrowser());
     const alternateLang: Lang = lang === "en" ? "ar" : "en";
 

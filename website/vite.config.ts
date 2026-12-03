@@ -1,10 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
 const DEFAULT_SITE_URL = "https://mohamedsayed0573.github.io/TubeSize_Extension/";
-const enEntry = new URL("./index.html", import.meta.url).pathname;
-const arEntry = new URL("./ar/index.html", import.meta.url).pathname;
+const enEntry = fileURLToPath(new URL("./index.html", import.meta.url));
+const arEntry = fileURLToPath(new URL("./ar/index.html", import.meta.url));
 
 function normalizeSiteUrl(raw: string | undefined): string {
     const trimmed = raw?.trim() || DEFAULT_SITE_URL;
@@ -36,7 +38,7 @@ function buildSitemapXml(siteUrl: string): string {
     ].join("\n");
 }
 
-function siteUrlPlugin(siteUrl: string): Plugin {
+function siteUrlPlugin(siteUrl: string, isRootPath: boolean): Plugin {
     return {
         name: "tubesize-site-url",
         transformIndexHtml(html) {
@@ -48,11 +50,13 @@ function siteUrlPlugin(siteUrl: string): Plugin {
                 fileName: "sitemap.xml",
                 source: buildSitemapXml(siteUrl),
             });
-            this.emitFile({
-                type: "asset",
-                fileName: "robots.txt",
-                source: `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}sitemap.xml\n`,
-            });
+            if (isRootPath) {
+                this.emitFile({
+                    type: "asset",
+                    fileName: "robots.txt",
+                    source: `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}sitemap.xml\n`,
+                });
+            }
         },
     };
 }
@@ -60,11 +64,12 @@ function siteUrlPlugin(siteUrl: string): Plugin {
 export default defineConfig(({ command, mode }) => {
     const env = loadEnv(mode, ".", "VITE_");
     const siteUrl = normalizeSiteUrl(env.VITE_SITE_URL);
-    const base = command === "build" ? new URL(siteUrl).pathname : "/";
+    const pathname = new URL(siteUrl).pathname;
+    const base = command === "build" ? pathname : "/";
 
     return {
         base,
-        plugins: [react(), tailwindcss(), siteUrlPlugin(siteUrl)],
+        plugins: [react(), tailwindcss(), siteUrlPlugin(siteUrl, pathname === "/")],
         build: {
             rollupOptions: {
                 input: {
