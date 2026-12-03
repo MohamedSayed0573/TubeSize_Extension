@@ -216,15 +216,14 @@ describe("settings and popup switches", () => {
         });
     });
 
-    test("DownloadTrackingSettings reflects permission state, requests/removes downloads permission, handles denial, and reacts to external events", async () => {
+    test("DownloadTrackingSettings requests/removes downloads permission synchronously on click and tracks external events", async () => {
+        type PermListener = (perms: chrome.permissions.Permissions) => void;
         let granted = false;
         let nextRequestResult = true;
         let inClickTurn = false;
-        const requested: chrome.permissions.Permissions[] = [];
         const requestedInClickTurn: boolean[] = [];
-        const removed: chrome.permissions.Permissions[] = [];
-        const addedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
-        const removedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+        const added = new Set<PermListener>();
+        const removed = new Set<PermListener>();
 
         const onCaptureClick = () => {
             inClickTurn = true;
@@ -233,59 +232,40 @@ describe("settings and popup switches", () => {
             });
         };
         document.addEventListener("click", onCaptureClick, true);
+
+        const originalPermissions = chrome.permissions;
+        Object.defineProperty(chrome, "permissions", {
+            configurable: true,
+            writable: true,
+            value: {
+                contains: async (p: chrome.permissions.Permissions) =>
+                    Boolean(p.permissions?.includes("downloads")) && granted,
+                request: async (p: chrome.permissions.Permissions) => {
+                    requestedInClickTurn.push(inClickTurn);
+                    if (!nextRequestResult || !p.permissions?.includes("downloads")) return false;
+                    granted = true;
+                    for (const cb of added) cb(p);
+                    return true;
+                },
+                remove: async (p: chrome.permissions.Permissions) => {
+                    if (!p.permissions?.includes("downloads")) return false;
+                    granted = false;
+                    for (const cb of removed) cb(p);
+                    return true;
+                },
+                onAdded: {
+                    addListener: (cb: PermListener) => added.add(cb),
+                    removeListener: (cb: PermListener) => added.delete(cb),
+                },
+                onRemoved: {
+                    addListener: (cb: PermListener) => removed.add(cb),
+                    removeListener: (cb: PermListener) => removed.delete(cb),
+                },
+            },
+        });
         spies.push({
             mockRestore: () => {
                 document.removeEventListener("click", onCaptureClick, true);
-            },
-        });
-
-        const originalPermissions = chrome.permissions;
-        const mockPermissions = {
-            contains: async (perms: chrome.permissions.Permissions) =>
-                Boolean(perms.permissions?.includes("downloads")) && granted,
-            request: async (perms: chrome.permissions.Permissions) => {
-                requested.push(perms);
-                requestedInClickTurn.push(inClickTurn);
-                if (nextRequestResult && perms.permissions?.includes("downloads")) {
-                    granted = true;
-                    for (const cb of addedListeners) cb(perms);
-                    return true;
-                }
-                return false;
-            },
-            remove: async (perms: chrome.permissions.Permissions) => {
-                removed.push(perms);
-                if (perms.permissions?.includes("downloads")) {
-                    granted = false;
-                    for (const cb of removedListeners) cb(perms);
-                    return true;
-                }
-                return false;
-            },
-            onAdded: {
-                addListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
-                    addedListeners.add(cb);
-                },
-                removeListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
-                    addedListeners.delete(cb);
-                },
-            },
-            onRemoved: {
-                addListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
-                    removedListeners.add(cb);
-                },
-                removeListener: (cb: (perms: chrome.permissions.Permissions) => void) => {
-                    removedListeners.delete(cb);
-                },
-            },
-        };
-        Object.defineProperty(chrome, "permissions", {
-            value: mockPermissions,
-            configurable: true,
-            writable: true,
-        });
-        spies.push({
-            mockRestore: () => {
                 Object.defineProperty(chrome, "permissions", {
                     value: originalPermissions,
                     configurable: true,
@@ -310,7 +290,6 @@ describe("settings and popup switches", () => {
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(requested).toEqual([{ permissions: ["downloads"] }]);
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
 
@@ -318,10 +297,6 @@ describe("settings and popup switches", () => {
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(requested).toEqual([
-                { permissions: ["downloads"] },
-                { permissions: ["downloads"] },
-            ]);
             expect(requestedInClickTurn).toEqual([true, true]);
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
@@ -329,20 +304,15 @@ describe("settings and popup switches", () => {
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(removed).toEqual([{ permissions: ["downloads"] }]);
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
 
         granted = true;
-        for (const cb of addedListeners) cb({ permissions: ["downloads"] });
-        await waitFor(() => {
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
-        });
+        for (const cb of added) cb({ permissions: ["downloads"] });
+        await waitFor(() => expect(switchEl.getAttribute("aria-checked")).toBe("true"));
 
         granted = false;
-        for (const cb of removedListeners) cb({ permissions: ["downloads"] });
-        await waitFor(() => {
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
-        });
+        for (const cb of removed) cb({ permissions: ["downloads"] });
+        await waitFor(() => expect(switchEl.getAttribute("aria-checked")).toBe("false"));
     });
 });

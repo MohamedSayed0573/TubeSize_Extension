@@ -2,66 +2,54 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { type OptionalPermissionsApi, gateByOptionalPermission } from "@lib/optionalPermissions";
 
-class FakePermissionsController {
-    granted: boolean;
-    containsGate: Promise<void> | undefined;
-    containsError: Error | undefined;
-    private readonly addedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
-    private readonly removedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+type PermListener = (perms: chrome.permissions.Permissions) => void;
 
-    constructor(initialGranted = false) {
-        this.granted = initialGranted;
-    }
+function makePermissionsApi(initialGranted = false) {
+    let granted = initialGranted;
+    let containsGate: Promise<void> | undefined;
+    let containsError: Error | undefined;
+    const added = new Set<PermListener>();
+    const removed = new Set<PermListener>();
 
-    readonly api: OptionalPermissionsApi = {
+    const api: OptionalPermissionsApi = {
         contains: async (perms) => {
-            if (this.containsGate) await this.containsGate;
-            if (this.containsError) throw this.containsError;
-            return Boolean(perms.permissions?.includes("downloads")) && this.granted;
+            if (containsGate) await containsGate;
+            if (containsError) throw containsError;
+            return Boolean(perms.permissions?.includes("downloads")) && granted;
         },
-        onAdded: {
-            addListener: (cb) => {
-                this.addedListeners.add(cb);
-            },
-            removeListener: (cb) => {
-                this.addedListeners.delete(cb);
-            },
-        },
+        onAdded: { addListener: (cb) => added.add(cb), removeListener: (cb) => added.delete(cb) },
         onRemoved: {
-            addListener: (cb) => {
-                this.removedListeners.add(cb);
-            },
-            removeListener: (cb) => {
-                this.removedListeners.delete(cb);
-            },
+            addListener: (cb) => removed.add(cb),
+            removeListener: (cb) => removed.delete(cb),
         },
     };
 
-    emitAdded(perms: chrome.permissions.Permissions) {
-        if (perms.permissions?.includes("downloads")) this.granted = true;
-        for (const cb of this.addedListeners) cb(perms);
-    }
-
-    emitRemoved(perms: chrome.permissions.Permissions) {
-        if (perms.permissions?.includes("downloads")) this.granted = false;
-        for (const cb of this.removedListeners) cb(perms);
-    }
-
-    get listenerCounts() {
-        return {
-            added: this.addedListeners.size,
-            removed: this.removedListeners.size,
-        };
-    }
+    return {
+        api,
+        setContainsGate: (gate: Promise<void> | undefined) => {
+            containsGate = gate;
+        },
+        setContainsError: (err: Error | undefined) => {
+            containsError = err;
+        },
+        emitAdded: (perms: chrome.permissions.Permissions) => {
+            if (perms.permissions?.includes("downloads")) granted = true;
+            for (const cb of added) cb(perms);
+        },
+        emitRemoved: (perms: chrome.permissions.Permissions) => {
+            if (perms.permissions?.includes("downloads")) granted = false;
+            for (const cb of removed) cb(perms);
+        },
+        listenerCount: () => added.size + removed.size,
+    };
 }
 
 describe("gateByOptionalPermission", () => {
-    test("runs onPermissionAbsent and does not mount when permission is not granted at startup", async () => {
-        const permissions = new FakePermissionsController(false);
+    test("reconciles startup denied, granted (including initialGranted), rejected contains, and skips onPermissionAbsent on dispose", async () => {
+        const denied = makePermissionsApi(false);
         let mounts = 0;
-        let absentCalls = 0;
-
-        const gate = gateByOptionalPermission(
+        let absent = 0;
+        const deniedGate = gateByOptionalPermission(
             "downloads",
             {
                 mount: () => {
@@ -69,32 +57,28 @@ describe("gateByOptionalPermission", () => {
                     return () => {};
                 },
                 onPermissionAbsent: () => {
-                    absentCalls += 1;
+                    absent += 1;
                 },
             },
-            permissions.api,
+            denied.api,
         );
+        await deniedGate.whenReady();
+        expect({ active: deniedGate.isActive, mounts, absent }).toEqual({
+            active: false,
+            mounts: 0,
+            absent: 1,
+        });
+        deniedGate.dispose();
+        expect(denied.listenerCount()).toBe(0);
 
-        await gate.whenReady();
-
-        expect(gate.isActive).toBe(false);
-        expect(mounts).toBe(0);
-        expect(absentCalls).toBe(1);
-        expect(permissions.listenerCounts).toEqual({ added: 1, removed: 1 });
-
-        gate.dispose();
-        expect(permissions.listenerCounts).toEqual({ added: 0, removed: 0 });
-    });
-
-    test("mounts immediately when granted at startup without invoking onPermissionAbsent, and skips onPermissionAbsent on dispose", async () => {
-        const permissions = new FakePermissionsController(true);
-        let mounts = 0;
+        const granted = makePermissionsApi(true);
         let teardowns = 0;
-        let absentCalls = 0;
-
-        const gate = gateByOptionalPermission(
+        mounts = 0;
+        absent = 0;
+        const grantedGate = gateByOptionalPermission(
             "downloads",
             {
+                initialGranted: true,
                 mount: () => {
                     mounts += 1;
                     return () => {
@@ -102,35 +86,56 @@ describe("gateByOptionalPermission", () => {
                     };
                 },
                 onPermissionAbsent: () => {
-                    absentCalls += 1;
+                    absent += 1;
                 },
             },
-            permissions.api,
+            granted.api,
         );
+        expect(grantedGate.isActive).toBe(true);
+        await grantedGate.whenReady();
+        expect({ mounts, teardowns, absent }).toEqual({ mounts: 1, teardowns: 0, absent: 0 });
+        grantedGate.dispose();
+        expect({ active: grantedGate.isActive, teardowns, absent }).toEqual({
+            active: false,
+            teardowns: 1,
+            absent: 0,
+        });
+        expect(granted.listenerCount()).toBe(0);
 
-        await gate.whenReady();
-
-        expect(gate.isActive).toBe(true);
-        expect(mounts).toBe(1);
-        expect(teardowns).toBe(0);
-        expect(absentCalls).toBe(0);
-
-        gate.dispose();
-        expect(gate.isActive).toBe(false);
-        expect(teardowns).toBe(1);
-        expect(absentCalls).toBe(0);
-        expect(permissions.listenerCounts).toEqual({ added: 0, removed: 0 });
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const failing = makePermissionsApi(true);
+            failing.setContainsError(new Error("ipc error"));
+            absent = 0;
+            const failingGate = gateByOptionalPermission(
+                "downloads",
+                {
+                    mount: () => () => {},
+                    onPermissionAbsent: () => {
+                        absent += 1;
+                    },
+                },
+                failing.api,
+            );
+            await failingGate.whenReady();
+            expect({ active: failingGate.isActive, absent }).toEqual({ active: false, absent: 1 });
+            failingGate.dispose();
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
     });
 
-    test("ignores unrelated permissions, avoids duplicate mounts, and honors live onRemoved before startup contains resolves", async () => {
-        const permissions = new FakePermissionsController(true);
+    test("honors live onRemoved before startup contains resolves, ignores unrelated permissions, and deduplicates onAdded", async () => {
+        const permissions = makePermissionsApi(true);
         let releaseContains!: () => void;
-        permissions.containsGate = new Promise<void>((resolve) => {
-            releaseContains = resolve;
-        });
+        permissions.setContainsGate(
+            new Promise<void>((resolve) => {
+                releaseContains = resolve;
+            }),
+        );
 
         let mounts = 0;
-        let absentCalls = 0;
+        let absent = 0;
         const gate = gateByOptionalPermission(
             "downloads",
             {
@@ -139,58 +144,30 @@ describe("gateByOptionalPermission", () => {
                     return () => {};
                 },
                 onPermissionAbsent: () => {
-                    absentCalls += 1;
+                    absent += 1;
                 },
             },
             permissions.api,
         );
 
         permissions.emitRemoved({ permissions: ["downloads"] });
-        permissions.containsGate = undefined;
+        permissions.setContainsGate(undefined);
         releaseContains();
         await gate.whenReady();
 
-        expect(gate.isActive).toBe(false);
-        expect(mounts).toBe(0);
-        expect(absentCalls).toBe(1);
+        expect({ active: gate.isActive, mounts, absent }).toEqual({
+            active: false,
+            mounts: 0,
+            absent: 1,
+        });
 
         permissions.emitAdded({ permissions: ["notifications"] });
-        expect(gate.isActive).toBe(false);
-        expect(mounts).toBe(0);
+        expect({ active: gate.isActive, mounts }).toEqual({ active: false, mounts: 0 });
 
         permissions.emitAdded({ permissions: ["downloads"] });
         permissions.emitAdded({ permissions: ["downloads"] });
-        expect(gate.isActive).toBe(true);
-        expect(mounts).toBe(1);
+        expect({ active: gate.isActive, mounts }).toEqual({ active: true, mounts: 1 });
 
         gate.dispose();
-    });
-
-    test("calls onPermissionAbsent when permissions.contains rejects", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        try {
-            const permissions = new FakePermissionsController(true);
-            permissions.containsError = new Error("permissions ipc error");
-            let absentCalls = 0;
-
-            const gate = gateByOptionalPermission(
-                "downloads",
-                {
-                    mount: () => () => {},
-                    onPermissionAbsent: () => {
-                        absentCalls += 1;
-                    },
-                },
-                permissions.api,
-            );
-
-            await gate.whenReady();
-
-            expect(gate.isActive).toBe(false);
-            expect(absentCalls).toBe(1);
-            gate.dispose();
-        } finally {
-            consoleErrorSpy.mockRestore();
-        }
     });
 });
