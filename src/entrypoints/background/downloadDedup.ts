@@ -13,6 +13,7 @@ export interface DownloadDedupOptions {
 }
 
 export interface DownloadDedup {
+    setActive(active: boolean): void;
     track(downloadId: number, urls: ReadonlyArray<string | undefined>): void;
     finish(downloadId: number, urls?: ReadonlyArray<string | undefined>): void;
     remove(downloadId: number): void;
@@ -45,7 +46,7 @@ export function collectUrls(urls: ReadonlyArray<string | undefined>): string[] {
 export function isAttachmentNavigation(
     details: Pick<chrome.webRequest.OnCompletedDetails, "type" | "responseHeaders">,
 ): boolean {
-    if (details.type !== "main_frame" && details.type !== "sub_frame") return false;
+    if (!isCandidateType(details.type)) return false;
     return (
         details.responseHeaders?.some(
             (candidate) =>
@@ -71,6 +72,7 @@ export function createDownloadDedup(
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
     const held: HeldRequest[] = [];
+    let isActive = true;
     let isDisposed = false;
 
     function pruneFinished(currentTime: number) {
@@ -102,8 +104,22 @@ export function createDownloadDedup(
         return false;
     }
 
+    function setActive(active: boolean) {
+        if (isDisposed || isActive === active) return;
+        isActive = active;
+        if (!active) {
+            activeDownloads.clear();
+            recentlyFinished.clear();
+            const released = held.splice(0, held.length);
+            for (const entry of released) {
+                clearTimeout(entry.timer);
+                onRelease(entry.tabUrl, entry.bytes);
+            }
+        }
+    }
+
     function track(downloadId: number, urls: ReadonlyArray<string | undefined>) {
-        if (isDisposed) return;
+        if (isDisposed || !isActive) return;
         const cleanUrls = collectUrls(urls);
         if (cleanUrls.length === 0) return;
 
@@ -121,7 +137,7 @@ export function createDownloadDedup(
     function finish(downloadId: number, urls: ReadonlyArray<string | undefined> = []) {
         const active = activeDownloads.get(downloadId);
         activeDownloads.delete(downloadId);
-        if (isDisposed) return;
+        if (isDisposed || !isActive) return;
 
         const allUrls = collectUrls([...(active?.urls ?? []), ...urls]);
         if (allUrls.length === 0) return;
@@ -152,7 +168,7 @@ export function createDownloadDedup(
         tabUrl: string,
         bytes: number,
     ): boolean {
-        if (isDisposed || !isCandidateType(details.type)) return false;
+        if (isDisposed || !isActive || !isCandidateType(details.type)) return false;
 
         if (matchActiveUrl(details.url)) return true;
 
@@ -184,6 +200,7 @@ export function createDownloadDedup(
     }
 
     return {
+        setActive,
         track,
         finish,
         remove,

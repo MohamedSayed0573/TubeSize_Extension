@@ -152,6 +152,7 @@ export function createDownloadTracker(
     }
 
     async function commitBatch(batch: DownloadCommitBatch): Promise<boolean> {
+        if (isDisposed) return false;
         const hasUsage = Object.keys(batch.usage).length > 0;
         if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
             return true;
@@ -163,6 +164,8 @@ export function createDownloadTracker(
             console.error("Failed to commit download progress:", err);
             return false;
         }
+
+        if (isDisposed) return false;
 
         if (hasUsage) {
             try {
@@ -264,10 +267,12 @@ export function createDownloadTracker(
             });
         }
 
-        if (!(await commitBatch(batch))) {
+        if (isDisposed || !(await commitBatch(batch))) {
             syncPolling();
             return false;
         }
+
+        if (isDisposed) return false;
 
         for (const [id, checkpoint] of nextCheckpoints) checkpoints.set(id, checkpoint);
         for (const id of deletedCheckpoints) checkpoints.delete(id);

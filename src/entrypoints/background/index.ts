@@ -1,4 +1,7 @@
+import { gateByOptionalPermission } from "@lib/optionalPermissions";
 import { defineBackground } from "wxt/utils/define-background";
+
+import { clearDownloadCheckpoints } from "@/db";
 
 import { setupBadgeRollover } from "./badgeRollover";
 import { createDownloadDedup } from "./downloadDedup";
@@ -19,7 +22,27 @@ export default defineBackground(() => {
     attachMessageHandler(usageIngestion, tabMediaRegistry);
 
     setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
-    createDownloadTracker(downloadDedup);
+    gateByOptionalPermission("downloads", {
+        initialGranted: Boolean(chrome.downloads),
+        mount: () => {
+            if (!chrome.downloads) {
+                downloadDedup.setActive(false);
+                return undefined;
+            }
+            downloadDedup.setActive(true);
+            const tracker = createDownloadTracker(downloadDedup);
+            return () => {
+                tracker.dispose();
+                downloadDedup.setActive(false);
+            };
+        },
+        onPermissionAbsent: () => {
+            downloadDedup.setActive(false);
+            void clearDownloadCheckpoints().catch((err) => {
+                console.error("Failed to clear download checkpoints:", err);
+            });
+        },
+    });
 
     setupInstallCleanup();
 

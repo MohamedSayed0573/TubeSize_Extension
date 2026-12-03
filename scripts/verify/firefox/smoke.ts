@@ -8,7 +8,7 @@ import {
     resolveFixtureTarget,
     upgradeFixtureWebSocket,
 } from "../fixtures";
-import { pollUntil, type SmokeReport, type SmokeStepResult } from "../smoke";
+import { pollUntil, type SmokeReport, type SmokeStepResult, USAGE_FLUSH_SETTLE_MS } from "../smoke";
 import {
     clearFirefoxDbAndBadge,
     type FirefoxExtensionSession,
@@ -17,8 +17,6 @@ import {
 } from "./browser";
 
 const EXPECTED_USAGE_BYTES = 570_000;
-const EXPECTED_DOWNLOAD_BYTES = 200_000;
-const EXPECTED_TOTAL_USAGE_BYTES = EXPECTED_USAGE_BYTES + EXPECTED_DOWNLOAD_BYTES;
 
 interface FirefoxUiProbeResult extends UiReadinessResult {
     text: string;
@@ -134,24 +132,30 @@ export async function runFirefoxSmoke(opts: {
                     "Firefox build should not request Chromium-only favicon permission.",
                 );
             }
-            for (const required of [
-                "activeTab",
-                "alarms",
-                "downloads",
-                "scripting",
-                "storage",
-                "webRequest",
-            ]) {
+            if (perms.permissions.includes("downloads")) {
+                throw new Error(
+                    "Firefox build should not grant optional downloads permission by default.",
+                );
+            }
+            for (const required of ["activeTab", "alarms", "scripting", "storage", "webRequest"]) {
                 if (!perms.permissions.includes(required)) {
                     throw new Error(`Missing Firefox permission "${required}"`);
                 }
+            }
+            const optionalPermissions = await session.evalBg<string[]>(
+                `browser.runtime.getManifest().optional_permissions ?? []`,
+            );
+            if (!optionalPermissions.includes("downloads")) {
+                throw new Error(
+                    `Expected optional_permissions to include "downloads", got ${JSON.stringify(optionalPermissions)}`,
+                );
             }
             if (!perms.origins.includes("<all_urls>")) {
                 throw new Error(
                     `Missing <all_urls> host permission: ${JSON.stringify(perms.origins)}`,
                 );
             }
-            return `MV3 event page RUNNING, ${perms.permissions.length} permissions (no favicon), <all_urls> granted`;
+            return `MV3 event page RUNNING, ${perms.permissions.length} required permissions (no favicon, optional downloads), <all_urls> granted`;
         });
 
         // 2. Usage tracking (webRequest without extraHeaders + MAIN/ISOLATED observers + downloads)
@@ -179,7 +183,14 @@ export async function runFirefoxSmoke(opts: {
                 },
             );
 
-            await page.locator("#btn-download").click();
+            const [fileDownload] = await Promise.all([
+                page.waitForEvent("download", { timeout: 5_000 }),
+                page.locator("#btn-download").click(),
+            ]);
+            const fileFailure = await fileDownload.failure();
+            if (fileFailure) {
+                throw new Error(`Expected file download to complete, failed: ${fileFailure}`);
+            }
             await page.waitForFunction(
                 () =>
                     (document.getElementById("usage-status")?.textContent ?? "").includes(
@@ -187,14 +198,6 @@ export async function runFirefoxSmoke(opts: {
                     ),
                 undefined,
                 { timeout: 5_000 },
-            );
-            const snap2 = await pollUntil(
-                () => readFirefoxDbAndBadge(session),
-                (s) => s.todayUsage[origin] === EXPECTED_TOTAL_USAGE_BYTES && s.badge === "770K",
-                {
-                    timeoutMs: 8_000,
-                    description: `todayUsage[${origin}] === ${EXPECTED_TOTAL_USAGE_BYTES} and badge === "770K"`,
-                },
             );
 
             const [blobDownload] = await Promise.all([
@@ -213,14 +216,19 @@ export async function runFirefoxSmoke(opts: {
                 undefined,
                 { timeout: 5_000 },
             );
-            await Bun.sleep(1_000);
-            const snap3 = await readFirefoxDbAndBadge(session);
-            if (snap3.todayUsage[origin] !== EXPECTED_TOTAL_USAGE_BYTES) {
+            await Bun.sleep(USAGE_FLUSH_SETTLE_MS);
+            const snap2 = await readFirefoxDbAndBadge(session);
+            if (snap2.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {
                 throw new Error(
-                    `Expected ${EXPECTED_TOTAL_USAGE_BYTES} B after blob skip, got ${String(snap3.todayUsage[origin])}`,
+                    `Expected ${EXPECTED_USAGE_BYTES} B while optional downloads permission is not granted, got ${String(snap2.todayUsage[origin])}`,
                 );
             }
-            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B + ${EXPECTED_DOWNLOAD_BYTES.toLocaleString("en-US")} B download recorded for ${origin} (blob skipped), badge "${snap1.badge}" -> "${snap2.badge}"`;
+            if (snap2.badge !== "570K") {
+                throw new Error(
+                    `Expected badge "570K" while optional downloads permission is not granted, got ${JSON.stringify(snap2.badge)}`,
+                );
+            }
+            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B recorded for ${origin} (optional downloads not granted, file & blob downloads skipped), badge "${snap1.badge}"`;
         });
 
         // 3. Realtime WebSocket + module blob Worker tracking in Firefox MAIN world

@@ -54,9 +54,7 @@ interface QualityMenuAudit {
 }
 
 const EXPECTED_USAGE_BYTES = 570_000;
-const EXPECTED_DOWNLOAD_BYTES = 200_000;
-const EXPECTED_TOTAL_USAGE_BYTES = EXPECTED_USAGE_BYTES + EXPECTED_DOWNLOAD_BYTES;
-const USAGE_FLUSH_SETTLE_MS = 3_500;
+export const USAGE_FLUSH_SETTLE_MS = 3_500;
 
 export async function pollUntil<T>(
     fn: () => Promise<T>,
@@ -290,8 +288,14 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 );
             }
 
-            // Browser file download tracking + DownloadDedup + blob: download skip
-            await mainPage.locator("#btn-download").click();
+            const [fileDownload] = await Promise.all([
+                mainPage.waitForEvent("download", { timeout: 5_000 }),
+                mainPage.locator("#btn-download").click(),
+            ]);
+            const fileFailure = await fileDownload.failure();
+            if (fileFailure) {
+                throw new Error(`Expected file download to complete, failed: ${fileFailure}`);
+            }
             await mainPage.waitForFunction(
                 () =>
                     (document.getElementById("usage-status")?.textContent ?? "").includes(
@@ -299,22 +303,6 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                     ),
                 undefined,
                 { timeout: 5_000 },
-            );
-            await pollUntil(
-                () => inspectDb(serviceWorker),
-                (db) => db.todayUsage[origin] === EXPECTED_TOTAL_USAGE_BYTES,
-                {
-                    timeoutMs: 8_000,
-                    description: `todayUsage[${origin}] === ${EXPECTED_TOTAL_USAGE_BYTES} after file download`,
-                },
-            );
-            const downloadBadgeText = await pollUntil(
-                () => getBadgeText(serviceWorker),
-                (text) => text === "770K",
-                {
-                    timeoutMs: 4_000,
-                    description: 'toolbar badge text === "770K" after file download',
-                },
             );
 
             const [blobDownload] = await Promise.all([
@@ -333,16 +321,22 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 undefined,
                 { timeout: 5_000 },
             );
-            await Bun.sleep(1_000);
+            await Bun.sleep(USAGE_FLUSH_SETTLE_MS);
 
-            const dbAfterBlob = await inspectDb(serviceWorker);
-            if (dbAfterBlob.todayUsage[origin] !== EXPECTED_TOTAL_USAGE_BYTES) {
+            const dbAfterDownloads = await inspectDb(serviceWorker);
+            if (dbAfterDownloads.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {
                 throw new Error(
-                    `Expected exact ${EXPECTED_TOTAL_USAGE_BYTES} bytes after blob download skip, got ${String(dbAfterBlob.todayUsage[origin])}`,
+                    `Expected exact ${EXPECTED_USAGE_BYTES} bytes while optional downloads permission is not granted, got ${String(dbAfterDownloads.todayUsage[origin])}`,
+                );
+            }
+            const badgeAfterDownloads = await getBadgeText(serviceWorker);
+            if (badgeAfterDownloads !== "570K") {
+                throw new Error(
+                    `Expected badge to remain "570K" while optional downloads permission is not granted, got ${JSON.stringify(badgeAfterDownloads)}`,
                 );
             }
 
-            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B + ${EXPECTED_DOWNLOAD_BYTES.toLocaleString("en-US")} B download recorded for ${origin} (blob skipped), badge "${badgeText}" -> "${downloadBadgeText}"`;
+            return `${EXPECTED_USAGE_BYTES.toLocaleString("en-US")} B recorded for ${origin} (optional downloads not granted, file & blob downloads skipped), badge "${badgeText}"`;
         });
 
         await runStep("realtime-call", async () => {
@@ -939,6 +933,16 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
             try {
                 await navigateMainPage(mainPage, resolveTargetUrl(extId, "settings"));
 
+                const downloadTrackingSwitch = mainPage.getByRole("switch", {
+                    name: "Track browser file downloads",
+                });
+                await downloadTrackingSwitch.waitFor({ state: "visible", timeout: 5_000 });
+                if ((await downloadTrackingSwitch.getAttribute("aria-checked")) !== "false") {
+                    throw new Error(
+                        'Expected "Track browser file downloads" switch to be unchecked by default.',
+                    );
+                }
+
                 const advancedSwitch = mainPage.getByRole("switch", {
                     name: "Enable advanced view",
                 });
@@ -980,6 +984,16 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 if (docAttrs.dir !== "rtl" || docAttrs.lang !== "ar") {
                     throw new Error(
                         `Expected dir="rtl" and lang="ar" after reload, got dir=${JSON.stringify(docAttrs.dir)}, lang=${JSON.stringify(docAttrs.lang)}`,
+                    );
+                }
+
+                const arabicDownloadTrackingSwitch = mainPage.getByRole("switch", {
+                    name: "تتبّع تنزيلات ملفات المتصفح",
+                });
+                await arabicDownloadTrackingSwitch.waitFor({ state: "visible", timeout: 5_000 });
+                if ((await arabicDownloadTrackingSwitch.getAttribute("aria-checked")) !== "false") {
+                    throw new Error(
+                        "Expected Arabic download tracking switch to remain unchecked after reload.",
                     );
                 }
 

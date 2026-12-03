@@ -38,7 +38,7 @@ HTTPS for platform requests; data kept in IndexedDB and extension storage on you
 
 ## Permissions
 
-`storage` (cache + settings), `webRequest` (read `Content-Length` on `<all_urls>` to count bytes), `favicon` on Chromium only (site icons via the browser's local `/_favicon/` cache; on Firefox the popup requests the open site's `<origin>/favicon.ico` directly, and the dashboard shows a placeholder without any website requests), `activeTab` (current supported tab), `<all_urls>` host/content scripts (count all-sites usage; size overlays only on YouTube/Twitch/Kick).
+`activeTab` (current supported tab when you open the popup), `alarms` (local midnight rollover to refresh the toolbar usage badge), `scripting` (inspect `<video>` elements on the active tab when the popup opens on non-platform sites), `storage` (cache + settings), `webRequest` (read `Content-Length` on `<all_urls>` to count bytes), `favicon` on Chromium only (site icons via the browser's local `/_favicon/` cache; on Firefox the popup requests the open site's `<origin>/favicon.ico` directly, and the dashboard shows a placeholder without any website requests), `<all_urls>` host/content scripts (count all-sites usage; size overlays only on YouTube/Twitch/Kick), and optional `downloads` (opt-in via **Settings > Browser Download Tracking** to count browser-managed file downloads toward daily per-site usage).
 
 ## Changes and contact
 

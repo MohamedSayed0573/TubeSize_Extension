@@ -5,6 +5,7 @@ import { SettingsFooter } from "@pages/settings/settingsFooter";
 import ToasterSettings from "@pages/settings/toasterSettings";
 
 import AdvancedViewSettings from "./advancedViewSettings";
+import DownloadTrackingSettings from "./downloadTrackingSettings";
 import HoverPreviewSettings from "./hoverPreviewSettings";
 import { LanguageSettings } from "./langSettings";
 
@@ -23,6 +24,8 @@ export default function Settings() {
                 <ToasterSettings settingsState={settingsState} />
                 <FieldSeparator />
                 <HoverPreviewSettings settingsState={settingsState} />
+                <FieldSeparator />
+                <DownloadTrackingSettings />
                 <FieldSeparator />
                 <AdvancedViewSettings settingsState={settingsState} />
             </div>

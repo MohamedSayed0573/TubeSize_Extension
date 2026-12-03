@@ -5,6 +5,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
     clearDatabaseData,
+    clearDownloadCheckpoints,
     commitDownloadProgress,
     getAllSiteUsage,
     getAllWatchHistory,
@@ -88,6 +89,7 @@ class FakeDownloadsController {
     private readonly changedListeners = new Set<(delta: chrome.downloads.DownloadDelta) => void>();
     private readonly erasedListeners = new Set<(downloadId: number) => void>();
     searchGate: Promise<void> | undefined;
+    onSearchBlocked: (() => void) | undefined;
 
     readonly api: DownloadApi = {
         onCreated: {
@@ -115,7 +117,10 @@ class FakeDownloadsController {
             },
         },
         search: async (query) => {
-            if (this.searchGate) await this.searchGate;
+            if (this.searchGate) {
+                this.onSearchBlocked?.();
+                await this.searchGate;
+            }
             const results: chrome.downloads.DownloadItem[] = [];
             for (const item of this.items.values()) {
                 if (query.id !== undefined && item.id !== query.id) continue;
@@ -144,6 +149,14 @@ class FakeDownloadsController {
     emitErased(id: number) {
         this.items.delete(id);
         for (const cb of this.erasedListeners) cb(id);
+    }
+
+    get listenerCounts() {
+        return {
+            created: this.createdListeners.size,
+            changed: this.changedListeners.size,
+            erased: this.erasedListeners.size,
+        };
     }
 }
 
@@ -779,6 +792,11 @@ describe("webRequest deduplication", () => {
         ).toBe(false);
         expect(
             isCountableRequest(
+                makeWebRequestDetails({ type: "other", responseHeaders: attachmentHeaders }),
+            ),
+        ).toBe(false);
+        expect(
+            isCountableRequest(
                 makeWebRequestDetails({
                     type: "xmlhttprequest",
                     responseHeaders: attachmentHeaders,
@@ -1165,6 +1183,110 @@ describe("webRequest deduplication", () => {
             [origin("https://docs.example.com")]: 24_000,
             [origin("https://app.example.com")]: 15_000,
             [origin("https://news.example.com")]: 5_000,
+        });
+    });
+    test("setActive(false) releases held webRequests immediately and bypasses holding while inactive", async () => {
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const dedup = createDownloadDedup(
+            (tabUrl, bytes) => {
+                ingestion.bufferTabUsage(tabUrl, bytes);
+            },
+            { holdMs: 5_000 },
+        );
+        cleanups.push(() => dedup.dispose());
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
+        await trackRequest(
+            ingestion,
+            makeWebRequestDetails({
+                tabId: tab.id,
+                type: "main_frame",
+                url: "https://example.com/page",
+                responseHeaders: [{ name: "Content-Length", value: "9000" }],
+            }),
+            dedup,
+        );
+        await ingestion.flush();
+        expect(await getAllSiteUsage()).toEqual([]);
+
+        dedup.setActive(false);
+        await trackRequest(
+            ingestion,
+            makeWebRequestDetails({
+                tabId: tab.id,
+                type: "main_frame",
+                url: "https://example.com/next",
+                responseHeaders: [{ name: "Content-Length", value: "4000" }],
+            }),
+            dedup,
+        );
+        await ingestion.flush();
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://example.com")]: 13_000,
+        });
+    });
+
+    test("disposing mid-search skips stale commits and clearDownloadCheckpoints excludes disabled-period bytes on restart", async () => {
+        const controller = new FakeDownloadsController();
+        const { tracker } = createTestHarness({
+            controller,
+            trackerDeps: { pollIntervalMs: 5_000 },
+        });
+        await tracker.whenIdle();
+
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 50,
+                url: "https://files.example.com/large.iso",
+                finalUrl: "https://files.example.com/large.iso",
+                bytesReceived: 10_000,
+                state: "in_progress",
+            }),
+        );
+        await tracker.whenIdle();
+
+        let releaseSearch!: () => void;
+        controller.searchGate = new Promise<void>((resolve) => {
+            releaseSearch = resolve;
+        });
+        const searchEntered = new Promise<void>((resolve) => {
+            controller.onSearchBlocked = resolve;
+        });
+
+        controller.updateItem(50, { bytesReceived: 40_000, state: "in_progress" });
+        controller.emitChanged({
+            id: 50,
+            state: { previous: "in_progress", current: "in_progress" },
+        });
+        await searchEntered;
+        controller.onSearchBlocked = undefined;
+
+        tracker.dispose();
+        controller.searchGate = undefined;
+        releaseSearch();
+        await tracker.whenIdle();
+        await clearDownloadCheckpoints();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 10_000,
+        });
+        expect(await getDownloadCheckpoints()).toEqual([]);
+
+        const restarted = createTestHarness({
+            controller,
+            trackerDeps: { pollIntervalMs: 5_000 },
+        }).tracker;
+        await restarted.whenIdle();
+
+        controller.updateItem(50, { bytesReceived: 55_000, state: "complete" });
+        controller.emitChanged({
+            id: 50,
+            state: { previous: "in_progress", current: "complete" },
+        });
+        await restarted.whenIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 25_000,
         });
     });
 });
