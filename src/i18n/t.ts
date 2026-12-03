@@ -8,9 +8,14 @@ export type PluralMessagePrefix = {
     [K in MessageKey]: K extends `${infer Prefix}_other` ? Prefix : never;
 }[MessageKey];
 
-type MessageCatalog = Partial<Record<MessageKey, { readonly message: string }>>;
+type MessageEntry = string | { readonly message: string };
+type MessageCatalog = Partial<Record<MessageKey, MessageEntry>>;
 
 const CATALOGS: Record<Language, MessageCatalog> = { en, ar };
+
+function readMessage(entry: MessageEntry | undefined): string {
+    return typeof entry === "string" ? entry : (entry?.message ?? "");
+}
 
 function isMessageKey(key: string): key is MessageKey {
     return Object.hasOwn(en, key) || Object.hasOwn(ar, key);
@@ -24,7 +29,7 @@ function formatMessage(message: string, substitutions: string | Array<string | n
 }
 
 export function t(key: MessageKey, substitutions: string | Array<string | number> = []): string {
-    const message = CATALOGS[getLanguage()][key]?.message ?? "";
+    const message = readMessage(CATALOGS[getLanguage()][key]);
     return formatMessage(message, substitutions);
 }
 
@@ -38,8 +43,7 @@ export function tPlural(
     const candidate = `${prefix}_${rule}`;
     const catalog = CATALOGS[lang];
     const message =
-        (isMessageKey(candidate) ? catalog[candidate]?.message : undefined) ||
-        catalog[`${prefix}_other`]?.message ||
-        "";
+        (isMessageKey(candidate) ? readMessage(catalog[candidate]) : "") ||
+        readMessage(catalog[`${prefix}_other`]);
     return formatMessage(message, substitutions);
 }
