@@ -32,7 +32,7 @@ export type EstimateMediaMessage = {
 
 export type PlatformId = (typeof CONFIG.PLATFORMS)[number];
 
-type DetectedVideoSource =
+type PageVideoSource =
     | {
           kind: "platform-embed";
           url: string;
@@ -54,22 +54,17 @@ type DetectedVideoSource =
           videoHeight?: number;
       };
 
-export type GenericVideoSource = Exclude<DetectedVideoSource, { kind: "platform-embed" }>;
+export type GenericVideoSource = Exclude<PageVideoSource, { kind: "platform-embed" }>;
 
 type GenericEstimateRequest = GenericVideoSource & { title?: string };
 
-export type DetectedVideo = {
+export type PageVideo = {
     id: string;
-    source: DetectedVideoSource;
+    source: PageVideoSource;
     title?: string;
     isPlaying: boolean;
     currentResolution?: number;
 };
-
-export type TabVideoDetectionResult =
-    | { status: "video"; video: DetectedVideo }
-    | { status: "multiple_idle" }
-    | { status: "none" };
 
 export type VideoContentType = "live" | "vod";
 

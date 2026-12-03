@@ -882,7 +882,7 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 });
             });
 
-            // 5e. Multi-video idle prompt -> play one -> select playing video
+            // 5e. Multi-video switcher while paused -> play second -> playing clip ranked first
             await navigateMainPage(
                 mainPage,
                 resolveFixtureTarget("fixture:multi-video", serverPort),
@@ -892,14 +892,19 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                     popupPage,
                     requireResolutionLabel: false,
                     requiredPatterns: [
-                        {
-                            label: "multiple-idle heading",
-                            pattern: /Multiple videos detected/,
-                        },
-                        {
-                            label: "multiple-idle prompt body",
-                            pattern: /Start playing a video on this page/,
-                        },
+                        { label: "first clip title", pattern: /First Clip/ },
+                        { label: "25 MB probed size", pattern: /25 MB/ },
+                        { label: "switcher counter 1 / 2", pattern: /1 \/ 2/ },
+                    ],
+                });
+                await popupPage.getByRole("button", { name: "Next video" }).click();
+                await assertPopupSettles({
+                    popupPage,
+                    requireResolutionLabel: false,
+                    requiredPatterns: [
+                        { label: "second clip title", pattern: /Second Clip/ },
+                        { label: "60 MB probed size", pattern: /60 MB/ },
+                        { label: "switcher counter 2 / 2", pattern: /2 \/ 2/ },
                     ],
                 });
             });
@@ -920,11 +925,12 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                         { label: "playing clip title", pattern: /Second Clip/ },
                         { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
                         { label: "60 MB probed size", pattern: /60 MB/ },
+                        { label: "playing clip ranked 1 / 2", pattern: /1 \/ 2/ },
                     ],
                 });
             });
 
-            return "embedded YouTube (+watchHistory), generic HLS/DASH (Shadow DOM)/direct, and multi-video idle->play verified";
+            return "embedded YouTube (+watchHistory), generic HLS/DASH (Shadow DOM)/direct, and multi-video switcher + play ranking verified";
         });
 
         // 6. Settings persistence + Arabic RTL reload

@@ -203,39 +203,29 @@
         "message": "فيديو",
         "description": "Fallback title for a generic detected video"
     },
-    "popup_playVideoPrompt_title": {
-        "message": "تم اكتشاف عدة فيديوهات",
-        "description": "Popup heading shown when multiple paused videos exist on a page and none is playing"
-    },
-    "popup_playVideoPrompt_body": {
-        "message": "ابدأ تشغيل فيديو في هذه الصفحة، ثم أعد فتح TubeSize لمعرفة تقدير حجمه.",
-        "description": "Popup guidance asking the user to play one of the videos on a multi-video page"
-    },
     "popup_usageTrackingEnabled": {
         "message": "تتبع الاستهلاك مفعّل.",
         "description": "Info shown when usage tracking is enabled"
     },
-    "popup_unsupportedPage_title": {
-        "message": "تقديرات الحجم غير متاحة",
-        "description": "Popup heading shown on websites without pre-play size estimation"
+    "popup_noVideo_title": {
+        "message": "لم يتم العثور على فيديو",
+        "description": "Popup heading shown when the active tab has no estimable video or stream"
     },
-    "popup_unsupportedPage": {
-        "message": "افتح فيديو على $1 لرؤية تقدير استهلاك البيانات.",
-        "description": "Info shown on unsupported pages",
-        "placeholders": {
-            "platforms": {
-                "content": "$1",
-                "example": "YouTube أو Twitch أو Kick"
-            }
-        }
-    },
-    "popup_noRunningVideo_title": {
-        "message": "لا يوجد فيديو قيد التشغيل",
-        "description": "Popup heading shown on supported platforms when no video or stream is playing"
-    },
-    "popup_noRunningVideo": {
+    "popup_noVideo_body": {
         "message": "افتح فيديو أو بثًا لرؤية تقدير استهلاك البيانات.",
-        "description": "Info shown when the page has no video or stream to load"
+        "description": "Popup guidance shown when the active tab has no video or stream to estimate"
+    },
+    "popup_videoSwitcher_label": {
+        "message": "الفيديوهات المكتشفة",
+        "description": "Accessible group label for the multi-video switcher bar in the popup"
+    },
+    "popup_videoSwitcher_previous": {
+        "message": "الفيديو السابق",
+        "description": "Accessible label for stepping to the previous detected video in the popup"
+    },
+    "popup_videoSwitcher_next": {
+        "message": "الفيديو التالي",
+        "description": "Accessible label for stepping to the next detected video in the popup"
     },
     "popup_error_streamOffline_title": {
         "message": "البث غير متصل",

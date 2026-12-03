@@ -6,9 +6,7 @@ import { projectEstimateFormats } from "@lib/mediaEstimate";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import useCurrentQuality from "@/hooks/useCurrentQuality";
 import usePopupIncludeAudio from "@/hooks/usePopupIncludeAudio";
-import useTab from "@/hooks/useTab";
 import { t } from "@/i18n/t";
 
 import AdvancedFormatItem from "./advancedFormatItem";
@@ -17,15 +15,10 @@ import FormatItem from "./formatItem";
 
 type Props = {
     estimate: MediaEstimate;
-    currentQualityOverride?: number;
+    currentQuality?: number;
 };
 
-export default function FormatView({ estimate, currentQualityOverride }: Props) {
-    const { data: tabData } = useTab();
-    const skipTabQualityQuery =
-        currentQualityOverride !== undefined || estimate.platform === "generic";
-    const { currentQuality } = useCurrentQuality(skipTabQualityQuery ? undefined : tabData?.tabId);
-    const activeQuality = skipTabQualityQuery ? currentQualityOverride : currentQuality?.quality;
+export default function FormatView({ estimate, currentQuality }: Props) {
     const { query } = useSettings();
     const { query: includeAudioQuery, updateMutation: updateIncludeAudioMutation } =
         usePopupIncludeAudio();
@@ -73,10 +66,10 @@ export default function FormatView({ estimate, currentQualityOverride }: Props) 
                     <AdvancedFormatItem
                         key={format.key}
                         format={format}
-                        currentQuality={activeQuality}
+                        currentQuality={currentQuality}
                     />
                 ) : (
-                    <FormatItem key={format.key} format={format} currentQuality={activeQuality} />
+                    <FormatItem key={format.key} format={format} currentQuality={currentQuality} />
                 ),
             )}
             {showAudioControls && formats[0] && (

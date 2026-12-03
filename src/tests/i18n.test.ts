@@ -2,8 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { formatSupportedPlatforms } from "@lib/platformUrl";
-
 import { setLanguage } from "@/i18n/language";
 import { t, tPlural } from "@/i18n/t";
 
@@ -53,9 +51,6 @@ describe("i18n t() and tPlural()", () => {
         );
         expect(t("toast_body", [1080])).toBe(
             "High Data Usage Detected for 1080p. It crosses your  MB/hour threshold.",
-        );
-        expect(t("popup_unsupportedPage", [formatSupportedPlatforms("en")])).toBe(
-            "Open a YouTube, Twitch, or Kick video to see estimated data usage.",
         );
     });
 

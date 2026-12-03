@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
-import type { DetectedVideo } from "@app-types/types";
+import type { PageVideo } from "@app-types/types";
+import { createAppQueryClient } from "@lib/queryClient";
 import Popup from "@pages/popup/popup";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
-import { onBackgroundMessage } from "@/messaging";
+import { onBackgroundMessage, onTabMessage } from "@/messaging";
 
 import { renderApp, screen, waitFor } from "./render";
 
-describe("popup embedded and generic video detection", () => {
+describe("popup target resolution and page video switcher", () => {
     const cleanups: Array<() => void> = [];
 
     beforeEach(async () => {
@@ -24,39 +25,61 @@ describe("popup embedded and generic video detection", () => {
         await clearDatabaseData();
     });
 
-    function stubActiveTab(url: string, id = 42) {
+    function stubActiveTab(url: string, id?: number) {
         const tabsSpy = spyOn(globalThis.chrome.tabs, "query").mockImplementation((async () => [
             { id, url, active: true },
         ]) as unknown as typeof chrome.tabs.query);
         cleanups.push(() => tabsSpy.mockRestore());
     }
 
-    test("falls back to UnsupportedPage when detection returns none on a non-platform page", async () => {
-        stubActiveTab("https://example.com/article");
+    test("renders unified no-video state in EN and Arabic RTL, showing tracking badge only on http/https tabs", async () => {
+        stubActiveTab("https://example.com/article", 42);
         cleanups.push(
-            onBackgroundMessage("detectTabVideo", () => ({
+            onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: { status: "none" },
+                data: [],
             })),
         );
 
+        const { unmount } = renderApp(<Popup />);
+
+        expect(await screen.findByText("No video found")).toBeDefined();
+        expect(
+            screen.getByText("Open a video or stream to see estimated data usage."),
+        ).toBeDefined();
+        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
+
+        unmount();
+        await setLanguage("ar");
+        const { unmount: unmountAr } = renderApp(<Popup />);
+
+        await waitFor(() => {
+            expect(document.documentElement.dir).toBe("rtl");
+            expect(screen.getByText("لم يتم العثور على فيديو")).toBeDefined();
+            expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeDefined();
+        });
+        unmountAr();
+
+        await setLanguage("en");
+        stubActiveTab("chrome://extensions", undefined);
         renderApp(<Popup />);
 
-        expect(await screen.findByText("Size estimates unavailable")).toBeDefined();
+        expect(await screen.findByText("No video found")).toBeDefined();
+        expect(screen.queryByText("Usage tracking is enabled.")).toBeNull();
     });
 
-    test("renders a detected generic video and displays Video fallback instead of 0p", async () => {
-        stubActiveTab("https://example.com/clip");
-        const directVideo: DetectedVideo = {
+    test("renders a single page video without a switcher and displays Video fallback instead of 0p", async () => {
+        stubActiveTab("https://example.com/clip", 42);
+        const directVideo: PageVideo = {
             id: "direct:https://cdn.example.com/clip.mp4",
             source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
             isPlaying: false,
         };
 
         cleanups.push(
-            onBackgroundMessage("detectTabVideo", () => ({
+            onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: { status: "video", video: directVideo },
+                data: [directVideo],
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.generic?.kind).toBe("direct");
@@ -83,25 +106,31 @@ describe("popup embedded and generic video detection", () => {
         expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
         expect(screen.queryByText(/0p/)).toBeNull();
         expect(screen.queryByText("Current")).toBeNull();
+        expect(screen.queryByRole("navigation", { name: "Detected videos" })).toBeNull();
     });
 
-    test("routes embedded YouTube video through estimateMedia and marks current resolution", async () => {
-        stubActiveTab("https://blog.example.com/embed-post");
-        const embedVideo: DetectedVideo = {
+    test("routes paused platform embed through estimateMedia without ever sending getCurrentResolution", async () => {
+        stubActiveTab("https://blog.example.com/paused-embed", 42);
+        let qualityRequests = 0;
+
+        const pausedEmbed: PageVideo = {
             id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
             source: {
                 kind: "platform-embed",
                 url: "https://youtube.com/watch?v=yaodD79Q4iE",
             },
-            title: "Embedded YouTube Demo",
-            isPlaying: true,
-            currentResolution: 1080,
+            title: "Paused YouTube Embed",
+            isPlaying: false,
         };
 
         cleanups.push(
-            onBackgroundMessage("detectTabVideo", () => ({
+            onTabMessage("getCurrentResolution", () => {
+                qualityRequests++;
+                return 1080;
+            }),
+            onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: { status: "video", video: embedVideo },
+                data: [pausedEmbed],
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.url).toBe("https://youtube.com/watch?v=yaodD79Q4iE");
@@ -111,7 +140,7 @@ describe("popup embedded and generic video detection", () => {
                     data: {
                         platform: "youtube",
                         contentType: "vod",
-                        title: "Embedded YouTube Demo",
+                        title: "Paused YouTube Embed",
                         durationSeconds: 300,
                         formats: [
                             {
@@ -129,31 +158,222 @@ describe("popup embedded and generic video detection", () => {
         renderApp(<Popup />);
 
         expect(await screen.findByText(/90 MB/)).toBeDefined();
-        expect(screen.getByText("Embedded YouTube Demo")).toBeDefined();
-        expect(screen.getByText("Current")).toBeDefined();
+        expect(screen.getByText("Paused YouTube Embed")).toBeDefined();
+        expect(screen.queryByText("Current")).toBeNull();
+        expect(qualityRequests).toBe(0);
     });
 
-    test("renders PlayVideoPrompt in English and Arabic RTL when multiple idle videos exist", async () => {
-        stubActiveTab("https://blog.example.com/multi-idle");
+    test("marks current resolution for a playing platform embed without querying tab resolution", async () => {
+        stubActiveTab("https://blog.example.com/embed-post", 42);
+        let qualityRequests = 0;
+
+        const embedVideo: PageVideo = {
+            id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+            source: {
+                kind: "platform-embed",
+                url: "https://youtube.com/watch?v=yaodD79Q4iE",
+            },
+            title: "Embedded YouTube Demo",
+            isPlaying: true,
+            currentResolution: 1080,
+        };
+
         cleanups.push(
-            onBackgroundMessage("detectTabVideo", () => ({
+            onTabMessage("getCurrentResolution", () => {
+                qualityRequests++;
+                return 720;
+            }),
+            onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: { status: "multiple_idle" },
+                data: [embedVideo],
+            })),
+            onBackgroundMessage("estimateMedia", () => ({
+                success: true,
+                data: {
+                    platform: "youtube",
+                    contentType: "vod",
+                    title: "Embedded YouTube Demo",
+                    durationSeconds: 300,
+                    formats: [
+                        {
+                            kind: "vod",
+                            resolution: 1080,
+                            sizeBytes: 90_000_000,
+                            sizePerSecondBytes: 300_000,
+                        },
+                    ],
+                },
             })),
         );
 
-        const { unmount } = renderApp(<Popup />);
-
-        expect(await screen.findByText("Multiple videos detected")).toBeDefined();
-        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
-
-        unmount();
-        await setLanguage("ar");
         renderApp(<Popup />);
 
+        expect(await screen.findByText(/90 MB/)).toBeDefined();
+        expect(screen.getByText("Current")).toBeDefined();
+        expect(qualityRequests).toBe(0);
+    });
+
+    test("shows anchored multi-video switcher, fetches on demand with caching, stays usable on error, and works in Arabic RTL", async () => {
+        stubActiveTab("https://blog.example.com/multi-video", 42);
+
+        const videos: PageVideo[] = [
+            {
+                id: "direct:https://cdn.example.com/clip-1.mp4",
+                source: { kind: "direct", url: "https://cdn.example.com/clip-1.mp4" },
+                title: "First Clip",
+                isPlaying: false,
+            },
+            {
+                id: "direct:https://cdn.example.com/broken.mp4",
+                source: { kind: "direct", url: "https://cdn.example.com/broken.mp4" },
+                title: "Broken Clip",
+                isPlaying: false,
+            },
+            {
+                id: "direct:https://cdn.example.com/clip-3.mp4",
+                source: { kind: "direct", url: "https://cdn.example.com/clip-3.mp4" },
+                title: "Third Clip",
+                isPlaying: false,
+            },
+        ];
+
+        const estimatedUrls: string[] = [];
+
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: videos,
+            })),
+            onBackgroundMessage("estimateMedia", ({ data }) => {
+                estimatedUrls.push(data.url);
+                if (data.url.endsWith("broken.mp4")) {
+                    return {
+                        success: false,
+                        message: "403 Forbidden",
+                        errorCode: "unavailable",
+                    };
+                }
+                const sizeBytes = data.url.endsWith("clip-1.mp4") ? 25_000_000 : 60_000_000;
+                return {
+                    success: true,
+                    data: {
+                        platform: "generic",
+                        contentType: "vod",
+                        title: data.generic?.title,
+                        durationSeconds: 0,
+                        formats: [
+                            {
+                                kind: "vod",
+                                resolution: 720,
+                                sizeBytes,
+                                sizePerSecondBytes: 0,
+                            },
+                        ],
+                    },
+                };
+            }),
+        );
+
+        const queryClient = createAppQueryClient();
+        cleanups.push(() => queryClient.clear());
+        const { user, unmount } = renderApp(<Popup />, { queryClient });
+
+        // Video 1 renders immediately; videos 2 and 3 are NOT eagerly fetched.
+        expect(await screen.findByText(/25 MB/)).toBeDefined();
+        expect(screen.getByText("First Clip")).toBeDefined();
+        expect(screen.getByText("1 / 3")).toBeDefined();
+        expect(estimatedUrls).toEqual(["https://cdn.example.com/clip-1.mp4"]);
+
+        const nextButton = screen.getByRole("button", { name: "Next video" });
+        const prevButton = screen.getByRole("button", { name: "Previous video" });
+
+        // Step to video 2 (errors out): switcher stays mounted so user can step past it.
+        await user.click(nextButton);
+        expect(await screen.findByRole("alert")).toBeDefined();
+        expect(screen.getByText("2 / 3")).toBeDefined();
+        expect(screen.getByText("Broken Clip")).toBeDefined();
+
+        // Step to video 3.
+        await user.click(nextButton);
+        expect(await screen.findByText(/60 MB/)).toBeDefined();
+        expect(screen.getByText("3 / 3")).toBeDefined();
+        expect(screen.getByText("Third Clip")).toBeDefined();
+
+        // Wrap around back to video 1: served from TanStack Query cache without re-fetching.
+        await user.click(nextButton);
+        expect(await screen.findByText(/25 MB/)).toBeDefined();
+        expect(screen.getByText("1 / 3")).toBeDefined();
+        expect(estimatedUrls).toEqual([
+            "https://cdn.example.com/clip-1.mp4",
+            "https://cdn.example.com/broken.mp4",
+            "https://cdn.example.com/clip-3.mp4",
+        ]);
+
+        // Stepping backwards wraps from 1 / 3 to 3 / 3 (also cached).
+        await user.click(prevButton);
+        expect(await screen.findByText(/60 MB/)).toBeDefined();
+        expect(screen.getByText("3 / 3")).toBeDefined();
+
+        unmount();
+
+        // Arabic RTL labels and direction.
+        await setLanguage("ar");
+        renderApp(<Popup />);
         await waitFor(() => {
             expect(document.documentElement.dir).toBe("rtl");
-            expect(screen.getByText(/تم اكتشاف عدة فيديوهات/)).toBeDefined();
+            expect(screen.getByRole("navigation", { name: "الفيديوهات المكتشفة" })).toBeDefined();
+            expect(screen.getByRole("button", { name: "الفيديو السابق" })).toBeDefined();
+            expect(screen.getByRole("button", { name: "الفيديو التالي" })).toBeDefined();
         });
+    });
+
+    test("scans platform browse pages like twitch.tv/ so homepage streams are estimated instead of short-circuiting", async () => {
+        stubActiveTab("https://www.twitch.tv/", 77);
+        const scannedTabIds: number[] = [];
+
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", ({ data }) => {
+                scannedTabIds.push(data.tabId);
+                return {
+                    success: true,
+                    data: [
+                        {
+                            id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                            source: {
+                                kind: "hls",
+                                url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                            },
+                            title: "Featured Stream",
+                            isPlaying: true,
+                            currentResolution: 1080,
+                        },
+                    ],
+                };
+            }),
+            onBackgroundMessage("estimateMedia", ({ data }) => {
+                expect(data.generic?.kind).toBe("hls");
+                return {
+                    success: true,
+                    data: {
+                        platform: "generic",
+                        contentType: "live",
+                        title: "Featured Stream",
+                        formats: [
+                            {
+                                kind: "live",
+                                resolution: 1080,
+                                sizePerSecondBytes: 750_000,
+                            },
+                        ],
+                    },
+                };
+            }),
+        );
+
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("Featured Stream")).toBeDefined();
+        expect(screen.getByText("Current")).toBeDefined();
+        expect(scannedTabIds).toEqual([77]);
     });
 });
