@@ -27,11 +27,11 @@ afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
-function createTestQueryClient(options: { retry?: boolean } = {}): QueryClient {
-    const { retry } = options;
+function createTestQueryClient(options: { retry?: boolean; gcTime?: number } = {}): QueryClient {
+    const { retry, gcTime = 0 } = options;
     const client = createAppQueryClient({
-        queries: { gcTime: 0, ...(retry !== undefined && { retry }) },
-        mutations: { gcTime: 0, ...(retry !== undefined && { retry }) },
+        queries: { gcTime, ...(retry !== undefined && { retry }) },
+        mutations: { gcTime, ...(retry !== undefined && { retry }) },
     });
     activeQueryClients.push(client);
     return client;
@@ -43,6 +43,7 @@ interface RenderAppOptions extends Omit<RenderOptions, "wrapper"> {
     providers?: ProviderMode;
     queryClient?: QueryClient;
     retry?: boolean;
+    gcTime?: number;
     wrapper?: ComponentType<{ children: ReactNode }>;
 }
 
@@ -74,7 +75,11 @@ export function renderApp(ui: ReactElement, options: RenderAppOptions = {}) {
     const {
         providers = "app",
         retry,
-        queryClient = createTestQueryClient(retry !== undefined ? { retry } : {}),
+        gcTime,
+        queryClient = createTestQueryClient({
+            ...(retry !== undefined && { retry }),
+            ...(gcTime !== undefined && { gcTime }),
+        }),
         wrapper,
         ...renderOptions
     } = options;
@@ -92,6 +97,7 @@ interface RenderAppHookOptions<Props> extends Omit<RenderHookOptions<Props>, "wr
     providers?: ProviderMode;
     queryClient?: QueryClient;
     retry?: boolean;
+    gcTime?: number;
     wrapper?: ComponentType<{ children: ReactNode }>;
 }
 
@@ -102,7 +108,11 @@ export function renderAppHook<Result, Props = undefined>(
     const {
         providers = "none",
         retry,
-        queryClient = createTestQueryClient(retry !== undefined ? { retry } : {}),
+        gcTime,
+        queryClient = createTestQueryClient({
+            ...(retry !== undefined && { retry }),
+            ...(gcTime !== undefined && { gcTime }),
+        }),
         wrapper,
         ...hookOptions
     } = options;

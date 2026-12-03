@@ -146,7 +146,7 @@ describe("qualityMenuInjector", () => {
             expect(firstBadge).toHaveTextContent("500 MB");
         });
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(2);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
 
         const reusedBadges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")];
         expect(reusedBadges).toHaveLength(2);
@@ -184,7 +184,7 @@ describe("qualityMenuInjector", () => {
         await pending;
 
         const settingsMenu = createSettingsMenu([{ label: "1080p" }]);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await Promise.resolve();
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 });

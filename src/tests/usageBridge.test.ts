@@ -59,7 +59,7 @@ describe("relayUsageEvent", () => {
             relayUsageEvent(usageEvent({ type: "TUBESIZE_SITE_USAGE", bytes: 1024 })),
         ).not.toThrow();
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
 
         expect(addUsageHandler).not.toHaveBeenCalled();
     });

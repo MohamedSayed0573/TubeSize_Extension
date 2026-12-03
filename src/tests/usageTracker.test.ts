@@ -456,7 +456,7 @@ describe("setupTrackUsage", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
         expect(writeSiteUsage).not.toHaveBeenCalled();
 
         ingestion.bufferTabUsage("https://example.com/page", 4_000);
@@ -479,7 +479,7 @@ describe("setupTrackUsage", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
     });
 

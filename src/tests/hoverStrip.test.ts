@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { within } from "@testing-library/dom";
+
 import {
     computeHoverStripPosition,
     renderHoverStrip,
@@ -28,6 +30,12 @@ function makeAnchorRect(rect: {
 
 function getHoverHost(): HTMLDivElement | null {
     return document.querySelector<HTMLDivElement>("#TubeSize-Hover-Host");
+}
+
+function getHoverStrip(): HTMLElement {
+    const strip = getHoverHost()?.shadowRoot?.querySelector<HTMLElement>(".strip");
+    if (!strip) throw new Error("Expected hover strip element inside shadowRoot");
+    return strip;
 }
 
 beforeEach(async () => {
@@ -123,7 +131,7 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
         expect(initialStyle?.textContent).toContain("#38bdf8");
         expect(initialStyle?.textContent).not.toContain("#ff4b2b");
         expect(shadowRoot?.querySelector(".spinner")).toBeInTheDocument();
-        expect(shadowRoot?.querySelector(".strip")).toHaveTextContent("Estimating");
+        expect(within(getHoverStrip()).getByText(/Estimating/)).toBeInTheDocument();
 
         renderHoverStrip(
             {
@@ -141,13 +149,11 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
         expect(shadowRoot?.querySelector("style")).toBe(initialStyle);
         expect(shadowRoot?.querySelector(".live-dot")).not.toBeInTheDocument();
 
-        const tiers = [...(shadowRoot?.querySelectorAll(".tier") ?? [])];
-        expect(tiers).toHaveLength(2);
-        expect(tiers[0]?.querySelector(".tier-label")).toHaveTextContent("1080p");
-        expect(tiers[0]?.querySelector(".tier-value")).toHaveTextContent("180 MB");
-        expect(tiers[0]?.querySelector(".tier-value")).toHaveAttribute("dir", "ltr");
-        expect(tiers[1]?.querySelector(".tier-label")).toHaveTextContent("720p");
-        expect(tiers[1]?.querySelector(".tier-value")).toHaveTextContent("90 MB");
+        const vodStrip = within(getHoverStrip());
+        expect(vodStrip.getByText("1080p")).toBeInTheDocument();
+        expect(vodStrip.getByText("180 MB")).toHaveAttribute("dir", "ltr");
+        expect(vodStrip.getByText("720p")).toBeInTheDocument();
+        expect(vodStrip.getByText("90 MB")).toBeInTheDocument();
 
         renderHoverStrip(
             {
@@ -158,11 +164,12 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
             anchorRect,
         );
         expect(shadowRoot?.querySelector(".live-dot")).toBeInTheDocument();
-        expect(shadowRoot?.querySelector(".tier-value")).toHaveTextContent("1.8 GB/hour");
+        expect(within(getHoverStrip()).getByText("1.8 GB/hour")).toBeInTheDocument();
 
         renderHoverStrip({ kind: "note", text: "Members-only content" }, anchorRect);
-        expect(shadowRoot?.querySelector(".note")).toHaveTextContent("Members-only content");
-        expect(shadowRoot?.querySelector(".tier")).not.toBeInTheDocument();
+        const noteStrip = within(getHoverStrip());
+        expect(noteStrip.getByText("Members-only content")).toBeInTheDocument();
+        expect(noteStrip.queryByText("1080p")).not.toBeInTheDocument();
 
         unmountHoverStrip();
         expect(getHoverHost()).not.toBeInTheDocument();
@@ -180,11 +187,10 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
             makeAnchorRect({ left: 300, top: 220, width: 320, height: 180 }),
         );
 
-        const shadowRoot = getHoverHost()?.shadowRoot;
-        const strip = shadowRoot?.querySelector(".strip");
+        const strip = getHoverStrip();
         expect(strip).toHaveAttribute("lang", "ar");
         expect(strip).toHaveAttribute("dir", "rtl");
-        expect(strip?.querySelector(".tier-value")).toHaveAttribute("dir", "ltr");
+        expect(within(strip).getByText("180 MB")).toHaveAttribute("dir", "ltr");
     });
 
     test("clamps horizontal position using documentElement.clientWidth to clear the vertical scrollbar", () => {

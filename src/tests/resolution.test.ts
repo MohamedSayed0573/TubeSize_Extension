@@ -36,7 +36,7 @@ describe("getCurrentResolution", () => {
 
         const video = createVideo(0);
         document.body.append(video);
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(await Promise.race([pending, Promise.resolve("pending")])).toBe("pending");
 
         Object.defineProperty(video, "videoHeight", {
             value: 720,

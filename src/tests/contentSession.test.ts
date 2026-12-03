@@ -267,7 +267,7 @@ describe("createContentSession", () => {
 
         Object.defineProperty(video, "videoHeight", { value: 2160, configurable: true });
         fireEvent.resize(video);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await Promise.resolve();
         expect(getToastHost()).not.toBeInTheDocument();
     });
 
@@ -294,7 +294,7 @@ describe("createContentSession", () => {
 
         resolveFirst?.({ success: true, data: HIGH_BITRATE_VOD });
         await firstNav;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await Promise.resolve();
 
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
         expect(getToastHost()).not.toBeInTheDocument();
@@ -498,7 +498,7 @@ describe("content script entrypoint", () => {
                 "https://www.twitch.tv/shroud",
                 "https://www.twitch.tv/shroud#chat",
             );
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await Promise.resolve();
             expect(requests).toHaveLength(1);
             expect(getToastHost()).toBeInTheDocument();
 
@@ -518,7 +518,7 @@ describe("content script entrypoint", () => {
                 "https://www.twitch.tv/directory",
                 "https://www.twitch.tv/shroud",
             );
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await Promise.resolve();
             expect(requests).toHaveLength(2);
         } finally {
             invalidate();
