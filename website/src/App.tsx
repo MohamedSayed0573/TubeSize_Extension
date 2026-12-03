@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 
 import { DashboardPreview } from "./components/DashboardPreview";
 import { PopupPreview } from "./components/PopupPreview";
-import { BROWSERS, COPY, detectBrowser, LINKS, STATS, type BrowserId, type Lang } from "./i18n";
+import {
+    assetUrl,
+    BROWSERS,
+    COPY,
+    detectBrowser,
+    LINKS,
+    STATS,
+    type BrowserId,
+    type Lang,
+} from "./i18n";
 
 const ALL_BROWSERS: readonly BrowserId[] = ["chrome", "firefox", "edge"];
 
@@ -32,7 +41,7 @@ export default function App() {
                         className="flex items-center gap-2.5 text-base font-bold tracking-tight text-[#14181f]"
                     >
                         <img
-                            src="/icons/icon-128.png"
+                            src={assetUrl("icons/icon-128.png")}
                             alt="TubeSize logo"
                             className="size-7 rounded-md"
                         />
@@ -46,7 +55,7 @@ export default function App() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e7ee] bg-white px-2.5 py-1.5 text-[13px] font-semibold text-[#14181f] transition-colors hover:border-slate-300 hover:bg-slate-50"
                         >
-                            <img src="/icons/github.svg" alt="" className="size-3.5" />
+                            <img src={assetUrl("icons/github.svg")} alt="" className="size-3.5" />
                             <span>GitHub</span>
                             <span className="inline-flex items-center gap-1 border-s border-[#e2e7ee] ps-2 text-[#526071] tabular-nums">
                                 <svg
@@ -251,7 +260,7 @@ export default function App() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 font-medium text-[#14181f] hover:underline"
                         >
-                            <img src="/icons/github.svg" alt="" className="size-3.5" />
+                            <img src={assetUrl("icons/github.svg")} alt="" className="size-3.5" />
                             <span>GitHub</span>
                         </a>
 
@@ -261,7 +270,7 @@ export default function App() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 font-medium text-[#14181f] hover:underline"
                         >
-                            <img src="/icons/kofi.svg" alt="" className="size-4" />
+                            <img src={assetUrl("icons/kofi.svg")} alt="" className="size-4" />
                             <span>{copy.supportKofi}</span>
                         </a>
                     </div>
