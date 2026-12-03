@@ -1,11 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import { estimateGenericHls, resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import type { FetchLike } from "@lib/utils";
+
+import { stubFastTimeouts, stubFetch } from "./fetchStub";
 
 const MASTER_URL = "https://cdn.example.com/master.m3u8";
-const instantSleep = async () => {};
+
+beforeEach(() => {
+    stubFastTimeouts();
+});
 
 function buildMasterM3u8(variants: Array<{ height?: number; bandwidth: number; uri: string }>) {
     const lines = ["#EXTM3U", "#EXT-X-VERSION:3"];
@@ -45,16 +49,12 @@ describe("resolveHlsStreams", () => {
             { bandwidth: 128_000, uri: "https://cdn.example.com/audio-only.m3u8" },
         ]);
 
-        const mockFetch: FetchLike = async (input) => {
-            const url = input.toString();
-            requestedUrls.push(url);
+        stubFetch((input) => {
+            requestedUrls.push(input.toString());
             return new Response(master, { status: 200 });
-        };
-
-        const streams = await resolveHlsStreams(MASTER_URL, {
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const streams = await resolveHlsStreams(MASTER_URL);
 
         expect(streams).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },
@@ -68,78 +68,53 @@ describe("resolveHlsStreams", () => {
             { bandwidth: 974_418, uri: "https://cdn.example.com/audio-only.m3u8" },
         ]);
 
-        const streams = await resolveHlsStreams(MASTER_URL, {
-            fetch: async () => new Response(master, { status: 200 }),
-            sleep: instantSleep,
-        });
+        stubFetch(() => new Response(master, { status: 200 }));
+        const streams = await resolveHlsStreams(MASTER_URL);
 
         expect(streams).toEqual([]);
     });
 
     test("throws classified MediaEstimateError when master M3U8 fails or contains no playlists", async () => {
-        await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => new Response("Forbidden", { status: 403 }),
-                sleep: instantSleep,
-            }),
-        ).rejects.toMatchObject({
+        stubFetch(() => new Response("Forbidden", { status: 403 }));
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "restricted_content",
             message: expect.stringContaining("Error fetching master M3U8"),
         });
 
-        await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => new Response("Not Found", { status: 404 }),
-                sleep: instantSleep,
-            }),
-        ).rejects.toMatchObject({
+        stubFetch(() => new Response("Not Found", { status: 404 }));
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "unavailable",
         });
 
+        stubFetch(() => new Response("Not Found", { status: 404 }));
         await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => new Response("Not Found", { status: 404 }),
-                notFoundCode: "stream_offline",
-                sleep: instantSleep,
-            }),
+            resolveHlsStreams(MASTER_URL, { notFoundCode: "stream_offline" }),
         ).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "stream_offline",
         });
 
-        await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => new Response("Service Unavailable", { status: 503 }),
-                sleep: instantSleep,
-            }),
-        ).rejects.toMatchObject({
+        stubFetch(() => new Response("Service Unavailable", { status: 503 }));
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "network_error",
         });
 
-        await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => new Response("#EXTM3U\n", { status: 200 }),
-                sleep: instantSleep,
-            }),
-        ).rejects.toEqual(
+        stubFetch(() => new Response("#EXTM3U\n", { status: 200 }));
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toEqual(
             new MediaEstimateError("no_formats", "No playlists found in master M3U8"),
         );
 
-        await expect(
-            resolveHlsStreams(MASTER_URL, {
-                fetch: async () => {
-                    const response = new Response("", { status: 200 });
-                    response.text = async () => {
-                        throw new TypeError("Body stream interrupted");
-                    };
-                    return response;
-                },
-                sleep: instantSleep,
-            }),
-        ).rejects.toMatchObject({
+        stubFetch(() => {
+            const response = new Response("", { status: 200 });
+            response.text = async () => {
+                throw new TypeError("Body stream interrupted");
+            };
+            return response;
+        });
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "network_error",
         });
@@ -155,7 +130,7 @@ describe("resolveHlsStreams", () => {
         const requestedRanges: string[] = [];
         const playlistFetches: string[] = [];
 
-        const mockFetch: FetchLike = async (input, init) => {
+        stubFetch((input, init) => {
             const url = input.toString();
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             if (url === "https://cdn.example.com/1080p.m3u8") {
@@ -181,13 +156,9 @@ describe("resolveHlsStreams", () => {
                 });
             }
             return new Response("Not found", { status: 404 });
-        };
-
-        const result = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const result = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(result).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 600_000 },
@@ -211,7 +182,7 @@ describe("resolveHlsStreams", () => {
         ]);
 
         const probedUrls: string[] = [];
-        const mockFetch: FetchLike = async (input) => {
+        stubFetch((input) => {
             const url = input.toString();
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             if (url.endsWith("720p.m3u8")) return new Response(playlist, { status: 200 });
@@ -221,13 +192,9 @@ describe("resolveHlsStreams", () => {
                 status: 206,
                 headers: { "content-range": `bytes 0-0/${bytes}` },
             });
-        };
-
-        const result = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const result = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(result).toEqual([{ kind: "live", resolution: 720, sizePerSecondBytes: 400_000 }]);
         expect(probedUrls).toHaveLength(10);
@@ -247,18 +214,14 @@ describe("resolveHlsStreams", () => {
         ]);
 
         const requestedUrls: string[] = [];
-        const mockFetch: FetchLike = async (input) => {
+        stubFetch((input) => {
             const url = input.toString();
             requestedUrls.push(url);
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             return new Response(adPlaylist, { status: 200 });
-        };
-
-        const result = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const result = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(result).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 600_000 },
@@ -275,7 +238,7 @@ describe("resolveHlsStreams", () => {
         const playlist1080 = buildMediaPlaylist(liveSegments("1080p", 4, 2));
         const playlist720 = buildMediaPlaylist(liveSegments("720p", 4, 2));
 
-        const mockFetch: FetchLike = async (input) => {
+        stubFetch((input) => {
             const url = input.toString();
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             if (url.endsWith("1080p.m3u8")) return new Response(playlist1080, { status: 200 });
@@ -290,13 +253,9 @@ describe("resolveHlsStreams", () => {
                 status: 200,
                 headers: { "content-length": "700000" },
             });
-        };
-
-        const result = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const result = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(result).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 1_000_000 },
@@ -311,7 +270,7 @@ describe("resolveHlsStreams", () => {
         ]);
         const playlist = buildMediaPlaylist(liveSegments("720p", 4, 2));
 
-        const mockFetch: FetchLike = async (input) => {
+        stubFetch((input) => {
             const url = input.toString();
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             if (url.endsWith("720p.m3u8")) return new Response(playlist, { status: 200 });
@@ -323,13 +282,9 @@ describe("resolveHlsStreams", () => {
                 });
             }
             return new Response("Not found", { status: 404 });
-        };
-
-        const result = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: mockFetch,
-            sleep: instantSleep,
         });
+
+        const result = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(result).toEqual([
             { kind: "live", resolution: 720, sizePerSecondBytes: 500_000 },
@@ -344,19 +299,15 @@ describe("resolveHlsStreams", () => {
         ]);
 
         const requestedUrls: string[] = [];
-        const forbiddenFetch: FetchLike = async (input) => {
+        stubFetch((input) => {
             const url = input.toString();
             requestedUrls.push(url);
             if (url === MASTER_URL) return new Response(master, { status: 200 });
             if (url.endsWith("1080p.m3u8")) return new Response("Forbidden", { status: 403 });
             return new Response("Not found", { status: 404 });
-        };
-
-        const forbiddenResult = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: forbiddenFetch,
-            sleep: instantSleep,
         });
+
+        const forbiddenResult = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(forbiddenResult).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },
@@ -364,14 +315,12 @@ describe("resolveHlsStreams", () => {
         ]);
         expect(requestedUrls.some((url) => url.endsWith(".ts"))).toBe(false);
 
-        const networkErrorResult = await resolveHlsStreams(MASTER_URL, {
-            sampleSegments: true,
-            fetch: async (input) => {
-                if (input.toString() === MASTER_URL) return new Response(master, { status: 200 });
-                throw new Error("Network failure");
-            },
-            sleep: instantSleep,
+        stubFetch((input) => {
+            if (input.toString() === MASTER_URL) return new Response(master, { status: 200 });
+            throw new Error("Network failure");
         });
+
+        const networkErrorResult = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
         expect(networkErrorResult).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },
@@ -430,17 +379,16 @@ describe("estimateGenericHls", () => {
             "#EXT-X-ENDLIST",
         ].join("\n");
 
+        stubFetch((input) => {
+            if (input.toString() === "https://cdn.example.com/videos/master.m3u8") {
+                return new Response(master, { status: 200 });
+            }
+            return new Response(vodVariant, { status: 200 });
+        });
+
         const result = await estimateGenericHls("https://cdn.example.com/videos/master.m3u8", {
             durationSeconds: 100,
             title: "Demo Stream",
-            sleep: instantSleep,
-            fetch: async (input) => {
-                const url = input.toString();
-                if (url === "https://cdn.example.com/videos/master.m3u8") {
-                    return new Response(master, { status: 200 });
-                }
-                return new Response(vodVariant, { status: 200 });
-            },
         });
 
         expect(result).toEqual({
@@ -483,20 +431,19 @@ describe("estimateGenericHls", () => {
         ].join("\n");
 
         const seenCredentials: Array<RequestCredentials | undefined> = [];
-        const vodEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8", {
-            sleep: instantSleep,
-            fetch: async (input, init) => {
-                seenCredentials.push(init?.credentials);
-                const url = input.toString();
-                if (url === "https://cdn.example.com/hls/master.m3u8") {
-                    return new Response(master, { status: 200 });
-                }
-                if (url === "https://cdn.example.com/hls/variants/720p.m3u8") {
-                    return new Response(vodVariant, { status: 200 });
-                }
-                return new Response("Not found", { status: 404 });
-            },
+        stubFetch((input, init) => {
+            seenCredentials.push(init?.credentials);
+            const url = input.toString();
+            if (url === "https://cdn.example.com/hls/master.m3u8") {
+                return new Response(master, { status: 200 });
+            }
+            if (url === "https://cdn.example.com/hls/variants/720p.m3u8") {
+                return new Response(vodVariant, { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
         });
+
+        const vodEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8");
 
         expect(seenCredentials).toEqual(["include", "include"]);
         expect(vodEstimate).toEqual({
@@ -522,16 +469,15 @@ describe("estimateGenericHls", () => {
             "seg1.ts",
         ].join("\n");
 
+        stubFetch((input) => {
+            if (input.toString() === "https://cdn.example.com/hls/master.m3u8") {
+                return new Response(master, { status: 200 });
+            }
+            return new Response(liveVariant, { status: 200 });
+        });
+
         const liveEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8", {
             durationSeconds: 300,
-            sleep: instantSleep,
-            fetch: async (input) => {
-                const url = input.toString();
-                if (url === "https://cdn.example.com/hls/master.m3u8") {
-                    return new Response(master, { status: 200 });
-                }
-                return new Response(liveVariant, { status: 200 });
-            },
         });
 
         expect(liveEstimate).toEqual({
@@ -550,18 +496,14 @@ describe("estimateGenericHls", () => {
             "#EXT-X-ENDLIST",
         ].join("\n");
 
+        stubFetch(() => new Response(mediaPlaylist, { status: 200 }));
         await expect(
-            estimateGenericHls("https://cdn.example.com/stream/index.m3u8", {
-                sleep: instantSleep,
-                fetch: async () => new Response(mediaPlaylist, { status: 200 }),
-            }),
+            estimateGenericHls("https://cdn.example.com/stream/index.m3u8"),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
 
+        stubFetch(() => new Response("#EXTM3U\n", { status: 200 }));
         await expect(
-            estimateGenericHls("https://cdn.example.com/empty.m3u8", {
-                sleep: instantSleep,
-                fetch: async () => new Response("#EXTM3U\n", { status: 200 }),
-            }),
+            estimateGenericHls("https://cdn.example.com/empty.m3u8"),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
     });
 });

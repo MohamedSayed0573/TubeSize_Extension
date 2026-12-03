@@ -7,10 +7,7 @@ import type {
     VodMediaFormat,
 } from "@app-types/platforms.types";
 import { fetchBoundedText, MediaEstimateError } from "@lib/mediaEstimateError";
-import type { FetchLike } from "@lib/utils";
 import * as cheerio from "cheerio";
-
-const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
 const ISO_DURATION_REGEX =
     /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;
@@ -18,8 +15,6 @@ const ISO_DURATION_REGEX =
 export type GenericDashOptions = {
     durationSeconds?: number;
     title?: string;
-    fetch?: FetchLike;
-    sleep?: (ms: number) => Promise<void>;
     timeoutMs?: number;
     maxManifestBytes?: number;
 };
@@ -183,10 +178,7 @@ export async function estimateGenericDash(
     url: string,
     options: GenericDashOptions = {},
 ): Promise<MediaEstimate> {
-    const fetchFn = options.fetch ?? defaultFetch;
     const { text: xml } = await fetchBoundedText(url, {
-        fetch: fetchFn,
-        sleep: options.sleep,
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxManifestBytes,

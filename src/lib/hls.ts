@@ -7,7 +7,7 @@ import {
     readResponseText,
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
-import { fetchAndRetry, type FetchLike } from "@lib/utils";
+import { fetchAndRetry } from "@lib/utils";
 import { Parser, type Manifest, type PlaylistItem } from "m3u8-parser";
 
 const SEGMENT_PROBE_TIMEOUT_MS = 5000;
@@ -17,11 +17,7 @@ const MIN_SAMPLED_DURATION_SECONDS = 4;
 interface ResolveHlsOptions {
     sampleSegments?: boolean;
     notFoundCode?: MediaEstimateErrorCode;
-    fetch?: FetchLike;
-    sleep?: (ms: number) => Promise<void>;
 }
-
-const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
 function parseM3u8(m3u8Text: string): Manifest {
     const parser = new Parser();
@@ -59,12 +55,8 @@ function mediaPlaylistUrlByHeight(playlists: PlaylistItem[]): Map<number, string
     return urls;
 }
 
-async function fetchMediaPlaylist(
-    url: string | URL,
-    fetchFn: FetchLike,
-    sleep?: (ms: number) => Promise<void>,
-): Promise<Manifest> {
-    const res = await fetchAndRetry(url, { cache: "no-store" }, undefined, sleep, fetchFn);
+async function fetchMediaPlaylist(url: string | URL): Promise<Manifest> {
+    const res = await fetchAndRetry(url, { cache: "no-store" });
     if (!res.success) {
         throw classifyFetchFailure(res, `Error fetching media playlist M3U8: ${res.error.message}`);
     }
@@ -76,15 +68,12 @@ function hasAdInterruption(manifest: Manifest): boolean {
     return liveSegments.length < MIN_LIVE_SEGMENTS;
 }
 
-async function probeSegments(
-    segments: Array<{ duration: number; url: string }>,
-    fetchFn: FetchLike,
-) {
+async function probeSegments(segments: Array<{ duration: number; url: string }>) {
     return Promise.allSettled(
         segments.map(async (segment) => {
             let res: Response | undefined;
             try {
-                res = await fetchFn(segment.url, {
+                res = await fetch(segment.url, {
                     headers: { Range: "bytes=0-0" },
                     signal: AbortSignal.timeout(SEGMENT_PROBE_TIMEOUT_MS),
                 });
@@ -109,10 +98,7 @@ async function probeSegments(
     );
 }
 
-async function sampleVariantBytesPerSecond(
-    manifest: Manifest,
-    fetchFn: FetchLike,
-): Promise<number> {
+async function sampleVariantBytesPerSecond(manifest: Manifest): Promise<number> {
     const liveSegments = manifest.segments
         .filter((segment) => segment.title === "live")
         .slice(0, CONFIG.NUMBER_OF_SEGMENTS_TO_CHECK)
@@ -121,7 +107,7 @@ async function sampleVariantBytesPerSecond(
             url: segment.uri,
         }));
 
-    const probed = await probeSegments(liveSegments, fetchFn);
+    const probed = await probeSegments(liveSegments);
 
     let totalBytes = 0;
     let totalDuration = 0;
@@ -148,11 +134,7 @@ function bandwidthFallbackForHeight(playlists: PlaylistItem[], height: number): 
     return bandwidth ? bandwidth / 8 : 0;
 }
 
-async function sampleHlsStreams(
-    playlists: PlaylistItem[],
-    fetchFn: FetchLike,
-    sleep?: (ms: number) => Promise<void>,
-): Promise<LiveMediaFormat[]> {
+async function sampleHlsStreams(playlists: PlaylistItem[]): Promise<LiveMediaFormat[]> {
     const mediaUrls = mediaPlaylistUrlByHeight(playlists);
     const firstEntry = mediaUrls.entries().next().value;
     if (!firstEntry) {
@@ -162,7 +144,7 @@ async function sampleHlsStreams(
     const [firstHeight, firstUrl] = firstEntry;
     let firstManifest: Manifest;
     try {
-        firstManifest = await fetchMediaPlaylist(firstUrl, fetchFn, sleep);
+        firstManifest = await fetchMediaPlaylist(firstUrl);
     } catch {
         return extractBandwidthStreams(playlists);
     }
@@ -174,10 +156,8 @@ async function sampleHlsStreams(
         [...mediaUrls].map(async ([height, url]): Promise<LiveMediaFormat> => {
             try {
                 const manifest =
-                    height === firstHeight
-                        ? firstManifest
-                        : await fetchMediaPlaylist(url, fetchFn, sleep);
-                const sampledRate = await sampleVariantBytesPerSecond(manifest, fetchFn);
+                    height === firstHeight ? firstManifest : await fetchMediaPlaylist(url);
+                const sampledRate = await sampleVariantBytesPerSecond(manifest);
 
                 return {
                     kind: "live",
@@ -204,8 +184,7 @@ export async function resolveHlsStreams(
     masterUrl: string | URL,
     options: ResolveHlsOptions = {},
 ): Promise<LiveMediaFormat[]> {
-    const fetchFn = options.fetch ?? defaultFetch;
-    const masterRes = await fetchAndRetry(masterUrl, {}, undefined, options.sleep, fetchFn);
+    const masterRes = await fetchAndRetry(masterUrl);
     if (!masterRes.success) {
         throw classifyFetchFailure(
             masterRes,
@@ -224,7 +203,7 @@ export async function resolveHlsStreams(
     }
 
     return options.sampleSegments
-        ? sampleHlsStreams(playlists, fetchFn, options.sleep)
+        ? sampleHlsStreams(playlists)
         : extractBandwidthStreams(playlists);
 }
 
@@ -243,8 +222,6 @@ export function toVodFormats(
 export type GenericHlsOptions = {
     durationSeconds?: number;
     title?: string;
-    fetch?: FetchLike;
-    sleep?: (ms: number) => Promise<void>;
     timeoutMs?: number;
     maxManifestBytes?: number;
 };
@@ -326,10 +303,7 @@ export async function estimateGenericHls(
     url: string,
     options: GenericHlsOptions = {},
 ): Promise<MediaEstimate> {
-    const fetchFn = options.fetch ?? defaultFetch;
     const { text: playlistText, url: fetchedPlaylistUrl } = await fetchBoundedText(url, {
-        fetch: fetchFn,
-        sleep: options.sleep,
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxManifestBytes,
@@ -360,8 +334,6 @@ export async function estimateGenericHls(
         try {
             const variantUrl = resolveRelativeUrl(firstVariantUri, fetchedPlaylistUrl);
             const { text: variantText } = await fetchBoundedText(variantUrl, {
-                fetch: fetchFn,
-                sleep: options.sleep,
                 init: { cache: "no-store", credentials: "include" },
                 timeoutMs: options.timeoutMs,
                 maxBytes: options.maxManifestBytes,

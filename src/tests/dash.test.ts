@@ -1,8 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import { estimateGenericDash } from "@lib/dash";
 
-const instantSleep = async () => {};
+import { stubFastTimeouts, stubFetch } from "./fetchStub";
+
+beforeEach(() => {
+    stubFastTimeouts();
+});
 
 describe("estimateGenericDash", () => {
     test("parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track", async () => {
@@ -22,13 +26,13 @@ describe("estimateGenericDash", () => {
 </MPD>`;
 
         let seenCredentials: RequestCredentials | undefined;
+        stubFetch((_input, init) => {
+            seenCredentials = init?.credentials;
+            return new Response(mpd, { status: 200 });
+        });
+
         const estimate = await estimateGenericDash("https://cdn.example.com/video/manifest.mpd", {
             title: "DASH Clip",
-            sleep: instantSleep,
-            fetch: async (_input, init) => {
-                seenCredentials = init?.credentials;
-                return new Response(mpd, { status: 200 });
-            },
         });
 
         expect(seenCredentials).toBe("include");
@@ -76,10 +80,8 @@ describe("estimateGenericDash", () => {
   </Period>
 </MPD>`;
 
-        const vodEstimate = await estimateGenericDash("https://cdn.example.com/period.mpd", {
-            sleep: instantSleep,
-            fetch: async () => new Response(periodVodMpd, { status: 200 }),
-        });
+        stubFetch(() => new Response(periodVodMpd, { status: 200 }));
+        const vodEstimate = await estimateGenericDash("https://cdn.example.com/period.mpd");
 
         expect(vodEstimate).toEqual({
             platform: "generic",
@@ -109,10 +111,9 @@ describe("estimateGenericDash", () => {
   </Period>
 </MPD>`;
 
+        stubFetch(() => new Response(liveMpd, { status: 200 }));
         const liveEstimate = await estimateGenericDash("https://cdn.example.com/live.mpd", {
             durationSeconds: 180,
-            sleep: instantSleep,
-            fetch: async () => new Response(liveMpd, { status: 200 }),
         });
 
         expect(liveEstimate).toEqual({
@@ -123,18 +124,15 @@ describe("estimateGenericDash", () => {
     });
 
     test("throws classified MediaEstimateError on invalid manifests or HTTP errors", async () => {
-        await expect(
-            estimateGenericDash("https://cdn.example.com/bad.mpd", {
-                sleep: instantSleep,
-                fetch: async () => new Response("<html />", { status: 200 }),
-            }),
-        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
+        stubFetch(() => new Response("<html />", { status: 200 }));
+        await expect(estimateGenericDash("https://cdn.example.com/bad.mpd")).rejects.toMatchObject({
+            name: "MediaEstimateError",
+            code: "no_formats",
+        });
 
+        stubFetch(() => new Response("Not found", { status: 404 }));
         await expect(
-            estimateGenericDash("https://cdn.example.com/missing.mpd", {
-                sleep: instantSleep,
-                fetch: async () => new Response("Not found", { status: 404 }),
-            }),
+            estimateGenericDash("https://cdn.example.com/missing.mpd"),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
     });
 });

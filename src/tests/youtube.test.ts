@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -13,24 +13,7 @@ import {
     type ytInitialPlayerResponse,
 } from "@lib/youtube";
 
-const cleanups: Array<() => void> = [];
-
-afterEach(() => {
-    while (cleanups.length > 0) cleanups.pop()?.();
-});
-
-function stubFetch(handler: (input: string | URL, init?: RequestInit) => Promise<Response>) {
-    const mockFetch: typeof fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) => {
-            const target = input instanceof Request ? input.url : input;
-            return handler(target, init);
-        },
-        { preconnect: globalThis.fetch.preconnect },
-    );
-    const spy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-    cleanups.push(() => spy.mockRestore());
-    return spy;
-}
+import { stubFetch } from "./fetchStub";
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8").trim();
@@ -405,7 +388,6 @@ describe("estimateYoutube", () => {
 
         const validWatchHtml = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
         const staleFetchSpy = stubFetch(async () => new Response(validWatchHtml, { status: 200 }));
-        staleFetchSpy.mockClear();
         const recovered = await extractYtInitialResponse(
             "I82j7AzMU80",
             wrapPlayer({

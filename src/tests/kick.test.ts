@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import { estimateKick } from "@lib/kick";
 import { getMediaCache } from "@lib/mediaCache";
 
-const originalFetch = globalThis.fetch;
-const originalSetTimeout = globalThis.setTimeout;
+import { stubFastTimeouts, stubFetch } from "./fetchStub";
 
 const MASTER_M3U8 = `#EXTM3U
 #EXT-X-VERSION:3
@@ -28,16 +27,7 @@ https://cdn.kick.example/seg-3.ts
 `;
 
 beforeEach(() => {
-    globalThis.setTimeout = ((
-        callback: (...args: unknown[]) => void,
-        _ms?: number,
-        ...args: unknown[]
-    ) => originalSetTimeout(callback, 0, ...args)) as unknown as typeof setTimeout;
-});
-
-afterEach(() => {
-    globalThis.fetch = originalFetch;
-    globalThis.setTimeout = originalSetTimeout;
+    stubFastTimeouts();
 });
 
 describe("estimateKick (live)", () => {
@@ -45,7 +35,7 @@ describe("estimateKick (live)", () => {
         let playbackMethod: string | undefined;
         let playbackBody: string | undefined;
 
-        const fetchMock = jest.fn(async (input: string | URL, init?: RequestInit) => {
+        stubFetch((input, init) => {
             const url = input.toString();
             if (url === "https://kick.com/xqc") {
                 return new Response(String.raw`<script>{\"vod_id\":\"stream-abc-123\"}</script>`, {
@@ -64,7 +54,6 @@ describe("estimateKick (live)", () => {
             }
             return new Response("Not found", { status: 404 });
         });
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
 
         const data = await estimateKick(
             {
@@ -96,7 +85,7 @@ describe("estimateKick (live)", () => {
     });
 
     test("extracts unescaped streamId and uses HLS segment sampling for popup requests", async () => {
-        const fetchMock = jest.fn(async (input: string | URL) => {
+        stubFetch((input) => {
             const url = input.toString();
             if (url === "https://kick.com/trainwreckstv") {
                 return new Response(`{"vod_id":"unescaped-id-99"}`, { status: 200 });
@@ -123,7 +112,6 @@ describe("estimateKick (live)", () => {
             }
             return new Response("Not found", { status: 404 });
         });
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
 
         const data = await estimateKick(
             {
@@ -146,11 +134,12 @@ describe("estimateKick (live)", () => {
     });
 
     test("classifies offline live channels when streamId is absent from channel HTML", async () => {
-        globalThis.fetch = jest.fn(async () => {
-            return new Response("<html><body>Offline channel</body></html>", {
-                status: 200,
-            });
-        }) as unknown as typeof fetch;
+        stubFetch(
+            () =>
+                new Response("<html><body>Offline channel</body></html>", {
+                    status: 200,
+                }),
+        );
 
         await expect(
             estimateKick(
@@ -171,13 +160,12 @@ describe("estimateKick (live)", () => {
     });
 
     test("classifies missing playback_url.live, 404 live playback, 403 restricted, and 5xx network errors", async () => {
-        globalThis.fetch = jest.fn(async (input: string | URL) => {
-            const url = input.toString();
-            if (url === "https://kick.com/broken") {
+        stubFetch((input) => {
+            if (input.toString() === "https://kick.com/broken") {
                 return new Response(`{"vod_id":"stream-1"}`, { status: 200 });
             }
             return Response.json({ playback_url: {} });
-        }) as unknown as typeof fetch;
+        });
 
         await expect(
             estimateKick(
@@ -196,13 +184,12 @@ describe("estimateKick (live)", () => {
             message: "Master M3U8 URL not found in playback response",
         });
 
-        globalThis.fetch = jest.fn(async (input: string | URL) => {
-            const url = input.toString();
-            if (url === "https://kick.com/broken") {
+        stubFetch((input) => {
+            if (input.toString() === "https://kick.com/broken") {
                 return new Response(`{"vod_id":"stream-1"}`, { status: 200 });
             }
             return new Response("Not Found", { status: 404 });
-        }) as unknown as typeof fetch;
+        });
 
         await expect(
             estimateKick(
@@ -221,7 +208,7 @@ describe("estimateKick (live)", () => {
         });
 
         const requestedUrls: string[] = [];
-        globalThis.fetch = jest.fn(async (input: string | URL) => {
+        stubFetch((input) => {
             const url = input.toString();
             requestedUrls.push(url);
             if (url === "https://kick.com/broken") {
@@ -231,7 +218,7 @@ describe("estimateKick (live)", () => {
                 return new Response("Forbidden", { status: 403 });
             }
             return new Response("Not found", { status: 404 });
-        }) as unknown as typeof fetch;
+        });
 
         await expect(
             estimateKick(
@@ -254,9 +241,7 @@ describe("estimateKick (live)", () => {
             "https://web.kick.com/api/v1/stream/stream-1/playback",
         ]);
 
-        globalThis.fetch = jest.fn(
-            async () => new Response("Service Unavailable", { status: 503 }),
-        ) as unknown as typeof fetch;
+        stubFetch(() => new Response("Service Unavailable", { status: 503 }));
 
         await expect(
             estimateKick(
@@ -274,13 +259,13 @@ describe("estimateKick (live)", () => {
             code: "network_error",
         });
 
-        globalThis.fetch = jest.fn(async () => {
+        stubFetch(() => {
             const response = new Response("", { status: 200 });
             response.text = async () => {
                 throw new TypeError("Body stream reset");
             };
             return response;
-        }) as unknown as typeof fetch;
+        });
 
         await expect(
             estimateKick(
@@ -305,7 +290,7 @@ describe("estimateKick (vod)", () => {
         const uuid = "12345678-1234-1234-1234-123456789abc";
         const fetchedUrls: string[] = [];
 
-        const fetchMock = jest.fn(async (input: string | URL) => {
+        const fetchSpy = stubFetch((input) => {
             const url = input.toString();
             fetchedUrls.push(url);
             if (url === `https://kick.com/api/v1/video/${uuid}`) {
@@ -319,7 +304,6 @@ describe("estimateKick (vod)", () => {
             }
             return new Response("Not found", { status: 404 });
         });
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
 
         const first = await estimateKick({
             kind: "media",
@@ -357,7 +341,7 @@ describe("estimateKick (vod)", () => {
         ]);
         expect(await getMediaCache("kick", uuid)).toEqual(first);
 
-        fetchMock.mockClear();
+        fetchSpy.mockClear();
         const second = await estimateKick({
             kind: "media",
             platform: "kick",
@@ -367,14 +351,14 @@ describe("estimateKick (vod)", () => {
         });
 
         expect(second).toEqual(first);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     test("resolves slug VODs via the v2 channel videos API", async () => {
         const slug = "c7093a5c-some-vod-title";
         const fetchedUrls: string[] = [];
 
-        const fetchMock = jest.fn(async (input: string | URL) => {
+        stubFetch((input) => {
             const url = input.toString();
             fetchedUrls.push(url);
             if (url === "https://kick.com/api/v2/channels/xqc/videos") {
@@ -396,7 +380,6 @@ describe("estimateKick (vod)", () => {
             }
             return new Response("Not found", { status: 404 });
         });
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
 
         const data = await estimateKick({
             kind: "media",
@@ -435,15 +418,15 @@ describe("estimateKick (vod)", () => {
     });
 
     test("classifies absent slug VODs, 404 UUID VODs, 403 restricted VODs, and network errors", async () => {
-        globalThis.fetch = jest.fn(async () => {
-            return Response.json([
+        stubFetch(() =>
+            Response.json([
                 {
                     slug: "different-vod",
                     source: "https://cdn.kick.example/other.m3u8",
                     duration: 120_000,
                 },
-            ]);
-        }) as unknown as typeof fetch;
+            ]),
+        );
 
         await expect(
             estimateKick({
@@ -460,9 +443,7 @@ describe("estimateKick (vod)", () => {
         });
 
         const uuid = "22222222-2222-3333-4444-555555555555";
-        globalThis.fetch = jest.fn(
-            async () => new Response("Not Found", { status: 404 }),
-        ) as unknown as typeof fetch;
+        stubFetch(() => new Response("Not Found", { status: 404 }));
         await expect(
             estimateKick({
                 kind: "media",
@@ -476,9 +457,7 @@ describe("estimateKick (vod)", () => {
             code: "unavailable",
         });
 
-        globalThis.fetch = jest.fn(
-            async () => new Response("Forbidden", { status: 403 }),
-        ) as unknown as typeof fetch;
+        stubFetch(() => new Response("Forbidden", { status: 403 }));
         await expect(
             estimateKick({
                 kind: "media",
@@ -492,9 +471,9 @@ describe("estimateKick (vod)", () => {
             code: "restricted_content",
         });
 
-        globalThis.fetch = jest.fn(async () => {
+        stubFetch(() => {
             throw new Error("Connection reset");
-        }) as unknown as typeof fetch;
+        });
         await expect(
             estimateKick({
                 kind: "media",
@@ -512,9 +491,7 @@ describe("estimateKick (vod)", () => {
     test("throws when UUID VOD metadata has missing source, null livestream, or non-positive duration", async () => {
         const uuid = "abcdefab-1234-5678-90ab-abcdefabcdef";
 
-        globalThis.fetch = jest.fn(async () =>
-            Response.json({ source: null, livestream: { duration: 10_000 } }),
-        ) as unknown as typeof fetch;
+        stubFetch(() => Response.json({ source: null, livestream: { duration: 10_000 } }));
         await expect(
             estimateKick({
                 kind: "media",
@@ -525,12 +502,12 @@ describe("estimateKick (vod)", () => {
             }),
         ).rejects.toThrow("Kick VOD source not found");
 
-        globalThis.fetch = jest.fn(async () =>
+        stubFetch(() =>
             Response.json({
                 source: "https://cdn.kick.example/vod-master.m3u8",
                 livestream: null,
             }),
-        ) as unknown as typeof fetch;
+        );
         await expect(
             estimateKick({
                 kind: "media",
@@ -541,7 +518,7 @@ describe("estimateKick (vod)", () => {
             }),
         ).rejects.toThrow("Kick VOD duration not found");
 
-        globalThis.fetch = jest.fn(async (input: string | URL) => {
+        stubFetch((input) => {
             if (input.toString().includes("/api/v1/video/")) {
                 return Response.json({
                     source: "https://cdn.kick.example/vod-master.m3u8",
@@ -549,7 +526,7 @@ describe("estimateKick (vod)", () => {
                 });
             }
             return new Response(MASTER_M3U8, { status: 200 });
-        }) as unknown as typeof fetch;
+        });
         await expect(
             estimateKick({
                 kind: "media",
@@ -564,7 +541,7 @@ describe("estimateKick (vod)", () => {
     test("throws when master M3U8 has no playlists", async () => {
         const uuid = "11111111-2222-3333-4444-555555555555";
 
-        globalThis.fetch = jest.fn(async (input: string | URL) => {
+        stubFetch((input) => {
             if (input.toString().includes("/api/v1/video/")) {
                 return Response.json({
                     source: "https://cdn.kick.example/empty.m3u8",
@@ -572,7 +549,7 @@ describe("estimateKick (vod)", () => {
                 });
             }
             return new Response("#EXTM3U\n", { status: 200 });
-        }) as unknown as typeof fetch;
+        });
 
         await expect(
             estimateKick({

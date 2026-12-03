@@ -14,6 +14,8 @@ import {
 } from "@/db";
 import { createUsageIngestion, isExtensionUrl } from "@/entrypoints/background/usageIngestion";
 
+import { stubFetch } from "./fetchStub";
+
 function origin(url: string) {
     const parsed = toOrigin(url);
     if (!parsed) throw new Error(`Invalid test origin: ${url}`);
@@ -191,16 +193,10 @@ describe("createUsageIngestion", () => {
             resolveMetadataDone = resolve;
         });
 
-        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-            Object.assign(
-                async () => {
-                    resolveMetadataDone();
-                    return new Response(kickHtml, { status: 200 });
-                },
-                { preconnect: globalThis.fetch.preconnect },
-            ),
-        );
-        cleanups.push(() => fetchSpy.mockRestore());
+        const fetchSpy = stubFetch(() => {
+            resolveMetadataDone();
+            return new Response(kickHtml, { status: 200 });
+        });
 
         const ingestion = createUsageIngestion({
             writeSiteUsage,

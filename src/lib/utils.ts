@@ -7,11 +7,7 @@ export function typedEntries<K extends string, V>(record: Readonly<Record<K, V>>
     return Object.entries(record) as Array<[K, V]>;
 }
 
-export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
-
 export type PageHtmlFetcher = (url: string) => Promise<string | undefined>;
-
-const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
 type FetchFailureKind = "http" | "aborted" | "timeout" | "network";
 
@@ -40,8 +36,6 @@ export async function fetchAndRetry(
     url: string | URL,
     options: FetchAndRetryOptions = {},
     maxRetries: number = CONFIG.DEFAULT_MAX_RETRIES,
-    sleep: (ms: number) => Promise<void> = delay,
-    fetchFn: FetchLike = defaultFetch,
 ): Promise<FetchResponse> {
     let lastError: Error | undefined;
     let lastKind: FetchFailureKind = "network";
@@ -55,7 +49,7 @@ export async function fetchAndRetry(
 
         try {
             // eslint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
-            const response = await fetchFn(url, requestOptions);
+            const response = await fetch(url, requestOptions);
             if (response.ok) return { success: true, response };
 
             if (response.status >= 400 && response.status < 500) {
@@ -91,7 +85,7 @@ export async function fetchAndRetry(
 
         if (maxRetries > attempt) {
             // eslint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
-            await sleep(Math.pow(2, attempt) * 1000);
+            await delay(Math.pow(2, attempt) * 1000);
         }
     }
 

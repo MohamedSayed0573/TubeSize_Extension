@@ -6,6 +6,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";
 import type { Window as HappyDomWindow } from "happy-dom";
 
+import { restoreFetchStubs } from "./fetchStub";
 import { DEFAULT_TEST_URL } from "./happyDom";
 
 function installI18nStubs() {
@@ -30,5 +31,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    restoreFetchStubs();
     cleanup();
 });

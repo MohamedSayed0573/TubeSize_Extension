@@ -7,6 +7,8 @@ import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
 
+import { stubFetch, stubFetchSequence } from "./fetchStub";
+
 const cleanups: Array<() => void> = [];
 
 afterEach(async () => {
@@ -22,25 +24,9 @@ function requireMedia(url: string) {
     return parsed;
 }
 
-function stubFetch(responses: Array<Response | Error>) {
-    const queue = [...responses];
-    const mockFetch: typeof fetch = Object.assign(
-        async () => {
-            const next = queue.shift();
-            if (next instanceof Error) throw next;
-            if (!next) throw new Error("Unexpected fetch call");
-            return next;
-        },
-        { preconnect: globalThis.fetch.preconnect },
-    );
-    const spy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-    cleanups.push(() => spy.mockRestore());
-    return spy;
-}
-
 describe("recordVideoMetadata", () => {
     test("records Kick VOD metadata from fetched OG tags without re-parsing the URL", async () => {
-        const fetchSpy = stubFetch([
+        const fetchSpy = stubFetchSequence([
             new Response(
                 `<html><head>
                     <meta property="og:title" content="xQc Live Stream" />
@@ -67,7 +53,7 @@ describe("recordVideoMetadata", () => {
     });
 
     test("falls back to Kick channel defaults when page fetch fails", async () => {
-        stubFetch([new Error("network failed")]);
+        stubFetchSequence([new Error("network failed")]);
 
         const liveUrl = "https://kick.com/xqc";
         await recordVideoMetadata(requireMedia(liveUrl), liveUrl);
@@ -85,7 +71,7 @@ describe("recordVideoMetadata", () => {
     });
 
     test("falls back to document title on Kick when og:title is missing and channelName on HTTP error", async () => {
-        stubFetch([
+        stubFetchSequence([
             new Response(`<html><head><title>  Kick Title Fallback  </title></head></html>`, {
                 status: 200,
             }),
@@ -118,7 +104,7 @@ describe("recordVideoMetadata", () => {
     });
 
     test("skips persisting Twitch metadata when page fetch returns a non-OK status", async () => {
-        stubFetch([new Response("Not found", { status: 404 })]);
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
 
         const liveUrl = "https://www.twitch.tv/missingchannel";
         await recordVideoMetadata(requireMedia(liveUrl), liveUrl);
@@ -147,7 +133,7 @@ describe("recordVideoMetadata", () => {
                 },
             ],
         });
-        stubFetch([
+        stubFetchSequence([
             new Response(`<script type="application/ld+json">${liveLdJson}</script>`, {
                 status: 200,
             }),
@@ -182,7 +168,7 @@ describe("recordVideoMetadata", () => {
     });
 
     test("skips fetching when metadata already exists in IndexedDB", async () => {
-        const fetchSpy = stubFetch([]);
+        const fetchSpy = stubFetchSequence([]);
 
         await addVideoMetadata({
             type: "youtube",
@@ -206,7 +192,7 @@ describe("recordVideoMetadata", () => {
                 "utf8",
             )
             .trim();
-        const fetchSpy = stubFetch([
+        const fetchSpy = stubFetchSequence([
             new Response(`<script>var ytInitialPlayerResponse = ${ytJson};</script>`, {
                 status: 200,
             }),
@@ -230,7 +216,7 @@ describe("recordVideoMetadata", () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        stubFetch([new Response("Not found", { status: 404 })]);
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
 
         const url = "https://www.youtube.com/watch?v=I82j7AzMU80";
         await recordVideoMetadata(requireMedia(url), url);
@@ -251,18 +237,13 @@ describe("recordVideoMetadata", () => {
         });
 
         const calls: string[] = [];
-        const mockFetch: typeof fetch = Object.assign(
-            (input: string | URL | Request) => {
-                const target = input instanceof Request ? input.url : input.toString();
-                calls.push(target);
-                if (target === "https://www.twitch.tv/shroud") return twitchPromise;
-                if (target === "https://kick.com/xqc") return kickPromise;
-                return Promise.reject(new Error(`Unexpected URL: ${target}`));
-            },
-            { preconnect: globalThis.fetch.preconnect },
-        );
-        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-        cleanups.push(() => fetchSpy.mockRestore());
+        stubFetch((input) => {
+            const target = input.toString();
+            calls.push(target);
+            if (target === "https://www.twitch.tv/shroud") return twitchPromise;
+            if (target === "https://kick.com/xqc") return kickPromise;
+            return Promise.reject(new Error(`Unexpected URL: ${target}`));
+        });
 
         const twitchUrl = "https://www.twitch.tv/shroud";
         const kickUrl = "https://kick.com/xqc";
@@ -323,7 +304,7 @@ describe("recordVideoMetadata", () => {
                 },
             ],
         });
-        const fetchSpy = stubFetch([
+        const fetchSpy = stubFetchSequence([
             new Error("temporary outage"),
             new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
                 status: 200,
@@ -358,26 +339,21 @@ describe("recordVideoMetadata", () => {
         });
 
         let attempt = 0;
-        const mockFetch: typeof fetch = Object.assign(
-            (_input: string | URL | Request, init?: RequestInit) => {
-                attempt += 1;
-                if (attempt === 1) {
-                    return new Promise<Response>((_resolve, reject) => {
-                        init?.signal?.addEventListener("abort", () => {
-                            reject(new DOMException("Aborted", "AbortError"));
-                        });
+        const fetchSpy = stubFetch((_input, init) => {
+            attempt += 1;
+            if (attempt === 1) {
+                return new Promise<Response>((_resolve, reject) => {
+                    init?.signal?.addEventListener("abort", () => {
+                        reject(new DOMException("Aborted", "AbortError"));
                     });
-                }
-                return Promise.resolve(
-                    new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
-                        status: 200,
-                    }),
-                );
-            },
-            { preconnect: globalThis.fetch.preconnect },
-        );
-        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-        cleanups.push(() => fetchSpy.mockRestore());
+                });
+            }
+            return Promise.resolve(
+                new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
+                    status: 200,
+                }),
+            );
+        });
 
         const liveUrl = "https://www.twitch.tv/shroud";
         const media = requireMedia(liveUrl);

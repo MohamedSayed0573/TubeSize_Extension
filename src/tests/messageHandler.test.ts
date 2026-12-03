@@ -18,6 +18,8 @@ import {
 import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
 import { sendBackgroundMessage } from "@/messaging";
 
+import { stubFetch } from "./fetchStub";
+
 const cleanups: Array<() => void> = [];
 let attached = false;
 let rootListener: Parameters<typeof fakeBrowser.runtime.onMessage.addListener>[0] | undefined;
@@ -60,19 +62,6 @@ function ensureMessageHandlersAttached() {
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8").trim();
-}
-
-function stubFetch(handler: (input: string | URL, init?: RequestInit) => Promise<Response>) {
-    const mockFetch: typeof fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) => {
-            const target = input instanceof Request ? input.url : input;
-            return handler(target, init);
-        },
-        { preconnect: globalThis.fetch.preconnect },
-    );
-    const spy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-    cleanups.push(() => spy.mockRestore());
-    return spy;
 }
 
 const TWITCH_MASTER_M3U8 = `#EXTM3U
