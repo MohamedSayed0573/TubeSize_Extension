@@ -1,5 +1,6 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
+import { DOWNLOADS_PERMISSION, hasDownloadsPermissionIn } from "@lib/downloadPermission";
 
 import { refreshUsageBadge } from "@/badge";
 import {
@@ -35,6 +36,23 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     readonly activeCount: number;
     readonly isPolling: boolean;
+    whenIdle(): Promise<void>;
+    dispose(): void;
+}
+
+export interface PermissionsApi {
+    contains: (permissions: chrome.permissions.Permissions) => Promise<boolean>;
+    onAdded: Pick<typeof chrome.permissions.onAdded, "addListener" | "removeListener">;
+    onRemoved: Pick<typeof chrome.permissions.onRemoved, "addListener" | "removeListener">;
+}
+
+export interface OptionalDownloadTrackerDeps extends DownloadTrackerDeps {
+    permissions?: PermissionsApi;
+}
+
+export interface OptionalDownloadTracker {
+    readonly isActive: boolean;
+    whenReady(): Promise<void>;
     whenIdle(): Promise<void>;
     dispose(): void;
 }
@@ -450,6 +468,93 @@ export function createDownloadTracker(
             downloads.onCreated.removeListener(onCreated);
             downloads.onChanged.removeListener(onChanged);
             downloads.onErased?.removeListener(onErased);
+        },
+    };
+}
+
+export function createOptionalDownloadTracker(
+    dedup: DownloadDedup,
+    deps: OptionalDownloadTrackerDeps = {},
+): OptionalDownloadTracker {
+    const permissions: PermissionsApi | undefined = deps.permissions ?? chrome.permissions;
+    const trackerDeps: DownloadTrackerDeps = {
+        downloads: deps.downloads,
+        pollIntervalMs: deps.pollIntervalMs,
+        loadCheckpoints: deps.loadCheckpoints,
+        commitProgress: deps.commitProgress,
+        refreshBadge: deps.refreshBadge,
+    };
+
+    let tracker: DownloadTracker | undefined;
+    let isDisposed = false;
+    let hasLiveEvent = false;
+
+    dedup.setActive(false);
+
+    function reconcile(granted: boolean) {
+        if (isDisposed) return;
+        if (granted) {
+            if (tracker) return;
+            const downloadsApi = trackerDeps.downloads ?? chrome.downloads;
+            if (!downloadsApi) return;
+            dedup.setActive(true);
+            tracker = createDownloadTracker(dedup, { ...trackerDeps, downloads: downloadsApi });
+            return;
+        }
+        if (tracker) {
+            tracker.dispose();
+            tracker = undefined;
+        }
+        dedup.setActive(false);
+    }
+
+    const onAdded = (perms: chrome.permissions.Permissions) => {
+        if (!hasDownloadsPermissionIn(perms)) return;
+        hasLiveEvent = true;
+        reconcile(true);
+    };
+
+    const onRemoved = (perms: chrome.permissions.Permissions) => {
+        if (!hasDownloadsPermissionIn(perms)) return;
+        hasLiveEvent = true;
+        reconcile(false);
+    };
+
+    permissions?.onAdded.addListener(onAdded);
+    permissions?.onRemoved.addListener(onRemoved);
+
+    const readyPromise: Promise<void> = permissions
+        ? (async () => {
+              try {
+                  const granted = await permissions.contains(DOWNLOADS_PERMISSION);
+                  if (!isDisposed && !hasLiveEvent) {
+                      reconcile(granted);
+                  }
+              } catch (err) {
+                  console.error("Failed to check optional downloads permission:", err);
+              }
+          })()
+        : Promise.resolve();
+
+    return {
+        get isActive() {
+            return tracker !== undefined;
+        },
+        whenReady() {
+            return readyPromise;
+        },
+        async whenIdle() {
+            await readyPromise;
+            await tracker?.whenIdle();
+        },
+        dispose() {
+            if (isDisposed) return;
+            isDisposed = true;
+            permissions?.onAdded.removeListener(onAdded);
+            permissions?.onRemoved.removeListener(onRemoved);
+            tracker?.dispose();
+            tracker = undefined;
+            dedup.setActive(false);
         },
     };
 }

@@ -10,9 +10,11 @@ export interface DownloadDedupOptions {
     now?: () => number;
     holdMs?: number;
     finishedTtlMs?: number;
+    initialActive?: boolean;
 }
 
 export interface DownloadDedup {
+    setActive(active: boolean): void;
     track(downloadId: number, urls: ReadonlyArray<string | undefined>): void;
     finish(downloadId: number, urls?: ReadonlyArray<string | undefined>): void;
     remove(downloadId: number): void;
@@ -71,6 +73,7 @@ export function createDownloadDedup(
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
     const held: HeldRequest[] = [];
+    let isActive = options.initialActive ?? true;
     let isDisposed = false;
 
     function pruneFinished(currentTime: number) {
@@ -102,8 +105,22 @@ export function createDownloadDedup(
         return false;
     }
 
+    function setActive(active: boolean) {
+        if (isDisposed || isActive === active) return;
+        isActive = active;
+        if (!active) {
+            activeDownloads.clear();
+            recentlyFinished.clear();
+            const released = held.splice(0, held.length);
+            for (const entry of released) {
+                clearTimeout(entry.timer);
+                onRelease(entry.tabUrl, entry.bytes);
+            }
+        }
+    }
+
     function track(downloadId: number, urls: ReadonlyArray<string | undefined>) {
-        if (isDisposed) return;
+        if (isDisposed || !isActive) return;
         const cleanUrls = collectUrls(urls);
         if (cleanUrls.length === 0) return;
 
@@ -152,7 +169,7 @@ export function createDownloadDedup(
         tabUrl: string,
         bytes: number,
     ): boolean {
-        if (isDisposed || !isCandidateType(details.type)) return false;
+        if (isDisposed || !isActive || !isCandidateType(details.type)) return false;
 
         if (matchActiveUrl(details.url)) return true;
 
@@ -184,6 +201,7 @@ export function createDownloadDedup(
     }
 
     return {
+        setActive,
         track,
         finish,
         remove,

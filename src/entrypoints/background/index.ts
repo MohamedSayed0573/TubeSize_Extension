@@ -2,7 +2,7 @@ import { defineBackground } from "wxt/utils/define-background";
 
 import { setupBadgeRollover } from "./badgeRollover";
 import { createDownloadDedup } from "./downloadDedup";
-import { createDownloadTracker } from "./downloadTracker";
+import { createOptionalDownloadTracker } from "./downloadTracker";
 import { setupInstallCleanup } from "./installCleanup";
 import { attachMessageHandler } from "./messageHandler";
 import { createTabMediaRegistry } from "./tabMediaRegistry";
@@ -12,14 +12,17 @@ import { setupTrackUsage } from "./usageTracker";
 export default defineBackground(() => {
     const usageIngestion = createUsageIngestion();
     const tabMediaRegistry = createTabMediaRegistry();
-    const downloadDedup = createDownloadDedup((tabUrl, bytes) => {
-        usageIngestion.bufferTabUsage(tabUrl, bytes);
-    });
+    const downloadDedup = createDownloadDedup(
+        (tabUrl, bytes) => {
+            usageIngestion.bufferTabUsage(tabUrl, bytes);
+        },
+        { initialActive: false },
+    );
 
     attachMessageHandler(usageIngestion, tabMediaRegistry);
 
     setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
-    createDownloadTracker(downloadDedup);
+    createOptionalDownloadTracker(downloadDedup);
 
     setupInstallCleanup();
 

@@ -105,12 +105,12 @@ export default defineConfig({
         permissions: [
             "activeTab",
             "alarms",
-            "downloads",
             "scripting",
             "storage",
             "webRequest",
             ...(browser === "firefox" ? [] : ["favicon"]), // `favicon` is Chromium-only; unknown to Firefox so omitted there.
         ],
+        optional_permissions: ["downloads"],
         commands: {
             _execute_action: {
                 suggested_key: {

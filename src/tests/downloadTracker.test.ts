@@ -18,7 +18,9 @@ import {
 import {
     type DownloadApi,
     type DownloadTrackerDeps,
+    type PermissionsApi,
     createDownloadTracker,
+    createOptionalDownloadTracker,
     resolveDownloadOrigin,
 } from "@/entrypoints/background/downloadTracker";
 import { createUsageIngestion } from "@/entrypoints/background/usageIngestion";
@@ -144,6 +146,65 @@ class FakeDownloadsController {
     emitErased(id: number) {
         this.items.delete(id);
         for (const cb of this.erasedListeners) cb(id);
+    }
+
+    get listenerCounts() {
+        return {
+            created: this.createdListeners.size,
+            changed: this.changedListeners.size,
+            erased: this.erasedListeners.size,
+        };
+    }
+}
+
+class FakePermissionsController {
+    granted: boolean;
+    containsGate: Promise<void> | undefined;
+    private readonly addedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+    private readonly removedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+
+    constructor(initialGranted = false) {
+        this.granted = initialGranted;
+    }
+
+    readonly api: PermissionsApi = {
+        contains: async (perms) => {
+            if (this.containsGate) await this.containsGate;
+            return Boolean(perms.permissions?.includes("downloads")) && this.granted;
+        },
+        onAdded: {
+            addListener: (cb) => {
+                this.addedListeners.add(cb);
+            },
+            removeListener: (cb) => {
+                this.addedListeners.delete(cb);
+            },
+        },
+        onRemoved: {
+            addListener: (cb) => {
+                this.removedListeners.add(cb);
+            },
+            removeListener: (cb) => {
+                this.removedListeners.delete(cb);
+            },
+        },
+    };
+
+    emitAdded(perms: chrome.permissions.Permissions) {
+        if (perms.permissions?.includes("downloads")) this.granted = true;
+        for (const cb of this.addedListeners) cb(perms);
+    }
+
+    emitRemoved(perms: chrome.permissions.Permissions) {
+        if (perms.permissions?.includes("downloads")) this.granted = false;
+        for (const cb of this.removedListeners) cb(perms);
+    }
+
+    get listenerCounts() {
+        return {
+            added: this.addedListeners.size,
+            removed: this.removedListeners.size,
+        };
     }
 }
 
@@ -1166,5 +1227,232 @@ describe("webRequest deduplication", () => {
             [origin("https://app.example.com")]: 15_000,
             [origin("https://news.example.com")]: 5_000,
         });
+    });
+});
+
+describe("createOptionalDownloadTracker", () => {
+    test("does not attach download listeners or hold webRequest candidates when downloads permission is not granted", async () => {
+        const downloads = new FakeDownloadsController();
+        const permissions = new FakePermissionsController(false);
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const dedup = createDownloadDedup(
+            (tabUrl, bytes) => {
+                ingestion.bufferTabUsage(tabUrl, bytes);
+            },
+            { initialActive: false, holdMs: 5_000 },
+        );
+        const optionalTracker = createOptionalDownloadTracker(dedup, {
+            downloads: downloads.api,
+            permissions: permissions.api,
+            pollIntervalMs: 25,
+        });
+        cleanups.push(() => {
+            optionalTracker.dispose();
+            dedup.dispose();
+        });
+
+        await optionalTracker.whenReady();
+
+        expect(optionalTracker.isActive).toBe(false);
+        expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
+        expect(permissions.listenerCounts).toEqual({ added: 1, removed: 1 });
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
+        await trackRequest(
+            ingestion,
+            makeWebRequestDetails({
+                tabId: tab.id,
+                type: "main_frame",
+                url: "https://example.com/page",
+                responseHeaders: [{ name: "Content-Length", value: "9000" }],
+            }),
+            dedup,
+        );
+        // Released immediately without waiting for the 5s holdMs timer.
+        await ingestion.flush();
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://example.com")]: 9_000,
+        });
+    });
+
+    test("starts tracking immediately when downloads permission is already granted at startup", async () => {
+        const downloads = new FakeDownloadsController();
+        const permissions = new FakePermissionsController(true);
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const dedup = createDownloadDedup(
+            (tabUrl, bytes) => {
+                ingestion.bufferTabUsage(tabUrl, bytes);
+            },
+            { initialActive: false, holdMs: 40 },
+        );
+        const optionalTracker = createOptionalDownloadTracker(dedup, {
+            downloads: downloads.api,
+            permissions: permissions.api,
+            pollIntervalMs: 25,
+        });
+        cleanups.push(() => {
+            optionalTracker.dispose();
+            dedup.dispose();
+        });
+
+        await optionalTracker.whenIdle();
+
+        expect(optionalTracker.isActive).toBe(true);
+        expect(downloads.listenerCounts).toEqual({ created: 1, changed: 1, erased: 1 });
+
+        downloads.emitCreated(
+            makeDownloadItem({
+                id: 30,
+                url: "https://files.example.com/startup.zip",
+                finalUrl: "https://files.example.com/startup.zip",
+                bytesReceived: 16_000,
+                state: "complete",
+            }),
+        );
+        await optionalTracker.whenIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 16_000,
+        });
+    });
+
+    test("reacts to permissions.onAdded, ignores unrelated permissions, revokes cleanly on onRemoved, releases held requests, and re-enables", async () => {
+        const downloads = new FakeDownloadsController();
+        const permissions = new FakePermissionsController(false);
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const dedup = createDownloadDedup(
+            (tabUrl, bytes) => {
+                ingestion.bufferTabUsage(tabUrl, bytes);
+            },
+            { initialActive: false, holdMs: 5_000 },
+        );
+        const optionalTracker = createOptionalDownloadTracker(dedup, {
+            downloads: downloads.api,
+            permissions: permissions.api,
+            pollIntervalMs: 25,
+        });
+        cleanups.push(() => {
+            optionalTracker.dispose();
+            dedup.dispose();
+        });
+
+        await optionalTracker.whenReady();
+        expect(optionalTracker.isActive).toBe(false);
+
+        // Unrelated permission does not activate tracking.
+        permissions.emitAdded({ permissions: ["notifications"] });
+        expect(optionalTracker.isActive).toBe(false);
+        expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
+
+        // Granting downloads activates tracker and dedup.
+        permissions.emitAdded({ permissions: ["downloads"] });
+        await optionalTracker.whenIdle();
+        expect(optionalTracker.isActive).toBe(true);
+        expect(downloads.listenerCounts).toEqual({ created: 1, changed: 1, erased: 1 });
+
+        // Hold a normal navigation in dedup (5s holdMs), then revoke permission -> must release immediately.
+        const tab = await fakeBrowser.tabs.create({ url: "https://news.example.com/article" });
+        await trackRequest(
+            ingestion,
+            makeWebRequestDetails({
+                tabId: tab.id,
+                type: "main_frame",
+                url: "https://news.example.com/article",
+                responseHeaders: [{ name: "Content-Length", value: "11000" }],
+            }),
+            dedup,
+        );
+        await ingestion.flush();
+        expect(await getAllSiteUsage()).toEqual([]);
+
+        // Revoke permission -> disposes tracker, removes download listeners, and releases held request.
+        permissions.emitRemoved({ permissions: ["downloads"] });
+        expect(optionalTracker.isActive).toBe(false);
+        expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
+
+        await ingestion.flush();
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://news.example.com")]: 11_000,
+        });
+
+        // Re-enabling works cleanly.
+        permissions.emitAdded({ permissions: ["downloads"] });
+        await optionalTracker.whenIdle();
+        expect(optionalTracker.isActive).toBe(true);
+
+        downloads.emitCreated(
+            makeDownloadItem({
+                id: 31,
+                url: "https://files.example.com/reenabled.zip",
+                finalUrl: "https://files.example.com/reenabled.zip",
+                bytesReceived: 24_000,
+                state: "complete",
+            }),
+        );
+        await optionalTracker.whenIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://news.example.com")]: 11_000,
+            [origin("https://files.example.com")]: 24_000,
+        });
+    });
+
+    test("honors live onRemoved event that fires before initial contains() resolves", async () => {
+        const downloads = new FakeDownloadsController();
+        const permissions = new FakePermissionsController(true);
+        let releaseContains!: () => void;
+        permissions.containsGate = new Promise<void>((resolve) => {
+            releaseContains = resolve;
+        });
+
+        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const dedup = createDownloadDedup(
+            (tabUrl, bytes) => {
+                ingestion.bufferTabUsage(tabUrl, bytes);
+            },
+            { initialActive: false },
+        );
+        const optionalTracker = createOptionalDownloadTracker(dedup, {
+            downloads: downloads.api,
+            permissions: permissions.api,
+            pollIntervalMs: 25,
+        });
+        cleanups.push(() => {
+            optionalTracker.dispose();
+            dedup.dispose();
+        });
+
+        // Live revoke fires before initial contains() finishes.
+        permissions.emitRemoved({ permissions: ["downloads"] });
+        permissions.containsGate = undefined;
+        releaseContains();
+        await optionalTracker.whenReady();
+
+        expect(optionalTracker.isActive).toBe(false);
+        expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
+    });
+
+    test("dispose cleans up permission listeners and active tracker", async () => {
+        const downloads = new FakeDownloadsController();
+        const permissions = new FakePermissionsController(true);
+        const dedup = createDownloadDedup(() => {}, { initialActive: false });
+        const optionalTracker = createOptionalDownloadTracker(dedup, {
+            downloads: downloads.api,
+            permissions: permissions.api,
+            pollIntervalMs: 25,
+        });
+        cleanups.push(() => {
+            dedup.dispose();
+        });
+
+        await optionalTracker.whenIdle();
+        expect(optionalTracker.isActive).toBe(true);
+        expect(permissions.listenerCounts).toEqual({ added: 1, removed: 1 });
+        expect(downloads.listenerCounts).toEqual({ created: 1, changed: 1, erased: 1 });
+
+        optionalTracker.dispose();
+        expect(optionalTracker.isActive).toBe(false);
+        expect(permissions.listenerCounts).toEqual({ added: 0, removed: 0 });
+        expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
     });
 });
