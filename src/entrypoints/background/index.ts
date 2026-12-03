@@ -33,12 +33,13 @@ export default defineBackground(() => {
             return () => {
                 tracker.dispose();
                 downloadDedup.setActive(false);
-                return tracker.whenIdle();
             };
         },
-        onInactive: () => {
+        onPermissionAbsent: () => {
             downloadDedup.setActive(false);
-            return clearDownloadCheckpoints();
+            void clearDownloadCheckpoints().catch((err) => {
+                console.error("Failed to clear download checkpoints:", err);
+            });
         },
     });
 

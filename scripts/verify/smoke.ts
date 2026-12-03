@@ -54,7 +54,7 @@ interface QualityMenuAudit {
 }
 
 const EXPECTED_USAGE_BYTES = 570_000;
-const USAGE_FLUSH_SETTLE_MS = 3_500;
+export const USAGE_FLUSH_SETTLE_MS = 3_500;
 
 export async function pollUntil<T>(
     fn: () => Promise<T>,
@@ -288,8 +288,6 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 );
             }
 
-            // Optional downloads permission is not granted on a fresh install: file and blob
-            // downloads must complete cleanly without errors or added bytes.
             const [fileDownload] = await Promise.all([
                 mainPage.waitForEvent("download", { timeout: 5_000 }),
                 mainPage.locator("#btn-download").click(),
@@ -323,8 +321,7 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 undefined,
                 { timeout: 5_000 },
             );
-            // Wait past usageIngestion's 3s auto-flush interval so any leaked download bytes surface here.
-            await Bun.sleep(3_500);
+            await Bun.sleep(USAGE_FLUSH_SETTLE_MS);
 
             const dbAfterDownloads = await inspectDb(serviceWorker);
             if (dbAfterDownloads.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {

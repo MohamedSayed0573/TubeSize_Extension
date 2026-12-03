@@ -56,10 +56,10 @@ class FakePermissionsController {
 }
 
 describe("gateByOptionalPermission", () => {
-    test("runs onInactive and does not mount when permission is not granted at startup", async () => {
+    test("runs onPermissionAbsent and does not mount when permission is not granted at startup", async () => {
         const permissions = new FakePermissionsController(false);
         let mounts = 0;
-        let inactiveCalls = 0;
+        let absentCalls = 0;
 
         const gate = gateByOptionalPermission(
             "downloads",
@@ -68,8 +68,8 @@ describe("gateByOptionalPermission", () => {
                     mounts += 1;
                     return () => {};
                 },
-                onInactive: () => {
-                    inactiveCalls += 1;
+                onPermissionAbsent: () => {
+                    absentCalls += 1;
                 },
             },
             permissions.api,
@@ -79,18 +79,18 @@ describe("gateByOptionalPermission", () => {
 
         expect(gate.isActive).toBe(false);
         expect(mounts).toBe(0);
-        expect(inactiveCalls).toBe(1);
+        expect(absentCalls).toBe(1);
         expect(permissions.listenerCounts).toEqual({ added: 1, removed: 1 });
 
         gate.dispose();
         expect(permissions.listenerCounts).toEqual({ added: 0, removed: 0 });
     });
 
-    test("mounts immediately when granted at startup without invoking onInactive, and skips onInactive on dispose", async () => {
+    test("mounts immediately when granted at startup without invoking onPermissionAbsent, and skips onPermissionAbsent on dispose", async () => {
         const permissions = new FakePermissionsController(true);
         let mounts = 0;
         let teardowns = 0;
-        let inactiveCalls = 0;
+        let absentCalls = 0;
 
         const gate = gateByOptionalPermission(
             "downloads",
@@ -101,8 +101,8 @@ describe("gateByOptionalPermission", () => {
                         teardowns += 1;
                     };
                 },
-                onInactive: () => {
-                    inactiveCalls += 1;
+                onPermissionAbsent: () => {
+                    absentCalls += 1;
                 },
             },
             permissions.api,
@@ -113,12 +113,12 @@ describe("gateByOptionalPermission", () => {
         expect(gate.isActive).toBe(true);
         expect(mounts).toBe(1);
         expect(teardowns).toBe(0);
-        expect(inactiveCalls).toBe(0);
+        expect(absentCalls).toBe(0);
 
         gate.dispose();
         expect(gate.isActive).toBe(false);
         expect(teardowns).toBe(1);
-        expect(inactiveCalls).toBe(0);
+        expect(absentCalls).toBe(0);
         expect(permissions.listenerCounts).toEqual({ added: 0, removed: 0 });
     });
 
@@ -130,7 +130,7 @@ describe("gateByOptionalPermission", () => {
         });
 
         let mounts = 0;
-        let inactiveCalls = 0;
+        let absentCalls = 0;
         const gate = gateByOptionalPermission(
             "downloads",
             {
@@ -138,8 +138,8 @@ describe("gateByOptionalPermission", () => {
                     mounts += 1;
                     return () => {};
                 },
-                onInactive: () => {
-                    inactiveCalls += 1;
+                onPermissionAbsent: () => {
+                    absentCalls += 1;
                 },
             },
             permissions.api,
@@ -152,7 +152,7 @@ describe("gateByOptionalPermission", () => {
 
         expect(gate.isActive).toBe(false);
         expect(mounts).toBe(0);
-        expect(inactiveCalls).toBe(1);
+        expect(absentCalls).toBe(1);
 
         permissions.emitAdded({ permissions: ["notifications"] });
         expect(gate.isActive).toBe(false);
@@ -166,92 +166,19 @@ describe("gateByOptionalPermission", () => {
         gate.dispose();
     });
 
-    test("serializes async teardown and onInactive before mounting a replacement on rapid revoke and re-grant", async () => {
-        const permissions = new FakePermissionsController(true);
-        const events: string[] = [];
-        let releaseTeardown!: () => void;
-        let releaseInactive!: () => void;
-
-        const gate = gateByOptionalPermission(
-            "downloads",
-            {
-                mount: () => {
-                    const instance = events.filter((e) => e.startsWith("mount")).length + 1;
-                    events.push(`mount-${instance}`);
-                    return () => {
-                        events.push(`teardown-start-${instance}`);
-                        if (instance === 1) {
-                            return new Promise<void>((resolve) => {
-                                releaseTeardown = () => {
-                                    events.push(`teardown-end-${instance}`);
-                                    resolve();
-                                };
-                            });
-                        }
-                        events.push(`teardown-end-${instance}`);
-                    };
-                },
-                onInactive: () => {
-                    events.push("inactive-start");
-                    return new Promise<void>((resolve) => {
-                        releaseInactive = () => {
-                            events.push("inactive-end");
-                            resolve();
-                        };
-                    });
-                },
-            },
-            permissions.api,
-        );
-
-        await gate.whenReady();
-        expect(gate.isActive).toBe(true);
-        expect(events).toEqual(["mount-1"]);
-
-        permissions.emitRemoved({ permissions: ["downloads"] });
-        expect(gate.isActive).toBe(false);
-        expect(events).toEqual(["mount-1", "teardown-start-1"]);
-
-        // Re-grant while teardown is still pending must wait until teardown + onInactive finish.
-        permissions.emitAdded({ permissions: ["downloads"] });
-        expect(gate.isActive).toBe(false);
-        expect(events).toEqual(["mount-1", "teardown-start-1"]);
-
-        releaseTeardown();
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(gate.isActive).toBe(false);
-        expect(events).toEqual(["mount-1", "teardown-start-1", "teardown-end-1", "inactive-start"]);
-
-        releaseInactive();
-        await gate.whenIdle();
-
-        expect(gate.isActive).toBe(true);
-        expect(events).toEqual([
-            "mount-1",
-            "teardown-start-1",
-            "teardown-end-1",
-            "inactive-start",
-            "inactive-end",
-            "mount-2",
-        ]);
-
-        gate.dispose();
-    });
-
-    test("calls onInactive when permissions.contains rejects", async () => {
+    test("calls onPermissionAbsent when permissions.contains rejects", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         try {
             const permissions = new FakePermissionsController(true);
             permissions.containsError = new Error("permissions ipc error");
-            let inactiveCalls = 0;
+            let absentCalls = 0;
 
             const gate = gateByOptionalPermission(
                 "downloads",
                 {
                     mount: () => () => {},
-                    onInactive: () => {
-                        inactiveCalls += 1;
+                    onPermissionAbsent: () => {
+                        absentCalls += 1;
                     },
                 },
                 permissions.api,
@@ -260,7 +187,7 @@ describe("gateByOptionalPermission", () => {
             await gate.whenReady();
 
             expect(gate.isActive).toBe(false);
-            expect(inactiveCalls).toBe(1);
+            expect(absentCalls).toBe(1);
             gate.dispose();
         } finally {
             consoleErrorSpy.mockRestore();

@@ -290,7 +290,6 @@ describe("settings and popup switches", () => {
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
 
-        // Denied permission prompt keeps switch unchecked.
         nextRequestResult = false;
         await user.click(label);
         await waitFor(() => {
@@ -299,7 +298,6 @@ describe("settings and popup switches", () => {
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
 
-        // Granted permission prompt enables switch.
         nextRequestResult = true;
         await user.click(label);
         await waitFor(() => {
@@ -311,7 +309,6 @@ describe("settings and popup switches", () => {
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
 
-        // Toggling off removes permission.
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
@@ -319,7 +316,6 @@ describe("settings and popup switches", () => {
             expect(switchEl.getAttribute("aria-checked")).toBe("false");
         });
 
-        // External onAdded / onRemoved events update switch state.
         granted = true;
         for (const cb of addedListeners) cb({ permissions: ["downloads"] });
         await waitFor(() => {

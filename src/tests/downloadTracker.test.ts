@@ -1255,6 +1255,8 @@ function createGatedDownloadHarness(options: {
     );
 
     let activeTracker: DownloadTracker | undefined;
+    let lastTrackerIdle: Promise<void> = Promise.resolve();
+    let lastClearCheckpoints: Promise<void> = Promise.resolve();
     const gate = gateByOptionalPermission(
         "downloads",
         {
@@ -1268,13 +1270,13 @@ function createGatedDownloadHarness(options: {
                 return () => {
                     tracker.dispose();
                     if (activeTracker === tracker) activeTracker = undefined;
+                    lastTrackerIdle = tracker.whenIdle();
                     dedup.setActive(false);
-                    return tracker.whenIdle();
                 };
             },
-            onInactive: () => {
+            onPermissionAbsent: () => {
                 dedup.setActive(false);
-                return clearDownloadCheckpoints();
+                lastClearCheckpoints = clearDownloadCheckpoints();
             },
         },
         permissions.api,
@@ -1292,7 +1294,9 @@ function createGatedDownloadHarness(options: {
         dedup,
         gate,
         whenIdle: async () => {
-            await gate.whenIdle();
+            await gate.whenReady();
+            await lastTrackerIdle;
+            await lastClearCheckpoints;
             await activeTracker?.whenIdle();
         },
     };
@@ -1323,7 +1327,6 @@ describe("permission-gated download tracking", () => {
             }),
             dedup,
         );
-        // Still held while permissions.contains() is pending.
         await ingestion.flush();
         expect(await getAllSiteUsage()).toEqual([]);
 
@@ -1333,13 +1336,11 @@ describe("permission-gated download tracking", () => {
 
         expect(gate.isActive).toBe(false);
         expect(downloads.listenerCounts).toEqual({ created: 0, changed: 0, erased: 0 });
-        // Released immediately by onInactive without waiting for 5s holdMs.
         await ingestion.flush();
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://example.com")]: 9_000,
         });
 
-        // Subsequent requests bypass dedup immediately while permission is absent.
         await trackRequest(
             ingestion,
             makeWebRequestDetails({
@@ -1437,7 +1438,6 @@ describe("permission-gated download tracking", () => {
             { id: 40, startTime: DEFAULT_TIME_ISO, bytesReceived: 10_000 },
         ]);
 
-        // Hold a normal navigation in dedup, then revoke permission -> must release immediately and wipe checkpoints.
         const tab = await fakeBrowser.tabs.create({ url: "https://news.example.com/article" });
         await trackRequest(
             ingestion,
@@ -1462,13 +1462,11 @@ describe("permission-gated download tracking", () => {
             [origin("https://news.example.com")]: 11_000,
         });
 
-        // Download progresses from 10 KB to 60 KB while disabled, then reaches 100 KB after re-enabling.
         downloads.updateItem(40, { bytesReceived: 60_000, state: "in_progress" });
         permissions.emitAdded({ permissions: ["downloads"] });
         await whenIdle();
         expect(gate.isActive).toBe(true);
 
-        // Only new bytes after re-enabling (60 KB -> 100 KB = 40 KB) should be counted, not the disabled 50 KB.
         downloads.updateItem(40, { bytesReceived: 100_000, state: "complete" });
         downloads.emitChanged({
             id: 40,
@@ -1482,7 +1480,7 @@ describe("permission-gated download tracking", () => {
         });
     });
 
-    test("waits for an in-flight tracker search and checkpoint reset before mounting a replacement on rapid revoke and re-enable", async () => {
+    test("disposing while a downloads.search is in flight skips stale commits on revoke and baselines cleanly on re-enable", async () => {
         const downloads = new FakeDownloadsController();
         const { permissions, gate, whenIdle } = createGatedDownloadHarness({
             initialGranted: true,
@@ -1507,28 +1505,27 @@ describe("permission-gated download tracking", () => {
             releaseSearch = resolve;
         });
 
-        // Trigger an in-flight downloads.search on tracker #1.
         downloads.updateItem(50, { bytesReceived: 40_000, state: "in_progress" });
         downloads.emitChanged({
             id: 50,
             state: { previous: "in_progress", current: "in_progress" },
         });
 
-        // Revoke and immediately re-enable while tracker #1's search is still blocked.
         permissions.emitRemoved({ permissions: ["downloads"] });
-        permissions.emitAdded({ permissions: ["downloads"] });
         expect(gate.isActive).toBe(false);
 
         downloads.searchGate = undefined;
         releaseSearch();
         await whenIdle();
 
-        expect(gate.isActive).toBe(true);
-        // Tracker #1 was disposed before committing its search result, checkpoints were cleared,
-        // and tracker #2 baselined the in-progress download at 40 KB without adding stale delta.
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 10_000,
         });
+        expect(await getDownloadCheckpoints()).toEqual([]);
+
+        permissions.emitAdded({ permissions: ["downloads"] });
+        await whenIdle();
+        expect(gate.isActive).toBe(true);
         expect(await getDownloadCheckpoints()).toEqual([
             { id: 50, startTime: DEFAULT_TIME_ISO, bytesReceived: 40_000 },
         ]);

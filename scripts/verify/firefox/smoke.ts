@@ -8,7 +8,7 @@ import {
     resolveFixtureTarget,
     upgradeFixtureWebSocket,
 } from "../fixtures";
-import { pollUntil, type SmokeReport, type SmokeStepResult } from "../smoke";
+import { pollUntil, type SmokeReport, type SmokeStepResult, USAGE_FLUSH_SETTLE_MS } from "../smoke";
 import {
     clearFirefoxDbAndBadge,
     type FirefoxExtensionSession,
@@ -216,8 +216,7 @@ export async function runFirefoxSmoke(opts: {
                 undefined,
                 { timeout: 5_000 },
             );
-            // Wait past usageIngestion's 3s auto-flush interval so any leaked download bytes surface here.
-            await Bun.sleep(3_500);
+            await Bun.sleep(USAGE_FLUSH_SETTLE_MS);
             const snap2 = await readFirefoxDbAndBadge(session);
             if (snap2.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {
                 throw new Error(
