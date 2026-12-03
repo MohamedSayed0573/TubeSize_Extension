@@ -42,8 +42,14 @@ export default function CustomDateRangePicker({
     const fromKey = toDateKey(fromInput);
     const toKey = toDateKey(toInput);
     const isInverted = Boolean(fromKey && toKey && fromKey > toKey);
-    const dayCount = fromKey && toKey && !isInverted ? countDaysInclusive(fromKey, toKey) : 0;
-    const canApply = Boolean(fromKey && toKey && !isInverted);
+    const isFuture = Boolean((fromKey && fromKey > today) || (toKey && toKey > today));
+    const canApply = Boolean(fromKey && toKey && !isInverted && !isFuture);
+    const dayCount = canApply && fromKey && toKey ? countDaysInclusive(fromKey, toKey) : 0;
+    const validationError = isInverted
+        ? t("dashboard_invalidDateRange")
+        : isFuture
+          ? t("dashboard_futureDateRange")
+          : undefined;
 
     const presets: Array<{ label: string; from: DateKey; to: DateKey }> = [
         {
@@ -77,7 +83,7 @@ export default function CustomDateRangePicker({
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!fromKey || !toKey || fromKey > toKey) return;
+        if (!fromKey || !toKey || fromKey > toKey || fromKey > today || toKey > today) return;
         navigateToRange(fromKey, toKey);
     }
 
@@ -156,9 +162,9 @@ export default function CustomDateRangePicker({
                         </div>
                     </div>
 
-                    {isInverted && (
+                    {validationError && (
                         <p role="alert" className="text-xs font-medium text-rose-400">
-                            {t("dashboard_invalidDateRange")}
+                            {validationError}
                         </p>
                     )}
 

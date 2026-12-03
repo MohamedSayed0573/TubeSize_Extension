@@ -467,6 +467,10 @@
         "message": "Start date must be on or before end date",
         "description": "Validation error shown when the selected start date is after the end date"
     },
+    "dashboard_futureDateRange": {
+        "message": "Dates cannot be in the future",
+        "description": "Validation error shown when a selected date is later than today"
+    },
     "dashboard_dataUsagePerDay": {
         "message": "Data Usage per Day",
         "description": "Chart title per day"

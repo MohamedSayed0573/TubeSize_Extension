@@ -178,6 +178,11 @@ describe("CustomDateRangePicker", () => {
         );
         expect(applyBtn.disabled).toBe(true);
 
+        await user.clear(toInput);
+        await user.type(toInput, "2026-05-26");
+        expect(screen.getByRole("alert").textContent).toBe("Dates cannot be in the future");
+        expect(applyBtn.disabled).toBe(true);
+
         await user.clear(fromInput);
         await user.type(fromInput, "2026-05-12");
         await user.clear(toInput);

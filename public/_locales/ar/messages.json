@@ -467,6 +467,10 @@
         "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له",
         "description": "Validation error shown when the selected start date is after the end date"
     },
+    "dashboard_futureDateRange": {
+        "message": "لا يمكن اختيار تواريخ في المستقبل",
+        "description": "Validation error shown when a selected date is later than today"
+    },
     "dashboard_dataUsagePerDay": {
         "message": "الاستهلاك اليومي",
         "description": "Chart title per day"
