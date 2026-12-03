@@ -58,7 +58,7 @@ bun run verify smoke [--browser chrome|firefox] [--build] [--timeout <ms>] [--js
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
-5. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video idle prompt switching to a playing clip.
+5. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher + playing-clip ranking.
 6. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
 7. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
 
@@ -124,7 +124,8 @@ bun run verify screenshot .verify-evidence/<name>.png         # Capture 2x PNG p
 ### Stable Handles in This Repo
 
 - Popup header actions: `button "Settings"`, `button "Dashboard"`
-- Popup multi-video idle prompt: `[data-popup-state="multiple-idle"]` (`Multiple videos detected` / Arabic: `تم اكتشاف عدة فيديوهات`)
+- Popup multi-video switcher: `[data-popup-switcher]` (`button "Previous video"`, `button "Next video"`, Arabic: `الفيديو السابق` / `الفيديو التالي`)
+- Popup no-video empty state: `[data-popup-state="no-video"]` (`No video found` / Arabic: `لم يتم العثور على فيديو`)
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)

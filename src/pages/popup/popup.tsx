@@ -1,21 +1,16 @@
 import Spinner from "@components/spinner";
-import { useDetectedVideo } from "@hooks/useDetectedVideo";
+import { usePopupTarget } from "@hooks/usePopupTarget";
 import useSettings from "@hooks/useSettings";
-import useTab from "@hooks/useTab";
-import { parsePlatformUrl } from "@lib/platformUrl";
 import Header from "@pages/popup/header";
-import UnsupportedPage from "@pages/popup/unsupportedPage";
 
-import { DetectedVideoView, PlayVideoPrompt } from "./detectedVideoView";
-import { PlatformView } from "./platforms/platformView";
+import { NoVideoView } from "./noVideoView";
+import { PopupEstimateView } from "./popupEstimateView";
 
 export default function Popup() {
     useSettings();
-    const { data: tab, error, isPending, isError } = useTab();
-    const detectedQuery = useDetectedVideo(tab?.tabId, tab?.tabUrl);
+    const state = usePopupTarget();
 
-    if (isError) throw error;
-    if (isPending) {
+    if (state.status === "pending") {
         return (
             <>
                 <Header />
@@ -24,33 +19,9 @@ export default function Popup() {
         );
     }
 
-    const { tabId, tabUrl } = tab;
-    const parsed = tabUrl ? parsePlatformUrl(tabUrl) : undefined;
-
-    if (tabUrl && parsed) {
-        return <PlatformView tabUrl={tabUrl} />;
+    if (state.target.kind === "no-video") {
+        return <NoVideoView tabUrl={state.target.tabUrl} />;
     }
 
-    if (tabId === undefined) {
-        return <UnsupportedPage />;
-    }
-
-    if (detectedQuery.isPending) {
-        return (
-            <>
-                <Header />
-                <Spinner />
-            </>
-        );
-    }
-
-    const detection = detectedQuery.data;
-    if (detection?.status === "video") {
-        return <DetectedVideoView video={detection.video} />;
-    }
-    if (detection?.status === "multiple_idle") {
-        return <PlayVideoPrompt />;
-    }
-
-    return <UnsupportedPage />;
+    return <PopupEstimateView target={state.target} />;
 }

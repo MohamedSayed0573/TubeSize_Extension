@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { VodMediaEstimate } from "@app-types/platforms.types";
 import { toOrigin } from "@lib/domain";
 import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
-import { DetectedVideoView } from "@pages/popup/detectedVideoView";
-import { PlatformView } from "@pages/popup/platforms/platformView";
+import Popup from "@pages/popup/popup";
 import PopupError from "@pages/popup/popupError";
 import { onlineManager } from "@tanstack/react-query";
 
@@ -37,14 +36,17 @@ const SAMPLE_ESTIMATE: VodMediaEstimate = {
 describe("popup actionable platform error states", () => {
     const cleanups: Array<() => void> = [];
 
+    function stubActiveTab(url: string, id = 1) {
+        const tabsSpy = spyOn(globalThis.chrome.tabs, "query").mockImplementation((async () => [
+            { id, url, active: true },
+        ]) as unknown as typeof chrome.tabs.query);
+        cleanups.push(() => tabsSpy.mockRestore());
+    }
+
     beforeEach(async () => {
         await setLanguage("en");
         await clearDatabaseData();
-
-        const tabsSpy = spyOn(globalThis.chrome.tabs, "query").mockImplementation((async () => [
-            { id: 1, url: YOUTUBE_WATCH_URL, active: true },
-        ]) as unknown as typeof chrome.tabs.query);
-        cleanups.push(() => tabsSpy.mockRestore());
+        stubActiveTab(YOUTUBE_WATCH_URL);
     });
 
     afterEach(async () => {
@@ -114,7 +116,7 @@ describe("popup actionable platform error states", () => {
                 };
             });
 
-            const { unmount } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+            const { unmount } = renderApp(<Popup />);
             try {
                 const alert = await screen.findByRole("alert");
                 expect(alert).toHaveAttribute("data-error-code", testCase.code);
@@ -164,7 +166,7 @@ describe("popup actionable platform error states", () => {
             }),
         );
 
-        const { user } = renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        const { user } = renderApp(<Popup />);
         const alert = await screen.findByRole("alert");
         expect(alert).toHaveAttribute("data-error-code", "network_error");
 
@@ -211,7 +213,7 @@ describe("popup actionable platform error states", () => {
 
         onlineManager.setOnline(false);
         try {
-            renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+            renderApp(<Popup />);
             const alert = await screen.findByRole("alert");
             expect(alert).toHaveAttribute("data-error-code", "network_error");
             expect(attempts).toBe(1);
@@ -228,9 +230,22 @@ describe("popup actionable platform error states", () => {
         }
     });
 
-    test("automatically refetches failed detected video estimates when the browser reconnects", async () => {
+    test("automatically refetches failed page video estimates when the browser reconnects", async () => {
+        stubActiveTab("https://example.com/clip", 9);
+
         let attempts = 0;
         cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: [
+                    {
+                        id: "direct-1",
+                        title: "Clip",
+                        isPlaying: true,
+                        source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
+                    },
+                ],
+            })),
             onBackgroundMessage("estimateMedia", () => {
                 attempts++;
                 if (attempts === 1) {
@@ -249,16 +264,7 @@ describe("popup actionable platform error states", () => {
 
         onlineManager.setOnline(false);
         try {
-            renderApp(
-                <DetectedVideoView
-                    video={{
-                        id: "direct-1",
-                        title: "Clip",
-                        isPlaying: true,
-                        source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
-                    }}
-                />,
-            );
+            renderApp(<Popup />);
             const alert = await screen.findByRole("alert");
             expect(alert).toHaveAttribute("data-error-code", "network_error");
             expect(attempts).toBe(1);
@@ -286,7 +292,7 @@ describe("popup actionable platform error states", () => {
             })),
         );
 
-        renderApp(<PlatformView tabUrl={YOUTUBE_WATCH_URL} />);
+        renderApp(<Popup />);
         const alert = await screen.findByRole("alert");
         expect(alert).toHaveAttribute("data-error-code", "stream_offline");
 

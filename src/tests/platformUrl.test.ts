@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { VideoKey } from "@app-types/types";
 import {
     buildPlatformVideoUrl,
-    formatSupportedPlatforms,
     getPlatformDisplayName,
     isKickVideoUuid,
     isPlatformId,
@@ -188,15 +187,10 @@ describe("platform identity and VideoKey helpers", () => {
         expect(contentScript.matches).toEqual(PLATFORM_MATCH_PATTERNS);
     });
 
-    test("exposes canonical display names and locale-formatted supported platform lists", () => {
+    test("exposes canonical display names", () => {
         expect(getPlatformDisplayName("youtube")).toBe("YouTube");
         expect(getPlatformDisplayName("twitch")).toBe("Twitch");
         expect(getPlatformDisplayName("kick")).toBe("Kick");
-
-        expect(formatSupportedPlatforms("en")).toBe("YouTube, Twitch, or Kick");
-        expect(formatSupportedPlatforms("ar")).toContain("YouTube");
-        expect(formatSupportedPlatforms("ar")).toContain("Twitch");
-        expect(formatSupportedPlatforms("ar")).toContain("Kick");
     });
 
     test("builds canonical watch URLs for YouTube, Twitch, and Kick", () => {

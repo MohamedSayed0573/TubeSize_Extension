@@ -1,5 +1,5 @@
 import type { DisplayFormat, EstimateSource, MediaEstimate } from "@app-types/platforms.types";
-import type { DetectedVideo } from "@app-types/types";
+import type { PageVideo } from "@app-types/types";
 import { getAv1Support } from "@lib/codecSupport";
 import { humanizeDuration } from "@lib/humanize";
 import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimateError";
@@ -61,8 +61,8 @@ export async function requestMediaEstimate(
     return unwrapEstimateResponse(response);
 }
 
-export async function requestGenericMediaEstimate(
-    video: Pick<DetectedVideo, "source" | "title">,
+export async function requestPageVideoEstimate(
+    video: Pick<PageVideo, "source" | "title">,
 ): Promise<MediaEstimate> {
     if (video.source.kind === "platform-embed") {
         const av1Supported = await detectAv1Support();

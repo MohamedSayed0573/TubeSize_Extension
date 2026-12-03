@@ -6,8 +6,8 @@ import {
     formatEstimateHeader,
     HOVER_PREVIEW_RESOLUTIONS,
     projectEstimateFormats,
-    requestGenericMediaEstimate,
     requestMediaEstimate,
+    requestPageVideoEstimate,
     selectHoverPreviewFormats,
 } from "@lib/mediaEstimate";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
@@ -463,7 +463,7 @@ describe("formatEstimateHeader", () => {
         ).toEqual({ title: "فيديو", duration: undefined });
     });
 
-    test("hides rate when generic VOD sizePerSecondBytes is zero and sends generic payload via requestGenericMediaEstimate", async () => {
+    test("hides rate when generic VOD sizePerSecondBytes is zero and sends generic payload via requestPageVideoEstimate", async () => {
         const genericEstimate: VodMediaEstimate = {
             platform: "generic",
             contentType: "vod",
@@ -496,7 +496,7 @@ describe("formatEstimateHeader", () => {
             }),
         );
 
-        const estimate = await requestGenericMediaEstimate({
+        const estimate = await requestPageVideoEstimate({
             source: {
                 kind: "direct",
                 url: "https://cdn.example.com/clip.mp4",

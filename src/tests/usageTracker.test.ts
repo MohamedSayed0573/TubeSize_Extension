@@ -5,7 +5,10 @@ import { toVideoKey } from "@lib/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, clearDatabaseData, getAllSiteUsage, getAllWatchHistory } from "@/db";
-import { createTabMediaRegistry } from "@/entrypoints/background/tabMediaRegistry";
+import {
+    createTabMediaRegistry,
+    type TabMediaStorage,
+} from "@/entrypoints/background/tabMediaRegistry";
 import { createUsageIngestion } from "@/entrypoints/background/usageIngestion";
 import {
     type CompletedRequestDetails,
@@ -554,5 +557,100 @@ describe("setupTrackUsage", () => {
         teardown();
         expect(fakeWebRequest.onBeforeRequest.hasListeners()).toBe(false);
         expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
+    });
+
+    test("clears tabMediaRegistry on SPA URL changes while preserving manifests across initial commit and hash jumps", async () => {
+        const ingestion = createUsageIngestion();
+        const registry = createTabMediaRegistry({ storage: null });
+        cleanups.push(setupTrackUsage(ingestion, undefined, registry));
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
+        const tabId = tab.id!;
+
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://www.twitch.tv/shroud",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
+            }),
+        );
+
+        // Initial URL commit matching main_frame keeps manifests intact.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+
+        // Hash-only navigation keeps manifests intact.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud#chat" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toHaveLength(1);
+
+        // SPA navigation to a different path clears stale manifests.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/directory" },
+            tab,
+        );
+        expect(await registry.getTabMedia(tabId)).toEqual([]);
+    });
+
+    test("clears hydrated tabMediaRegistry entries on the first SPA URL change after a worker restart", async () => {
+        let persisted: Awaited<ReturnType<TabMediaStorage["get"]>> = null;
+        const storage: TabMediaStorage = {
+            get: async () => persisted,
+            set: async (value) => {
+                persisted = value;
+            },
+        };
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
+        const tabId = tab.id!;
+
+        // Worker instance 1 observes a stream manifest and persists it to session storage.
+        const registry1 = createTabMediaRegistry({ storage });
+        const teardown1 = setupTrackUsage(createUsageIngestion(), undefined, registry1);
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://www.twitch.tv/shroud",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
+            }),
+        );
+        expect(await registry1.getTabMedia(tabId)).toHaveLength(1);
+        teardown1();
+
+        // Worker instance 2 starts with an empty in-memory lastTabUrl map and hydrated storage.
+        const registry2 = createTabMediaRegistry({ storage });
+        cleanups.push(setupTrackUsage(createUsageIngestion(), undefined, registry2));
+
+        // First SPA navigation after restart clears the persisted stream manifest.
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/directory" },
+            tab,
+        );
+        expect(await registry2.getTabMedia(tabId)).toEqual([]);
     });
 });
