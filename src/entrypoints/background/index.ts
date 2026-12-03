@@ -1,8 +1,11 @@
+import { gateByOptionalPermission } from "@lib/optionalPermissions";
 import { defineBackground } from "wxt/utils/define-background";
+
+import { clearDownloadCheckpoints } from "@/db";
 
 import { setupBadgeRollover } from "./badgeRollover";
 import { createDownloadDedup } from "./downloadDedup";
-import { createOptionalDownloadTracker } from "./downloadTracker";
+import { createDownloadTracker } from "./downloadTracker";
 import { setupInstallCleanup } from "./installCleanup";
 import { attachMessageHandler } from "./messageHandler";
 import { createTabMediaRegistry } from "./tabMediaRegistry";
@@ -12,17 +15,32 @@ import { setupTrackUsage } from "./usageTracker";
 export default defineBackground(() => {
     const usageIngestion = createUsageIngestion();
     const tabMediaRegistry = createTabMediaRegistry();
-    const downloadDedup = createDownloadDedup(
-        (tabUrl, bytes) => {
-            usageIngestion.bufferTabUsage(tabUrl, bytes);
-        },
-        { initialActive: false },
-    );
+    const downloadDedup = createDownloadDedup((tabUrl, bytes) => {
+        usageIngestion.bufferTabUsage(tabUrl, bytes);
+    });
 
     attachMessageHandler(usageIngestion, tabMediaRegistry);
 
     setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
-    createOptionalDownloadTracker(downloadDedup);
+    gateByOptionalPermission("downloads", {
+        mount: () => {
+            if (!chrome.downloads) {
+                downloadDedup.setActive(false);
+                return undefined;
+            }
+            downloadDedup.setActive(true);
+            const tracker = createDownloadTracker(downloadDedup);
+            return () => {
+                tracker.dispose();
+                downloadDedup.setActive(false);
+                return tracker.whenIdle();
+            };
+        },
+        onInactive: () => {
+            downloadDedup.setActive(false);
+            return clearDownloadCheckpoints();
+        },
+    });
 
     setupInstallCleanup();
 

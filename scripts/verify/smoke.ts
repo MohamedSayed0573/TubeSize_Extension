@@ -323,7 +323,8 @@ export async function runSmoke(opts: { extDir: string; timeoutMs: number }): Pro
                 undefined,
                 { timeout: 5_000 },
             );
-            await Bun.sleep(1_000);
+            // Wait past usageIngestion's 3s auto-flush interval so any leaked download bytes surface here.
+            await Bun.sleep(3_500);
 
             const dbAfterDownloads = await inspectDb(serviceWorker);
             if (dbAfterDownloads.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {

@@ -1,6 +1,5 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
-import { hasOptionalPermission, watchOptionalPermission } from "@lib/optionalPermissions";
 
 import { refreshUsageBadge } from "@/badge";
 import {
@@ -36,23 +35,6 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     readonly activeCount: number;
     readonly isPolling: boolean;
-    whenIdle(): Promise<void>;
-    dispose(): void;
-}
-
-export interface PermissionsApi {
-    contains: (permissions: chrome.permissions.Permissions) => Promise<boolean>;
-    onAdded: Pick<typeof chrome.permissions.onAdded, "addListener" | "removeListener">;
-    onRemoved: Pick<typeof chrome.permissions.onRemoved, "addListener" | "removeListener">;
-}
-
-export interface OptionalDownloadTrackerDeps extends DownloadTrackerDeps {
-    permissions?: PermissionsApi;
-}
-
-export interface OptionalDownloadTracker {
-    readonly isActive: boolean;
-    whenReady(): Promise<void>;
     whenIdle(): Promise<void>;
     dispose(): void;
 }
@@ -170,6 +152,7 @@ export function createDownloadTracker(
     }
 
     async function commitBatch(batch: DownloadCommitBatch): Promise<boolean> {
+        if (isDisposed) return false;
         const hasUsage = Object.keys(batch.usage).length > 0;
         if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
             return true;
@@ -181,6 +164,8 @@ export function createDownloadTracker(
             console.error("Failed to commit download progress:", err);
             return false;
         }
+
+        if (isDisposed) return false;
 
         if (hasUsage) {
             try {
@@ -282,10 +267,12 @@ export function createDownloadTracker(
             });
         }
 
-        if (!(await commitBatch(batch))) {
+        if (isDisposed || !(await commitBatch(batch))) {
             syncPolling();
             return false;
         }
+
+        if (isDisposed) return false;
 
         for (const [id, checkpoint] of nextCheckpoints) checkpoints.set(id, checkpoint);
         for (const id of deletedCheckpoints) checkpoints.delete(id);
@@ -468,86 +455,6 @@ export function createDownloadTracker(
             downloads.onCreated.removeListener(onCreated);
             downloads.onChanged.removeListener(onChanged);
             downloads.onErased?.removeListener(onErased);
-        },
-    };
-}
-
-export function createOptionalDownloadTracker(
-    dedup: DownloadDedup,
-    deps: OptionalDownloadTrackerDeps = {},
-): OptionalDownloadTracker {
-    const permissions: PermissionsApi | undefined = deps.permissions ?? chrome.permissions;
-    const trackerDeps: DownloadTrackerDeps = {
-        downloads: deps.downloads,
-        pollIntervalMs: deps.pollIntervalMs,
-        loadCheckpoints: deps.loadCheckpoints,
-        commitProgress: deps.commitProgress,
-        refreshBadge: deps.refreshBadge,
-    };
-
-    let tracker: DownloadTracker | undefined;
-    let isDisposed = false;
-    let hasLiveEvent = false;
-
-    dedup.setActive(false);
-
-    function reconcile(granted: boolean) {
-        if (isDisposed) return;
-        if (granted) {
-            if (tracker) return;
-            const downloadsApi = trackerDeps.downloads ?? chrome.downloads;
-            if (!downloadsApi) return;
-            dedup.setActive(true);
-            tracker = createDownloadTracker(dedup, { ...trackerDeps, downloads: downloadsApi });
-            return;
-        }
-        if (tracker) {
-            tracker.dispose();
-            tracker = undefined;
-        }
-        dedup.setActive(false);
-    }
-
-    const unwatchPermission = watchOptionalPermission(
-        "downloads",
-        (granted) => {
-            hasLiveEvent = true;
-            reconcile(granted);
-        },
-        permissions,
-    );
-
-    const readyPromise: Promise<void> = permissions
-        ? (async () => {
-              try {
-                  const granted = await hasOptionalPermission("downloads", permissions);
-                  if (!isDisposed && !hasLiveEvent) {
-                      reconcile(granted);
-                  }
-              } catch (err) {
-                  console.error("Failed to check optional downloads permission:", err);
-              }
-          })()
-        : Promise.resolve();
-
-    return {
-        get isActive() {
-            return tracker !== undefined;
-        },
-        whenReady() {
-            return readyPromise;
-        },
-        async whenIdle() {
-            await readyPromise;
-            await tracker?.whenIdle();
-        },
-        dispose() {
-            if (isDisposed) return;
-            isDisposed = true;
-            unwatchPermission();
-            tracker?.dispose();
-            tracker = undefined;
-            dedup.setActive(false);
         },
     };
 }

@@ -10,7 +10,6 @@ export interface DownloadDedupOptions {
     now?: () => number;
     holdMs?: number;
     finishedTtlMs?: number;
-    initialActive?: boolean;
 }
 
 export interface DownloadDedup {
@@ -47,7 +46,7 @@ export function collectUrls(urls: ReadonlyArray<string | undefined>): string[] {
 export function isAttachmentNavigation(
     details: Pick<chrome.webRequest.OnCompletedDetails, "type" | "responseHeaders">,
 ): boolean {
-    if (details.type !== "main_frame" && details.type !== "sub_frame") return false;
+    if (!isCandidateType(details.type)) return false;
     return (
         details.responseHeaders?.some(
             (candidate) =>
@@ -73,7 +72,7 @@ export function createDownloadDedup(
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
     const held: HeldRequest[] = [];
-    let isActive = options.initialActive ?? true;
+    let isActive = true;
     let isDisposed = false;
 
     function pruneFinished(currentTime: number) {
@@ -138,7 +137,7 @@ export function createDownloadDedup(
     function finish(downloadId: number, urls: ReadonlyArray<string | undefined> = []) {
         const active = activeDownloads.get(downloadId);
         activeDownloads.delete(downloadId);
-        if (isDisposed) return;
+        if (isDisposed || !isActive) return;
 
         const allUrls = collectUrls([...(active?.urls ?? []), ...urls]);
         if (allUrls.length === 0) return;

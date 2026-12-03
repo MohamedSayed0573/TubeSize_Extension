@@ -216,7 +216,8 @@ export async function runFirefoxSmoke(opts: {
                 undefined,
                 { timeout: 5_000 },
             );
-            await Bun.sleep(1_000);
+            // Wait past usageIngestion's 3s auto-flush interval so any leaked download bytes surface here.
+            await Bun.sleep(3_500);
             const snap2 = await readFirefoxDbAndBadge(session);
             if (snap2.todayUsage[origin] !== EXPECTED_USAGE_BYTES) {
                 throw new Error(
