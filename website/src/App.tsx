@@ -7,6 +7,8 @@ import {
     BROWSERS,
     COPY,
     detectBrowser,
+    detectInitialLang,
+    langPath,
     LINKS,
     STATS,
     type BrowserId,
@@ -16,8 +18,9 @@ import {
 const ALL_BROWSERS: readonly BrowserId[] = ["chrome", "firefox", "edge"];
 
 export default function App() {
-    const [lang, setLang] = useState<Lang>("en");
+    const [lang] = useState<Lang>(() => detectInitialLang());
     const [primaryBrowser] = useState<BrowserId>(() => detectBrowser());
+    const alternateLang: Lang = lang === "en" ? "ar" : "en";
 
     const copy = COPY[lang];
     const primary = BROWSERS[primaryBrowser];
@@ -71,13 +74,13 @@ export default function App() {
                             </span>
                         </a>
 
-                        <button
-                            type="button"
-                            onClick={() => setLang((prev) => (prev === "en" ? "ar" : "en"))}
-                            className="cursor-pointer rounded-md border border-[#d7dfe9] bg-[#f1f4f8] px-3 py-1.5 text-xs font-semibold text-[#14181f] transition-colors hover:bg-[#e8edf4]"
+                        <a
+                            href={langPath(alternateLang)}
+                            hrefLang={alternateLang}
+                            className="rounded-md border border-[#d7dfe9] bg-[#f1f4f8] px-3 py-1.5 text-xs font-semibold text-[#14181f] transition-colors hover:bg-[#e8edf4]"
                         >
                             {copy.langToggle}
-                        </button>
+                        </a>
                     </div>
                 </div>
             </header>
