@@ -337,6 +337,8 @@ describe("createPageUsageObserver", () => {
         expect(harness.posted).toEqual([]);
 
         jest.advanceTimersByTime(1);
+        expect(harness.posted).toEqual([4_600]);
+
         harness.triggerTick();
         expect(harness.posted).toEqual([4_600]);
         expect(harness.errors).toEqual([]);
