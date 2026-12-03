@@ -327,6 +327,125 @@ describe("resolveHlsStreams", () => {
             { kind: "live", resolution: 720, sizePerSecondBytes: 400_000 },
         ]);
     });
+
+    test("prefers AVERAGE-BANDWIDTH, deduplicates resolutions, resolves relative variant and segment URIs, and rejects oversized manifests", async () => {
+        const master = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:4",
+            "#EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=4000000,RESOLUTION=1920x1080",
+            "variants/1080p-low.m3u8",
+            "#EXT-X-STREAM-INF:BANDWIDTH=8000000,AVERAGE-BANDWIDTH=4800000,RESOLUTION=1920x1080",
+            "variants/1080p-high.m3u8",
+            "#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720",
+            "variants/720p.m3u8",
+        ].join("\n");
+        const relativeMedia = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:3",
+            "#EXT-X-TARGETDURATION:2",
+            "#EXTINF:2,live",
+            "chunks/seg-0.ts",
+            "#EXTINF:2,live",
+            "chunks/seg-1.ts",
+            "#EXTINF:2,live",
+            "chunks/seg-2.ts",
+            "#EXTINF:2,live",
+            "chunks/seg-3.ts",
+        ].join("\n");
+
+        stubFetch(() => new Response(master, { status: 200 }));
+        const bandwidthOnly = await resolveHlsStreams("https://cdn.example.com/hls/master.m3u8");
+        expect(bandwidthOnly).toEqual([
+            { kind: "live", resolution: 1080, sizePerSecondBytes: 600_000 },
+            { kind: "live", resolution: 720, sizePerSecondBytes: 300_000 },
+        ]);
+
+        const probedUrls: string[] = [];
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url === "https://cdn.example.com/hls/master.m3u8") {
+                return new Response(master, { status: 200 });
+            }
+            if (
+                url === "https://cdn.example.com/hls/variants/1080p-high.m3u8" ||
+                url === "https://cdn.example.com/hls/variants/720p.m3u8"
+            ) {
+                return new Response(relativeMedia, { status: 200 });
+            }
+            probedUrls.push(url);
+            return new Response("x", {
+                status: 206,
+                headers: { "content-range": "bytes 0-0/1000000" },
+            });
+        });
+        const sampled = await resolveHlsStreams("https://cdn.example.com/hls/master.m3u8", {
+            sampleSegments: true,
+        });
+        expect(sampled).toEqual([
+            { kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 },
+            { kind: "live", resolution: 720, sizePerSecondBytes: 500_000 },
+        ]);
+        expect(probedUrls).toContain("https://cdn.example.com/hls/variants/chunks/seg-0.ts");
+
+        stubFetch(
+            () =>
+                new Response("", {
+                    status: 200,
+                    headers: { "content-length": String(3 * 1024 * 1024) },
+                }),
+        );
+        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
+            name: "MediaEstimateError",
+            code: "no_formats",
+        });
+    });
+
+    test("keeps valid segment samples when one segment probe rejects on body.cancel()", async () => {
+        const master = [
+            "#EXTM3U",
+            "#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080",
+            "https://cdn.example.com/1080p.m3u8",
+        ].join("\n");
+        const media = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:3",
+            "#EXT-X-TARGETDURATION:2",
+            "#EXTINF:2,live",
+            "https://cdn.example.com/seg-0.ts",
+            "#EXTINF:2,live",
+            "https://cdn.example.com/seg-1.ts",
+            "#EXTINF:2,live",
+            "https://cdn.example.com/seg-2.ts",
+            "#EXTINF:2,live",
+            "https://cdn.example.com/seg-3.ts",
+        ].join("\n");
+
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url === MASTER_URL) return new Response(master, { status: 200 });
+            if (url === "https://cdn.example.com/1080p.m3u8") {
+                return new Response(media, { status: 200 });
+            }
+            if (url === "https://cdn.example.com/seg-0.ts") {
+                const body = new ReadableStream({
+                    cancel() {
+                        return Promise.reject(new Error("cancel failed"));
+                    },
+                });
+                return new Response(body, {
+                    status: 206,
+                    headers: { "content-range": "bytes 0-0/1000000" },
+                });
+            }
+            return new Response("x", {
+                status: 206,
+                headers: { "content-range": "bytes 0-0/1000000" },
+            });
+        });
+
+        const sampled = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
+        expect(sampled).toEqual([{ kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 }]);
+    });
 });
 
 describe("toVodFormats", () => {

@@ -3,48 +3,7 @@ import type { GenericVideoSource } from "@app-types/types";
 import { estimateGenericDash } from "@lib/dash";
 import { estimateGenericHls } from "@lib/hls";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-
-const PROBE_TIMEOUT_MS = 5000;
-
-function parsePositiveByteLength(raw: string | null | undefined): number | undefined {
-    if (!raw || raw === "*") return undefined;
-    const value = Number(raw);
-    return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
-}
-
-async function probeWithTimeout<T>(
-    url: string,
-    init: RequestInit,
-    read: (res: Response) => T | undefined,
-): Promise<T | undefined> {
-    let res: Response | undefined;
-    try {
-        res = await fetch(url, {
-            ...init,
-            credentials: "include",
-            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        });
-        return read(res);
-    } catch {
-        return undefined;
-    } finally {
-        await res?.body?.cancel();
-    }
-}
-
-async function probeContentLength(url: string): Promise<number | undefined> {
-    const headLength = await probeWithTimeout(url, { method: "HEAD" }, (res) =>
-        res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined,
-    );
-    if (headLength !== undefined) return headLength;
-
-    return probeWithTimeout(url, { method: "GET", headers: { Range: "bytes=0-0" } }, (res) => {
-        if (res.status === 206) {
-            return parsePositiveByteLength(res.headers.get("content-range")?.split("/", 2)[1]);
-        }
-        return res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined;
-    });
-}
+import { probeContentLength } from "@lib/mediaFetch";
 
 export type DirectVideoOptions = {
     title?: string;
@@ -54,7 +13,10 @@ export async function estimateDirectVideo(
     source: Extract<GenericVideoSource, { kind: "direct" }>,
     options: DirectVideoOptions = {},
 ): Promise<VodMediaEstimate> {
-    const sizeBytes = await probeContentLength(source.url);
+    const sizeBytes = await probeContentLength(source.url, {
+        credentials: "include",
+        tryHead: true,
+    });
     if (sizeBytes === undefined) {
         throw new MediaEstimateError("no_formats", "Could not determine direct video file size");
     }

@@ -11,6 +11,7 @@ import type {
 import { getCachedAv1Support } from "@lib/codecSupport";
 import CONFIG from "@lib/constants";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
+import { parseAudioCodec, parseVideoCodec } from "@lib/mediaCodecs";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { classifyFetchFailure, readResponseText } from "@lib/mediaFetch";
 import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@lib/platformUrl";
@@ -564,24 +565,6 @@ const VIDEO_ITAGS: Record<VideoCodec, Partial<Record<number, number[]>>> = {
     },
 };
 
-function getVideoCodec(format: AdaptiveFormat): VideoCodec | undefined {
-    const mimeType = format.mimeType?.toLowerCase();
-    if (!mimeType) return undefined;
-    if (mimeType.includes("av01")) return "av01";
-    if (mimeType.includes("vp9") || mimeType.includes("vp09")) return "vp9";
-    if (mimeType.includes("avc1") || mimeType.includes("avc3")) return "avc";
-    return undefined;
-}
-
-function getAudioCodec(mimeType: string | undefined): AudioCodec | undefined {
-    const normalized = mimeType?.toLowerCase();
-    if (!normalized) return undefined;
-    if (normalized.includes("opus")) return "opus";
-    if (normalized.includes("mp4a")) return "aac";
-    if (normalized.includes("vorbis")) return "vorbis";
-    return undefined;
-}
-
 function average(values: number[]): number | undefined {
     if (values.length === 0) return undefined;
     return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
@@ -606,7 +589,7 @@ function parseAudioFormats(data: ytInitialPlayerResponse): AudioItag[] {
         if (!isAudio) continue;
 
         const entry = entriesById.get(format.itag) ?? {
-            codec: getAudioCodec(format.mimeType),
+            codec: parseAudioCodec(format.mimeType),
             bitrates: [],
             sizes: [],
         };
@@ -648,7 +631,7 @@ function parseAudio(data: ytInitialPlayerResponse): AudioStreamInfo | undefined 
 function toVideoItag(format: AdaptiveFormat): VideoItag {
     return {
         formatId: format.itag,
-        codec: getVideoCodec(format),
+        codec: parseVideoCodec(format.mimeType),
         fps: format.fps,
     };
 }
@@ -673,7 +656,9 @@ function pickVideoFormat(
             if (format) return format;
         }
 
-        const matchingCodec = formats.filter((format) => getVideoCodec(format) === codec);
+        const matchingCodec = formats.filter(
+            (format) => parseVideoCodec(format.mimeType) === codec,
+        );
         if (matchingCodec.length === 0) continue;
 
         const sdrFormat = matchingCodec.find((format) => !format.qualityLabel?.includes("HDR"));
@@ -714,7 +699,7 @@ function chooseVideoFormats(
             formatId: format.itag,
             height,
             sizeBytes: getFormatSizeBytes(format, isLive),
-            codec: getVideoCodec(format),
+            codec: parseVideoCodec(format.mimeType),
             fps: format.fps,
             itags: formats.map(toVideoItag),
         });

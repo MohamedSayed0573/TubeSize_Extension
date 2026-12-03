@@ -55,6 +55,7 @@ export async function readResponseJson(
 
 const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
+const DEFAULT_PROBE_TIMEOUT_MS = 5000;
 
 export interface FetchBoundedTextOptions {
     init?: RequestInit;
@@ -122,4 +123,74 @@ export async function fetchBoundedText(
     } finally {
         clearTimeout(timeout);
     }
+}
+
+export interface ProbeContentLengthOptions {
+    timeoutMs?: number;
+    credentials?: RequestCredentials;
+    tryHead?: boolean;
+}
+
+function parsePositiveByteLength(raw: string | null | undefined): number | undefined {
+    if (!raw || raw === "*") return undefined;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
+}
+
+function readRangeOrContentLength(res: Response): number | undefined {
+    if (res.status === 206) {
+        return parsePositiveByteLength(res.headers.get("content-range")?.split("/", 2)[1]);
+    }
+    return res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined;
+}
+
+async function executeSizeProbe(
+    url: string | URL,
+    init: RequestInit,
+    timeoutMs: number,
+    read: (res: Response) => number | undefined,
+): Promise<number | undefined> {
+    let res: Response | undefined;
+    try {
+        res = await fetch(url, {
+            ...init,
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+        return read(res);
+    } catch {
+        return undefined;
+    } finally {
+        await res?.body?.cancel().catch(() => undefined);
+    }
+}
+
+export async function probeContentLength(
+    url: string | URL,
+    options: ProbeContentLengthOptions = {},
+): Promise<number | undefined> {
+    const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+    const baseInit: RequestInit =
+        options.credentials !== undefined ? { credentials: options.credentials } : {};
+
+    if (options.tryHead) {
+        const headLength = await executeSizeProbe(
+            url,
+            { ...baseInit, method: "HEAD" },
+            timeoutMs,
+            (res) =>
+                res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined,
+        );
+        if (headLength !== undefined) return headLength;
+    }
+
+    return executeSizeProbe(
+        url,
+        {
+            ...baseInit,
+            method: "GET",
+            headers: { Range: "bytes=0-0" },
+        },
+        timeoutMs,
+        readRangeOrContentLength,
+    );
 }
