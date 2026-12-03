@@ -179,101 +179,71 @@ describe("createManifestObserver", () => {
 });
 
 describe("selectPageVideos", () => {
-    test("ranks playing videos first, then viewport visibleArea, then DOM order across iframes and videos", () => {
-        const directHero = makeVideo({
-            currentSrc: "https://cdn.example.com/hero.mp4",
-            durationSeconds: 95,
-            videoHeight: 1080,
-            isPlaying: true,
-            title: "Hero Video",
-            visibleArea: 40_000,
+    test("orders page videos by page position instead of playback state or visible area", () => {
+        const firstVideo = makeVideo({
+            currentSrc: "https://cdn.example.com/first.mp4",
+            durationSeconds: 30,
+            title: "First Clip",
             order: 0,
         });
         const embedIframe = {
             url: "https://www.youtube-nocookie.com/embed/yaodD79Q4iE",
             title: "Embedded Talk",
-            visibleArea: 120_000,
             order: 1,
         };
+        const playingVideo = makeVideo({
+            currentSrc: "https://cdn.example.com/playing.mp4",
+            durationSeconds: 95,
+            videoHeight: 1080,
+            isPlaying: true,
+            title: "Playing Clip",
+            order: 2,
+        });
         const embedVideo = makeVideo({
             currentSrc: "blob:https://www.youtube-nocookie.com/internal",
             videoHeight: 720,
-            isPlaying: false,
         });
 
-        const baseMainFrame = makeFrame({
+        const mainFrame = makeFrame({
             frameUrl: "https://blog.example.com/post",
             pageTitle: "Embedded Post",
             iframes: [embedIframe],
-            videos: [directHero],
+            videos: [firstVideo, playingVideo],
         });
-        const baseEmbedFrame = makeFrame({
+        const embedFrame = makeFrame({
             frameId: 7,
             frameUrl: embedIframe.url,
             videos: [embedVideo],
         });
 
-        expect(selectPageVideos([baseMainFrame, baseEmbedFrame], [])).toEqual([
-            {
-                id: "direct:https://cdn.example.com/hero.mp4",
-                title: "Hero Video",
-                isPlaying: true,
-                currentResolution: 1080,
-                source: {
-                    kind: "direct",
-                    url: "https://cdn.example.com/hero.mp4",
-                    durationSeconds: 95,
-                    videoHeight: 1080,
-                },
-            },
-            {
-                id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
-                title: "Embedded Talk",
-                isPlaying: false,
-                currentResolution: 720,
-                source: {
-                    kind: "platform-embed",
-                    url: "https://youtube.com/watch?v=yaodD79Q4iE",
-                },
-            },
+        expect(selectPageVideos([mainFrame, embedFrame], []).map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/first.mp4",
+            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+            "direct:https://cdn.example.com/playing.mp4",
         ]);
 
-        const embedPlaying = [
-            { ...baseMainFrame, videos: [{ ...directHero, isPlaying: false }] },
-            { ...baseEmbedFrame, videos: [{ ...embedVideo, isPlaying: true }] },
-        ];
-        expect(selectPageVideos(embedPlaying, [])[0]).toEqual({
-            id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
-            title: "Embedded Talk",
-            isPlaying: true,
-            currentResolution: 720,
-            source: {
-                kind: "platform-embed",
-                url: "https://youtube.com/watch?v=yaodD79Q4iE",
-            },
+        // Main-frame candidates come before subframe ones, even when the
+        // subframe player is playing and the main-frame clip is not.
+        const mainFrameClip = makeFrame({
+            frameUrl: "https://blog.example.com/post",
+            videos: [{ ...firstVideo, isPlaying: false, order: 9 }],
+        });
+        const subframePlayer = makeFrame({
+            frameId: 7,
+            frameUrl: "https://player.example.com/embed",
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/subframe.mp4",
+                    isPlaying: true,
+                }),
+            ],
         });
 
-        // When all are idle, the larger visible area in the viewport wins over earlier DOM order.
-        const allIdle = [
-            { ...baseMainFrame, videos: [{ ...directHero, isPlaying: false }] },
-            baseEmbedFrame,
-        ];
-        expect(selectPageVideos(allIdle, []).map((v) => v.id)).toEqual([
-            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
-            "direct:https://cdn.example.com/hero.mp4",
-        ]);
-
-        // Equal visible area breaks ties by document order even when an iframe appears after a <video>.
-        const tieArea = [
-            makeFrame({
-                iframes: [{ ...embedIframe, visibleArea: 50_000, order: 2 }],
-                videos: [{ ...directHero, isPlaying: false, visibleArea: 50_000, order: 1 }],
-            }),
-            baseEmbedFrame,
-        ];
-        expect(selectPageVideos(tieArea, []).map((v) => v.id)).toEqual([
-            "direct:https://cdn.example.com/hero.mp4",
-            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+        expect(
+            selectPageVideos([mainFrameClip, subframePlayer], []).map((video) => video.id),
+        ).toEqual([
+            "direct:https://cdn.example.com/first.mp4",
+            "direct:https://cdn.example.com/subframe.mp4",
         ]);
     });
 

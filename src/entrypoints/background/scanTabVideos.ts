@@ -6,7 +6,6 @@ import { classifyManifestUrl, type ObservedMedia, type ManifestObserver } from "
 type ScannedIframe = {
     url: string;
     title?: string;
-    visibleArea?: number;
     order?: number;
 };
 
@@ -17,7 +16,6 @@ type ScannedVideo = {
     videoHeight?: number;
     isPlaying: boolean;
     title?: string;
-    visibleArea?: number;
     order?: number;
 };
 
@@ -41,8 +39,6 @@ export function scanFrameDom(): FrameDomScan {
     const MAX_TITLE_LENGTH = 200;
     const frameHref = window.location.href;
     const resolveBaseHref = document.baseURI || frameHref;
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
     const iframes: ScannedIframe[] = [];
     const videos: ScannedVideo[] = [];
     let nextOrder = 0;
@@ -69,13 +65,6 @@ export function scanFrameDom(): FrameDomScan {
         return cleanTitle(container?.querySelector("figcaption, h1, h2, h3")?.textContent);
     };
 
-    const visibleArea = (element: Element): number => {
-        const rect = element.getBoundingClientRect();
-        const width = Math.max(0, Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0));
-        const height = Math.max(0, Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0));
-        return Math.round(width * height);
-    };
-
     const collect = (root: Document | ShadowRoot, depth: number) => {
         for (const element of root.querySelectorAll("*")) {
             if (element instanceof HTMLIFrameElement) {
@@ -86,7 +75,6 @@ export function scanFrameDom(): FrameDomScan {
                     iframes.push({
                         url,
                         title: cleanTitle(element.title),
-                        visibleArea: visibleArea(element),
                         order: nextOrder++,
                     });
                 }
@@ -110,7 +98,6 @@ export function scanFrameDom(): FrameDomScan {
                         cleanTitle(element.title) ||
                         cleanTitle(element.getAttribute("aria-label")) ||
                         nearbyHeading(element),
-                    visibleArea: visibleArea(element),
                     order: nextOrder++,
                 });
             }
@@ -165,7 +152,6 @@ type ManifestGroup = {
 
 type CandidateRank = {
     frameId: number;
-    visibleArea: number;
     order: number;
 };
 
@@ -325,13 +311,9 @@ function compareFrameOrder(a: CandidateRank, b: CandidateRank): number {
     return a.order - b.order;
 }
 
-function mergeRank(existing: CandidateRank, incoming: CandidateRank): CandidateRank {
-    const earlier = compareFrameOrder(incoming, existing) < 0 ? incoming : existing;
-    return {
-        frameId: earlier.frameId,
-        order: earlier.order,
-        visibleArea: Math.max(existing.visibleArea, incoming.visibleArea),
-    };
+// A candidate keeps the earliest page position across every frame it appears in.
+function earlierRank(a: CandidateRank, b: CandidateRank): CandidateRank {
+    return compareFrameOrder(a, b) < 0 ? a : b;
 }
 
 export function selectPageVideos(
@@ -348,7 +330,6 @@ export function selectPageVideos(
                 : `${video.source.kind}:${video.source.url}`;
         const incomingRank: CandidateRank = {
             frameId: rank.frameId ?? 0,
-            visibleArea: rank.visibleArea ?? 0,
             order: rank.order ?? fallbackOrder++,
         };
         const existing = detected.get(id);
@@ -368,7 +349,7 @@ export function selectPageVideos(
                 isPlaying: existing.video.isPlaying || video.isPlaying,
                 currentResolution: primary.currentResolution ?? secondary.currentResolution,
             },
-            rank: mergeRank(existing.rank, incomingRank),
+            rank: earlierRank(existing.rank, incomingRank),
         });
     };
 
@@ -422,7 +403,6 @@ export function selectPageVideos(
                 },
                 {
                     frameId: frame.frameId,
-                    visibleArea: iframe.visibleArea,
                     order: iframe.order,
                 },
             );
@@ -457,7 +437,6 @@ export function selectPageVideos(
                 },
                 {
                     frameId: frame.frameId,
-                    visibleArea: video.visibleArea,
                     order: video.order,
                 },
             );
@@ -474,7 +453,6 @@ export function selectPageVideos(
             },
             {
                 frameId: state.frameId,
-                visibleArea: state.video?.visibleArea,
                 order: state.video?.order,
             },
         );
@@ -495,7 +473,6 @@ export function selectPageVideos(
                 },
                 {
                     frameId,
-                    visibleArea: player.visibleArea,
                     order: player.order,
                 },
             );
@@ -521,13 +498,7 @@ export function selectPageVideos(
     }
 
     return [...detected.values()]
-        .toSorted((a, b) => {
-            const playingDiff = Number(b.video.isPlaying) - Number(a.video.isPlaying);
-            if (playingDiff !== 0) return playingDiff;
-            const areaDiff = b.rank.visibleArea - a.rank.visibleArea;
-            if (areaDiff !== 0) return areaDiff;
-            return compareFrameOrder(a.rank, b.rank);
-        })
+        .toSorted((a, b) => compareFrameOrder(a.rank, b.rank))
         .map((entry) => entry.video);
 }
 
