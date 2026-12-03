@@ -120,7 +120,7 @@ describe("useChangelogNotice", () => {
         await waitFor(() => {
             expect(consoleErrorSpy.mock.calls.length).toBeGreaterThan(0);
         });
-        expect(screen.queryByTestId("error-boundary")).toBeNull();
+        expect(screen.queryByTestId("error-boundary")).not.toBeInTheDocument();
         expect(result.current.isNewRelease).toBe(false);
     });
 
@@ -147,7 +147,7 @@ describe("useChangelogNotice", () => {
         await waitFor(() => {
             expect(consoleErrorSpy.mock.calls.length).toBeGreaterThan(0);
         });
-        expect(screen.queryByTestId("error-boundary")).toBeNull();
+        expect(screen.queryByTestId("error-boundary")).not.toBeInTheDocument();
         expect(result.current.isNewRelease).toBe(false);
     });
 

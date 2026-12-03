@@ -81,7 +81,7 @@ describe("settings and popup switches", () => {
 
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("settings_toaster_enable"));
-        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        expect(switchEl).toBeChecked();
 
         const realSet = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
         let releaseWrite: (() => void) | undefined;
@@ -96,22 +96,22 @@ describe("settings and popup switches", () => {
 
         await user.click(label);
         await waitFor(() => {
-            expect(switchEl.getAttribute("aria-disabled")).toBe("true");
+            expect(switchEl).toHaveAttribute("aria-disabled", "true");
         });
 
         releaseWrite?.();
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).toasterEnabled).toBe(false);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
-            expect(switchEl.getAttribute("aria-disabled")).not.toBe("true");
+            expect(switchEl).not.toBeChecked();
+            expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
         });
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).toasterEnabled).toBe(true);
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+            expect(switchEl).toBeChecked();
         });
     });
 
@@ -123,20 +123,20 @@ describe("settings and popup switches", () => {
 
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("settings_advancedView_enable"));
-        expect(switchEl.getAttribute("aria-checked")).toBe("false");
+        expect(switchEl).not.toBeChecked();
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).advancedView).toBe(true);
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+            expect(switchEl).toBeChecked();
         });
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).advancedView).toBe(false);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
     });
 
@@ -148,20 +148,20 @@ describe("settings and popup switches", () => {
 
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("settings_hoverPreview_enable"));
-        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        expect(switchEl).toBeChecked();
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).hoverPreviewEnabled).toBe(false);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).hoverPreviewEnabled).toBe(true);
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+            expect(switchEl).toBeChecked();
         });
     });
 
@@ -176,24 +176,24 @@ describe("settings and popup switches", () => {
 
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("popup_includeAudio"));
-        expect(switchEl.getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByText(/100 MB/)).toBeDefined();
+        expect(switchEl).toBeChecked();
+        expect(screen.getByText(/100 MB/)).toBeInTheDocument();
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect(await getPopupIncludeAudio()).toBe(false);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
-        expect(screen.getByText(/60 MB/)).toBeDefined();
+        expect(screen.getByText(/60 MB/)).toBeInTheDocument();
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect(await getPopupIncludeAudio()).toBe(true);
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+            expect(switchEl).toBeChecked();
         });
-        expect(screen.getByText(/100 MB/)).toBeDefined();
+        expect(screen.getByText(/100 MB/)).toBeInTheDocument();
     });
 
     test("reads and persists settings while offline", async () => {
@@ -206,13 +206,13 @@ describe("settings and popup switches", () => {
 
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("settings_toaster_enable"));
-        expect(switchEl.getAttribute("aria-checked")).toBe("true");
+        expect(switchEl).toBeChecked();
 
         await user.click(label);
         await waitFor(async () => {
             expect(queryClient.isMutating()).toBe(0);
             expect((await getSettings()).toasterEnabled).toBe(false);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
     });
 
@@ -282,15 +282,15 @@ describe("settings and popup switches", () => {
         const switchEl = await screen.findByRole("switch");
         const label = screen.getByText(t("settings_downloadTracking_enable"));
         await waitFor(() => {
-            expect(switchEl.getAttribute("aria-disabled")).not.toBe("true");
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
+            expect(switchEl).not.toBeChecked();
         });
 
         nextRequestResult = false;
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
 
         nextRequestResult = true;
@@ -298,21 +298,21 @@ describe("settings and popup switches", () => {
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
             expect(requestedInClickTurn).toEqual([true, true]);
-            expect(switchEl.getAttribute("aria-checked")).toBe("true");
+            expect(switchEl).toBeChecked();
         });
 
         await user.click(label);
         await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(switchEl.getAttribute("aria-checked")).toBe("false");
+            expect(switchEl).not.toBeChecked();
         });
 
         granted = true;
         for (const cb of added) cb({ permissions: ["downloads"] });
-        await waitFor(() => expect(switchEl.getAttribute("aria-checked")).toBe("true"));
+        await waitFor(() => expect(switchEl).toBeChecked());
 
         granted = false;
         for (const cb of removed) cb({ permissions: ["downloads"] });
-        await waitFor(() => expect(switchEl.getAttribute("aria-checked")).toBe("false"));
+        await waitFor(() => expect(switchEl).not.toBeChecked());
     });
 });

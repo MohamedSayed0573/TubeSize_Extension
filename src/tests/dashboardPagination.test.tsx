@@ -104,7 +104,9 @@ describe("VideosTable pagination", () => {
     test("hides pagination controls when there are 25 or fewer videos", () => {
         renderApp(<VideosTable rows={makeVideoRows(10)} platform="youtube" />);
 
-        expect(screen.queryByRole("navigation", { name: "Table pagination" })).toBeNull();
+        expect(
+            screen.queryByRole("navigation", { name: "Table pagination" }),
+        ).not.toBeInTheDocument();
         expect(screen.getAllByRole("row")).toHaveLength(11); // 1 header + 10 body rows
     });
 
@@ -112,48 +114,48 @@ describe("VideosTable pagination", () => {
         const rows = makeVideoRows(60, "twitch");
         const { user } = renderApp(<VideosTable rows={rows} platform="twitch" />);
 
-        expect(screen.getByRole("navigation", { name: "Table pagination" })).toBeTruthy();
-        expect(screen.getByText("Showing 1–25 of 60")).toBeTruthy();
-        expect(screen.getByText("Page 1 of 3")).toBeTruthy();
-        expect(screen.getByText("Video #1")).toBeTruthy();
-        expect(screen.getByText("Video #25")).toBeTruthy();
-        expect(screen.queryByText("Video #26")).toBeNull();
+        expect(screen.getByRole("navigation", { name: "Table pagination" })).toBeInTheDocument();
+        expect(screen.getByText("Showing 1–25 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+        expect(screen.getByText("Video #1")).toBeInTheDocument();
+        expect(screen.getByText("Video #25")).toBeInTheDocument();
+        expect(screen.queryByText("Video #26")).not.toBeInTheDocument();
 
         // Only 25 body rows + 1 header row are mounted in the DOM.
         expect(screen.getAllByRole("row")).toHaveLength(26);
         const thumbnails = screen.getAllByRole("img");
         expect(thumbnails).toHaveLength(25);
-        expect(thumbnails[0]?.getAttribute("loading")).toBe("lazy");
+        expect(thumbnails[0]).toHaveAttribute("loading", "lazy");
 
         const firstBtn = screen.getByRole("button", { name: "First page" });
         const prevBtn = screen.getByRole("button", { name: "Previous page" });
         const nextBtn = screen.getByRole("button", { name: "Next page" });
         const lastBtn = screen.getByRole("button", { name: "Last page" });
 
-        expect((firstBtn as HTMLButtonElement).disabled).toBe(true);
-        expect((prevBtn as HTMLButtonElement).disabled).toBe(true);
-        expect((nextBtn as HTMLButtonElement).disabled).toBe(false);
-        expect((lastBtn as HTMLButtonElement).disabled).toBe(false);
+        expect(firstBtn).toBeDisabled();
+        expect(prevBtn).toBeDisabled();
+        expect(nextBtn).toBeEnabled();
+        expect(lastBtn).toBeEnabled();
 
         await user.click(nextBtn);
-        expect(screen.getByText("Showing 26–50 of 60")).toBeTruthy();
-        expect(screen.getByText("Page 2 of 3")).toBeTruthy();
-        expect(screen.getByText("Video #26")).toBeTruthy();
-        expect(screen.getByText("26")).toBeTruthy();
-        expect(screen.queryByText("Video #1")).toBeNull();
+        expect(screen.getByText("Showing 26–50 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+        expect(screen.getByText("Video #26")).toBeInTheDocument();
+        expect(screen.getByText("26")).toBeInTheDocument();
+        expect(screen.queryByText("Video #1")).not.toBeInTheDocument();
 
         await user.click(lastBtn);
-        expect(screen.getByText("Showing 51–60 of 60")).toBeTruthy();
-        expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+        expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
         expect(screen.getAllByRole("row")).toHaveLength(11); // 1 header + 10 body rows
-        expect(screen.getByText("Video #51")).toBeTruthy();
-        expect(screen.getByText("Video #60")).toBeTruthy();
-        expect((nextBtn as HTMLButtonElement).disabled).toBe(true);
-        expect((lastBtn as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Video #51")).toBeInTheDocument();
+        expect(screen.getByText("Video #60")).toBeInTheDocument();
+        expect(nextBtn).toBeDisabled();
+        expect(lastBtn).toBeDisabled();
 
         await user.click(firstBtn);
-        expect(screen.getByText("Showing 1–25 of 60")).toBeTruthy();
-        expect(screen.getByText("Video #1")).toBeTruthy();
+        expect(screen.getByText("Showing 1–25 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Video #1")).toBeInTheDocument();
     });
 });
 
@@ -163,18 +165,18 @@ describe("AllSitesTable pagination", () => {
         const expectedTotalBytes = ((35 * 36) / 2) * 1_000_000;
         const { user } = renderApp(<AllSitesTable usage={usage} />);
 
-        expect(screen.getByText("Showing 1–25 of 35")).toBeTruthy();
-        expect(screen.getByText("Page 1 of 2")).toBeTruthy();
-        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeTruthy();
-        expect(screen.getByText("site001.com")).toBeTruthy();
-        expect(screen.queryByText("site026.com")).toBeNull();
+        expect(screen.getByText("Showing 1–25 of 35")).toBeInTheDocument();
+        expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeInTheDocument();
+        expect(screen.getByText("site001.com")).toBeInTheDocument();
+        expect(screen.queryByText("site026.com")).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
-        expect(screen.getByText("Showing 26–35 of 35")).toBeTruthy();
-        expect(screen.getByText("Page 2 of 2")).toBeTruthy();
-        expect(screen.getByText("site026.com")).toBeTruthy();
-        expect(screen.getByText("26")).toBeTruthy();
-        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeTruthy();
+        expect(screen.getByText("Showing 26–35 of 35")).toBeInTheDocument();
+        expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+        expect(screen.getByText("site026.com")).toBeInTheDocument();
+        expect(screen.getByText("26")).toBeInTheDocument();
+        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeInTheDocument();
     });
 });
 
@@ -184,16 +186,16 @@ describe("DailyUsageTable pagination", () => {
         const totalUsage = entries.reduce((sum, entry) => sum + entry.bytes, 0);
         const { user } = renderApp(<DailyUsageTable usage={entries} totalUsage={totalUsage} />);
 
-        expect(screen.getByText("Showing 1–25 of 40")).toBeTruthy();
-        expect(screen.getByText("Page 1 of 2")).toBeTruthy();
-        expect(screen.getByText(entries[0]!.day)).toBeTruthy();
-        expect(screen.queryByText(entries[25]!.day)).toBeNull();
-        expect(screen.getByText(formatBytes(totalUsage))).toBeTruthy();
+        expect(screen.getByText("Showing 1–25 of 40")).toBeInTheDocument();
+        expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+        expect(screen.getByText(entries[0]!.day)).toBeInTheDocument();
+        expect(screen.queryByText(entries[25]!.day)).not.toBeInTheDocument();
+        expect(screen.getByText(formatBytes(totalUsage))).toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
-        expect(screen.getByText("Showing 26–40 of 40")).toBeTruthy();
-        expect(screen.getByText("Page 2 of 2")).toBeTruthy();
-        expect(screen.getByText(entries[25]!.day)).toBeTruthy();
-        expect(screen.getByText("26")).toBeTruthy();
+        expect(screen.getByText("Showing 26–40 of 40")).toBeInTheDocument();
+        expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+        expect(screen.getByText(entries[25]!.day)).toBeInTheDocument();
+        expect(screen.getByText("26")).toBeInTheDocument();
     });
 });

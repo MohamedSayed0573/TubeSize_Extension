@@ -119,20 +119,20 @@ describe("popup actionable platform error states", () => {
             const { unmount } = renderApp(<Popup />);
             try {
                 const alert = await screen.findByRole("alert");
-                expect(alert.getAttribute("data-error-code")).toBe(testCase.code);
-                expect(await screen.findByText("Total Usage Today")).toBeDefined();
+                expect(alert).toHaveAttribute("data-error-code", testCase.code);
+                expect(await screen.findByText("Total Usage Today")).toBeInTheDocument();
 
                 expect(callCount).toBe(1);
-                expect(screen.getByText("Settings")).toBeDefined();
-                expect(screen.getByText("Dashboard")).toBeDefined();
-                expect(screen.getByText("Youtube Usage")).toBeDefined();
-                expect(screen.getByText(testCase.expectedTitle)).toBeDefined();
+                expect(screen.getByText("Settings")).toBeInTheDocument();
+                expect(screen.getByText("Dashboard")).toBeInTheDocument();
+                expect(screen.getByText("Youtube Usage")).toBeInTheDocument();
+                expect(screen.getByText(testCase.expectedTitle)).toBeInTheDocument();
 
                 const retryButton = screen.queryByRole("button", { name: /retry/i });
                 if (testCase.expectRetryButton) {
-                    expect(retryButton).not.toBeNull();
+                    expect(retryButton).toBeInTheDocument();
                 } else {
-                    expect(retryButton).toBeNull();
+                    expect(retryButton).not.toBeInTheDocument();
                 }
             } finally {
                 unmount();
@@ -168,27 +168,27 @@ describe("popup actionable platform error states", () => {
 
         const { user } = renderApp(<Popup />);
         const alert = await screen.findByRole("alert");
-        expect(alert.getAttribute("data-error-code")).toBe("network_error");
+        expect(alert).toHaveAttribute("data-error-code", "network_error");
 
         expect(attempts).toBe(1);
-        expect(screen.getByText("Connection issue")).toBeDefined();
+        expect(screen.getByText("Connection issue")).toBeInTheDocument();
 
-        const retryButton = screen.getByRole<HTMLButtonElement>("button", { name: /retry/i });
+        const retryButton = screen.getByRole("button", { name: /retry/i });
         await user.click(retryButton);
 
         await waitFor(() => {
-            expect(retryButton.disabled).toBe(true);
-            expect(retryButton.textContent).toContain("Retrying...");
+            expect(retryButton).toBeDisabled();
         });
+        expect(retryButton).toHaveTextContent("Retrying...");
 
         releaseRetry?.();
 
         await waitFor(() => {
-            expect(screen.queryByRole("alert")).toBeNull();
-            expect(screen.getByText(/120 MB/)).toBeDefined();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+            expect(screen.getByText(/120 MB/)).toBeInTheDocument();
         });
 
-        expect(screen.getByText("Recovered Video")).toBeDefined();
+        expect(screen.getByText("Recovered Video")).toBeInTheDocument();
         expect(attempts).toBe(2);
     });
 
@@ -215,14 +215,14 @@ describe("popup actionable platform error states", () => {
         try {
             renderApp(<Popup />);
             const alert = await screen.findByRole("alert");
-            expect(alert.getAttribute("data-error-code")).toBe("network_error");
+            expect(alert).toHaveAttribute("data-error-code", "network_error");
             expect(attempts).toBe(1);
 
             onlineManager.setOnline(true);
 
             await waitFor(() => {
-                expect(screen.queryByRole("alert")).toBeNull();
-                expect(screen.getByText("Recovered Video")).toBeDefined();
+                expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+                expect(screen.getByText("Recovered Video")).toBeInTheDocument();
             });
             expect(attempts).toBe(2);
         } finally {
@@ -266,14 +266,14 @@ describe("popup actionable platform error states", () => {
         try {
             renderApp(<Popup />);
             const alert = await screen.findByRole("alert");
-            expect(alert.getAttribute("data-error-code")).toBe("network_error");
+            expect(alert).toHaveAttribute("data-error-code", "network_error");
             expect(attempts).toBe(1);
 
             onlineManager.setOnline(true);
 
             await waitFor(() => {
-                expect(screen.queryByRole("alert")).toBeNull();
-                expect(screen.getByText("Recovered Video")).toBeDefined();
+                expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+                expect(screen.getByText("Recovered Video")).toBeInTheDocument();
             });
             expect(attempts).toBe(2);
         } finally {
@@ -294,18 +294,18 @@ describe("popup actionable platform error states", () => {
 
         renderApp(<Popup />);
         const alert = await screen.findByRole("alert");
-        expect(alert.getAttribute("data-error-code")).toBe("stream_offline");
+        expect(alert).toHaveAttribute("data-error-code", "stream_offline");
 
-        expect(document.documentElement.dir).toBe("rtl");
-        expect(screen.getByText("البث غير متصل")).toBeDefined();
-        expect(screen.getByRole("button", { name: /إعادة المحاولة/ })).toBeDefined();
+        expect(document.documentElement).toHaveAttribute("dir", "rtl");
+        expect(screen.getByText("البث غير متصل")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /إعادة المحاولة/ })).toBeInTheDocument();
     });
 
     test("renders PopupError fallback with a Retry action", async () => {
         renderApp(<PopupError error={new Error("Unexpected route failure")} />);
 
-        expect(await screen.findByText("Unexpected route failure")).toBeDefined();
-        expect(screen.getByText("Something went wrong")).toBeDefined();
-        expect(screen.getByRole("button", { name: /retry/i })).toBeDefined();
+        expect(await screen.findByText("Unexpected route failure")).toBeInTheDocument();
+        expect(screen.getByText("Something went wrong")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
     });
 });

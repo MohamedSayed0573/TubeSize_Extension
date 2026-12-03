@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, jest } from "bun:test";
+import { afterEach, beforeEach, expect, jest } from "bun:test";
 
+import * as matchers from "@testing-library/jest-dom/matchers";
+import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
 import { cleanup } from "@testing-library/react";
 import { fakeBrowser } from "@webext-core/fake-browser";
@@ -9,6 +11,15 @@ import type { Window as HappyDomWindow } from "happy-dom";
 import { installFakeWebRequest } from "./fakeWebRequest";
 import { restoreFetchStubs } from "./fetchStub";
 import { DEFAULT_TEST_URL } from "./happyDom";
+
+expect.extend(matchers);
+
+declare module "bun:test" {
+    interface Matchers<T = unknown> extends TestingLibraryMatchers<
+        ReturnType<typeof expect.stringContaining>,
+        void
+    > {}
+}
 
 function installI18nStubs() {
     fakeBrowser.i18n.getUILanguage = () => "en-US";

@@ -9,7 +9,7 @@ import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage, onTabMessage } from "@/messaging";
 
-import { renderApp, screen, waitFor } from "./render";
+import { renderApp, screen } from "./render";
 
 describe("popup target resolution and page video switcher", () => {
     const cleanups: Array<() => void> = [];
@@ -43,29 +43,27 @@ describe("popup target resolution and page video switcher", () => {
 
         const { unmount } = renderApp(<Popup />);
 
-        expect(await screen.findByText("No video found")).toBeDefined();
+        expect(await screen.findByText("No video found")).toBeInTheDocument();
         expect(
             screen.getByText("Open a video or stream to see estimated data usage."),
-        ).toBeDefined();
-        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
+        ).toBeInTheDocument();
+        expect(screen.getByText("Usage tracking is enabled.")).toBeInTheDocument();
 
         unmount();
         await setLanguage("ar");
         const { unmount: unmountAr } = renderApp(<Popup />);
 
-        await waitFor(() => {
-            expect(document.documentElement.dir).toBe("rtl");
-            expect(screen.getByText("لم يتم العثور على فيديو")).toBeDefined();
-            expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeDefined();
-        });
+        expect(await screen.findByText("لم يتم العثور على فيديو")).toBeInTheDocument();
+        expect(document.documentElement).toHaveAttribute("dir", "rtl");
+        expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeInTheDocument();
         unmountAr();
 
         await setLanguage("en");
         stubActiveTab("chrome://extensions", undefined);
         renderApp(<Popup />);
 
-        expect(await screen.findByText("No video found")).toBeDefined();
-        expect(screen.queryByText("Usage tracking is enabled.")).toBeNull();
+        expect(await screen.findByText("No video found")).toBeInTheDocument();
+        expect(screen.queryByText("Usage tracking is enabled.")).not.toBeInTheDocument();
     });
 
     test("renders a single page video without a switcher and displays Video fallback instead of 0p", async () => {
@@ -102,11 +100,13 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText(/42 MB/)).toBeDefined();
+        expect(await screen.findByText(/42 MB/)).toBeInTheDocument();
         expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
-        expect(screen.queryByText(/0p/)).toBeNull();
-        expect(screen.queryByText("Current")).toBeNull();
-        expect(screen.queryByRole("navigation", { name: "Detected videos" })).toBeNull();
+        expect(screen.queryByText(/0p/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Current")).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("navigation", { name: "Detected videos" }),
+        ).not.toBeInTheDocument();
     });
 
     test("routes paused platform embed through estimateMedia without ever sending getCurrentResolution", async () => {
@@ -157,9 +157,9 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText(/90 MB/)).toBeDefined();
-        expect(screen.getByText("Paused YouTube Embed")).toBeDefined();
-        expect(screen.queryByText("Current")).toBeNull();
+        expect(await screen.findByText(/90 MB/)).toBeInTheDocument();
+        expect(screen.getByText("Paused YouTube Embed")).toBeInTheDocument();
+        expect(screen.queryByText("Current")).not.toBeInTheDocument();
         expect(qualityRequests).toBe(0);
     });
 
@@ -208,8 +208,8 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText(/90 MB/)).toBeDefined();
-        expect(screen.getByText("Current")).toBeDefined();
+        expect(await screen.findByText(/90 MB/)).toBeInTheDocument();
+        expect(screen.getByText("Current")).toBeInTheDocument();
         expect(qualityRequests).toBe(0);
     });
 
@@ -279,9 +279,9 @@ describe("popup target resolution and page video switcher", () => {
         const { user, unmount } = renderApp(<Popup />, { queryClient });
 
         // Video 1 renders immediately; videos 2 and 3 are NOT eagerly fetched.
-        expect(await screen.findByText(/25 MB/)).toBeDefined();
-        expect(screen.getByText("First Clip")).toBeDefined();
-        expect(screen.getByText("1 / 3")).toBeDefined();
+        expect(await screen.findByText(/25 MB/)).toBeInTheDocument();
+        expect(screen.getByText("First Clip")).toBeInTheDocument();
+        expect(screen.getByText("1 / 3")).toBeInTheDocument();
         expect(estimatedUrls).toEqual(["https://cdn.example.com/clip-1.mp4"]);
 
         const nextButton = screen.getByRole("button", { name: "Next video" });
@@ -289,20 +289,20 @@ describe("popup target resolution and page video switcher", () => {
 
         // Step to video 2 (errors out): switcher stays mounted so user can step past it.
         await user.click(nextButton);
-        expect(await screen.findByRole("alert")).toBeDefined();
-        expect(screen.getByText("2 / 3")).toBeDefined();
-        expect(screen.getByText("Broken Clip")).toBeDefined();
+        expect(await screen.findByRole("alert")).toBeInTheDocument();
+        expect(screen.getByText("2 / 3")).toBeInTheDocument();
+        expect(screen.getByText("Broken Clip")).toBeInTheDocument();
 
         // Step to video 3.
         await user.click(nextButton);
-        expect(await screen.findByText(/60 MB/)).toBeDefined();
-        expect(screen.getByText("3 / 3")).toBeDefined();
-        expect(screen.getByText("Third Clip")).toBeDefined();
+        expect(await screen.findByText(/60 MB/)).toBeInTheDocument();
+        expect(screen.getByText("3 / 3")).toBeInTheDocument();
+        expect(screen.getByText("Third Clip")).toBeInTheDocument();
 
         // Wrap around back to video 1: served from TanStack Query cache without re-fetching.
         await user.click(nextButton);
-        expect(await screen.findByText(/25 MB/)).toBeDefined();
-        expect(screen.getByText("1 / 3")).toBeDefined();
+        expect(await screen.findByText(/25 MB/)).toBeInTheDocument();
+        expect(screen.getByText("1 / 3")).toBeInTheDocument();
         expect(estimatedUrls).toEqual([
             "https://cdn.example.com/clip-1.mp4",
             "https://cdn.example.com/broken.mp4",
@@ -311,20 +311,20 @@ describe("popup target resolution and page video switcher", () => {
 
         // Stepping backwards wraps from 1 / 3 to 3 / 3 (also cached).
         await user.click(prevButton);
-        expect(await screen.findByText(/60 MB/)).toBeDefined();
-        expect(screen.getByText("3 / 3")).toBeDefined();
+        expect(await screen.findByText(/60 MB/)).toBeInTheDocument();
+        expect(screen.getByText("3 / 3")).toBeInTheDocument();
 
         unmount();
 
         // Arabic RTL labels and direction.
         await setLanguage("ar");
         renderApp(<Popup />);
-        await waitFor(() => {
-            expect(document.documentElement.dir).toBe("rtl");
-            expect(screen.getByRole("navigation", { name: "الفيديوهات المكتشفة" })).toBeDefined();
-            expect(screen.getByRole("button", { name: "الفيديو السابق" })).toBeDefined();
-            expect(screen.getByRole("button", { name: "الفيديو التالي" })).toBeDefined();
-        });
+        expect(
+            await screen.findByRole("navigation", { name: "الفيديوهات المكتشفة" }),
+        ).toBeInTheDocument();
+        expect(document.documentElement).toHaveAttribute("dir", "rtl");
+        expect(screen.getByRole("button", { name: "الفيديو السابق" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "الفيديو التالي" })).toBeInTheDocument();
     });
 
     test("scans platform browse pages like twitch.tv/ so homepage streams are estimated instead of short-circuiting", async () => {
@@ -372,8 +372,8 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText("Featured Stream")).toBeDefined();
-        expect(screen.getByText("Current")).toBeDefined();
+        expect(await screen.findByText("Featured Stream")).toBeInTheDocument();
+        expect(screen.getByText("Current")).toBeInTheDocument();
         expect(scannedTabIds).toEqual([77]);
     });
 });
