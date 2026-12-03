@@ -42,7 +42,7 @@ describe("popup embedded and generic video detection", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText("Size estimates unavailable")).toBeDefined();
+        expect(await screen.findByText("Size estimates unavailable")).toBeInTheDocument();
     });
 
     test("renders a detected generic video and displays Video fallback instead of 0p", async () => {
@@ -79,10 +79,10 @@ describe("popup embedded and generic video detection", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText(/42 MB/)).toBeDefined();
+        expect(await screen.findByText(/42 MB/)).toBeInTheDocument();
         expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
-        expect(screen.queryByText(/0p/)).toBeNull();
-        expect(screen.queryByText("Current")).toBeNull();
+        expect(screen.queryByText(/0p/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Current")).not.toBeInTheDocument();
     });
 
     test("routes embedded YouTube video through estimateMedia and marks current resolution", async () => {
@@ -128,9 +128,9 @@ describe("popup embedded and generic video detection", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText(/90 MB/)).toBeDefined();
-        expect(screen.getByText("Embedded YouTube Demo")).toBeDefined();
-        expect(screen.getByText("Current")).toBeDefined();
+        expect(await screen.findByText(/90 MB/)).toBeInTheDocument();
+        expect(screen.getByText("Embedded YouTube Demo")).toBeInTheDocument();
+        expect(screen.getByText("Current")).toBeInTheDocument();
     });
 
     test("renders PlayVideoPrompt in English and Arabic RTL when multiple idle videos exist", async () => {
@@ -144,16 +144,16 @@ describe("popup embedded and generic video detection", () => {
 
         const { unmount } = renderApp(<Popup />);
 
-        expect(await screen.findByText("Multiple videos detected")).toBeDefined();
-        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
+        expect(await screen.findByText("Multiple videos detected")).toBeInTheDocument();
+        expect(screen.getByText("Usage tracking is enabled.")).toBeInTheDocument();
 
         unmount();
         await setLanguage("ar");
         renderApp(<Popup />);
 
         await waitFor(() => {
-            expect(document.documentElement.dir).toBe("rtl");
-            expect(screen.getByText(/تم اكتشاف عدة فيديوهات/)).toBeDefined();
+            expect(document.documentElement).toHaveAttribute("dir", "rtl");
+            expect(screen.getByText(/تم اكتشاف عدة فيديوهات/)).toBeInTheDocument();
         });
     });
 });

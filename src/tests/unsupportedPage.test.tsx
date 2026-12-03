@@ -29,19 +29,19 @@ describe("popup UnsupportedPage empty state", () => {
     test("renders borderless centered empty state with tracking status in English", async () => {
         renderApp(<UnsupportedPage />);
 
-        expect(await screen.findByText("Size estimates unavailable")).toBeDefined();
+        expect(await screen.findByText("Size estimates unavailable")).toBeInTheDocument();
         expect(
             screen.getByText("Open a YouTube, Twitch, or Kick video to see estimated data usage."),
-        ).toBeDefined();
-        expect(screen.getByText("Usage tracking is enabled.")).toBeDefined();
+        ).toBeInTheDocument();
+        expect(screen.getByText("Usage tracking is enabled.")).toBeInTheDocument();
     });
 
     test("renders localized Arabic copy in RTL", async () => {
         await setLanguage("ar");
         renderApp(<UnsupportedPage />);
 
-        expect(document.documentElement.dir).toBe("rtl");
-        expect(await screen.findByText("تقديرات الحجم غير متاحة")).toBeDefined();
-        expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeDefined();
+        expect(document.documentElement).toHaveAttribute("dir", "rtl");
+        expect(await screen.findByText("تقديرات الحجم غير متاحة")).toBeInTheDocument();
+        expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeInTheDocument();
     });
 });
