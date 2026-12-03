@@ -12,9 +12,9 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
 
 export default function DownloadTrackingSettings() {
-    const { query, toggleMutation } = useOptionalPermission("downloads");
+    const { query, isToggling, toggle } = useOptionalPermission("downloads");
     const isEnabled = query.data ?? false;
-    const isDisabled = query.isPending || toggleMutation.isPending;
+    const isDisabled = query.isPending || isToggling;
 
     return (
         <FieldSet>
@@ -34,7 +34,7 @@ export default function DownloadTrackingSettings() {
                         checked={isEnabled}
                         disabled={isDisabled}
                         onCheckedChange={(checked) => {
-                            toggleMutation.mutate(checked);
+                            toggle(checked);
                         }}
                     />
                 </Field>

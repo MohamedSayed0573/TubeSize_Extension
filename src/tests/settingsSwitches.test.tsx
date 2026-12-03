@@ -219,10 +219,25 @@ describe("settings and popup switches", () => {
     test("DownloadTrackingSettings reflects permission state, requests/removes downloads permission, handles denial, and reacts to external events", async () => {
         let granted = false;
         let nextRequestResult = true;
+        let inClickTurn = false;
         const requested: chrome.permissions.Permissions[] = [];
+        const requestedInClickTurn: boolean[] = [];
         const removed: chrome.permissions.Permissions[] = [];
         const addedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
         const removedListeners = new Set<(perms: chrome.permissions.Permissions) => void>();
+
+        const onCaptureClick = () => {
+            inClickTurn = true;
+            queueMicrotask(() => {
+                inClickTurn = false;
+            });
+        };
+        document.addEventListener("click", onCaptureClick, true);
+        spies.push({
+            mockRestore: () => {
+                document.removeEventListener("click", onCaptureClick, true);
+            },
+        });
 
         const originalPermissions = chrome.permissions;
         const mockPermissions = {
@@ -230,6 +245,7 @@ describe("settings and popup switches", () => {
                 Boolean(perms.permissions?.includes("downloads")) && granted,
             request: async (perms: chrome.permissions.Permissions) => {
                 requested.push(perms);
+                requestedInClickTurn.push(inClickTurn);
                 if (nextRequestResult && perms.permissions?.includes("downloads")) {
                     granted = true;
                     for (const cb of addedListeners) cb(perms);
@@ -306,6 +322,7 @@ describe("settings and popup switches", () => {
                 { permissions: ["downloads"] },
                 { permissions: ["downloads"] },
             ]);
+            expect(requestedInClickTurn).toEqual([true, true]);
             expect(switchEl.getAttribute("aria-checked")).toBe("true");
         });
 

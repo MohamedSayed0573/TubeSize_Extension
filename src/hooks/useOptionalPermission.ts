@@ -29,12 +29,7 @@ export default function useOptionalPermission(permission: OptionalPermission) {
     );
 
     const toggleMutation = useMutation({
-        mutationFn: (enabled: boolean) => {
-            if (enabled) {
-                return requestOptionalPermission(permission);
-            }
-            return removeOptionalPermission(permission).then((removed) => !removed);
-        },
+        mutationFn: (pendingResult: Promise<boolean>) => pendingResult,
         onSuccess: (granted) => {
             queryClient.setQueryData(getOptionalPermissionQueryKey(permission), granted);
         },
@@ -45,5 +40,14 @@ export default function useOptionalPermission(permission: OptionalPermission) {
         },
     });
 
-    return { query, toggleMutation };
+    function toggle(enabled: boolean) {
+        if (toggleMutation.isPending) return;
+        // Start the browser request before TanStack Query's `await onMutate?.()` microtask so Firefox preserves the click gesture.
+        const pendingResult = enabled
+            ? requestOptionalPermission(permission)
+            : removeOptionalPermission(permission).then((removed) => !removed);
+        toggleMutation.mutate(pendingResult);
+    }
+
+    return { query, isToggling: toggleMutation.isPending, toggle };
 }
