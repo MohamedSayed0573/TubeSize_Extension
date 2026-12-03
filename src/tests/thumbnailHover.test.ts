@@ -81,6 +81,9 @@ const DEFAULT_SETTINGS: SettingsMap = {
     cacheTTL: 259_200,
     advancedView: false,
     hoverPreviewEnabled: true,
+    trackingEnabled: true,
+    excludeLocalAddresses: false,
+    excludedSites: [],
 };
 
 const SAMPLE_VOD: VodMediaEstimate = {

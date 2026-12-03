@@ -9,6 +9,7 @@ import {
     setPopupIncludeAudio,
     watchSettings,
 } from "@lib/settings";
+import { parseExcludedSite } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { waitFor } from "./render";
@@ -29,16 +30,26 @@ describe("settings", () => {
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
             hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
+            trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
+            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
+            excludedSites: [],
         });
         expect(await getPopupIncludeAudio()).toBe(CONFIG.DEFAULT_INCLUDE_AUDIO);
     });
 
-    test("persists partial updates without clobbering other settings", async () => {
+    test("persists partial updates without clobbering other settings and sanitizes excludedSites", async () => {
         await saveSettings({ toasterEnabled: false, toasterThreshold: 750 });
         await saveSettings({
             advancedView: true,
             cacheTTL: 3600,
             hoverPreviewEnabled: false,
+            trackingEnabled: false,
+            excludeLocalAddresses: true,
+            excludedSites: [
+                parseExcludedSite("example.com")!,
+                parseExcludedSite("192.168.1.55/24")!,
+                parseExcludedSite("example.com")!,
+            ],
         });
 
         expect(await getSettings()).toEqual({
@@ -47,7 +58,18 @@ describe("settings", () => {
             cacheTTL: 3600,
             advancedView: true,
             hoverPreviewEnabled: false,
+            trackingEnabled: false,
+            excludeLocalAddresses: true,
+            excludedSites: [
+                parseExcludedSite("example.com")!,
+                parseExcludedSite("192.168.1.0/24")!,
+            ],
         });
+
+        await fakeBrowser.storage.sync.set({
+            excludedSites: ["*.Test.ORG", "bad host", 123, "test.org"],
+        });
+        expect((await getSettings()).excludedSites).toEqual([parseExcludedSite("test.org")!]);
 
         await setPopupIncludeAudio(false);
         expect(await getPopupIncludeAudio()).toBe(false);
@@ -71,6 +93,9 @@ describe("settings", () => {
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
             hoverPreviewEnabled: false,
+            trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
+            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
+            excludedSites: [],
         });
 
         await setPopupIncludeAudio(false);
@@ -88,6 +113,9 @@ describe("settings", () => {
             cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
             advancedView: true,
             hoverPreviewEnabled: false,
+            trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
+            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
+            excludedSites: [],
         });
 
         unwatch();
