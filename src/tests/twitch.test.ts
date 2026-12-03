@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -6,23 +6,10 @@ import { getMediaCache } from "@lib/mediaCache";
 import type { ParsedTwitchMedia } from "@lib/platformUrl";
 import { estimateTwitch, fetchTwitchMetadata } from "@lib/twitch";
 
-const cleanups: Array<() => void> = [];
+import { stubFetch } from "./fetchStub";
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8");
-}
-
-function stubFetch(handler: (input: string | URL, init?: RequestInit) => Promise<Response>) {
-    const mockFetch: typeof fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) => {
-            const target = input instanceof Request ? input.url : input;
-            return handler(target, init);
-        },
-        { preconnect: globalThis.fetch.preconnect },
-    );
-    const spy = spyOn(globalThis, "fetch").mockImplementation(mockFetch);
-    cleanups.push(() => spy.mockRestore());
-    return spy;
 }
 
 const MASTER_M3U8 = `#EXTM3U
@@ -47,10 +34,6 @@ https://cdn.twitch.example/seg-2.ts
 #EXTINF:2.0,live
 https://cdn.twitch.example/seg-3.ts
 `;
-
-afterEach(() => {
-    while (cleanups.length > 0) cleanups.pop()?.();
-});
 
 describe("estimateTwitch (live)", () => {
     test("extracts client ID from Twitch HTML, posts live GQL variables, and uses BANDWIDTH for non-popup requests", async () => {

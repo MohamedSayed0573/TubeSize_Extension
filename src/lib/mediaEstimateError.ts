@@ -1,4 +1,4 @@
-import { fetchAndRetry, type FetchFailure, type FetchLike } from "@lib/utils";
+import { fetchAndRetry, type FetchFailure } from "@lib/utils";
 
 import type { MessageKey } from "@/i18n/t";
 
@@ -126,8 +126,6 @@ const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
 export interface FetchBoundedTextOptions {
-    fetch?: FetchLike;
-    sleep?: (ms: number) => Promise<void>;
     init?: RequestInit;
     maxRetries?: number;
     timeoutMs?: number;
@@ -181,8 +179,6 @@ export async function fetchBoundedText(
             url,
             { ...options.init, signal: controller.signal },
             options.maxRetries,
-            options.sleep,
-            options.fetch,
         );
         if (!res.success) {
             throw classifyFetchFailure(res, `${options.fetchErrorPrefix}: ${res.error.message}`, {

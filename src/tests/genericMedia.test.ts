@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import { estimateDirectVideo } from "@lib/genericMedia";
 
+import { stubFetch } from "./fetchStub";
+
 const VIDEO_URL = "https://cdn.example.com/clips/sample.mp4";
 
 describe("estimateDirectVideo", () => {
     test("estimates direct video size from HEAD Content-Length with credentials and computes rate only when duration is known", async () => {
         const seenCredentials: Array<RequestCredentials | undefined> = [];
-        const headFetch = async (_input: string | URL | Request, init?: RequestInit) => {
+        stubFetch((_input, init) => {
             seenCredentials.push(init?.credentials);
             return new Response(null, {
                 status: 200,
                 headers: { "content-length": "24000000" },
             });
-        };
+        });
 
         const withDuration = await estimateDirectVideo(
             {
@@ -22,7 +24,7 @@ describe("estimateDirectVideo", () => {
                 durationSeconds: 120,
                 videoHeight: 1080,
             },
-            { title: "Product Demo", fetch: headFetch },
+            { title: "Product Demo" },
         );
 
         expect(withDuration).toEqual({
@@ -40,10 +42,7 @@ describe("estimateDirectVideo", () => {
             ],
         });
 
-        const withoutDuration = await estimateDirectVideo(
-            { kind: "direct", url: VIDEO_URL },
-            { fetch: headFetch },
-        );
+        const withoutDuration = await estimateDirectVideo({ kind: "direct", url: VIDEO_URL });
 
         expect(withoutDuration).toEqual({
             platform: "generic",
@@ -62,38 +61,36 @@ describe("estimateDirectVideo", () => {
     });
 
     test("falls back to 206 Content-Range GET when HEAD is rejected", async () => {
-        const fromRange = await estimateDirectVideo(
-            { kind: "direct", url: VIDEO_URL, durationSeconds: 60, videoHeight: 720 },
-            {
-                fetch: async (_input, init) => {
-                    if (init?.method === "HEAD") {
-                        return new Response(null, { status: 405 });
-                    }
-                    expect(init?.credentials).toBe("include");
-                    return new Response("x", {
-                        status: 206,
-                        headers: { "content-range": "bytes 0-0/18000000" },
-                    });
-                },
-            },
-        );
+        stubFetch((_input, init) => {
+            if (init?.method === "HEAD") {
+                return new Response(null, { status: 405 });
+            }
+            expect(init?.credentials).toBe("include");
+            return new Response("x", {
+                status: 206,
+                headers: { "content-range": "bytes 0-0/18000000" },
+            });
+        });
+
+        const fromRange = await estimateDirectVideo({
+            kind: "direct",
+            url: VIDEO_URL,
+            durationSeconds: 60,
+            videoHeight: 720,
+        });
 
         expect(fromRange.formats[0]?.sizeBytes).toBe(18_000_000);
     });
 
     test("throws MediaEstimateError no_formats when direct file size cannot be determined", async () => {
-        await expect(
-            estimateDirectVideo(
-                { kind: "direct", url: VIDEO_URL },
-                { fetch: async () => new Response(null, { status: 403 }) },
-            ),
-        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
+        stubFetch(() => new Response(null, { status: 403 }));
+        await expect(estimateDirectVideo({ kind: "direct", url: VIDEO_URL })).rejects.toMatchObject(
+            { name: "MediaEstimateError", code: "no_formats" },
+        );
 
-        await expect(
-            estimateDirectVideo(
-                { kind: "direct", url: VIDEO_URL },
-                { fetch: async () => new Response(null, { status: 200 }) },
-            ),
-        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
+        stubFetch(() => new Response(null, { status: 200 }));
+        await expect(estimateDirectVideo({ kind: "direct", url: VIDEO_URL })).rejects.toMatchObject(
+            { name: "MediaEstimateError", code: "no_formats" },
+        );
     });
 });
