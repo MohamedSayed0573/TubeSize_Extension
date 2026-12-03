@@ -21,7 +21,26 @@ export const STATS = {
 } as const;
 
 export function assetUrl(path: string): string {
-    return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+    const base = import.meta.env.BASE_URL || "/";
+    return `${base}${path.replace(/^\//, "")}`;
+}
+
+export function detectInitialLang(): Lang {
+    if (typeof document !== "undefined" && document.documentElement.lang === "ar") {
+        return "ar";
+    }
+    if (
+        typeof window !== "undefined" &&
+        /\/ar(?:\/index\.html|\/)?$/.test(window.location.pathname)
+    ) {
+        return "ar";
+    }
+    return "en";
+}
+
+export function langPath(lang: Lang): string {
+    const base = import.meta.env.BASE_URL || "/";
+    return lang === "ar" ? `${base}ar/` : base;
 }
 
 export const BROWSERS: Record<BrowserId, BrowserMeta> = {
