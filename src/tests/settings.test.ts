@@ -9,9 +9,8 @@ import {
     setPopupIncludeAudio,
     watchSettings,
 } from "@lib/settings";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
-
-import { waitFor } from "./render";
 
 describe("settings", () => {
     const cleanups: Array<() => void> = [];

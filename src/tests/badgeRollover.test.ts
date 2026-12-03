@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, setSystemTime, spyOn, test } from "b
 
 import { getDateKey, getNextLocalMidnightMs } from "@lib/dateUtils";
 import { toOrigin } from "@lib/domain";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
@@ -53,12 +54,13 @@ describe("setupBadgeRollover", () => {
         cleanups.push(teardown);
 
         await fakeBrowser.runtime.onStartup.trigger();
-        await flushAsyncWork();
+        await waitFor(async () => {
+            expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
+                getNextLocalMidnightMs(new Date(2026, 5, 10, 9, 0, 0)),
+            );
+        });
 
         expect(await fakeBrowser.action.getBadgeText({})).toBe("250K");
-        expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
-            getNextLocalMidnightMs(new Date(2026, 5, 10, 9, 0, 0)),
-        );
 
         await fakeBrowser.action.setBadgeText({ text: "STALE" });
         setSystemTime(new Date(2026, 5, 10, 18, 0, 0));
@@ -67,12 +69,14 @@ describe("setupBadgeRollover", () => {
             reason: "update",
             previousVersion: "3.0.3",
         });
-        await flushAsyncWork();
-
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("250K");
-        expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
-            getNextLocalMidnightMs(new Date(2026, 5, 10, 18, 0, 0)),
-        );
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("250K");
+        });
+        await waitFor(async () => {
+            expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
+                getNextLocalMidnightMs(new Date(2026, 5, 10, 18, 0, 0)),
+            );
+        });
     });
 
     test("clears yesterday's stale badge on midnight rollover alarm and reschedules for the following day", async () => {
@@ -83,7 +87,9 @@ describe("setupBadgeRollover", () => {
         cleanups.push(teardown);
 
         await fakeBrowser.runtime.onStartup.trigger();
-        await flushAsyncWork();
+        await waitFor(async () => {
+            expect(await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM)).toBeDefined();
+        });
         expect(await fakeBrowser.action.getBadgeText({})).toBe("500K");
 
         const firstAlarm = await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM);
@@ -100,11 +106,14 @@ describe("setupBadgeRollover", () => {
         const rolloverInstant = new Date(firstAlarm!.scheduledTime);
         setSystemTime(rolloverInstant);
         await fakeBrowser.alarms.onAlarm.trigger(firstAlarm!);
-        await flushAsyncWork();
+        await waitFor(async () => {
+            expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
+                getNextLocalMidnightMs(rolloverInstant),
+            );
+        });
 
         expect(await fakeBrowser.action.getBadgeText({})).toBe("");
         const nextAlarm = await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM);
-        expect(nextAlarm?.scheduledTime).toBe(getNextLocalMidnightMs(rolloverInstant));
         expect<string>(getDateKey(new Date(nextAlarm!.scheduledTime))).toBe("2026-06-12");
     });
 
@@ -128,15 +137,16 @@ describe("setupBadgeRollover", () => {
             scheduledTime: currentNow.getTime(),
             persistAcrossSessions: true,
         });
-        await flushAsyncWork();
+        await waitFor(async () => {
+            expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
+                getNextLocalMidnightMs(currentNow),
+            );
+        });
 
         expect(refreshBadge).toHaveBeenCalledTimes(1);
         expect(consoleErrorSpy).toHaveBeenCalledWith(
             "Failed to refresh usage badge:",
             expect.any(Error),
-        );
-        expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
-            getNextLocalMidnightMs(currentNow),
         );
 
         teardown();

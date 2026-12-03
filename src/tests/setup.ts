@@ -2,8 +2,6 @@ import { afterEach, beforeEach, expect, jest } from "bun:test";
 
 import * as matchers from "@testing-library/jest-dom/matchers";
 import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
-// eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
-import { cleanup } from "@testing-library/react";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";
 import type { Window as HappyDomWindow } from "happy-dom";
@@ -47,5 +45,4 @@ beforeEach(() => {
 afterEach(() => {
     jest.useRealTimers();
     restoreFetchStubs();
-    cleanup();
 });

@@ -8,7 +8,7 @@ import type {
 import type { EstimateMediaMessage } from "@app-types/types";
 import { saveMediaCache } from "@lib/mediaCache";
 import { saveSettings } from "@lib/settings";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import {
@@ -64,11 +64,16 @@ function createYoutubeQualityMenu(labels: string[]) {
     return settingsMenu;
 }
 
-function getToastText(): string | null {
-    return (
-        document.querySelector("#TubeSize-Toast-Host")?.shadowRoot?.querySelector(".container")
-            ?.textContent ?? null
-    );
+function getToastHost(): HTMLElement | null {
+    return document.querySelector("#TubeSize-Toast-Host");
+}
+
+function getToastContainer(): HTMLElement | null {
+    return getToastHost()?.shadowRoot?.querySelector<HTMLElement>(".container") ?? null;
+}
+
+function getHoverHost(): HTMLElement | null {
+    return document.querySelector("#TubeSize-Hover-Host");
 }
 
 const HIGH_BITRATE_VOD: VodMediaEstimate = {
@@ -162,7 +167,7 @@ describe("createContentSession", () => {
 
         await session!.navigate();
         await waitFor(() => {
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
         });
 
         expect(requests).toHaveLength(1);
@@ -173,11 +178,11 @@ describe("createContentSession", () => {
                 (el) => el.textContent,
             ),
         ).toEqual(["900 MB", "180 MB"]);
-        expect(getToastText()).toContain("900 MB");
+        expect(getToastContainer()).toHaveTextContent("900 MB");
 
         await session!.navigate("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
         await waitFor(() => {
-            expect(getToastText()).toContain("720 MB");
+            expect(getToastContainer()).toHaveTextContent("720 MB");
         });
 
         expect(requests).toHaveLength(2);
@@ -232,8 +237,8 @@ describe("createContentSession", () => {
             expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
         });
 
-        expect(document.querySelector(".tubesize-quality-menu-panel")?.textContent).toBe("900 MB");
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(document.querySelector(".tubesize-quality-menu-panel")).toHaveTextContent("900 MB");
+        expect(getToastHost()).not.toBeInTheDocument();
     });
 
     test("clears toast, quality menu badges, and resize tracking when navigating to a non-video page", async () => {
@@ -253,7 +258,7 @@ describe("createContentSession", () => {
         await waitFor(() => {
             expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
         });
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(getToastHost()).not.toBeInTheDocument();
 
         await session!.navigate("https://www.youtube.com/");
 
@@ -261,9 +266,9 @@ describe("createContentSession", () => {
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         Object.defineProperty(video, "videoHeight", { value: 2160, configurable: true });
-        video.dispatchEvent(new Event("resize"));
+        fireEvent.resize(video);
         await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(getToastHost()).not.toBeInTheDocument();
     });
 
     test("cancels stale in-flight navigation when a newer navigation supersedes it", async () => {
@@ -292,7 +297,7 @@ describe("createContentSession", () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
 
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(getToastHost()).not.toBeInTheDocument();
     });
 
     test("passes isFromPopup=false for Twitch and Kick live pages and shows live toasts without quality menu injection", async () => {
@@ -311,27 +316,27 @@ describe("createContentSession", () => {
 
         await session!.navigate("https://www.twitch.tv/shroud");
         await waitFor(() => {
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
         });
 
         expect(requests[0]).toMatchObject({
             url: "https://www.twitch.tv/shroud",
             isFromPopup: false,
         });
-        expect(getToastText()).toContain("1.8 GB/hour");
-        expect(getToastText()).not.toContain("Total Usage:");
+        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(getToastContainer()).not.toHaveTextContent("Total Usage:");
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         await session!.navigate("https://kick.com/xqc");
         await waitFor(() => {
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
         });
 
         expect(requests[1]).toMatchObject({
             url: "https://kick.com/xqc",
             isFromPopup: false,
         });
-        expect(getToastText()).toContain("1.8 GB/hour");
+        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 
@@ -351,11 +356,11 @@ describe("createContentSession", () => {
 
         await session!.navigate("https://www.twitch.tv/directory");
         expect(requests).toHaveLength(0);
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(getToastHost()).not.toBeInTheDocument();
 
         await session!.navigate("https://www.twitch.tv/shroud");
         await waitFor(() => {
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
         });
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
@@ -364,14 +369,14 @@ describe("createContentSession", () => {
         });
 
         await session!.navigate("https://www.twitch.tv/directory");
-        expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+        expect(getToastHost()).not.toBeInTheDocument();
 
         await session!.navigate("https://kick.com/browse");
         expect(requests).toHaveLength(1);
 
         await session!.navigate("https://kick.com/xqc");
         await waitFor(() => {
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
         });
         expect(requests).toHaveLength(2);
         expect(requests[1]).toMatchObject({
@@ -481,7 +486,7 @@ describe("content script entrypoint", () => {
                 "https://www.twitch.tv/shroud",
             );
             await waitFor(() => {
-                expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+                expect(getToastHost()).toBeInTheDocument();
             });
             expect(requests).toHaveLength(1);
             expect(requests[0]).toMatchObject({
@@ -495,7 +500,7 @@ describe("content script entrypoint", () => {
             );
             await new Promise((resolve) => setTimeout(resolve, 20));
             expect(requests).toHaveLength(1);
-            expect(document.querySelector("#TubeSize-Toast-Host")).not.toBeNull();
+            expect(getToastHost()).toBeInTheDocument();
 
             dispatchLocationChange(
                 "https://www.youtube.com/watch?v=I82j7AzMU80",
@@ -507,7 +512,7 @@ describe("content script entrypoint", () => {
             expect(requests[1]?.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
 
             invalidate();
-            expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
+            expect(getToastHost()).not.toBeInTheDocument();
 
             dispatchLocationChange(
                 "https://www.twitch.tv/directory",
@@ -540,17 +545,15 @@ describe("content script entrypoint", () => {
         try {
             await contentScript.main(ctx);
 
-            card.querySelector("img")!.dispatchEvent(
-                new PointerEvent("pointerover", { bubbles: true }),
-            );
+            fireEvent.pointerOver(card.querySelector("img")!);
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
-            expect(document.querySelector("#TubeSize-Hover-Host")).not.toBeNull();
+            expect(getHoverHost()).toBeInTheDocument();
 
             dispatchLocationChange(
                 "https://www.youtube.com/",
                 "https://www.youtube.com/feed/subscriptions",
             );
-            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+            expect(getHoverHost()).not.toBeInTheDocument();
         } finally {
             invalidate();
         }
@@ -578,11 +581,9 @@ describe("content script entrypoint", () => {
         const twitchRun = createFakeContentScriptContext();
         try {
             await contentScript.main(twitchRun.ctx);
-            card.querySelector("img")!.dispatchEvent(
-                new PointerEvent("pointerover", { bubbles: true }),
-            );
+            fireEvent.pointerOver(card.querySelector("img")!);
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS + 100);
-            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+            expect(getHoverHost()).not.toBeInTheDocument();
         } finally {
             twitchRun.invalidate();
         }
@@ -599,11 +600,9 @@ describe("content script entrypoint", () => {
         const iframeRun = createFakeContentScriptContext();
         try {
             await contentScript.main(iframeRun.ctx);
-            card.querySelector("img")!.dispatchEvent(
-                new PointerEvent("pointerover", { bubbles: true }),
-            );
+            fireEvent.pointerOver(card.querySelector("img")!);
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS + 100);
-            expect(document.querySelector("#TubeSize-Hover-Host")).toBeNull();
+            expect(getHoverHost()).not.toBeInTheDocument();
         } finally {
             iframeRun.invalidate();
             if (originalTopDescriptor) {

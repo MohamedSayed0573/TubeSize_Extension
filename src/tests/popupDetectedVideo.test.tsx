@@ -101,7 +101,7 @@ describe("popup target resolution and page video switcher", () => {
         renderApp(<Popup />);
 
         expect(await screen.findByText(/42 MB/)).toBeInTheDocument();
-        expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText("Video")[0]).toBeInTheDocument();
         expect(screen.queryByText(/0p/)).not.toBeInTheDocument();
         expect(screen.queryByText("Current")).not.toBeInTheDocument();
         expect(

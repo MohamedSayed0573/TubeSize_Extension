@@ -15,7 +15,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 
-export { act, screen, waitFor } from "@testing-library/react";
+export { act, fireEvent, screen, waitFor } from "@testing-library/react";
 
 const activeQueryClients: QueryClient[] = [];
 

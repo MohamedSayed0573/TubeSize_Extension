@@ -8,7 +8,7 @@ import type {
 import type { SettingsMap } from "@app-types/types";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { setPopupIncludeAudio } from "@lib/settings";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 
 import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
 import {
@@ -63,16 +63,19 @@ function createVideoCard(mediaId: string, offsetY = 200) {
 
 function dispatchPointer(
     type: "pointerover" | "pointerout",
-    target: EventTarget,
+    target: Element,
     options: { relatedTarget?: EventTarget | null; clientX?: number; clientY?: number } = {},
 ) {
-    const event = new PointerEvent(type, {
-        bubbles: true,
+    const init = {
         relatedTarget: options.relatedTarget ?? null,
         clientX: options.clientX ?? 0,
         clientY: options.clientY ?? 0,
-    });
-    target.dispatchEvent(event);
+    };
+    if (type === "pointerover") {
+        fireEvent.pointerOver(target, init);
+    } else {
+        fireEvent.pointerOut(target, init);
+    }
 }
 
 const DEFAULT_SETTINGS: SettingsMap = {
@@ -250,7 +253,7 @@ describe("createThumbnailHoverController", () => {
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
-            expect(getStripShadow()?.querySelector(".loading-text")?.textContent).toBe(
+            expect(getStripShadow()?.querySelector(".loading-text")).toHaveTextContent(
                 "Estimating…",
             );
         });
@@ -262,7 +265,7 @@ describe("createThumbnailHoverController", () => {
         await waitFor(() => {
             expect(getTierTexts()).toHaveLength(4);
         });
-        expect(getStripShadow()?.querySelector(".live-dot")).toBeNull();
+        expect(getStripShadow()?.querySelector(".live-dot")).not.toBeInTheDocument();
         expect(getTierTexts()).toEqual([
             { label: "1080p", value: "190 MB" },
             { label: "720p", value: "100 MB" },
@@ -280,7 +283,7 @@ describe("createThumbnailHoverController", () => {
 
         resolveEstimate?.(SAMPLE_LIVE);
         await waitFor(() => {
-            expect(getStripShadow()?.querySelector(".live-dot")).not.toBeNull();
+            expect(getStripShadow()?.querySelector(".live-dot")).toBeInTheDocument();
         });
         expect(getTierTexts()).toEqual([
             { label: "1080p", value: "1.8 GB/hour" },
@@ -357,12 +360,12 @@ describe("createThumbnailHoverController", () => {
         const { img } = createVideoCard("dQw4w9WgXcQ");
 
         const triggers: Array<() => void> = [
-            () => window.dispatchEvent(new Event("scroll")),
-            () => window.dispatchEvent(new Event("wheel")),
-            () => window.dispatchEvent(new PointerEvent("pointerdown")),
-            () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
-            () => window.dispatchEvent(new Event("blur")),
-            () => document.dispatchEvent(new Event("visibilitychange")),
+            () => fireEvent.scroll(window),
+            () => fireEvent.wheel(window),
+            () => fireEvent.pointerDown(window),
+            () => fireEvent.keyDown(window, { key: "Escape" }),
+            () => fireEvent.blur(window),
+            () => fireEvent(document, new Event("visibilitychange")),
             () => controller?.dismiss(),
         ];
 
@@ -374,7 +377,7 @@ describe("createThumbnailHoverController", () => {
             });
 
             // Non-Escape key does not dismiss
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+            fireEvent.keyDown(window, { key: "Enter" });
             expect(getStripShadow()).not.toBeNull();
 
             trigger();
@@ -401,7 +404,7 @@ describe("createThumbnailHoverController", () => {
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
-            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe(
+            expect(getStripShadow()?.querySelector(".note")).toHaveTextContent(
                 "Members-only content",
             );
         });
@@ -412,7 +415,7 @@ describe("createThumbnailHoverController", () => {
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe(
+            expect(getStripShadow()?.querySelector(".note")).toHaveTextContent(
                 "Members-only content",
             );
         });
@@ -468,6 +471,8 @@ describe("createThumbnailHoverController", () => {
 
         await waitFor(() => {
             expect(fetchCount).toBe(1);
+        });
+        await waitFor(() => {
             expect(getStripShadow()).toBeNull();
         });
 
@@ -476,6 +481,8 @@ describe("createThumbnailHoverController", () => {
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchCount).toBe(2);
+        });
+        await waitFor(() => {
             expect(getStripShadow()).toBeNull();
         });
     });
@@ -504,15 +511,15 @@ describe("createThumbnailHoverController", () => {
         dispatchPointer("pointerover", uncached1.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(fetchedUrls).toHaveLength(1);
-            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
+            expect(getStripShadow()?.querySelector(".note")).toHaveTextContent("Too many requests");
         });
+        expect(fetchedUrls).toHaveLength(1);
 
         // Another uncached hover during cooldown shows the paused note without fetching
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
+            expect(getStripShadow()?.querySelector(".note")).toHaveTextContent("Too many requests");
         });
         expect(fetchedUrls).toHaveLength(1);
 
@@ -530,9 +537,9 @@ describe("createThumbnailHoverController", () => {
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(fetchedUrls).toHaveLength(2);
             expect(getTierTexts()).toHaveLength(4);
         });
+        expect(fetchedUrls).toHaveLength(2);
     });
 
     test("watchSettings disabling hoverPreviewEnabled immediately hides strip and blocks future hovers", async () => {

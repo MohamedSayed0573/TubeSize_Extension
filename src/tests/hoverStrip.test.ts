@@ -108,10 +108,12 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
 
         renderHoverStrip({ kind: "loading" }, anchorRect);
         const host = getHoverHost();
-        expect(host).not.toBeNull();
-        expect(host?.style.position).toBe("fixed");
-        expect(host?.style.pointerEvents).toBe("none");
-        expect(host?.style.zIndex).toBe("2147483647");
+        expect(host).toBeInTheDocument();
+        expect(host).toHaveStyle({
+            position: "fixed",
+            pointerEvents: "none",
+            zIndex: "2147483647",
+        });
         expect(host?.style.left).toMatch(/^\d+(\.\d+)?px$/);
         expect(host?.style.top).toMatch(/^\d+(\.\d+)?px$/);
 
@@ -120,8 +122,8 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
         const initialStyle = shadowRoot?.querySelector("style");
         expect(initialStyle?.textContent).toContain("#38bdf8");
         expect(initialStyle?.textContent).not.toContain("#ff4b2b");
-        expect(shadowRoot?.querySelector(".spinner")).not.toBeNull();
-        expect(shadowRoot?.querySelector(".strip")?.textContent).toContain("Estimating");
+        expect(shadowRoot?.querySelector(".spinner")).toBeInTheDocument();
+        expect(shadowRoot?.querySelector(".strip")).toHaveTextContent("Estimating");
 
         renderHoverStrip(
             {
@@ -137,15 +139,15 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
         expect(getHoverHost()).toBe(host);
         expect(shadowRoot?.querySelectorAll("style")).toHaveLength(1);
         expect(shadowRoot?.querySelector("style")).toBe(initialStyle);
-        expect(shadowRoot?.querySelector(".live-dot")).toBeNull();
+        expect(shadowRoot?.querySelector(".live-dot")).not.toBeInTheDocument();
 
         const tiers = [...(shadowRoot?.querySelectorAll(".tier") ?? [])];
         expect(tiers).toHaveLength(2);
-        expect(tiers[0]?.querySelector(".tier-label")?.textContent).toBe("1080p");
-        expect(tiers[0]?.querySelector(".tier-value")?.textContent).toBe("180 MB");
-        expect(tiers[0]?.querySelector(".tier-value")?.getAttribute("dir")).toBe("ltr");
-        expect(tiers[1]?.querySelector(".tier-label")?.textContent).toBe("720p");
-        expect(tiers[1]?.querySelector(".tier-value")?.textContent).toBe("90 MB");
+        expect(tiers[0]?.querySelector(".tier-label")).toHaveTextContent("1080p");
+        expect(tiers[0]?.querySelector(".tier-value")).toHaveTextContent("180 MB");
+        expect(tiers[0]?.querySelector(".tier-value")).toHaveAttribute("dir", "ltr");
+        expect(tiers[1]?.querySelector(".tier-label")).toHaveTextContent("720p");
+        expect(tiers[1]?.querySelector(".tier-value")).toHaveTextContent("90 MB");
 
         renderHoverStrip(
             {
@@ -155,15 +157,15 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
             },
             anchorRect,
         );
-        expect(shadowRoot?.querySelector(".live-dot")).not.toBeNull();
-        expect(shadowRoot?.querySelector(".tier-value")?.textContent).toBe("1.8 GB/hour");
+        expect(shadowRoot?.querySelector(".live-dot")).toBeInTheDocument();
+        expect(shadowRoot?.querySelector(".tier-value")).toHaveTextContent("1.8 GB/hour");
 
         renderHoverStrip({ kind: "note", text: "Members-only content" }, anchorRect);
-        expect(shadowRoot?.querySelector(".note")?.textContent).toBe("Members-only content");
-        expect(shadowRoot?.querySelector(".tier")).toBeNull();
+        expect(shadowRoot?.querySelector(".note")).toHaveTextContent("Members-only content");
+        expect(shadowRoot?.querySelector(".tier")).not.toBeInTheDocument();
 
         unmountHoverStrip();
-        expect(getHoverHost()).toBeNull();
+        expect(getHoverHost()).not.toBeInTheDocument();
     });
 
     test("applies RTL direction for Arabic while keeping numeric tier values LTR", async () => {
@@ -180,9 +182,9 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
 
         const shadowRoot = getHoverHost()?.shadowRoot;
         const strip = shadowRoot?.querySelector(".strip");
-        expect(strip?.getAttribute("lang")).toBe("ar");
-        expect(strip?.getAttribute("dir")).toBe("rtl");
-        expect(strip?.querySelector(".tier-value")?.getAttribute("dir")).toBe("ltr");
+        expect(strip).toHaveAttribute("lang", "ar");
+        expect(strip).toHaveAttribute("dir", "rtl");
+        expect(strip?.querySelector(".tier-value")).toHaveAttribute("dir", "ltr");
     });
 
     test("clamps horizontal position using documentElement.clientWidth to clear the vertical scrollbar", () => {
@@ -209,7 +211,7 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
             );
 
             // Default fallback strip width in Happy DOM is 240px -> maxLeft = 1265 - 240 - 8 = 1017
-            expect(getHoverHost()?.style.left).toBe("1017px");
+            expect(getHoverHost()).toHaveStyle({ left: "1017px" });
         } finally {
             if (originalClientWidth) {
                 Object.defineProperty(document.documentElement, "clientWidth", originalClientWidth);

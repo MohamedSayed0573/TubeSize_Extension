@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
 import { createPageUsageObserver, SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
@@ -74,9 +75,9 @@ describe("relayUsageEvent", () => {
 
         relayUsageEvent(usageEvent(512));
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
-
-        expect(usageReceived).toEqual([{ bytes: 512 }]);
+        await waitFor(() => {
+            expect(usageReceived).toEqual([{ bytes: 512 }]);
+        });
     });
 
     test("relays the observer's pagehide flush within the pagehide dispatch", async () => {
