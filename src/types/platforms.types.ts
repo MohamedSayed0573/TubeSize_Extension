@@ -1,3 +1,5 @@
+import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+
 import type { PlatformId } from "./types";
 
 export type VideoCodec = "av01" | "vp9" | "avc";
@@ -73,3 +75,36 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 };
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
+
+export type PlaylistScope = "all" | "remaining";
+export type PlaylistEstimateStatus = "running" | "complete" | "paused_rate_limited";
+
+export type PlaylistBucket = {
+    itemCount: number;
+    estimatedCount: number;
+    estimate?: VodMediaEstimate;
+    fallbackCounts: Record<number, number>;
+};
+
+type PlaylistCounts = {
+    discovered: number;
+    declaredTotal?: number;
+    estimated: number;
+    watched: number;
+    skipped: number;
+    skipReasons: Partial<Record<MediaEstimateErrorCode, number>>;
+    truncated: boolean;
+};
+
+export type PlaylistEstimateSnapshot = {
+    playlistId: string;
+    status: PlaylistEstimateStatus;
+    title?: string;
+    channelName?: string;
+    thumbnailUrl?: string;
+    currentVideoId?: string;
+    currentIndex?: number;
+    nextPollMs?: number;
+    counts: PlaylistCounts;
+    buckets: Record<PlaylistScope, PlaylistBucket>;
+};

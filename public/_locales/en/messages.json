@@ -645,6 +645,84 @@
         "message": "Estimating…",
         "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
+    "playlist_label": {
+        "message": "Playlist",
+        "description": "Label and fallback title for a YouTube playlist estimate"
+    },
+    "playlist_all": {
+        "message": "All ($1)",
+        "description": "Toggle label for estimating all videos in a playlist",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "24"
+            }
+        }
+    },
+    "playlist_remaining": {
+        "message": "Remaining ($1)",
+        "description": "Toggle label for estimating remaining unwatched videos in a playlist",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "12"
+            }
+        }
+    },
+    "playlist_estimating": {
+        "message": "Estimating $1/$2…",
+        "description": "Progress label while estimating videos in a playlist",
+        "placeholders": {
+            "done": {
+                "content": "$1",
+                "example": "8"
+            },
+            "total": {
+                "content": "$2",
+                "example": "24"
+            }
+        }
+    },
+    "playlist_resume": {
+        "message": "Resume",
+        "description": "Button label to resume playlist estimation after rate limiting"
+    },
+    "playlist_rateLimited": {
+        "message": "Paused due to rate limits. Showing partial total.",
+        "description": "Banner message when YouTube rate-limits mid-playlist estimation"
+    },
+    "playlist_allWatched": {
+        "message": "All playlist videos have been watched.",
+        "description": "Empty state shown when no remaining unwatched videos exist in the playlist"
+    },
+    "playlist_showAll": {
+        "message": "Show all",
+        "description": "Button label to switch from Remaining to All playlist videos"
+    },
+    "playlist_skippedNote": {
+        "message": "$1 unavailable skipped",
+        "description": "Summary note indicating how many unavailable or live playlist videos were skipped",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "2"
+            }
+        }
+    },
+    "playlist_truncatedNote": {
+        "message": "First $1 videos",
+        "description": "Summary note when a very long playlist was capped at the maximum item limit",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "200"
+            }
+        }
+    },
+    "playlist_fallbackNote": {
+        "message": "Mixed qualities: uses closest lower tier",
+        "description": "Summary note explaining that some playlist videos fell back to a lower available quality tier"
+    },
     "extName": {
         "message": "TubeSize: Internet Usage Tracker",
         "description": "Extension name shown in the browser and the store listing"

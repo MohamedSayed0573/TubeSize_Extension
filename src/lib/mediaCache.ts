@@ -9,12 +9,40 @@ type CachedMediaEntry = {
     expiry: number;
 };
 
+export type CachedPlaylistManifestItem = {
+    videoId: string;
+    watchedOnYoutube?: boolean;
+    isPlayable?: boolean;
+    isLive?: boolean;
+};
+
+export type CachedPlaylistManifest = {
+    playlistId: string;
+    title?: string;
+    channelName?: string;
+    thumbnailUrl?: string;
+    declaredTotal?: number;
+    truncated: boolean;
+    items: CachedPlaylistManifestItem[];
+};
+
+type CachedPlaylistManifestEntry = {
+    data: CachedPlaylistManifest;
+    expiry: number;
+};
+
 function mediaCachePrefix(target: PlatformId) {
     return `local:${target}:` as const;
 }
 
 function mediaCacheItem(target: PlatformId, id: string) {
     return storage.defineItem<CachedMediaEntry>(`${mediaCachePrefix(target)}${id}`);
+}
+
+function playlistManifestCacheItem(playlistId: string) {
+    return storage.defineItem<CachedPlaylistManifestEntry>(
+        `${mediaCachePrefix("youtube")}playlist:${playlistId}`,
+    );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -91,6 +119,58 @@ export async function saveMediaCache(
     await mediaCacheItem(target, id).setValue({
         data,
         expiry: Date.now() + ttl * 1000,
+    });
+}
+
+function isValidPlaylistManifestItem(item: unknown): item is CachedPlaylistManifestItem {
+    if (!isRecord(item)) return false;
+    if (typeof item.videoId !== "string" || item.videoId.length === 0) return false;
+    if (item.watchedOnYoutube !== undefined && typeof item.watchedOnYoutube !== "boolean") {
+        return false;
+    }
+    if (item.isPlayable !== undefined && typeof item.isPlayable !== "boolean") return false;
+    if (item.isLive !== undefined && typeof item.isLive !== "boolean") return false;
+    return true;
+}
+
+function isValidPlaylistManifest(
+    playlistId: string,
+    data: unknown,
+): data is CachedPlaylistManifest {
+    if (!isRecord(data)) return false;
+    if (data.playlistId !== playlistId) return false;
+    if (typeof data.truncated !== "boolean") return false;
+    if (!Array.isArray(data.items) || data.items.length === 0) return false;
+    return data.items.every(isValidPlaylistManifestItem);
+}
+
+export async function getPlaylistManifestCache(
+    playlistId: string,
+): Promise<CachedPlaylistManifest | null> {
+    const item = playlistManifestCacheItem(playlistId);
+    const cached = await item.getValue();
+
+    if (!cached) return null;
+
+    if (!isFresh(cached) || !isValidPlaylistManifest(playlistId, cached.data)) {
+        await item.removeValue();
+        return null;
+    }
+
+    return cached.data;
+}
+
+export async function savePlaylistManifestCache(
+    playlistId: string,
+    data: CachedPlaylistManifest,
+    ttlSeconds: number = CONFIG.PLAYLIST_CACHE_TTL,
+): Promise<void> {
+    if (!isValidPlaylistManifest(playlistId, data)) return;
+    if (!isPositiveFinite(ttlSeconds)) return;
+
+    await playlistManifestCacheItem(playlistId).setValue({
+        data,
+        expiry: Date.now() + ttlSeconds * 1000,
     });
 }
 

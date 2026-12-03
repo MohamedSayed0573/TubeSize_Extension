@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type {
     LiveMediaEstimate,
     MediaEstimate,
+    PlaylistEstimateSnapshot,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import type { EstimateMediaMessage } from "@app-types/types";
+import type { EstimateMediaMessage, EstimatePlaylistMessage } from "@app-types/types";
 import { saveMediaCache } from "@lib/mediaCache";
 import { saveSettings } from "@lib/settings";
 import { waitFor } from "@testing-library/dom";
@@ -19,6 +20,7 @@ import {
 import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
 import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview/thumbnailHover";
 import contentScript from "@/entrypoints/content/index";
+import { unmountPlaylistSummary } from "@/entrypoints/content/playlistSummary";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
 
@@ -139,6 +141,7 @@ afterEach(() => {
     session?.dispose();
     session = undefined;
     unmountHoverStrip();
+    unmountPlaylistSummary();
 });
 
 describe("createContentSession", () => {
@@ -610,5 +613,112 @@ describe("content script entrypoint", () => {
                 Object.defineProperty(window, "top", originalTopDescriptor);
             }
         }
+    });
+
+    test("mounts, toggles scope, and unmounts the in-page YouTube playlist summary card on /playlist pages", async () => {
+        const playlistRequests: EstimatePlaylistMessage[] = [];
+        const snapshot: PlaylistEstimateSnapshot = {
+            playlistId: "PLcontent001",
+            status: "complete",
+            title: "In-Page Course",
+            counts: {
+                discovered: 2,
+                estimated: 2,
+                watched: 1,
+                skipped: 0,
+                skipReasons: {},
+                truncated: false,
+            },
+            buckets: {
+                all: {
+                    itemCount: 2,
+                    estimatedCount: 2,
+                    fallbackCounts: {},
+                    estimate: {
+                        platform: "youtube",
+                        contentType: "vod",
+                        title: "In-Page Course",
+                        durationSeconds: 1200,
+                        formats: [
+                            {
+                                kind: "vod",
+                                resolution: 1080,
+                                sizeBytes: 200_000_000,
+                                sizePerSecondBytes: 166_666,
+                            },
+                        ],
+                        audio: {
+                            formatId: 0,
+                            codec: "opus",
+                            sizeBytes: 20_000_000,
+                            bytesPerSecond: 16_666,
+                            itags: [],
+                        },
+                    },
+                },
+                remaining: {
+                    itemCount: 1,
+                    estimatedCount: 1,
+                    fallbackCounts: {},
+                    estimate: {
+                        platform: "youtube",
+                        contentType: "vod",
+                        title: "In-Page Course",
+                        durationSeconds: 600,
+                        formats: [
+                            {
+                                kind: "vod",
+                                resolution: 1080,
+                                sizeBytes: 100_000_000,
+                                sizePerSecondBytes: 166_666,
+                            },
+                        ],
+                        audio: {
+                            formatId: 0,
+                            codec: "opus",
+                            sizeBytes: 10_000_000,
+                            bytesPerSecond: 16_666,
+                            itags: [],
+                        },
+                    },
+                },
+            },
+        };
+
+        messageCleanups.push(
+            onBackgroundMessage("estimatePlaylist", ({ data }) => {
+                playlistRequests.push(data);
+                return { success: true, data: snapshot };
+            }),
+        );
+
+        const initialScript = document.createElement("script");
+        initialScript.textContent = "var ytInitialData = { metadata: {} };";
+        document.body.append(initialScript);
+
+        await session!.navigate("https://www.youtube.com/playlist?list=PLcontent001");
+
+        await waitFor(() => {
+            expect(document.querySelector("#TubeSize-Playlist-Host")).not.toBeNull();
+        });
+
+        expect(playlistRequests).toHaveLength(1);
+        expect(playlistRequests[0]?.html).toContain("ytInitialData");
+
+        const shadowRoot = document.querySelector("#TubeSize-Playlist-Host")!.shadowRoot!;
+        // In-page view always includes audio: 200 MB + 20 MB = 220 MB
+        expect(shadowRoot.textContent).toContain("In-Page Course");
+        expect(shadowRoot.textContent).toContain("220 MB");
+
+        const remainingBtn = [...shadowRoot.querySelectorAll("button")].find((btn) =>
+            btn.textContent?.includes("Remaining (1)"),
+        );
+        remainingBtn!.click();
+        expect(shadowRoot.textContent).toContain("110 MB");
+        expect(playlistRequests).toHaveLength(1);
+
+        // Navigating away from /playlist unmounts the card
+        await session!.navigate("https://www.youtube.com/");
+        expect(document.querySelector("#TubeSize-Playlist-Host")).toBeNull();
     });
 });

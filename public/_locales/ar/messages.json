@@ -687,6 +687,84 @@
         "message": "جارٍ التحميل…",
         "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
+    "playlist_label": {
+        "message": "قائمة التشغيل",
+        "description": "Label and fallback title for a YouTube playlist estimate"
+    },
+    "playlist_all": {
+        "message": "الكل ($1)",
+        "description": "Toggle label for estimating all videos in a playlist",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "24"
+            }
+        }
+    },
+    "playlist_remaining": {
+        "message": "المتبقي ($1)",
+        "description": "Toggle label for estimating remaining unwatched videos in a playlist",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "12"
+            }
+        }
+    },
+    "playlist_estimating": {
+        "message": "جارٍ التقدير $1/$2…",
+        "description": "Progress label while estimating videos in a playlist",
+        "placeholders": {
+            "done": {
+                "content": "$1",
+                "example": "8"
+            },
+            "total": {
+                "content": "$2",
+                "example": "24"
+            }
+        }
+    },
+    "playlist_resume": {
+        "message": "استئناف",
+        "description": "Button label to resume playlist estimation after rate limiting"
+    },
+    "playlist_rateLimited": {
+        "message": "توقف مؤقتاً بسبب حدود الطلبات. يتم عرض الإجمالي الجزئي.",
+        "description": "Banner message when YouTube rate-limits mid-playlist estimation"
+    },
+    "playlist_allWatched": {
+        "message": "تمت مشاهدة جميع فيديوهات القائمة.",
+        "description": "Empty state shown when no remaining unwatched videos exist in the playlist"
+    },
+    "playlist_showAll": {
+        "message": "عرض الكل",
+        "description": "Button label to switch from Remaining to All playlist videos"
+    },
+    "playlist_skippedNote": {
+        "message": "تم تخطي $1 غير متاح",
+        "description": "Summary note indicating how many unavailable or live playlist videos were skipped",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "2"
+            }
+        }
+    },
+    "playlist_truncatedNote": {
+        "message": "أول $1 فيديو",
+        "description": "Summary note when a very long playlist was capped at the maximum item limit",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "200"
+            }
+        }
+    },
+    "playlist_fallbackNote": {
+        "message": "جودات مختلطة: يُستخدم أقرب دقة أقل",
+        "description": "Summary note explaining that some playlist videos fell back to a lower available quality tier"
+    },
     "extName": {
         "message": "TubeSize: تتبع استهلاك باقة الإنترنت",
         "description": "Extension name shown in the browser and the store listing"
