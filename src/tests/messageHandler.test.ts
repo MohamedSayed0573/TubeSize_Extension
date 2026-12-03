@@ -7,6 +7,7 @@ import { getMediaCache } from "@lib/mediaCache";
 import { requestMediaEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { toVideoKey } from "@lib/platformUrl";
+import { evaluateTrackingPolicy, parseExcludedSite } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -16,12 +17,14 @@ import {
     getVideoMetadataByVideoKey,
 } from "@/db";
 import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
+import { createUsageIngestion } from "@/entrypoints/background/usageIngestion";
 import { sendBackgroundMessage } from "@/messaging";
 
 import { stubFetch } from "./fetchStub";
 
 const cleanups: Array<() => void> = [];
 let attached = false;
+let detachRootHandlers: (() => void) | undefined;
 let rootListener: Parameters<typeof fakeBrowser.runtime.onMessage.addListener>[0] | undefined;
 let senderTabUrl: string | undefined;
 let senderFrameUrl: string | undefined;
@@ -44,16 +47,22 @@ function attachWrappedRootListener() {
     );
 }
 
-function ensureMessageHandlersAttached() {
+function ensureMessageHandlersAttached(ingestion?: ReturnType<typeof createUsageIngestion>) {
+    if (ingestion) {
+        detachRootHandlers?.();
+        detachRootHandlers = undefined;
+        attached = false;
+    }
     if (!attached) {
         const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
-        attachMessageHandler();
-        rootListener = addListenerSpy.mock.calls[0]?.[0];
+        detachRootHandlers = attachMessageHandler(ingestion);
+        const addedListener = addListenerSpy.mock.calls[0]?.[0];
         addListenerSpy.mockRestore();
-        if (rootListener) {
-            fakeBrowser.runtime.onMessage.removeListener(rootListener);
-            attachWrappedRootListener();
+        if (addedListener) {
+            rootListener = addedListener;
+            fakeBrowser.runtime.onMessage.removeListener(addedListener);
         }
+        attachWrappedRootListener();
         attached = true;
     } else {
         attachWrappedRootListener();
@@ -587,5 +596,52 @@ describe("attachMessageHandler RPC seam", () => {
 
         expect(await getAllSiteUsage()).toEqual([]);
         expect(await getAllWatchHistory()).toEqual([]);
+    });
+
+    test("returns success quietly without logging when addUsage is skipped by trackingPolicy", async () => {
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        cleanups.push(() => consoleErrorSpy.mockRestore());
+
+        const policyState = {
+            trackingEnabled: true,
+            excludeLocalAddresses: false,
+            excludedSites: [parseExcludedSite("excluded.example")!],
+        };
+        const ingestion = createUsageIngestion({
+            trackingPolicy: {
+                ensureLoaded: async () => policyState,
+                evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+            },
+        });
+
+        ensureMessageHandlersAttached(ingestion);
+        cleanups.push(() => {
+            detachRootHandlers?.();
+            detachRootHandlers = undefined;
+            attached = false;
+        });
+
+        senderTabUrl = "https://excluded.example/page";
+        expect(await sendBackgroundMessage("addUsage", { bytes: 4_096 })).toEqual({
+            success: true,
+            data: null,
+        });
+        expect(await getAllSiteUsage()).toEqual([]);
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+        policyState.trackingEnabled = false;
+        senderTabUrl = "https://example.com/page";
+        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
+            success: true,
+            data: null,
+        });
+        expect(await getAllSiteUsage()).toEqual([]);
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+        senderTabUrl = "not-a-valid-url";
+        expect(await sendBackgroundMessage("addUsage", { bytes: 100 })).toEqual({
+            success: false,
+            message: "Invalid origin in handleAddUsage",
+        });
     });
 });

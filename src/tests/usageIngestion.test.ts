@@ -2,6 +2,11 @@ import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import {
+    evaluateTrackingPolicy,
+    parseExcludedSite,
+    type TrackingPolicy,
+} from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -372,5 +377,70 @@ describe("createUsageIngestion", () => {
             { kind: "media", platform: "youtube", mediaId: "bHQqvYy5KYo", isShorts: false },
             "https://youtube.com/watch?v=bHQqvYy5KYo",
         );
+    });
+
+    test("enforces trackingPolicy for paused state, excluded tabs, excluded embedded platforms, and cold-start hydration", async () => {
+        let activePolicy: TrackingPolicy = {
+            trackingEnabled: false,
+            excludeLocalAddresses: false,
+            excludedSites: [],
+        };
+        let releaseHydration!: () => void;
+        const hydrationGate = new Promise<void>((resolve) => {
+            releaseHydration = resolve;
+        });
+        let hydrated = false;
+
+        const trackingPolicy = {
+            ensureLoaded: async () => {
+                await hydrationGate;
+                hydrated = true;
+                return activePolicy;
+            },
+            evaluate: (urlOrOrigin: string) =>
+                evaluateTrackingPolicy(
+                    hydrated
+                        ? activePolicy
+                        : {
+                              trackingEnabled: true,
+                              excludeLocalAddresses: false,
+                              excludedSites: [],
+                          },
+                    urlOrOrigin,
+                ),
+        };
+
+        const recordMetadata = jest.fn(async () => {});
+        const ingestion = createUsageIngestion({ recordMetadata, trackingPolicy });
+
+        const pendingRecord = ingestion.recordTabUsage("https://example.com/cold-start", 4_000);
+        releaseHydration();
+        expect(await pendingRecord).toBe(false);
+        expect(await getAllSiteUsage()).toEqual([]);
+
+        activePolicy = {
+            trackingEnabled: true,
+            excludeLocalAddresses: true,
+            excludedSites: [parseExcludedSite("youtube.com")!],
+        };
+
+        expect(ingestion.bufferTabUsage("http://localhost:3000/app", 2_000)).toBe(false);
+        expect(ingestion.bufferTabUsage("https://www.youtube.com/watch?v=dQw4w9WgXcQ", 3_000)).toBe(
+            false,
+        );
+
+        expect(
+            await ingestion.recordTabUsage(
+                "https://blog.example.com/post",
+                5_000,
+                "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1",
+            ),
+        ).toBe(true);
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://blog.example.com")]: 5_000,
+        });
+        expect(await getAllWatchHistory()).toEqual([]);
+        expect(recordMetadata).not.toHaveBeenCalled();
     });
 });
