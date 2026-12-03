@@ -4,7 +4,8 @@ The Dashboard overview displays a user's total data usage across Today, Last 7 d
 
 ## Sub-features
 
-- `overview-stats-row` renders Today, Last 7 days, Last 30 days, and Lifetime byte totals as clickable summary card links (`<Title> <Bytes> View Details →`).
+- `overview-stats-row` renders Today, Last 7 days, Last 30 days, and Lifetime byte totals as clickable summary card links (`<Title> <Bytes> View Details →`), showing daily averages (`avg <Size>/day`) on multi-day cards and compact vs.-previous-period trend badges (`+14%` / `-9%`) once full baseline periods exist.
+- `overview-custom-range` opens the `Custom Range` popover from the chart header with quick presets (`Last 14 days`, `This month`, `Last month`) and validated `From` / `To` date inputs that navigate to `#/<from>..<to>` (or `#/<date>` for single-day ranges).
 - `overview-daily-chart` displays per-day bar chart data at `#/daily` (and redirects `#/` to `#/daily`) alongside the shared pluralized day-count pill (shown on both `#/daily` and `#/sites`).
 - `overview-sites-chart` switches to per-site horizontal bar chart at `#/sites` via `link "By Site"`, omitting sites under `1 MB` and showing up to the top `10` sites.
 - `overview-chart-tooltips` renders site breakdown tooltips on hover over `By Day` bars and per-site totals on hover over `By Site` bars.
