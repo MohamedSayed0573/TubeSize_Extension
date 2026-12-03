@@ -2,15 +2,19 @@ import ButtonLink from "@components/buttonLink";
 import { formatBytes } from "@lib/format";
 import { DASHBOARD_ROUTES } from "@lib/routes";
 import { ArrowLeft } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { t } from "@/i18n/t";
 
-interface DashboardHeaderProps {
-    title: string;
+type DashboardHeaderProps = {
     totalDataUsage: number;
-}
+} & ({ title: string; titleContent?: never } | { title?: never; titleContent: ReactNode });
 
-export default function DashboardHeader({ title, totalDataUsage }: DashboardHeaderProps) {
+export default function DashboardHeader({
+    title,
+    titleContent,
+    totalDataUsage,
+}: DashboardHeaderProps) {
     const formattedDataUsage = formatBytes(totalDataUsage);
 
     return (
@@ -27,11 +31,11 @@ export default function DashboardHeader({ title, totalDataUsage }: DashboardHead
                 </ButtonLink>
             </div>
 
-            <div className="flex flex-1 items-center justify-center truncate font-mono text-lg font-bold text-stone-100">
-                {title}
+            <div className="flex min-w-0 flex-1 items-center justify-center px-3 font-mono text-lg font-bold text-stone-100">
+                {titleContent ?? <h1 className="truncate">{title}</h1>}
             </div>
 
-            <div className="flex items-center justify-end pr-4">
+            <div className="flex items-center justify-end pe-4">
                 <div className="flex flex-col items-center gap-1">
                     <span className="font-mono text-[0.65rem] font-semibold tracking-wider text-teal-400 uppercase">
                         {t("dashboard_totalDataUsed")}

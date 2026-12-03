@@ -40,10 +40,11 @@ describe("scopeDepKey midnight rollover", () => {
         }
     });
 
-    test("keeps lifetime, unbounded, and explicit date keys stable across midnight", () => {
+    test("keeps lifetime, unbounded, explicit date, and custom range keys stable across midnight", () => {
         const day1 = requireDateKey("2026-05-15");
         const day2 = requireDateKey("2026-05-16");
         const fixedDate = requireDateKey("2026-05-01");
+        const fixedEnd = requireDateKey("2026-05-10");
 
         expect(scopeDepKey(undefined, day1)).toBe(scopeDepKey(undefined, day2));
         expect(scopeDepKey({ type: "range", range: "lifetime" }, day1)).toBe(
@@ -51,6 +52,12 @@ describe("scopeDepKey midnight rollover", () => {
         );
         expect(scopeDepKey({ type: "date", date: fixedDate }, day1)).toBe(
             scopeDepKey({ type: "date", date: fixedDate }, day2),
+        );
+        expect(scopeDepKey({ type: "custom", from: fixedDate, to: fixedEnd }, day1)).toBe(
+            "custom:2026-05-01..2026-05-10",
+        );
+        expect(scopeDepKey({ type: "custom", from: fixedDate, to: fixedEnd }, day1)).toBe(
+            scopeDepKey({ type: "custom", from: fixedDate, to: fixedEnd }, day2),
         );
     });
 });

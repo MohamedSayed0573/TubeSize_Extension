@@ -128,6 +128,11 @@ export async function getSiteUsageByDate(day: DateKey | DateKey[]) {
         : database.siteUsage.get(day);
 }
 
+export async function getSiteUsageByDateRange(from: DateKey, to: DateKey): Promise<SiteUsage[]> {
+    if (from > to) return [];
+    return await database.siteUsage.where("day").between(from, to, true, true).toArray();
+}
+
 export async function addWatchHistory(watchHistory: Record<VideoKey, number>) {
     const validEntries: Array<[VideoKey, number]> = [];
     for (const [videoKey, bytes] of typedEntries(watchHistory)) {
@@ -167,6 +172,16 @@ export async function getWatchHistoryByDate(day: DateKey | DateKey[]) {
         ? // eslint-disable-next-line unicorn/no-array-reverse -- Dexie Collection.reverse() sets query order, not Array#reverse
           database.watchHistory.where("day").anyOf(day).reverse().toArray()
         : database.watchHistory.get(day);
+}
+
+export async function getWatchHistoryByDateRange(
+    from: DateKey,
+    to: DateKey,
+): Promise<WatchHistory[]> {
+    if (from > to) return [];
+    const range = database.watchHistory.where("day").between(from, to, true, true);
+    // eslint-disable-next-line unicorn/no-array-reverse -- Dexie Collection.reverse() sets query order, not Array#reverse
+    return await range.reverse().toArray();
 }
 
 export async function addVideoMetadata({ mediaId, ...metadata }: VideoMetadataInput) {
