@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
 import type {
     LiveMediaEstimate,
@@ -20,57 +20,6 @@ import {
     type ThumbnailHoverController,
 } from "@/entrypoints/content/hoverPreview/thumbnailHover";
 import { setLanguage } from "@/i18n/language";
-
-type FakeTimerEntry = {
-    id: number;
-    runAt: number;
-    fn: () => void;
-    cleared: boolean;
-};
-
-function createFakeClock(startMs = 1_000_000) {
-    let currentMs = startMs;
-    let nextId = 1;
-    const timers: FakeTimerEntry[] = [];
-
-    const setTimer = (fn: () => void, ms: number) => {
-        const entry: FakeTimerEntry = {
-            id: nextId++,
-            runAt: currentMs + ms,
-            fn,
-            cleared: false,
-        };
-        timers.push(entry);
-        return entry.id as unknown as ReturnType<typeof setTimeout>;
-    };
-
-    const clearTimer = (id: ReturnType<typeof setTimeout>) => {
-        const numericId = id as unknown as number;
-        const entry = timers.find((timer) => timer.id === numericId);
-        if (entry) entry.cleared = true;
-    };
-
-    const advance = async (ms: number) => {
-        currentMs += ms;
-        const ready = timers
-            .filter((timer) => !timer.cleared && timer.runAt <= currentMs)
-            .toSorted((a, b) => a.runAt - b.runAt);
-        for (const timer of ready) {
-            if (timer.cleared) continue;
-            timer.cleared = true;
-            timer.fn();
-        }
-        await Promise.resolve();
-        await Promise.resolve();
-    };
-
-    return {
-        now: () => currentMs,
-        setTimer,
-        clearTimer,
-        advance,
-    };
-}
 
 function mockRect(el: Element, rect: { left: number; top: number; width: number; height: number }) {
     const domRect: DOMRect = {
@@ -211,6 +160,7 @@ function getTierTexts(): Array<{ label: string; value: string }> {
 let controller: ThumbnailHoverController | undefined;
 
 beforeEach(async () => {
+    jest.useFakeTimers();
     await setLanguage("en");
 });
 
@@ -222,7 +172,6 @@ afterEach(() => {
 
 describe("createThumbnailHoverController", () => {
     test("leaving before 800ms fires zero fetches and renders nothing", async () => {
-        const clock = createFakeClock();
         let fetchCount = 0;
 
         controller = createThumbnailHoverController({
@@ -233,28 +182,24 @@ describe("createThumbnailHoverController", () => {
                 fetchCount++;
                 return SAMPLE_VOD;
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS - 1);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS - 1);
 
         dispatchPointer("pointerout", img, {
             relatedTarget: document.body,
             clientX: 10,
             clientY: 10,
         });
-        await clock.advance(500);
+        await jest.advanceTimersByTimeAsync(500);
 
         expect(fetchCount).toBe(0);
         expect(getStripShadow()).toBeNull();
     });
 
     test("cached hit at 800ms fires zero fetches and always includes audio regardless of popup includeAudio", async () => {
-        const clock = createFakeClock();
         let fetchCount = 0;
         await setPopupIncludeAudio(false);
 
@@ -266,14 +211,11 @@ describe("createThumbnailHoverController", () => {
                 fetchCount++;
                 return SAMPLE_VOD;
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
             expect(getTierTexts()).toHaveLength(4);
@@ -288,7 +230,6 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("uncached hover shows Estimating... then renders 4 tiers, and renders live dot for live estimates", async () => {
-        const clock = createFakeClock();
         let resolveEstimate: ((value: MediaEstimate) => void) | undefined;
         const calls: Array<{ url: string; isFromPopup?: boolean }> = [];
 
@@ -302,14 +243,11 @@ describe("createThumbnailHoverController", () => {
                     resolveEstimate = resolve;
                 });
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
             expect(getStripShadow()?.querySelector(".loading-text")?.textContent).toBe(
@@ -335,7 +273,7 @@ describe("createThumbnailHoverController", () => {
         controller.dismiss();
         const liveCard = createVideoCard("jfKfPfyJRdk", 450);
         dispatchPointer("pointerover", liveCard.img, { clientX: 200, clientY: 500 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(calls).toHaveLength(2);
         });
@@ -351,14 +289,10 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("ytd-video-preview handoff keeps timer and strip alive until real exit, while moving to channel name dismisses", async () => {
-        const clock = createFakeClock();
         controller = createThumbnailHoverController({
             getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img, channel } = createVideoCard("dQw4w9WgXcQ");
@@ -368,7 +302,7 @@ describe("createThumbnailHoverController", () => {
         document.body.append(preview);
 
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(400);
+        await jest.advanceTimersByTimeAsync(400);
 
         // Handoff into YouTube's hover video preview overlay keeps the pending timer alive
         dispatchPointer("pointerout", img, {
@@ -376,7 +310,7 @@ describe("createThumbnailHoverController", () => {
             clientX: 200,
             clientY: 250,
         });
-        await clock.advance(400);
+        await jest.advanceTimersByTimeAsync(400);
 
         await waitFor(() => {
             expect(getTierTexts()).toHaveLength(4);
@@ -400,7 +334,7 @@ describe("createThumbnailHoverController", () => {
 
         // Hover again, become visible, then move to the channel link in the same card -> dismisses
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
@@ -414,14 +348,10 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {
-        const clock = createFakeClock();
         controller = createThumbnailHoverController({
             getSettings: async () => DEFAULT_SETTINGS,
             watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
@@ -438,7 +368,7 @@ describe("createThumbnailHoverController", () => {
 
         for (const trigger of triggers) {
             dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-            await clock.advance(HOVER_DELAY_MS);
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
             await waitFor(() => {
                 expect(getStripShadow()).not.toBeNull();
             });
@@ -453,7 +383,6 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("shows muted note for restriction errors, reuses 5-minute negative cache, and bounds cache to 100 entries", async () => {
-        const clock = createFakeClock();
         const fetchedIds: string[] = [];
 
         controller = createThumbnailHoverController({
@@ -465,14 +394,11 @@ describe("createThumbnailHoverController", () => {
                 fetchedIds.push(id);
                 throw new MediaEstimateError("members_only", "Members only");
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const firstCard = createVideoCard("vid00000000");
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
             expect(getStripShadow()?.querySelector(".note")?.textContent).toBe(
@@ -484,7 +410,7 @@ describe("createThumbnailHoverController", () => {
         // Re-hovering within 5 minutes reuses negative cache with 0 network calls
         controller.dismiss();
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()?.querySelector(".note")?.textContent).toBe(
                 "Members-only content",
@@ -498,7 +424,7 @@ describe("createThumbnailHoverController", () => {
             const nextCard = createVideoCard(id);
             controller.dismiss();
             dispatchPointer("pointerover", nextCard.img, { clientX: 200, clientY: 250 });
-            await clock.advance(HOVER_DELAY_MS);
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
             await waitFor(() => {
                 expect(fetchedIds).toHaveLength(i + 1);
             });
@@ -508,23 +434,22 @@ describe("createThumbnailHoverController", () => {
         // First video was evicted so re-hovering triggers a fresh fetch
         controller.dismiss();
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchedIds).toHaveLength(NEGATIVE_CACHE_MAX_ENTRIES + 2);
         });
 
         // After 5-minute TTL expires, re-hovering fetches again
         controller.dismiss();
-        await clock.advance(NEGATIVE_CACHE_TTL_MS + 1);
+        await jest.advanceTimersByTimeAsync(NEGATIVE_CACHE_TTL_MS + 1);
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchedIds).toHaveLength(NEGATIVE_CACHE_MAX_ENTRIES + 3);
         });
     });
 
     test("hides silently on network_error without negative-caching", async () => {
-        const clock = createFakeClock();
         let fetchCount = 0;
 
         controller = createThumbnailHoverController({
@@ -535,14 +460,11 @@ describe("createThumbnailHoverController", () => {
                 fetchCount++;
                 throw new MediaEstimateError("network_error", "Failed to fetch");
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
 
         await waitFor(() => {
             expect(fetchCount).toBe(1);
@@ -551,7 +473,7 @@ describe("createThumbnailHoverController", () => {
 
         // Second hover tries again because network_error is not negative-cached
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchCount).toBe(2);
             expect(getStripShadow()).toBeNull();
@@ -559,7 +481,6 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("rate_limited shows paused note and pauses fresh fetches for 5 minutes while cached videos still work", async () => {
-        const clock = createFakeClock();
         const fetchedUrls: string[] = [];
 
         controller = createThumbnailHoverController({
@@ -573,9 +494,6 @@ describe("createThumbnailHoverController", () => {
                 }
                 return SAMPLE_VOD;
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const uncached1 = createVideoCard("uncached001");
@@ -584,7 +502,7 @@ describe("createThumbnailHoverController", () => {
 
         // First uncached hover hits 429 -> shows rate-limited note and starts cooldown
         dispatchPointer("pointerover", uncached1.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchedUrls).toHaveLength(1);
             expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
@@ -592,7 +510,7 @@ describe("createThumbnailHoverController", () => {
 
         // Another uncached hover during cooldown shows the paused note without fetching
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()?.querySelector(".note")?.textContent).toBe("Too many requests");
         });
@@ -600,7 +518,7 @@ describe("createThumbnailHoverController", () => {
 
         // Cached video still renders during cooldown with zero network calls
         dispatchPointer("pointerover", cachedCard.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getTierTexts()).toHaveLength(4);
         });
@@ -608,9 +526,9 @@ describe("createThumbnailHoverController", () => {
 
         // After 5-minute cooldown expires, fresh fetches resume
         controller.dismiss();
-        await clock.advance(RATE_LIMIT_COOLDOWN_MS + 1);
+        await jest.advanceTimersByTimeAsync(RATE_LIMIT_COOLDOWN_MS + 1);
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(fetchedUrls).toHaveLength(2);
             expect(getTierTexts()).toHaveLength(4);
@@ -618,7 +536,6 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("watchSettings disabling hoverPreviewEnabled immediately hides strip and blocks future hovers", async () => {
-        const clock = createFakeClock();
         let onSettingsChange: ((settings: SettingsMap) => void) | undefined;
 
         controller = createThumbnailHoverController({
@@ -628,14 +545,11 @@ describe("createThumbnailHoverController", () => {
                 return () => {};
             },
             getMediaCache: async () => SAMPLE_VOD,
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
@@ -646,20 +560,19 @@ describe("createThumbnailHoverController", () => {
 
         // Future hovers are ignored while disabled
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         expect(getStripShadow()).toBeNull();
 
         // Toggling back on restores hover preview
         onSettingsChange?.({ ...DEFAULT_SETTINGS, hoverPreviewEnabled: true });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
     });
 
     test("dismisses on exact right/bottom boundary exit and when moving into an external overlapping element", async () => {
-        const clock = createFakeClock();
         let fetchCount = 0;
 
         controller = createThumbnailHoverController({
@@ -670,9 +583,6 @@ describe("createThumbnailHoverController", () => {
                 fetchCount++;
                 return SAMPLE_VOD;
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         const { card, thumb, img } = createVideoCard("dQw4w9WgXcQ", 200);
@@ -683,19 +593,19 @@ describe("createThumbnailHoverController", () => {
 
         // Exiting at exact right edge (100 + 320 = 420) before 800ms cancels the timer
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(200);
+        await jest.advanceTimersByTimeAsync(200);
         dispatchPointer("pointerout", img, {
             relatedTarget: card,
             clientX: 420,
             clientY: 250,
         });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         expect(fetchCount).toBe(0);
         expect(getStripShadow()).toBeNull();
 
         // Hover to visible, moving into an internal card overlay inside thumb bounds stays alive
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
@@ -716,7 +626,6 @@ describe("createThumbnailHoverController", () => {
     });
 
     test("falls back to visible titleEl when thumbEl is hidden or scrolled behind the header, and skips zero-sized targets", async () => {
-        const clock = createFakeClock();
         const anchoredRects: DOMRect[] = [];
 
         controller = createThumbnailHoverController({
@@ -726,9 +635,6 @@ describe("createThumbnailHoverController", () => {
             renderStrip: (_view, anchorRect) => {
                 anchoredRects.push(anchorRect);
             },
-            now: clock.now,
-            setTimer: clock.setTimer,
-            clearTimer: clock.clearTimer,
         });
 
         // Case 1: hidden 0x0 thumbEl falls back to visible titleEl
@@ -736,7 +642,7 @@ describe("createThumbnailHoverController", () => {
         mockRect(hiddenThumbCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
         mockRect(hiddenThumbCard.title, { left: 500, top: 460, width: 220, height: 20 });
         dispatchPointer("pointerover", hiddenThumbCard.title, { clientX: 520, clientY: 470 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(anchoredRects).toHaveLength(1);
         });
@@ -749,7 +655,7 @@ describe("createThumbnailHoverController", () => {
         mockRect(scrolledCard.thumb, { left: 400, top: -170, width: 320, height: 180 });
         mockRect(scrolledCard.title, { left: 400, top: 60, width: 320, height: 20 });
         dispatchPointer("pointerover", scrolledCard.title, { clientX: 450, clientY: 70 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(anchoredRects).toHaveLength(2);
         });
@@ -761,7 +667,7 @@ describe("createThumbnailHoverController", () => {
         mockRect(zeroCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
         mockRect(zeroCard.title, { left: 0, top: 0, width: 0, height: 0 });
         dispatchPointer("pointerover", zeroCard.title, { clientX: 0, clientY: 0 });
-        await clock.advance(HOVER_DELAY_MS);
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await Promise.resolve();
         expect(anchoredRects).toHaveLength(2);
     });

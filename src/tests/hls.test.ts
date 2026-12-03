@@ -1,15 +1,11 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 
 import { estimateGenericHls, resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
-import { stubFastTimeouts, stubFetch } from "./fetchStub";
+import { stubFetch } from "./fetchStub";
 
 const MASTER_URL = "https://cdn.example.com/master.m3u8";
-
-beforeEach(() => {
-    stubFastTimeouts();
-});
 
 function buildMasterM3u8(variants: Array<{ height?: number; bandwidth: number; uri: string }>) {
     const lines = ["#EXTM3U", "#EXT-X-VERSION:3"];
@@ -96,11 +92,16 @@ describe("resolveHlsStreams", () => {
             code: "stream_offline",
         });
 
+        jest.useFakeTimers();
         stubFetch(() => new Response("Service Unavailable", { status: 503 }));
-        await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "network_error",
-        });
+        await Promise.all([
+            expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
+                name: "MediaEstimateError",
+                code: "network_error",
+            }),
+            jest.runAllTimersAsync(),
+        ]);
+        jest.useRealTimers();
 
         stubFetch(() => new Response("#EXTM3U\n", { status: 200 }));
         await expect(resolveHlsStreams(MASTER_URL)).rejects.toEqual(
@@ -315,12 +316,15 @@ describe("resolveHlsStreams", () => {
         ]);
         expect(requestedUrls.some((url) => url.endsWith(".ts"))).toBe(false);
 
+        jest.useFakeTimers();
         stubFetch((input) => {
             if (input.toString() === MASTER_URL) return new Response(master, { status: 200 });
             throw new Error("Network failure");
         });
 
-        const networkErrorResult = await resolveHlsStreams(MASTER_URL, { sampleSegments: true });
+        const networkErrorPromise = resolveHlsStreams(MASTER_URL, { sampleSegments: true });
+        await jest.runAllTimersAsync();
+        const networkErrorResult = await networkErrorPromise;
 
         expect(networkErrorResult).toEqual([
             { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },

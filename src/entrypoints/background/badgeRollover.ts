@@ -6,7 +6,6 @@ export const MIDNIGHT_BADGE_ALARM = "tubesize-midnight-badge-rollover";
 
 export interface BadgeRolloverDeps {
     refreshBadge?: () => Promise<void>;
-    now?: () => Date;
 }
 
 export async function scheduleMidnightBadgeRollover(now: Date = new Date()): Promise<number> {
@@ -17,7 +16,6 @@ export async function scheduleMidnightBadgeRollover(now: Date = new Date()): Pro
 
 export function setupBadgeRollover(deps: BadgeRolloverDeps = {}): () => void {
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
-    const now = deps.now ?? (() => new Date());
 
     async function syncBadgeAndSchedule() {
         try {
@@ -27,7 +25,7 @@ export function setupBadgeRollover(deps: BadgeRolloverDeps = {}): () => void {
         }
 
         try {
-            await scheduleMidnightBadgeRollover(now());
+            await scheduleMidnightBadgeRollover(new Date());
         } catch (err) {
             console.error("Failed to schedule midnight badge rollover:", err);
         }

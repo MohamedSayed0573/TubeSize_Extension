@@ -106,27 +106,19 @@ describe("relayUsageEvent", () => {
             globalThis.fetch = origFetch;
         });
 
-        const intervalSpy = jest
-            .spyOn(globalThis, "setInterval")
-            .mockImplementation((() => 0) as unknown as typeof setInterval);
-        const clearSpy = jest.spyOn(globalThis, "clearInterval").mockImplementation(() => {});
-        cleanups.push(() => {
-            intervalSpy.mockRestore();
-            clearSpy.mockRestore();
-        });
-
+        jest.useFakeTimers();
         const observer = createPageUsageObserver();
         observer.install();
         cleanups.push(() => observer.dispose());
 
         await (await globalThis.fetch("https://example.com/stream")).arrayBuffer();
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await jest.advanceTimersByTimeAsync(0);
 
         window.dispatchEvent(new Event("pagehide"));
         // No await: the bridge must already have handled the flush when pagehide returns.
         expect(relay).toHaveBeenCalledTimes(1);
 
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await jest.advanceTimersByTimeAsync(0);
         expect(usageReceived).toEqual([{ bytes: 4_096 }]);
     });
 });

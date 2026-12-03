@@ -113,13 +113,13 @@ describe("setupBadgeRollover", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let currentNow = new Date(2026, 5, 10, 23, 59, 0);
+        setSystemTime(currentNow);
         const refreshBadge = jest.fn(async () => {
             throw new Error("action API unavailable");
         });
 
         const teardown = setupBadgeRollover({
             refreshBadge,
-            now: () => currentNow,
         });
         cleanups.push(teardown);
 
@@ -141,6 +141,7 @@ describe("setupBadgeRollover", () => {
 
         teardown();
         currentNow = new Date(2026, 5, 11, 0, 5, 0);
+        setSystemTime(currentNow);
         await fakeBrowser.runtime.onStartup.trigger();
         await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
         await fakeBrowser.alarms.onAlarm.trigger({

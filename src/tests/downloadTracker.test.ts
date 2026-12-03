@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { fakeBrowser } from "@webext-core/fake-browser";
@@ -12,11 +12,13 @@ import {
     getDownloadCheckpoints,
 } from "@/db";
 import {
-    type DownloadDedupOptions,
+    DOWNLOAD_DEDUP_FINISHED_TTL_MS,
+    DOWNLOAD_DEDUP_HOLD_MS,
     createDownloadDedup,
     isAttachmentNavigation,
 } from "@/entrypoints/background/downloadDedup";
 import {
+    DOWNLOAD_POLL_INTERVAL_MS,
     type DownloadApi,
     type DownloadTrackerDeps,
     createDownloadTracker,
@@ -165,21 +167,16 @@ const cleanups: Array<() => void> = [];
 function createTestHarness(
     options: {
         controller?: FakeDownloadsController;
-        dedupOptions?: DownloadDedupOptions;
         trackerDeps?: Omit<DownloadTrackerDeps, "downloads">;
     } = {},
 ) {
     const controller = options.controller ?? new FakeDownloadsController();
-    const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
-    const dedup = createDownloadDedup(
-        (tabUrl, bytes) => {
-            ingestion.bufferTabUsage(tabUrl, bytes);
-        },
-        { holdMs: 40, finishedTtlMs: 2_000, ...options.dedupOptions },
-    );
+    const ingestion = createUsageIngestion();
+    const dedup = createDownloadDedup((tabUrl, bytes) => {
+        ingestion.bufferTabUsage(tabUrl, bytes);
+    });
     const tracker = createDownloadTracker(dedup, {
         downloads: controller.api,
-        pollIntervalMs: 25,
         ...options.trackerDeps,
     });
     cleanups.push(() => {
@@ -189,9 +186,9 @@ function createTestHarness(
     return { controller, ingestion, dedup, tracker };
 }
 
-async function waitMs(ms: number) {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-}
+beforeEach(() => {
+    jest.useFakeTimers();
+});
 
 afterEach(async () => {
     while (cleanups.length > 0) cleanups.pop()?.();
@@ -283,7 +280,7 @@ describe("createDownloadTracker", () => {
         expect(await getAllWatchHistory()).toEqual([]);
 
         controller.updateItem(1, { bytesReceived: 35_000 });
-        await waitMs(40);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -336,7 +333,7 @@ describe("createDownloadTracker", () => {
             }),
             dedup,
         );
-        await waitMs(60);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -613,11 +610,11 @@ describe("createDownloadTracker", () => {
 
         failOnce = true;
         controller.updateItem(13, { bytesReceived: 25_000 });
-        await waitMs(40);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenIdle();
 
         controller.updateItem(13, { bytesReceived: 40_000 });
-        await waitMs(40);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -632,7 +629,6 @@ describe("createDownloadTracker", () => {
         let failOnce = true;
         const { controller, tracker } = createTestHarness({
             trackerDeps: {
-                pollIntervalMs: 5_000,
                 commitProgress: async (batch) => {
                     if (failOnce) {
                         failOnce = false;
@@ -703,7 +699,7 @@ describe("createDownloadTracker", () => {
         expect(tracker.isPolling).toBe(true);
         expect(await getAllSiteUsage()).toEqual([]);
 
-        await waitMs(40);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenIdle();
 
         expect(tracker.isPolling).toBe(false);
@@ -749,7 +745,6 @@ describe("createDownloadTracker", () => {
         const { tracker } = createTestHarness({
             controller,
             trackerDeps: {
-                pollIntervalMs: 25,
                 loadCheckpoints: async () => {
                     if (failLoadOnce) {
                         failLoadOnce = false;
@@ -762,7 +757,9 @@ describe("createDownloadTracker", () => {
         await tracker.whenIdle();
         expect(tracker.isPolling).toBe(false);
 
-        await waitMs(80);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
+        await tracker.whenIdle();
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenIdle();
 
         expect(tracker.isPolling).toBe(true);
@@ -814,10 +811,7 @@ describe("webRequest deduplication", () => {
     });
 
     test("skips active and recently-finished downloads (including redirects) without suppressing XHR or expired repeats", async () => {
-        let nowMs = DEFAULT_TIME_MS;
-        const { controller, dedup, ingestion, tracker } = createTestHarness({
-            dedupOptions: { now: () => nowMs, holdMs: 25, finishedTtlMs: 2_000 },
-        });
+        const { controller, dedup, ingestion, tracker } = createTestHarness();
         await tracker.whenIdle();
 
         const tab = await fakeBrowser.tabs.create({ url: "https://app.example.com/page" });
@@ -907,7 +901,7 @@ describe("webRequest deduplication", () => {
             dedup,
         );
 
-        nowMs += 3_000;
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_FINISHED_TTL_MS + 1);
         await trackRequest(
             ingestion,
             makeWebRequestDetails({
@@ -918,7 +912,7 @@ describe("webRequest deduplication", () => {
             }),
             dedup,
         );
-        await waitMs(45);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -928,9 +922,7 @@ describe("webRequest deduplication", () => {
     });
 
     test("cancels held webRequest when downloads.onCreated arrives shortly after (cross-origin and Download PDFs)", async () => {
-        const { controller, dedup, ingestion, tracker } = createTestHarness({
-            dedupOptions: { holdMs: 80 },
-        });
+        const { controller, dedup, ingestion, tracker } = createTestHarness();
         await tracker.whenIdle();
 
         const tab = await fakeBrowser.tabs.create({ url: "https://app.example.com/docs" });
@@ -961,7 +953,7 @@ describe("webRequest deduplication", () => {
             }),
         );
         await tracker.whenIdle();
-        await waitMs(100);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -973,7 +965,6 @@ describe("webRequest deduplication", () => {
         const controller = new FakeDownloadsController();
         const { dedup, ingestion, tracker } = createTestHarness({
             controller,
-            dedupOptions: { holdMs: 80 },
         });
         await tracker.whenIdle();
 
@@ -1024,7 +1015,7 @@ describe("webRequest deduplication", () => {
         controller.searchGate = undefined;
         releaseSearch();
         await tracker.whenIdle();
-        await waitMs(100);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -1059,7 +1050,6 @@ describe("webRequest deduplication", () => {
 
         const { dedup, ingestion, tracker } = createTestHarness({
             controller,
-            dedupOptions: { holdMs: 80 },
         });
         const tab = await fakeBrowser.tabs.create({ url: "https://files.example.com/page" });
 
@@ -1077,7 +1067,7 @@ describe("webRequest deduplication", () => {
         controller.searchGate = undefined;
         releaseSearch();
         await tracker.whenIdle();
-        await waitMs(100);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -1086,20 +1076,7 @@ describe("webRequest deduplication", () => {
     });
 
     test("holds webRequest across tab close until downloads.onCreated cancels it or hold expires", async () => {
-        const addSpy = spyOn(chrome.webRequest.onCompleted, "addListener").mockImplementation(
-            () => {},
-        );
-        const removeSpy = spyOn(chrome.webRequest.onCompleted, "removeListener").mockImplementation(
-            () => {},
-        );
-        cleanups.push(() => {
-            addSpy.mockRestore();
-            removeSpy.mockRestore();
-        });
-
-        const { controller, dedup, ingestion, tracker } = createTestHarness({
-            dedupOptions: { holdMs: 50 },
-        });
+        const { controller, dedup, ingestion, tracker } = createTestHarness();
         await tracker.whenIdle();
 
         const teardown = setupTrackUsage(ingestion, dedup);
@@ -1120,7 +1097,7 @@ describe("webRequest deduplication", () => {
             }),
             dedup,
         );
-        await waitMs(70);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
 
         controller.emitCreated(
             makeDownloadItem({
@@ -1176,7 +1153,7 @@ describe("webRequest deduplication", () => {
             windowId: tab2.windowId ?? 1,
             isWindowClosing: false,
         });
-        await waitMs(70);
+        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await ingestion.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -1186,13 +1163,10 @@ describe("webRequest deduplication", () => {
         });
     });
     test("setActive(false) releases held webRequests immediately and bypasses holding while inactive", async () => {
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
-        const dedup = createDownloadDedup(
-            (tabUrl, bytes) => {
-                ingestion.bufferTabUsage(tabUrl, bytes);
-            },
-            { holdMs: 5_000 },
-        );
+        const ingestion = createUsageIngestion();
+        const dedup = createDownloadDedup((tabUrl, bytes) => {
+            ingestion.bufferTabUsage(tabUrl, bytes);
+        });
         cleanups.push(() => dedup.dispose());
 
         const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
@@ -1230,7 +1204,6 @@ describe("webRequest deduplication", () => {
         const controller = new FakeDownloadsController();
         const { tracker } = createTestHarness({
             controller,
-            trackerDeps: { pollIntervalMs: 5_000 },
         });
         await tracker.whenIdle();
 
@@ -1274,7 +1247,6 @@ describe("webRequest deduplication", () => {
 
         const restarted = createTestHarness({
             controller,
-            trackerDeps: { pollIntervalMs: 5_000 },
         }).tracker;
         await restarted.whenIdle();
 

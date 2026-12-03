@@ -17,6 +17,8 @@ import {
     trackRequest,
 } from "@/entrypoints/background/usageTracker";
 
+import { fakeWebRequest } from "./fakeWebRequest";
+
 function origin(url: string) {
     const parsed = toOrigin(url);
     if (!parsed) throw new Error(`Invalid test origin: ${url}`);
@@ -391,69 +393,25 @@ describe("trackRequest", () => {
     });
 });
 
-function stubWebRequestCompleted() {
-    const listeners = new Set<(details: CompletedRequestDetails) => void>();
-    const addSpy = spyOn(chrome.webRequest.onCompleted, "addListener").mockImplementation(
-        (listener) => {
-            listeners.add(listener);
-        },
-    );
-    const removeSpy = spyOn(chrome.webRequest.onCompleted, "removeListener").mockImplementation(
-        (listener) => {
-            listeners.delete(listener);
-        },
-    );
-    cleanups.push(() => {
-        addSpy.mockRestore();
-        removeSpy.mockRestore();
-    });
-    return {
-        emit: (details: CompletedRequestDetails) => {
-            for (const listener of listeners) listener(details);
-        },
-        listenerCount: () => listeners.size,
-    };
-}
-
-function stubWebRequestBefore() {
-    const listeners = new Set<
-        (
-            details: chrome.webRequest.OnBeforeRequestDetails,
-        ) => chrome.webRequest.BlockingResponse | undefined
-    >();
-    const addSpy = spyOn(chrome.webRequest.onBeforeRequest, "addListener").mockImplementation(
-        (listener) => {
-            listeners.add(listener);
-        },
-    );
-    const removeSpy = spyOn(chrome.webRequest.onBeforeRequest, "removeListener").mockImplementation(
-        (listener) => {
-            listeners.delete(listener);
-        },
-    );
-    cleanups.push(() => {
-        addSpy.mockRestore();
-        removeSpy.mockRestore();
-    });
-    return {
-        emit: (details: chrome.webRequest.OnBeforeRequestDetails) => {
-            for (const listener of listeners) listener(details);
-        },
-    };
-}
-
 describe("setupTrackUsage", () => {
     test("flushes pending buffered usage immediately when a tab closes", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
-        const webRequest = stubWebRequestCompleted();
 
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const ingestion = createUsageIngestion();
         const teardown = setupTrackUsage(ingestion);
         cleanups.push(teardown);
 
+        expect(fakeWebRequest.onCompleted.hasListeners()).toBe(true);
+        expect(fakeWebRequest.onCompleted.getRegistrations()).toEqual([
+            {
+                filter: { urls: ["<all_urls>"] },
+                extraInfoSpec: ["responseHeaders", "extraHeaders"],
+            },
+        ]);
+
         const tab = await fakeBrowser.tabs.create({ url: "https://example.com/closing" });
-        webRequest.emit(
+        fakeWebRequest.onCompleted.trigger(
             makeDetails({
                 tabId: tab.id,
                 url: "https://cdn.example.net/bundle.js",
@@ -481,13 +439,11 @@ describe("setupTrackUsage", () => {
     test("skips flush on tab close when nothing is buffered and logs flush failures", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
-        const webRequest = stubWebRequestCompleted();
 
         const writeSiteUsage = spyOn({ write: async () => {} }, "write").mockRejectedValue(
             new Error("idb unavailable"),
         );
         const ingestion = createUsageIngestion({
-            flushIntervalMs: 60_000,
             writeSiteUsage,
         });
         const teardown = setupTrackUsage(ingestion);
@@ -514,7 +470,7 @@ describe("setupTrackUsage", () => {
         );
 
         teardown();
-        expect(webRequest.listenerCount()).toBe(0);
+        expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
         await fakeBrowser.tabs.onRemoved.trigger(2, {
             windowId: 1,
             isWindowClosing: false,
@@ -524,9 +480,6 @@ describe("setupTrackUsage", () => {
     });
 
     test("clears tabMediaRegistry on main_frame navigation and attributes embedded sub_frame bytes to watchHistory", async () => {
-        const webRequest = stubWebRequestCompleted();
-        const beforeRequest = stubWebRequestBefore();
-
         await addVideoMetadata({
             type: "youtube",
             mediaId: "bHQqvYy5KYo",
@@ -536,16 +489,26 @@ describe("setupTrackUsage", () => {
             thumbnailUrl: "",
         });
 
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const ingestion = createUsageIngestion();
         const registry = createTabMediaRegistry({ storage: null });
-        cleanups.push(setupTrackUsage(ingestion, undefined, registry));
+        const teardown = setupTrackUsage(ingestion, undefined, registry);
+        cleanups.push(teardown);
+
+        expect(fakeWebRequest.onBeforeRequest.getRegistrations()).toEqual([
+            {
+                filter: {
+                    urls: ["<all_urls>"],
+                    types: ["main_frame", "sub_frame"],
+                },
+            },
+        ]);
 
         const tab = await fakeBrowser.tabs.create({
             url: "https://developers.google.com/youtube/iframe_api_reference",
         });
         const tabId = tab.id!;
 
-        beforeRequest.emit(
+        fakeWebRequest.onBeforeRequest.trigger(
             makeDetails({
                 tabId,
                 frameId: 7,
@@ -553,7 +516,7 @@ describe("setupTrackUsage", () => {
                 url: "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1",
             }),
         );
-        webRequest.emit(
+        fakeWebRequest.onCompleted.trigger(
             makeDetails({
                 tabId,
                 frameId: 0,
@@ -561,7 +524,7 @@ describe("setupTrackUsage", () => {
                 url: "https://cdn.example.com/lesson-1/master.m3u8",
             }),
         );
-        webRequest.emit(
+        fakeWebRequest.onCompleted.trigger(
             makeDetails({
                 tabId,
                 frameId: 7,
@@ -582,7 +545,7 @@ describe("setupTrackUsage", () => {
             [toVideoKey("youtube", "bHQqvYy5KYo")]: 250_000,
         });
 
-        beforeRequest.emit(
+        fakeWebRequest.onBeforeRequest.trigger(
             makeDetails({
                 tabId,
                 type: "main_frame",
@@ -590,27 +553,28 @@ describe("setupTrackUsage", () => {
             }),
         );
         expect(await registry.getTabMedia(tabId)).toEqual([]);
+
+        teardown();
+        expect(fakeWebRequest.onBeforeRequest.hasListeners()).toBe(false);
+        expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
     });
 
     test("clears tabMediaRegistry on SPA URL changes while preserving manifests across initial commit and hash jumps", async () => {
-        const webRequest = stubWebRequestCompleted();
-        const beforeRequest = stubWebRequestBefore();
-
-        const ingestion = createUsageIngestion({ flushIntervalMs: 60_000 });
+        const ingestion = createUsageIngestion();
         const registry = createTabMediaRegistry({ storage: null });
         cleanups.push(setupTrackUsage(ingestion, undefined, registry));
 
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
         const tabId = tab.id!;
 
-        beforeRequest.emit(
+        fakeWebRequest.onBeforeRequest.trigger(
             makeDetails({
                 tabId,
                 type: "main_frame",
                 url: "https://www.twitch.tv/shroud",
             }),
         );
-        webRequest.emit(
+        fakeWebRequest.onCompleted.trigger(
             makeDetails({
                 tabId,
                 frameId: 0,
@@ -645,9 +609,6 @@ describe("setupTrackUsage", () => {
     });
 
     test("clears hydrated tabMediaRegistry entries on the first SPA URL change after a worker restart", async () => {
-        const webRequest = stubWebRequestCompleted();
-        const beforeRequest = stubWebRequestBefore();
-
         let persisted: Awaited<ReturnType<TabMediaStorage["get"]>> = null;
         const storage: TabMediaStorage = {
             get: async () => persisted,
@@ -661,19 +622,15 @@ describe("setupTrackUsage", () => {
 
         // Worker instance 1 observes a stream manifest and persists it to session storage.
         const registry1 = createTabMediaRegistry({ storage });
-        const teardown1 = setupTrackUsage(
-            createUsageIngestion({ flushIntervalMs: 60_000 }),
-            undefined,
-            registry1,
-        );
-        beforeRequest.emit(
+        const teardown1 = setupTrackUsage(createUsageIngestion(), undefined, registry1);
+        fakeWebRequest.onBeforeRequest.trigger(
             makeDetails({
                 tabId,
                 type: "main_frame",
                 url: "https://www.twitch.tv/shroud",
             }),
         );
-        webRequest.emit(
+        fakeWebRequest.onCompleted.trigger(
             makeDetails({
                 tabId,
                 frameId: 0,
@@ -686,13 +643,7 @@ describe("setupTrackUsage", () => {
 
         // Worker instance 2 starts with an empty in-memory lastTabUrl map and hydrated storage.
         const registry2 = createTabMediaRegistry({ storage });
-        cleanups.push(
-            setupTrackUsage(
-                createUsageIngestion({ flushIntervalMs: 60_000 }),
-                undefined,
-                registry2,
-            ),
-        );
+        cleanups.push(setupTrackUsage(createUsageIngestion(), undefined, registry2));
 
         // First SPA navigation after restart clears the persisted stream manifest.
         await fakeBrowser.tabs.onUpdated.trigger(
