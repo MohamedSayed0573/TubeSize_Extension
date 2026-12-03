@@ -79,6 +79,9 @@
         "vite": "^8.3.8",
         "wxt": "^0.21.5"
     },
+    "overrides": {
+        "bun-types": "1.4.5-canary.20261203T141404"
+    },
     "packageManager": "bun@1.4.6-canary.1",
     "trustedDependencies": [
         "@parcel/watcher",
