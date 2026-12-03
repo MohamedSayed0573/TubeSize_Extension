@@ -1,4 +1,5 @@
 import type { AddUsageMessage } from "@app-types/types";
+import { toOrigin } from "@lib/domain";
 import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
@@ -51,8 +52,9 @@ async function recordUsageFromTab(
     const { bytes } = message;
     if (!isValidUsageBytes(bytes)) throw new Error("Invalid usage bytes");
 
-    const recorded = await ingestion.recordTabUsage(originUrl, bytes, frameUrl);
-    if (!recorded) throw new Error("Invalid origin in handleAddUsage");
+    if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
+
+    await ingestion.recordTabUsage(originUrl, bytes, frameUrl);
     return null;
 }
 

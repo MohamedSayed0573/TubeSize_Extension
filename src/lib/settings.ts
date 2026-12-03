@@ -1,5 +1,6 @@
-import type { SettingsMap } from "@app-types/types";
+import type { ExcludedSite, SettingsMap } from "@app-types/types";
 import CONFIG from "@lib/constants";
+import { sanitizeExcludedSites } from "@lib/trackingPolicy";
 import { storage } from "@wxt-dev/storage";
 
 const toasterEnabledItem = storage.defineItem<boolean>("sync:toasterEnabled", {
@@ -26,23 +27,49 @@ const hoverPreviewEnabledItem = storage.defineItem<boolean>("sync:hoverPreviewEn
     fallback: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
 });
 
+const trackingEnabledItem = storage.defineItem<boolean>("sync:trackingEnabled", {
+    fallback: CONFIG.DEFAULT_TRACKING_ENABLED,
+});
+
+const excludeLocalAddressesItem = storage.defineItem<boolean>("sync:excludeLocalAddresses", {
+    fallback: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
+});
+
+const excludedSitesItem = storage.defineItem<ExcludedSite[]>("sync:excludedSites", {
+    fallback: [],
+});
+
 const SETTINGS_ITEMS = [
     toasterEnabledItem,
     toasterThresholdItem,
     cacheTTLItem,
     advancedViewItem,
     hoverPreviewEnabledItem,
+    trackingEnabledItem,
+    excludeLocalAddressesItem,
+    excludedSitesItem,
 ] as const;
 
 export async function getSettings(): Promise<SettingsMap> {
-    const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
-        await Promise.all([
-            toasterEnabledItem.getValue(),
-            toasterThresholdItem.getValue(),
-            cacheTTLItem.getValue(),
-            advancedViewItem.getValue(),
-            hoverPreviewEnabledItem.getValue(),
-        ]);
+    const [
+        toasterEnabled,
+        toasterThreshold,
+        cacheTTL,
+        advancedView,
+        hoverPreviewEnabled,
+        trackingEnabled,
+        excludeLocalAddresses,
+        rawExcludedSites,
+    ] = await Promise.all([
+        toasterEnabledItem.getValue(),
+        toasterThresholdItem.getValue(),
+        cacheTTLItem.getValue(),
+        advancedViewItem.getValue(),
+        hoverPreviewEnabledItem.getValue(),
+        trackingEnabledItem.getValue(),
+        excludeLocalAddressesItem.getValue(),
+        excludedSitesItem.getValue(),
+    ]);
 
     return {
         toasterEnabled,
@@ -50,6 +77,9 @@ export async function getSettings(): Promise<SettingsMap> {
         cacheTTL,
         advancedView,
         hoverPreviewEnabled,
+        trackingEnabled,
+        excludeLocalAddresses,
+        excludedSites: sanitizeExcludedSites(rawExcludedSites),
     };
 }
 
@@ -70,6 +100,15 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     }
     if (settings.hoverPreviewEnabled !== undefined) {
         updates.push(hoverPreviewEnabledItem.setValue(settings.hoverPreviewEnabled));
+    }
+    if (settings.trackingEnabled !== undefined) {
+        updates.push(trackingEnabledItem.setValue(settings.trackingEnabled));
+    }
+    if (settings.excludeLocalAddresses !== undefined) {
+        updates.push(excludeLocalAddressesItem.setValue(settings.excludeLocalAddresses));
+    }
+    if (settings.excludedSites !== undefined) {
+        updates.push(excludedSitesItem.setValue(sanitizeExcludedSites(settings.excludedSites)));
     }
 
     await Promise.all(updates);

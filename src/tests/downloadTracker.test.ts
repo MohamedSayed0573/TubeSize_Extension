@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
+import {
+    evaluateTrackingPolicy,
+    parseExcludedSite,
+    type TrackingPolicy,
+} from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -1259,6 +1264,68 @@ describe("webRequest deduplication", () => {
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 25_000,
+        });
+    });
+
+    test("skips usage deltas when paused or excluded while advancing checkpoints so resume never back-charges", async () => {
+        let policyState: TrackingPolicy = {
+            trackingEnabled: false,
+            excludeLocalAddresses: false,
+            excludedSites: [parseExcludedSite("excluded.example")!],
+        };
+        const trackingPolicy = {
+            ensureLoaded: async () => policyState,
+            evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+        };
+
+        const controller = new FakeDownloadsController();
+        const { tracker } = createTestHarness({
+            controller,
+            trackerDeps: { trackingPolicy },
+        });
+        await tracker.whenIdle();
+
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 80,
+                url: "https://files.example.com/archive.tar.gz",
+                finalUrl: "https://files.example.com/archive.tar.gz",
+                bytesReceived: 20_000,
+                state: "in_progress",
+            }),
+        );
+        await tracker.whenIdle();
+
+        expect(await getAllSiteUsage()).toEqual([]);
+        expect(await getDownloadCheckpoints()).toEqual([
+            { id: 80, startTime: DEFAULT_TIME_ISO, bytesReceived: 20_000 },
+        ]);
+
+        policyState = { ...policyState, trackingEnabled: true };
+        controller.updateItem(80, { bytesReceived: 35_000, state: "complete" });
+        controller.emitChanged({
+            id: 80,
+            state: { previous: "in_progress", current: "complete" },
+        });
+        await tracker.whenIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 15_000,
+        });
+
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 81,
+                url: "https://cdn.excluded.example/file.bin",
+                finalUrl: "https://cdn.excluded.example/file.bin",
+                bytesReceived: 50_000,
+                state: "complete",
+            }),
+        );
+        await tracker.whenIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 15_000,
         });
     });
 });

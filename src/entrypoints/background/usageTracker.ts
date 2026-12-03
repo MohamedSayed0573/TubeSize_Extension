@@ -4,6 +4,7 @@ import { MAX_SAFE_BYTES } from "@/db";
 
 import { type DownloadDedup, isAttachmentNavigation } from "./downloadDedup";
 import type { TabMediaRegistry } from "./tabMediaRegistry";
+import type { BackgroundTrackingPolicy } from "./trackingPolicy";
 import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
 
 const CONTENT_LENGTH_HEADER = "content-length";
@@ -25,6 +26,7 @@ export function setupTrackUsage(
     ingestion: UsageIngestion = createUsageIngestion(),
     dedup?: DownloadDedup,
     tabMediaRegistry?: TabMediaRegistry,
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">,
 ): () => void {
     const lastTabUrl = new Map<number, string>();
     const onBeforeFrameRequest = (
@@ -51,7 +53,7 @@ export function setupTrackUsage(
     };
     const onRequestCompleted = (details: CompletedRequestDetails) => {
         tabMediaRegistry?.observeRequest(details);
-        void trackRequest(ingestion, details, dedup, tabMediaRegistry);
+        void trackRequest(ingestion, details, dedup, tabMediaRegistry, trackingPolicy);
     };
     const onTabRemoved = (tabId: number) => {
         lastTabUrl.delete(tabId);
@@ -112,12 +114,16 @@ export async function trackRequest(
     details: CompletedRequestDetails,
     dedup?: DownloadDedup,
     tabMediaRegistry?: TabMediaRegistry,
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">,
 ) {
     try {
         if (!isCountableRequest(details)) return;
 
         const bytes = getContentLength(details);
         if (bytes === undefined) return;
+
+        const policy = await trackingPolicy?.ensureLoaded();
+        if (policy && !policy.trackingEnabled) return;
 
         const frameUrl =
             details.frameId > 0
@@ -127,6 +133,8 @@ export async function trackRequest(
 
         const tabUrl = await resolveRequestTabUrl(details);
         if (!tabUrl) return;
+
+        if (trackingPolicy && trackingPolicy.evaluate(tabUrl).status !== "track") return;
 
         if (dedup?.interceptWebRequest(details, tabUrl, bytes)) return;
 

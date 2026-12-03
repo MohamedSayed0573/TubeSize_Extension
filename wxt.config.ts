@@ -42,19 +42,30 @@ function perEntryVisualizer(): Plugin {
 }
 
 const LOCALE_MESSAGES_RE = /[/\\]public[/\\]_locales[/\\][^/\\]+[/\\]messages\.json$/;
+const CONTENT_ENTRY_RE = /[/\\]entrypoints[/\\](?:content[/\\]index\.ts|[^/\\]+\.content\.ts)$/;
+const PAGE_ONLY_LOCALE_KEY_RE = /^(?:dashboard_|settings_|ext(?:Name|Description)$)/;
 
 // Locale files in public/_locales/*/messages.json include WebExtension metadata
 // (`description`, `placeholders`) that browsers read from public/ directly,
 // whereas JS bundles only need the plain message string for runtime lookups.
 function stripLocaleMetadata(): Plugin {
+    let isContentBuild = false;
     return {
         name: "strip-locale-metadata",
         enforce: "pre",
+        options(inputOptions) {
+            const files =
+                typeof inputOptions.input === "string"
+                    ? [inputOptions.input]
+                    : Object.values(inputOptions.input ?? {});
+            isContentBuild = files.length > 0 && files.every((file) => CONTENT_ENTRY_RE.test(file));
+        },
         transform(code, id) {
             if (!LOCALE_MESSAGES_RE.test(id)) return null;
             const raw = JSON.parse(code) as Record<string, { message: string }>;
             const stripped: Record<string, string> = {};
             for (const [key, entry] of Object.entries(raw)) {
+                if (isContentBuild && PAGE_ONLY_LOCALE_KEY_RE.test(key)) continue;
                 stripped[key] = entry.message;
             }
             return { code: JSON.stringify(stripped), map: null };

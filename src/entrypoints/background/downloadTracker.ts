@@ -12,6 +12,7 @@ import {
 } from "@/db";
 
 import { type DownloadDedup, collectUrls } from "./downloadDedup";
+import type { BackgroundTrackingPolicy } from "./trackingPolicy";
 import { isExtensionUrl } from "./usageIngestion";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
@@ -29,6 +30,7 @@ export interface DownloadTrackerDeps {
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
     commitProgress?: (batch: DownloadCommitBatch) => Promise<void>;
     refreshBadge?: () => Promise<void>;
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">;
 }
 
 export interface DownloadTracker {
@@ -76,6 +78,7 @@ export function createDownloadTracker(
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
     const commitProgress = deps.commitProgress ?? commitDownloadProgress;
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
+    const trackingPolicy = deps.trackingPolicy;
 
     const checkpoints = new Map<number, DownloadCheckpoint>();
     const pollingIds = new Set<number>();
@@ -180,6 +183,8 @@ export function createDownloadTracker(
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
     ) {
+        await trackingPolicy?.ensureLoaded();
+
         const batch: DownloadCommitBatch = { usage: {}, upserts: [], deletes: [] };
         const nextCheckpoints = new Map<number, DownloadCheckpoint>();
         const deletedCheckpoints = new Set<number>();
@@ -210,7 +215,9 @@ export function createDownloadTracker(
                   ? 0
                   : received;
             const delta = computeDelta(received, prior);
-            if (delta > 0) {
+            const shouldCountUsage =
+                !trackingPolicy || trackingPolicy.evaluate(origin).status === "track";
+            if (delta > 0 && shouldCountUsage) {
                 batch.usage[origin] = addSafeBytes(batch.usage[origin] ?? 0, delta);
             }
 

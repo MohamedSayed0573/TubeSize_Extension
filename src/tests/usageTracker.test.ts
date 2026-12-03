@@ -2,9 +2,15 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import {
+    evaluateTrackingPolicy,
+    parseExcludedSite,
+    type TrackingPolicy,
+} from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, clearDatabaseData, getAllSiteUsage, getAllWatchHistory } from "@/db";
+import { createDownloadDedup } from "@/entrypoints/background/downloadDedup";
 import {
     createTabMediaRegistry,
     type TabMediaStorage,
@@ -652,5 +658,68 @@ describe("setupTrackUsage", () => {
             tab,
         );
         expect(await registry2.getTabMedia(tabId)).toEqual([]);
+    });
+
+    test("skips tabs.get when paused while keeping tabMediaRegistry active, and skips dedup/buffering for excluded sites", async () => {
+        let policyState: TrackingPolicy = {
+            trackingEnabled: false,
+            excludeLocalAddresses: true,
+            excludedSites: [parseExcludedSite("excluded.example")!],
+        };
+        const trackingPolicy = {
+            ensureLoaded: async () => policyState,
+            evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+        };
+
+        const ingestion = createUsageIngestion({ trackingPolicy });
+        const registry = createTabMediaRegistry({ storage: null });
+        const dedup = createDownloadDedup((tabUrl, bytes) => {
+            ingestion.bufferTabUsage(tabUrl, bytes);
+        });
+        dedup.setActive(true);
+        cleanups.push(() => dedup.dispose());
+
+        const interceptSpy = spyOn(dedup, "interceptWebRequest");
+        cleanups.push(() => interceptSpy.mockRestore());
+
+        const teardown = setupTrackUsage(ingestion, dedup, registry, trackingPolicy);
+        cleanups.push(teardown);
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://excluded.example/page" });
+        const tabsGetSpy = spyOn(chrome.tabs, "get");
+        cleanups.push(() => tabsGetSpy.mockRestore());
+
+        fakeWebRequest.onCompleted.trigger(
+            makeDetails({
+                tabId: tab.id,
+                type: "xmlhttprequest",
+                url: "https://cdn.example.com/stream/master.m3u8",
+                responseHeaders: [{ name: "Content-Length", value: "8000" }],
+            }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 15));
+
+        expect(await registry.getTabMedia(tab.id!)).toHaveLength(1);
+        expect(tabsGetSpy).not.toHaveBeenCalled();
+        expect(ingestion.hasPendingUsage).toBe(false);
+
+        policyState = { ...policyState, trackingEnabled: true };
+        await trackRequest(
+            ingestion,
+            makeDetails({
+                tabId: tab.id,
+                type: "script",
+                url: "https://cdn.excluded.example/app.js",
+                responseHeaders: [{ name: "Content-Length", value: "12000" }],
+            }),
+            dedup,
+            registry,
+            trackingPolicy,
+        );
+
+        expect(tabsGetSpy).toHaveBeenCalledTimes(1);
+        expect(interceptSpy).not.toHaveBeenCalled();
+        expect(ingestion.hasPendingUsage).toBe(false);
+        expect(await getAllSiteUsage()).toEqual([]);
     });
 });
