@@ -49,6 +49,7 @@ export function DetectedVideoView({ video }: { video: DetectedVideo }) {
         queryKey: ["detectedVideoEstimate", id, source, title],
         queryFn: () => requestGenericMediaEstimate({ source, ...(title ? { title } : undefined) }),
         retry: false,
+        refetchOnReconnect: true,
     });
 
     return (

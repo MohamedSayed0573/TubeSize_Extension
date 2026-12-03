@@ -14,6 +14,9 @@ export function useMediaEstimate(tabUrl: string) {
         // fail fast in the popup so deterministic errors and rate-limits/timeouts
         // surface immediately with the manual Retry action.
         retry: false,
+        // createAppQueryClient sets networkMode: "always" (which defaults refetchOnReconnect
+        // to false), so opt back in for remote-backed media estimates.
+        refetchOnReconnect: true,
     });
 
     return {
