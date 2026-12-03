@@ -145,4 +145,19 @@ describe("EN/AR locale parity", () => {
 
         expect(unusedKeys).toEqual([]);
     });
+
+    test("keeps content scripts free of page-only locale keys stripped at build time", () => {
+        const contentFiles = collectSourceFiles(
+            path.join(REPO_ROOT, "src", "entrypoints", "content"),
+        );
+        const contentCorpus = contentFiles.map((file) => readFileSync(file, "utf8")).join("\n");
+        const pageOnlyKeys = enEntries
+            .map(([key]) => key)
+            .filter((key) => /^(?:dashboard_|settings_|ext(?:Name|Description)$)/.test(key));
+
+        const referencedInContent = pageOnlyKeys.filter(
+            (key) => contentCorpus.includes(`"${key}"`) || contentCorpus.includes(`'${key}'`),
+        );
+        expect(referencedInContent).toEqual([]);
+    });
 });

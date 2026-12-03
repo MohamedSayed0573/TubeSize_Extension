@@ -32,7 +32,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(() => tabsSpy.mockRestore());
     }
 
-    test("renders unified no-video state in EN and Arabic RTL, showing tracking badge only on http/https tabs", async () => {
+    test("renders unified no-video state in EN and Arabic RTL, showing site-exclude action only on http/https tabs", async () => {
         stubActiveTab("https://example.com/article", 42);
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
@@ -47,7 +47,10 @@ describe("popup target resolution and page video switcher", () => {
         expect(
             screen.getByText("Open a video or stream to see estimated data usage."),
         ).toBeInTheDocument();
-        expect(screen.getByText("Usage tracking is enabled.")).toBeInTheDocument();
+        expect(await screen.findByText("Tracking active")).toBeInTheDocument();
+        expect(
+            screen.getByRole("button", { name: "Exclude example.com from usage tracking" }),
+        ).toBeInTheDocument();
 
         unmount();
         await setLanguage("ar");
@@ -55,7 +58,7 @@ describe("popup target resolution and page video switcher", () => {
 
         expect(await screen.findByText("لم يتم العثور على فيديو")).toBeInTheDocument();
         expect(document.documentElement).toHaveAttribute("dir", "rtl");
-        expect(screen.getByText("تتبع الاستهلاك مفعّل.")).toBeInTheDocument();
+        expect(await screen.findByText("التتبّع نشط")).toBeInTheDocument();
         unmountAr();
 
         await setLanguage("en");
@@ -63,7 +66,8 @@ describe("popup target resolution and page video switcher", () => {
         renderApp(<Popup />);
 
         expect(await screen.findByText("No video found")).toBeInTheDocument();
-        expect(screen.queryByText("Usage tracking is enabled.")).not.toBeInTheDocument();
+        expect(await screen.findByText("Tracking active")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Exclude / })).not.toBeInTheDocument();
     });
 
     test("renders a single page video without a switcher and displays Video fallback instead of 0p", async () => {
