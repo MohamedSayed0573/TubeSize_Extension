@@ -20,25 +20,29 @@ export const STATS = {
     stars: 285,
 } as const;
 
+export function assetUrl(path: string): string {
+    return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+}
+
 export const BROWSERS: Record<BrowserId, BrowserMeta> = {
     chrome: {
         id: "chrome",
         url: "https://chromewebstore.google.com/detail/tubesize/bdpkcpbkonollfbgcnkknkjdbfpacnoi",
-        icon: "/icons/chrome.svg",
+        icon: assetUrl("icons/chrome.svg"),
         label: { en: "Chrome", ar: "كروم" },
         cta: { en: "Add to Chrome — Free", ar: "أضف إلى كروم — مجاناً" },
     },
     firefox: {
         id: "firefox",
         url: "https://addons.mozilla.org/en-US/firefox/addon/tubesize/",
-        icon: "/icons/firefox.svg",
+        icon: assetUrl("icons/firefox.svg"),
         label: { en: "Firefox", ar: "فايرفوكس" },
         cta: { en: "Add to Firefox — Free", ar: "أضف إلى فايرفوكس — مجاناً" },
     },
     edge: {
         id: "edge",
         url: "https://microsoftedge.microsoft.com/addons/detail/tubesize/mljmdmlkjajlklcaipidodlkfkcippka",
-        icon: "/icons/edge.svg",
+        icon: assetUrl("icons/edge.svg"),
         label: { en: "Edge", ar: "إيدج" },
         cta: { en: "Add to Edge — Free", ar: "أضف إلى إيدج — مجاناً" },
     },
