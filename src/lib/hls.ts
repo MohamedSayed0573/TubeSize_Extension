@@ -1,12 +1,7 @@
 import type { LiveMediaFormat, MediaEstimate, VodMediaFormat } from "@app-types/platforms.types";
 import CONFIG from "@lib/constants";
-import {
-    classifyFetchFailure,
-    fetchBoundedText,
-    MediaEstimateError,
-    readResponseText,
-    type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import { classifyFetchFailure, fetchBoundedText, readResponseText } from "@lib/mediaFetch";
 import { fetchAndRetry } from "@lib/utils";
 import { Parser, type Manifest, type PlaylistItem } from "m3u8-parser";
 

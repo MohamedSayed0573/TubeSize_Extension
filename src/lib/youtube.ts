@@ -11,11 +11,8 @@ import type {
 import { getCachedAv1Support } from "@lib/codecSupport";
 import CONFIG from "@lib/constants";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
-import {
-    classifyFetchFailure,
-    MediaEstimateError,
-    readResponseText,
-} from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { classifyFetchFailure, readResponseText } from "@lib/mediaFetch";
 import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@lib/platformUrl";
 import { fetchAndRetry } from "@lib/utils";
 import { z } from "zod";

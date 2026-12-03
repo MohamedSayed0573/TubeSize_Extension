@@ -6,7 +6,8 @@ import type {
     VideoCodec,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import { fetchBoundedText, MediaEstimateError } from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { fetchBoundedText } from "@lib/mediaFetch";
 import * as cheerio from "cheerio";
 
 const ISO_DURATION_REGEX =
