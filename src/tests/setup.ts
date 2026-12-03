@@ -6,6 +6,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";
 import type { Window as HappyDomWindow } from "happy-dom";
 
+import { installFakeWebRequest } from "./fakeWebRequest";
 import { restoreFetchStubs } from "./fetchStub";
 import { DEFAULT_TEST_URL } from "./happyDom";
 
@@ -15,6 +16,7 @@ function installI18nStubs() {
 }
 
 installI18nStubs();
+installFakeWebRequest();
 
 // eslint-disable-next-line unicorn/no-global-object-property-assignment
 globalThis.chrome = fakeBrowser as unknown as typeof chrome;
@@ -22,6 +24,7 @@ globalThis.chrome = fakeBrowser as unknown as typeof chrome;
 beforeEach(() => {
     fakeBrowser.reset();
     installI18nStubs();
+    installFakeWebRequest();
     (window as unknown as HappyDomWindow).happyDOM.setURL(DEFAULT_TEST_URL);
     document.head.innerHTML = "";
     document.body.innerHTML = "";

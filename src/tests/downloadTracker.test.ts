@@ -1076,17 +1076,6 @@ describe("webRequest deduplication", () => {
     });
 
     test("holds webRequest across tab close until downloads.onCreated cancels it or hold expires", async () => {
-        const addSpy = spyOn(chrome.webRequest.onCompleted, "addListener").mockImplementation(
-            () => {},
-        );
-        const removeSpy = spyOn(chrome.webRequest.onCompleted, "removeListener").mockImplementation(
-            () => {},
-        );
-        cleanups.push(() => {
-            addSpy.mockRestore();
-            removeSpy.mockRestore();
-        });
-
         const { controller, dedup, ingestion, tracker } = createTestHarness();
         await tracker.whenIdle();
 
