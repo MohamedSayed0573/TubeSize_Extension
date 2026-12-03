@@ -23,6 +23,7 @@ export default defineBackground(() => {
 
     setupTrackUsage(usageIngestion, downloadDedup, tabMediaRegistry);
     gateByOptionalPermission("downloads", {
+        initialGranted: Boolean(chrome.downloads),
         mount: () => {
             if (!chrome.downloads) {
                 downloadDedup.setActive(false);

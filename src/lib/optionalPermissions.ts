@@ -9,6 +9,7 @@ export interface OptionalPermissionsApi {
 export interface PermissionGateHandlers {
     mount: () => (() => void) | undefined;
     onPermissionAbsent?: () => void;
+    initialGranted?: boolean;
 }
 
 export interface PermissionGate {
@@ -101,6 +102,9 @@ export function gateByOptionalPermission(
     }
 
     // Attach listeners synchronously so MV3 wakeups and live changes before `contains()` resolves are never missed.
+    if (handlers.initialGranted) {
+        reconcile(true);
+    }
     const unwatchPermission = watchOptionalPermission(
         permission,
         (granted) => {

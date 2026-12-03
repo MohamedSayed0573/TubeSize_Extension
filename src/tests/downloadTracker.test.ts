@@ -91,6 +91,7 @@ class FakeDownloadsController {
     private readonly changedListeners = new Set<(delta: chrome.downloads.DownloadDelta) => void>();
     private readonly erasedListeners = new Set<(downloadId: number) => void>();
     searchGate: Promise<void> | undefined;
+    onSearchBlocked: (() => void) | undefined;
 
     readonly api: DownloadApi = {
         onCreated: {
@@ -118,7 +119,10 @@ class FakeDownloadsController {
             },
         },
         search: async (query) => {
-            if (this.searchGate) await this.searchGate;
+            if (this.searchGate) {
+                this.onSearchBlocked?.();
+                await this.searchGate;
+            }
             const results: chrome.downloads.DownloadItem[] = [];
             for (const item of this.items.values()) {
                 if (query.id !== undefined && item.id !== query.id) continue;
@@ -1504,12 +1508,17 @@ describe("permission-gated download tracking", () => {
         downloads.searchGate = new Promise<void>((resolve) => {
             releaseSearch = resolve;
         });
+        const searchEntered = new Promise<void>((resolve) => {
+            downloads.onSearchBlocked = resolve;
+        });
 
         downloads.updateItem(50, { bytesReceived: 40_000, state: "in_progress" });
         downloads.emitChanged({
             id: 50,
             state: { previous: "in_progress", current: "in_progress" },
         });
+        await searchEntered;
+        downloads.onSearchBlocked = undefined;
 
         permissions.emitRemoved({ permissions: ["downloads"] });
         expect(gate.isActive).toBe(false);
