@@ -88,4 +88,5 @@ jobs:
               with:
                   name: verify-evidence
                   path: .verify-evidence
+                  include-hidden-files: true
                   if-no-files-found: ignore
