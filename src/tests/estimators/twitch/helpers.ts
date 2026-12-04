@@ -1,0 +1,9 @@
+export const MASTER_M3U8 = `#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=2602418,RESOLUTION=1280x720,CODECS="avc1.64001F,mp4a.40.2"
+https://cdn.twitch.example/720p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1627418,RESOLUTION=852x480,CODECS="avc1.4D401F,mp4a.40.2"
+https://cdn.twitch.example/480p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=974418,CODECS="avc1.4D401E,mp4a.40.2"
+https://cdn.twitch.example/audio-only.m3u8
+`;

@@ -1,0 +1,347 @@
+import { describe, expect, test } from "bun:test";
+
+import { selectPageVideos } from "@/entrypoints/background/scanTabVideos";
+
+import { makeFrame, makeObserved, makeVideo } from "./helpers";
+
+describe("selectPageVideos", () => {
+    test("orders page videos by page position instead of playback state or visible area", () => {
+        const firstVideo = makeVideo({
+            currentSrc: "https://cdn.example.com/first.mp4",
+            durationSeconds: 30,
+            title: "First Clip",
+            order: 0,
+        });
+        const embedIframe = {
+            url: "https://www.youtube-nocookie.com/embed/yaodD79Q4iE",
+            title: "Embedded Talk",
+            order: 1,
+        };
+        const playingVideo = makeVideo({
+            currentSrc: "https://cdn.example.com/playing.mp4",
+            durationSeconds: 95,
+            videoHeight: 1080,
+            isPlaying: true,
+            title: "Playing Clip",
+            order: 2,
+        });
+        const embedVideo = makeVideo({
+            currentSrc: "blob:https://www.youtube-nocookie.com/internal",
+            videoHeight: 720,
+        });
+
+        const mainFrame = makeFrame({
+            frameUrl: "https://blog.example.com/post",
+            pageTitle: "Embedded Post",
+            iframes: [embedIframe],
+            videos: [firstVideo, playingVideo],
+        });
+        const embedFrame = makeFrame({
+            frameId: 7,
+            frameUrl: embedIframe.url,
+            videos: [embedVideo],
+        });
+
+        expect(selectPageVideos([mainFrame, embedFrame], []).map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/first.mp4",
+            "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+            "direct:https://cdn.example.com/playing.mp4",
+        ]);
+
+        // Main-frame candidates come before subframe ones, even when the
+        // subframe player is playing and the main-frame clip is not.
+        const mainFrameClip = makeFrame({
+            frameUrl: "https://blog.example.com/post",
+            videos: [{ ...firstVideo, isPlaying: false, order: 9 }],
+        });
+        const subframePlayer = makeFrame({
+            frameId: 7,
+            frameUrl: "https://player.example.com/embed",
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/subframe.mp4",
+                    isPlaying: true,
+                }),
+            ],
+        });
+
+        expect(
+            selectPageVideos([mainFrameClip, subframePlayer], []).map((video) => video.id),
+        ).toEqual([
+            "direct:https://cdn.example.com/first.mp4",
+            "direct:https://cdn.example.com/subframe.mp4",
+        ]);
+    });
+
+    test("selects a sole idle video (direct, embed, or MSE with HLS variant grouping)", () => {
+        expect(
+            selectPageVideos(
+                [
+                    makeFrame({
+                        pageTitle: "Standalone Clip",
+                        videos: [
+                            makeVideo({
+                                currentSrc: "https://cdn.example.com/clip.mp4",
+                                durationSeconds: 45,
+                                videoHeight: 720,
+                            }),
+                        ],
+                    }),
+                ],
+                [],
+            ),
+        ).toEqual([
+            {
+                id: "direct:https://cdn.example.com/clip.mp4",
+                title: "Standalone Clip",
+                isPlaying: false,
+                currentResolution: 720,
+                source: {
+                    kind: "direct",
+                    url: "https://cdn.example.com/clip.mp4",
+                    durationSeconds: 45,
+                    videoHeight: 720,
+                },
+            },
+        ]);
+
+        expect(
+            selectPageVideos(
+                [
+                    makeFrame({
+                        iframes: [
+                            {
+                                url: "https://www.youtube.com/embed/yaodD79Q4iE",
+                                title: "Idle Talk",
+                            },
+                        ],
+                    }),
+                    makeFrame({
+                        frameId: 3,
+                        frameUrl: "https://www.youtube.com/embed/yaodD79Q4iE",
+                        videos: [
+                            makeVideo({
+                                currentSrc: "blob:https://www.youtube.com/internal",
+                                videoHeight: 1080,
+                            }),
+                        ],
+                    }),
+                ],
+                [],
+            ),
+        ).toEqual([
+            {
+                id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+                title: "Idle Talk",
+                isPlaying: false,
+                currentResolution: 1080,
+                source: {
+                    kind: "platform-embed",
+                    url: "https://youtube.com/watch?v=yaodD79Q4iE",
+                },
+            },
+        ]);
+
+        const mseFrames = [
+            makeFrame({
+                videos: [
+                    makeVideo({
+                        currentSrc: "blob:https://player.example.com/1234",
+                        durationSeconds: 240,
+                        videoHeight: 1080,
+                        title: "Main Stream",
+                    }),
+                ],
+            }),
+        ];
+        const hlsObserved = [
+            makeObserved("https://cdn.example.com/main/master.m3u8", { observedAt: 1 }),
+            makeObserved("https://cdn.example.com/main/1080p.m3u8", { observedAt: 2 }),
+        ];
+
+        expect(selectPageVideos(mseFrames, hlsObserved)).toEqual([
+            {
+                id: "hls:https://cdn.example.com/main/master.m3u8",
+                source: {
+                    kind: "hls",
+                    url: "https://cdn.example.com/main/master.m3u8",
+                    durationSeconds: 240,
+                },
+                title: "Main Stream",
+                isPlaying: false,
+                currentResolution: 1080,
+            },
+        ]);
+    });
+
+    test("pairs playing MSE player with latest manifest, handles in-page switches, and groups nested HLS variants", () => {
+        // When multiple blob players share one observed manifest, pair it with the playing player.
+        const singleManifestFrames = [
+            makeFrame({
+                videos: [
+                    makeVideo({
+                        currentSrc: "blob:https://example.com/idle",
+                        durationSeconds: 60,
+                        title: "Idle Placeholder",
+                    }),
+                    makeVideo({
+                        currentSrc: "blob:https://example.com/active",
+                        durationSeconds: 180,
+                        isPlaying: true,
+                        title: "Active Stream",
+                    }),
+                ],
+            }),
+        ];
+        expect(
+            selectPageVideos(singleManifestFrames, [
+                makeObserved("https://cdn.example.com/b/manifest.mpd", { observedAt: 2 }),
+            ]),
+        ).toMatchObject([
+            {
+                id: "dash:https://cdn.example.com/b/manifest.mpd",
+                title: "Active Stream",
+                isPlaying: true,
+                source: { kind: "dash", durationSeconds: 180 },
+            },
+        ]);
+
+        // In-page video switch (1 blob player, older lesson-1 group + newer lesson-2 group):
+        const switchedFrames = [
+            makeFrame({
+                videos: [
+                    makeVideo({
+                        currentSrc: "blob:https://example.com/current-lesson",
+                        durationSeconds: 600,
+                        isPlaying: true,
+                        title: "Lesson 2",
+                    }),
+                ],
+            }),
+        ];
+        const switchedObserved = [
+            makeObserved("https://cdn.example.com/lesson-1/master.m3u8", { observedAt: 10 }),
+            makeObserved("https://cdn.example.com/lesson-1/1080p.m3u8", { observedAt: 11 }),
+            makeObserved("https://cdn.example.com/lesson-2/master.m3u8", { observedAt: 50 }),
+            makeObserved("https://cdn.example.com/lesson-2/720p.m3u8", { observedAt: 51 }),
+        ];
+        expect(selectPageVideos(switchedFrames, switchedObserved)).toMatchObject([
+            {
+                id: "hls:https://cdn.example.com/lesson-2/master.m3u8",
+                title: "Lesson 2",
+            },
+        ]);
+
+        // Nested variant paths (e.g. Mux/hls.js) group under their parent master playlist.
+        const muxFrames = [
+            makeFrame({
+                videos: [
+                    makeVideo({
+                        currentSrc: "blob:https://hlsjs.video-dev.org/stream",
+                        durationSeconds: 634,
+                        isPlaying: true,
+                    }),
+                ],
+            }),
+        ];
+        const muxObserved = [
+            makeObserved("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", { observedAt: 10 }),
+            makeObserved("https://test-streams.mux.dev/x36xhzz/url_0/variant_hd.m3u8", {
+                observedAt: 11,
+            }),
+        ];
+        expect(selectPageVideos(muxFrames, muxObserved)).toMatchObject([
+            { id: "hls:https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+        ]);
+    });
+
+    test("emits a platform embed from its scanned child frame when the parent iframe URL redirected", () => {
+        const result = selectPageVideos(
+            [
+                {
+                    frameId: 0,
+                    frameUrl: "https://news.example.com/story",
+                    iframes: [{ url: "https://news.example.com/embed-redirect?id=1" }],
+                    videos: [],
+                },
+                {
+                    frameId: 7,
+                    frameUrl: "https://www.youtube.com/embed/yaodD79Q4iE",
+                    pageTitle: "Redirected Demo",
+                    iframes: [],
+                    videos: [
+                        {
+                            currentSrc: "blob:https://www.youtube.com/abc",
+                            sources: [],
+                            videoHeight: 1080,
+                            isPlaying: true,
+                        },
+                    ],
+                },
+            ],
+            [],
+        );
+
+        expect(result).toEqual([
+            {
+                id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
+                source: {
+                    kind: "platform-embed",
+                    url: "https://youtube.com/watch?v=yaodD79Q4iE",
+                },
+                title: "Redirected Demo",
+                isPlaying: true,
+                currentResolution: 1080,
+            },
+        ]);
+    });
+
+    test("prefers active blob MSE playback over inactive fallback <source> children", () => {
+        const result = selectPageVideos(
+            [
+                {
+                    frameId: 0,
+                    frameUrl: "https://stream.example.com/watch",
+                    iframes: [],
+                    videos: [
+                        {
+                            currentSrc: "blob:https://stream.example.com/live-mse",
+                            sources: [
+                                {
+                                    url: "https://stream.example.com/fallback.mp4",
+                                    type: "video/mp4",
+                                },
+                            ],
+                            durationSeconds: 300,
+                            videoHeight: 1080,
+                            isPlaying: true,
+                            title: "Live MSE",
+                        },
+                    ],
+                },
+            ],
+            [
+                {
+                    kind: "hls",
+                    url: "https://cdn.example.com/live/master.m3u8",
+                    frameId: 0,
+                    observedAt: 100,
+                },
+            ],
+        );
+
+        expect(result).toEqual([
+            {
+                id: "hls:https://cdn.example.com/live/master.m3u8",
+                source: {
+                    kind: "hls",
+                    url: "https://cdn.example.com/live/master.m3u8",
+                    durationSeconds: 300,
+                },
+                title: "Live MSE",
+                isPlaying: true,
+                currentResolution: 1080,
+            },
+        ]);
+    });
+});
