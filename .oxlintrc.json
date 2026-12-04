@@ -926,6 +926,16 @@
                                 "name": "@happy-dom/global-registrator",
                                 "message": "DOM globals are registered once by src/tests/happyDom.ts; do not re-register @happy-dom/global-registrator in tests."
                             }
+                        ],
+                        "patterns": [
+                            {
+                                "regex": "^(?:\\./|(?:\\.\\./){1,2})[^./][^/]*/",
+                                "message": "Test suites must not cross-import from other test folders; import shared test utilities from src/tests/ root (render, fetchStub, fakeWebRequest) or your own sibling ./helpers."
+                            },
+                            {
+                                "regex": "^@/tests/",
+                                "message": "Do not import from @/tests/ across test folders; import shared test utilities relatively from src/tests/ root or your own sibling ./helpers."
+                            }
                         ]
                     }
                 ],
