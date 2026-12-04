@@ -732,6 +732,12 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
           c.fillStyle = "#09090b";
           c.fillRect(0, 0, w, h);
         }
+        // The extension reads videoHeight and listens for resize. Firefox does not
+        // reliably propagate canvas-stream size changes to the video element, so
+        // drive those signals directly instead of depending on stream renegotiation.
+        Object.defineProperty(video, "videoWidth", { configurable: true, get: () => w });
+        Object.defineProperty(video, "videoHeight", { configurable: true, get: () => h });
+        video.dispatchEvent(new Event("resize"));
       };
       window.__tsSendMediaTraffic = async () => {
         await fetch("/__ts_media_fixed").then((r) => r.arrayBuffer());
