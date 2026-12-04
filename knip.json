@@ -3,7 +3,7 @@
     "entry": [
         "src/entrypoints/background/index.ts",
         "src/entrypoints/content/index.ts",
-        "src/entrypoints/genericObserver.content.ts",
+        "src/entrypoints/genericObserver.content/index.ts",
         "src/entrypoints/usageBridge.content.ts",
         "src/entrypoints/popup/index.html",
         "src/entrypoints/popup/main.tsx",

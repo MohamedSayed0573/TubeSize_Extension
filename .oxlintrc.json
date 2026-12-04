@@ -331,7 +331,7 @@
         {
             "files": [
                 "src/entrypoints/background/migrations.ts",
-                "src/entrypoints/background/manifestObserver.ts"
+                "src/entrypoints/background/pageVideos/manifestObserver.ts"
             ],
             "rules": {
                 "no-restricted-imports": [
@@ -366,7 +366,8 @@
         {
             "files": [
                 "src/entrypoints/content/**/*.{ts,tsx}",
-                "src/entrypoints/**/*.content.{ts,tsx}"
+                "src/entrypoints/**/*.content.{ts,tsx}",
+                "src/entrypoints/**/*.content/**/*.{ts,tsx}"
             ],
             "rules": {
                 "import/no-unassigned-import": "error",
@@ -508,7 +509,7 @@
                             },
                             {
                                 "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",
-                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usageIngestion."
+                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usage ingestion."
                             },
                             {
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
@@ -641,7 +642,27 @@
             }
         },
         {
-            "files": ["src/entrypoints/genericObserver.content.ts"],
+            "files": ["src/entrypoints/genericObserver.content/**/*.ts"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
+                            },
+                            {
+                                "group": ["*", "**", "!./*", "!@app-types/*", "!@app-types/**"],
+                                "message": "MAIN-world genericObserver.content modules may only import sibling ./ modules or @app-types/*."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/entrypoints/genericObserver.content/index.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -655,34 +676,12 @@
                                 "group": [
                                     "*",
                                     "**",
+                                    "!./*",
                                     "!@app-types/*",
                                     "!@app-types/**",
-                                    "!@lib/pageUsageObserver",
-                                    "!../lib/pageUsageObserver",
-                                    "!./pageUsageObserver",
                                     "!wxt/utils/define-content-script"
                                 ],
-                                "message": "MAIN-world genericObserver.content.ts may only import @app-types/*, @lib/pageUsageObserver, or wxt/utils/define-content-script."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["src/lib/pageUsageObserver/**/*.ts"],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "patterns": [
-                            {
-                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
-                            },
-                            {
-                                "group": ["*", "**", "!./*", "!@app-types/*", "!@app-types/**"],
-                                "message": "MAIN-world pageUsageObserver modules may only import sibling ./ modules or @app-types/*."
+                                "message": "MAIN-world genericObserver.content/index.ts may only import sibling ./ modules, @app-types/*, or wxt/utils/define-content-script."
                             }
                         ]
                     }

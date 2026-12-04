@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { createPageUsageObserver, SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
+import {
+    createPageUsageObserver,
+    SITE_USAGE_EVENT,
+} from "@/entrypoints/genericObserver.content/observer";
 import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
 import { onBackgroundMessage } from "@/messaging";
 

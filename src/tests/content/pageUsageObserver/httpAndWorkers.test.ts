@@ -1,7 +1,10 @@
 import { describe, expect, jest, test } from "bun:test";
 import vm from "node:vm";
 
-import { hasPositiveContentLength, isCountableRequestUrl } from "@lib/pageUsageObserver";
+import {
+    hasPositiveContentLength,
+    isCountableRequestUrl,
+} from "@/entrypoints/genericObserver.content/observer";
 
 import {
     FLUSH_INTERVAL_MS,
