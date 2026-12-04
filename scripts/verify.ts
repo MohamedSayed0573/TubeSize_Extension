@@ -11,6 +11,9 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesize } from "filesize";
+import { z } from "zod";
+
 import {
     findChromiumExecutable,
     getLatestMtimeMs,
@@ -42,6 +45,14 @@ import {
     type MetricSummary,
     type PopupPerfReport,
 } from "./verify/perf";
+import {
+    type BrowserTarget,
+    BrowserTargetSchema,
+    type SessionState,
+    SessionStateSchema,
+    type VerifyResponse,
+    VerifyResponseSchema,
+} from "./verify/protocol";
 import { runSmoke, type SmokeReport, type SmokeStepResult } from "./verify/smoke";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -90,10 +101,14 @@ Exit codes: 0 verified | 1 failed | 2 inconclusive (missing Chromium, build, or 
 const out = (s: string) => process.stdout.write(s.endsWith("\n") ? s : `${s}\n`);
 
 function formatSiBytes(bytes: number): string {
-    if (bytes < 1000) return `${bytes} B`;
-    if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(2)} KB`;
-    if (bytes < 1_000_000_000) return `${(bytes / 1_000_000).toFixed(2)} MB`;
-    return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+    const safeBytes = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
+    const [value, unit] = filesize(safeBytes, {
+        base: 10,
+        standard: "si",
+        round: 2,
+        pad: safeBytes >= 1000,
+    }).split(" ");
+    return `${value} ${unit!.toUpperCase()}`;
 }
 
 function formatSummaryMs(s: MetricSummary | null): string {
@@ -255,60 +270,15 @@ function maybeSaveJson(savePath: string | undefined, payload: unknown, toStderr 
     else out(msg);
 }
 
-const readSession = (): {
-    port: number;
-    pid: number;
-    extId: string;
-    profileDir: string;
-} | null => {
+const readSession = (): SessionState | null => {
     if (!existsSync(STATE_FILE)) return null;
     try {
-        return JSON.parse(readFileSync(STATE_FILE, "utf8")) as {
-            port: number;
-            pid: number;
-            extId: string;
-            profileDir: string;
-        };
+        const parsed = SessionStateSchema.safeParse(JSON.parse(readFileSync(STATE_FILE, "utf8")));
+        return parsed.success ? parsed.data : null;
     } catch {
         return null;
     }
 };
-
-interface VerifyPageSummary {
-    url?: string;
-    dir?: string;
-    heading?: string | null;
-    hasErrorBoundary?: boolean;
-}
-
-interface VerifyDbSummary {
-    siteUsageDays?: number;
-    videoMetaCount?: number;
-    totalBytes?: number;
-    todayUsage?: Record<string, number>;
-    todayWatchHistory?: Record<string, number>;
-}
-
-interface VerifyResponse {
-    ok?: boolean;
-    error?: string;
-    pid?: number;
-    surface?: string;
-    ready?: boolean;
-    issueCount?: number;
-    issues?: RuntimeIssue[];
-    newIssues?: RuntimeIssue[];
-    page?: VerifyPageSummary;
-    aria?: string;
-    suggestedFilename?: string;
-    bytes?: number;
-    path?: string;
-    badge?: { text?: string; color?: unknown };
-    db?: VerifyDbSummary;
-    storageSync?: unknown;
-    storageLocal?: unknown;
-    report?: unknown;
-}
 
 function report(data: VerifyResponse): number {
     const errs = data.newIssues ?? [];
@@ -331,7 +301,7 @@ async function call(endpoint: string, payload?: Record<string, unknown>): Promis
             headers: payload ? { "content-type": "application/json" } : undefined,
             body: payload ? JSON.stringify(payload) : undefined,
         });
-        const data = (await res.json()) as VerifyResponse;
+        const data = VerifyResponseSchema.parse(await res.json());
         if (!res.ok || data.ok === false) {
             out(`FAIL: ${data.error ?? `HTTP ${res.status}`}`);
             process.exit(1);
@@ -345,22 +315,25 @@ async function call(endpoint: string, payload?: Record<string, unknown>): Promis
     }
 }
 
+const PositiveIntSchema = z.coerce.number().int().positive();
+const NonNegativeIntSchema = z.coerce.number().int().nonnegative();
+
 function parsePositiveInt(raw: string | undefined, fallback: number, flagName: string): number {
     if (raw === undefined) return fallback;
-    const n = Number(raw);
-    if (!Number.isInteger(n) || n <= 0) {
+    const parsed = PositiveIntSchema.safeParse(raw);
+    if (!parsed.success) {
         throw new Error(`${flagName} must be a positive integer (got "${raw}").`);
     }
-    return n;
+    return parsed.data;
 }
 
 function parseNonNegativeInt(raw: string | undefined, flagName: string): number | undefined {
     if (raw === undefined) return undefined;
-    const n = Number(raw);
-    if (!Number.isInteger(n) || n < 0) {
+    const parsed = NonNegativeIntSchema.safeParse(raw);
+    if (!parsed.success) {
         throw new Error(`${flagName} must be a non-negative integer (got "${raw}").`);
     }
-    return n;
+    return parsed.data;
 }
 
 function formatSmokeStep(step: SmokeStepResult, nameWidth: number): string {
@@ -388,12 +361,13 @@ function printSmokeReport(rep: SmokeReport): void {
     );
 }
 
-type BrowserTarget = "chrome" | "firefox";
-
 function parseBrowserTarget(raw: string | undefined): BrowserTarget {
-    if (!raw || raw === "chrome" || raw === "chromium") return "chrome";
-    if (raw === "firefox") return "firefox";
-    throw new Error(`--browser must be "chrome" or "firefox" (got "${raw}").`);
+    if (!raw) return "chrome";
+    const parsed = BrowserTargetSchema.safeParse(raw);
+    if (!parsed.success) {
+        throw new Error(`--browser must be "chrome" or "firefox" (got "${raw}").`);
+    }
+    return parsed.data;
 }
 
 async function runSmokeCommand(opts: {
@@ -871,7 +845,7 @@ async function main(): Promise<number> {
                         signal: AbortSignal.timeout(2000),
                     }).catch(() => null);
                     if (res?.ok) {
-                        const data = (await res.json()) as VerifyResponse;
+                        const data = VerifyResponseSchema.parse(await res.json());
                         const failed =
                             (data.issueCount ?? 0) > 0 ||
                             data.ready === false ||
