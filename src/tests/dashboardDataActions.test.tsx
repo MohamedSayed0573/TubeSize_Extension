@@ -119,7 +119,9 @@ describe("dashboard data lifecycle UI (Import, Export, Clear)", () => {
             await waitFor(async () => {
                 expect(await getAllSiteUsage()).toEqual(importedRows);
             });
-            expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
+            await waitFor(async () => {
+                expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
+            });
             expect(setError).toHaveBeenCalledTimes(1);
         });
 
@@ -165,7 +167,9 @@ describe("dashboard data lifecycle UI (Import, Export, Clear)", () => {
             await waitFor(async () => {
                 expect(await getAllSiteUsage()).toEqual(replacementRows);
             });
-            expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
+            await waitFor(async () => {
+                expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
+            });
         });
 
         test("reports corrupt JSON via setError without modifying existing usage data", async () => {
