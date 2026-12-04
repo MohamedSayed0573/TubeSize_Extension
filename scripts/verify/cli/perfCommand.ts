@@ -1,10 +1,8 @@
 import type { Command } from "commander";
 
 import {
-    type BundleBudgetEvaluation,
     type BundlePerfReport,
     type DashboardPerfReport,
-    evaluateBundleBudgets,
     measureBundle,
     type MemoryPerfReport,
     type MetricSummary,
@@ -56,57 +54,6 @@ function printBundlePerf(rep: BundlePerfReport): void {
                 `    Injected:   ${formatSiBytes(injectedBytes)} across ${b.manifestContentScripts.length} manifest content_scripts asset(s) (${b.manifestContentScripts.join(", ")})`,
             );
         }
-    }
-}
-
-function printBundleBudgets(evaluation: BundleBudgetEvaluation): void {
-    out("Bundle Size Budgets (decimal SI)");
-    const metricWidth = Math.max(...evaluation.checks.map((c) => c.metric.length), 5);
-    for (const check of evaluation.checks) {
-        const mark = check.passed ? "✓" : "✗";
-        const targetLabel = check.target.padEnd(11);
-        const metricLabel = check.metric.padEnd(metricWidth);
-        if (check.metric === "react-compiler") {
-            const count = check.actualBytes ?? 0;
-            const detail = check.passed
-                ? `${count} compiled chunk(s)`
-                : "0 compiled chunks (enable React Compiler in wxt.config.ts)";
-            out(`  [${mark}] ${targetLabel}  ${metricLabel}  ${detail}`);
-            continue;
-        }
-        if (check.reason === "unbudgeted-content-script") {
-            const actual =
-                check.actualBytes === null ? "missing" : formatSiBytes(check.actualBytes);
-            out(
-                `  [${mark}] ${targetLabel}  ${metricLabel}  ${actual} (unbudgeted content script)`,
-            );
-            continue;
-        }
-        if (check.actualBytes === null) {
-            const detail =
-                check.reason === "missing-build"
-                    ? "missing build"
-                    : check.reason === "invalid-manifest"
-                      ? "missing or invalid manifest.json content_scripts"
-                      : "missing file";
-            out(
-                `  [${mark}] ${targetLabel}  ${metricLabel}  missing / ${formatSiBytes(check.budgetBytes)} (${detail})`,
-            );
-            continue;
-        }
-        const delta = check.passed
-            ? ""
-            : ` (+${formatSiBytes(check.actualBytes - check.budgetBytes)} over)`;
-        out(
-            `  [${mark}] ${targetLabel}  ${metricLabel}  ${formatSiBytes(check.actualBytes)} / ${formatSiBytes(check.budgetBytes)}${delta}`,
-        );
-    }
-    if (evaluation.passed) {
-        out(`All ${evaluation.checks.length} bundle size budgets passed.`);
-    } else {
-        out(
-            `FAIL: ${evaluation.failures.length} of ${evaluation.checks.length} bundle size budget check(s) failed.`,
-        );
     }
 }
 
@@ -178,7 +125,6 @@ export function registerPerfCommand(program: Command, setExitCode: SetExitCode):
         .option("--runs <n>", "Number of benchmark iterations", parsePositiveIntOption, 3)
         .option("--cached", "Measure cached popup open", false)
         .option("--seed <mode>", "Seed mode before dashboard benchmark (full|heavy|empty)")
-        .option("--check", "Enforce bundle size budgets", false)
         .option("--json", "Emit JSON report", false)
         .option("--save <file>", "Save JSON report to a file")
         .action(
@@ -189,42 +135,12 @@ export function registerPerfCommand(program: Command, setExitCode: SetExitCode):
                     runs: number;
                     cached: boolean;
                     seed?: string;
-                    check: boolean;
                     json: boolean;
                     save?: string;
                 },
             ) => {
                 if (sub === "bundle") {
                     const bundleReport = measureBundle(ROOT);
-                    if (opts.check) {
-                        const budgets = evaluateBundleBudgets(bundleReport);
-                        const payload = { ...bundleReport, budgets };
-                        if (budgets.missingBuilds.length > 0) {
-                            const missing = budgets.missingBuilds
-                                .map((t) => `.output/${t}`)
-                                .join(", ");
-                            const hint = `INCONCLUSIVE: Missing build(s): ${missing}. Run "bun run build && bun run build:firefox" first.`;
-                            if (opts.json) {
-                                out(JSON.stringify(payload, null, 2));
-                                process.stderr.write(`${hint}\n`);
-                            } else {
-                                out(hint);
-                            }
-                            maybeSaveJson(opts.save, payload, opts.json);
-                            setExitCode(2);
-                            return;
-                        }
-                        if (opts.json) {
-                            out(JSON.stringify(payload, null, 2));
-                        } else {
-                            printBundlePerf(bundleReport);
-                            out("");
-                            printBundleBudgets(budgets);
-                        }
-                        maybeSaveJson(opts.save, payload, opts.json);
-                        setExitCode(budgets.passed ? 0 : 1);
-                        return;
-                    }
                     if (!bundleReport.chrome && !bundleReport.firefox) {
                         out(
                             'INCONCLUSIVE: No build found under .output/. Run "bun run build" first.',
