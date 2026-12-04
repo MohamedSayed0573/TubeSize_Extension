@@ -70,4 +70,7 @@ export type VideoContentType = "live" | "vod";
 
 export type UsageRange = (typeof CONFIG.RANGES)[number];
 
-export type UsageScope = { type: "date"; date: DateKey } | { type: "range"; range: UsageRange };
+export type UsageScope =
+    | { type: "date"; date: DateKey }
+    | { type: "range"; range: UsageRange }
+    | { type: "custom"; from: DateKey; to: DateKey };

@@ -1,4 +1,5 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
+import { scopeDepKey } from "@hooks/useLiveDbQuery";
 import { usePlatformWatchReport } from "@hooks/useUsage";
 import { formatDate } from "@lib/format";
 import { getPlatformDisplayName, isPlatformId } from "@lib/platformUrl";
@@ -46,7 +47,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                         <NoUsageData />
                     ) : (
                         <VideosTable
-                            key={`${platform}:${scope.type === "date" ? scope.date : scope.range}`}
+                            key={`${platform}:${scopeDepKey(scope)}`}
                             rows={rows}
                             platform={platform}
                         />
@@ -71,6 +72,7 @@ export default function PlatformUsage() {
 
 function getScopeLabel(scope: UsageScope): string {
     if (scope.type === "date") return formatDate(scope.date);
+    if (scope.type === "custom") return formatDate([scope.from, scope.to]);
 
     switch (scope.range) {
         case "today": {
@@ -95,6 +97,9 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         if (scope.range === "week") return t("dashboard_titleOnPlatformWeek", [label]);
         if (scope.range === "month") return t("dashboard_titleOnPlatformMonth", [label]);
         return t("dashboard_titleOnPlatformLifetime", [label]);
+    }
+    if (scope.type === "custom") {
+        return t("dashboard_titleOnPlatformCustom", [formatDate([scope.from, scope.to]), label]);
     }
 
     return t("dashboard_titleOnPlatformDate", [scope.date, label]);

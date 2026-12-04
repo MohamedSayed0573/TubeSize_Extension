@@ -365,6 +365,102 @@
         "message": "عرض التفاصيل ←",
         "description": "View details link"
     },
+    "dashboard_dailyAverage": {
+        "message": "متوسط $1/يوم",
+        "description": "Daily average bandwidth shown on dashboard stat cards",
+        "placeholders": {
+            "average": {
+                "content": "$1",
+                "example": "1.8 GB"
+            }
+        }
+    },
+    "dashboard_trendVsYesterday": {
+        "message": "$1 مقارنة بالأمس",
+        "description": "Accessible description for today's usage percentage change compared to yesterday",
+        "placeholders": {
+            "percent": {
+                "content": "$1",
+                "example": "+14%"
+            }
+        }
+    },
+    "dashboard_trendVsPreviousWeek": {
+        "message": "$1 مقارنة بـ 7 أيام سابقة",
+        "description": "Accessible description for last 7 days usage percentage change compared to previous 7 days",
+        "placeholders": {
+            "percent": {
+                "content": "$1",
+                "example": "-9%"
+            }
+        }
+    },
+    "dashboard_trendVsPreviousMonth": {
+        "message": "$1 مقارنة بـ 30 يومًا سابقة",
+        "description": "Accessible description for last 30 days usage percentage change compared to previous 30 days",
+        "placeholders": {
+            "percent": {
+                "content": "$1",
+                "example": "+5%"
+            }
+        }
+    },
+    "dashboard_dayNavigation": {
+        "message": "التنقل بين الأيام",
+        "description": "Accessible label for previous/next day navigation controls"
+    },
+    "dashboard_previousDay": {
+        "message": "اليوم السابق",
+        "description": "Accessible label for navigating to the previous day"
+    },
+    "dashboard_nextDay": {
+        "message": "اليوم التالي",
+        "description": "Accessible label for navigating to the next day"
+    },
+    "dashboard_customRange": {
+        "message": "نطاق مخصص",
+        "description": "Trigger label for opening the custom date range picker on the dashboard overview"
+    },
+    "dashboard_changeRange": {
+        "message": "تغيير النطاق",
+        "description": "Trigger label for adjusting an active custom date range"
+    },
+    "dashboard_quickPresets": {
+        "message": "نطاقات سريعة",
+        "description": "Section heading for quick date range preset buttons"
+    },
+    "dashboard_presetLast14Days": {
+        "message": "آخر 14 يومًا",
+        "description": "Quick preset button for the last 14 days"
+    },
+    "dashboard_presetThisMonth": {
+        "message": "هذا الشهر",
+        "description": "Quick preset button for the current calendar month"
+    },
+    "dashboard_presetLastMonth": {
+        "message": "الشهر الماضي",
+        "description": "Quick preset button for the previous calendar month"
+    },
+    "dashboard_dateFrom": {
+        "message": "من",
+        "description": "Start date input label in the custom date range picker"
+    },
+    "dashboard_dateTo": {
+        "message": "إلى",
+        "description": "End date input label in the custom date range picker"
+    },
+    "dashboard_applyRange": {
+        "message": "تطبيق",
+        "description": "Submit button for applying a custom date range"
+    },
+    "dashboard_invalidDateRange": {
+        "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له",
+        "description": "Validation error shown when the selected start date is after the end date"
+    },
+    "dashboard_futureDateRange": {
+        "message": "لا يمكن اختيار تواريخ في المستقبل",
+        "description": "Validation error shown when a selected date is later than today"
+    },
     "dashboard_dataUsagePerDay": {
         "message": "الاستهلاك اليومي",
         "description": "Chart title per day"
@@ -460,6 +556,20 @@
             "platform": {
                 "content": "$2",
                 "example": "Youtube"
+            }
+        }
+    },
+    "dashboard_titleOnPlatformCustom": {
+        "message": "إجمالي الاستهلاك ($1) على $2",
+        "description": "Platform usage title for a custom date range",
+        "placeholders": {
+            "range": {
+                "content": "$1",
+                "example": "May 1 – 14, 2026"
+            },
+            "platform": {
+                "content": "$2",
+                "example": "YouTube"
             }
         }
     },

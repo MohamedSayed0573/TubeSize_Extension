@@ -15,8 +15,10 @@ import {
     getDownloadCheckpoints,
     getSiteUsage,
     getSiteUsageByDate,
+    getSiteUsageByDateRange,
     getVideoMetadataByVideoKey,
     getWatchHistoryByDate,
+    getWatchHistoryByDateRange,
     setAllSiteUsage,
 } from "@/db";
 
@@ -101,6 +103,9 @@ describe("siteUsage table", () => {
         expect(await getAllSiteUsage()).toEqual(imported);
         expect(await getSiteUsageByDate(day2)).toEqual(imported[1]);
         expect(await getSiteUsageByDate([day1, day3])).toEqual([imported[0]!, imported[2]!]);
+        expect(await getSiteUsageByDateRange(day1, day2)).toEqual([imported[0]!, imported[1]!]);
+        expect(await getSiteUsageByDateRange(day2, day2)).toEqual([imported[1]!]);
+        expect(await getSiteUsageByDateRange(day3, day1)).toEqual([]);
     });
 
     test("clamps oversized site usage values and saturates totals at MAX_SAFE_INTEGER", async () => {
@@ -158,6 +163,11 @@ describe("watchHistory table", () => {
             { day: day2, videos: { [kickVod]: 4_000 } },
             { day: day1, videos: { [ytVideo]: 1_500, [twitchStream]: 2_000 } },
         ]);
+        expect(await getWatchHistoryByDateRange(day1, day2)).toEqual([
+            { day: day2, videos: { [kickVod]: 4_000 } },
+            { day: day1, videos: { [ytVideo]: 1_500, [twitchStream]: 2_000 } },
+        ]);
+        expect(await getWatchHistoryByDateRange(day2, day1)).toEqual([]);
         expect(await getAllWatchHistory()).toHaveLength(2);
     });
 

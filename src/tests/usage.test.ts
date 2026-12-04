@@ -53,32 +53,101 @@ afterEach(() => {
 });
 
 describe("getUsageNumber and summarizeRangeUsage", () => {
-    test("sums bytes across days and computes today, week, month, and lifetime totals in one pass", () => {
+    test("sums bytes across days and computes totals, averages, and gated trends in one pass", () => {
         setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
 
         const usage: SiteUsage[] = [
             { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } }, // today (day 1)
+            { day: dateKey("2026-05-30"), usage: { [yt]: 1_000 } },
             { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } }, // 7th day (inside week)
-            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } }, // 8th day (outside week, inside month)
+            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } },
             { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } }, // 30th day (inside month)
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } }, // 31st day (lifetime only)
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
         ];
 
         expect(getUsageNumber(undefined)).toBe(0);
-        expect(getUsageNumber(usage)).toBe(15_500);
+        expect(getUsageNumber(usage)).toBe(16_500);
         expect(summarizeRangeUsage([])).toEqual({
-            today: 0,
-            week: 0,
-            month: 0,
-            lifetime: 0,
+            today: { totalBytes: 0 },
+            week: { totalBytes: 0 },
+            month: { totalBytes: 0 },
+            lifetime: { totalBytes: 0 },
         });
+
         expect(summarizeRangeUsage(usage)).toEqual({
-            today: 1_500,
-            week: 3_500,
-            month: 10_500,
-            lifetime: 15_500,
+            today: {
+                totalBytes: 1_500,
+                trendPercent: 50,
+            },
+            week: {
+                totalBytes: 4_500,
+                dailyAverageBytes: 4_500 / 7,
+                trendPercent: 50,
+            },
+            month: {
+                totalBytes: 11_500,
+                dailyAverageBytes: 11_500 / 30,
+            },
+            lifetime: {
+                totalBytes: 16_500,
+                dailyAverageBytes: 16_500 / 6,
+            },
+        });
+    });
+
+    test("gates daily average divisor on observedSpanDays and computes month trend once 60+ days exist", () => {
+        const yt = origin("https://www.youtube.com");
+        const today = dateKey("2026-05-31");
+
+        const shortHistory: SiteUsage[] = [
+            { day: dateKey("2026-05-29"), usage: { [yt]: 300 } },
+            { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
+            { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
+        ];
+        expect(summarizeRangeUsage(shortHistory, today)).toEqual({
+            today: {
+                totalBytes: 600,
+                trendPercent: 0,
+            },
+            week: {
+                totalBytes: 1_500,
+                dailyAverageBytes: 500,
+            },
+            month: {
+                totalBytes: 1_500,
+                dailyAverageBytes: 500,
+            },
+            lifetime: {
+                totalBytes: 1_500,
+                dailyAverageBytes: 500,
+            },
+        });
+
+        const longHistory: SiteUsage[] = [
+            { day: dateKey("2026-04-02"), usage: { [yt]: 10_000 } },
+            { day: dateKey("2026-05-18"), usage: { [yt]: 4_000 } },
+            { day: dateKey("2026-05-31"), usage: { [yt]: 2_000 } },
+        ];
+        expect(summarizeRangeUsage(longHistory, today)).toEqual({
+            today: {
+                totalBytes: 2_000,
+            },
+            week: {
+                totalBytes: 2_000,
+                dailyAverageBytes: 2_000 / 7,
+                trendPercent: -50,
+            },
+            month: {
+                totalBytes: 6_000,
+                dailyAverageBytes: 6_000 / 30,
+                trendPercent: -40,
+            },
+            lifetime: {
+                totalBytes: 16_000,
+                dailyAverageBytes: 16_000 / 3,
+            },
         });
     });
 });
@@ -151,6 +220,15 @@ describe("scoped SiteUsage queries and today summary", () => {
         expect(
             (await getScopedSiteUsage({ type: "range", range: "lifetime" })).map((u) => u.day),
         ).toHaveLength(4);
+        expect(
+            (
+                await getScopedSiteUsage({
+                    type: "custom",
+                    from: dateKey("2026-05-10"),
+                    to: dateKey("2026-05-18"),
+                })
+            ).map((u) => u.day),
+        ).toEqual([dateKey("2026-05-10"), dateKey("2026-05-18")]);
     });
 
     test("returns today's total and per-site bytes in a single summary query", async () => {
@@ -319,6 +397,27 @@ describe("watch history platform totals and indexed metadata join", () => {
         expect(
             await getPlatformWatchReport("kick", { type: "date", date: dateKey("2026-05-10") }),
         ).toEqual([]);
+
+        expect(
+            await getPlatformUsageTotals({
+                type: "custom",
+                from: dateKey("2026-05-11"),
+                to: dateKey("2026-05-12"),
+            }),
+        ).toEqual([
+            { platform: "youtube", bytes: 10_000 },
+            { platform: "kick", bytes: 3_000 },
+        ]);
+
+        const customYtRows = await getPlatformWatchReport("youtube", {
+            type: "custom",
+            from: dateKey("2026-05-11"),
+            to: dateKey("2026-05-12"),
+        });
+        expect(customYtRows.map((row) => ({ mediaId: row.mediaId, usage: row.usage }))).toEqual([
+            { mediaId: "abcdefghijk", usage: 8_000 },
+            { mediaId: "dQw4w9WgXcQ", usage: 2_000 },
+        ]);
     });
 });
 

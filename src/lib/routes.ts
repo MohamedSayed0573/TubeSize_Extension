@@ -28,12 +28,28 @@ export function parseScopeParam(param: string | undefined): UsageScope | undefin
     if (!param) return undefined;
     if (isUsageRange(param)) return { type: "range", range: param };
     if (isValidDateKey(param)) return { type: "date", date: param };
+
+    const separatorIndex = param.indexOf("..");
+    if (separatorIndex !== -1) {
+        const from = param.slice(0, separatorIndex);
+        const to = param.slice(separatorIndex + 2);
+        if (isValidDateKey(from) && isValidDateKey(to) && from <= to) {
+            return { type: "custom", from, to };
+        }
+    }
+
     return undefined;
 }
 
 export function parseScopeSearch(searchParams: URLSearchParams): UsageScope {
     const date = searchParams.get("date");
     if (date && isValidDateKey(date)) return { type: "date", date };
+
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    if (from && to && isValidDateKey(from) && isValidDateKey(to) && from <= to) {
+        return { type: "custom", from, to };
+    }
 
     const rangeParam = searchParams.get("range");
     if (rangeParam && isUsageRange(rangeParam)) return { type: "range", range: rangeParam };
@@ -49,12 +65,23 @@ export function buildDatePath(date: DateKey): DashboardPath {
     return `/${date}`;
 }
 
+export function buildCustomRangePath(from: DateKey, to: DateKey): DashboardPath {
+    return `/${from}..${to}`;
+}
+
 export function buildSitePath(site: SiteKey): DashboardPath {
     return `/site/${encodeURIComponent(site)}`;
 }
 
 export function buildPlatformPath(platform: PlatformId, scope: UsageScope): DashboardPath {
-    const search = scope.type === "date" ? `?date=${scope.date}` : `?range=${scope.range}`;
+    let search: string;
+    if (scope.type === "date") {
+        search = `?date=${scope.date}`;
+    } else if (scope.type === "custom") {
+        search = `?from=${scope.from}&to=${scope.to}`;
+    } else {
+        search = `?range=${scope.range}`;
+    }
     return `/platform/${platform}${search}`;
 }
 
