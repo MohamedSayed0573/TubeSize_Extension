@@ -725,6 +725,10 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
       video.srcObject = canvas.captureStream(5);
       void video.play().catch(() => {});
       window.__tsSetVideoSize = (w, h) => {
+        const prevStream = video.srcObject;
+        if (prevStream && typeof prevStream.getTracks === "function") {
+          for (const track of prevStream.getTracks()) track.stop();
+        }
         canvas.width = w;
         canvas.height = h;
         const c = canvas.getContext("2d");
@@ -732,12 +736,10 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
           c.fillStyle = "#09090b";
           c.fillRect(0, 0, w, h);
         }
-        // The extension reads videoHeight and listens for resize. Firefox does not
-        // reliably propagate canvas-stream size changes to the video element, so
-        // drive those signals directly instead of depending on stream renegotiation.
-        Object.defineProperty(video, "videoWidth", { configurable: true, get: () => w });
-        Object.defineProperty(video, "videoHeight", { configurable: true, get: () => h });
-        video.dispatchEvent(new Event("resize"));
+        // Re-bind a fresh captureStream so Firefox updates native HTMLVideoElement.videoHeight
+        // (visible across Xray wrappers in content scripts) and fires a native resize event.
+        video.srcObject = canvas.captureStream(5);
+        void video.play().catch(() => {});
       };
       window.__tsSendMediaTraffic = async () => {
         await fetch("/__ts_media_fixed").then((r) => r.arrayBuffer());
