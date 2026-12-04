@@ -11,7 +11,12 @@ export interface DownloadDedup {
     track(downloadId: number, urls: ReadonlyArray<string | undefined>): void;
     finish(downloadId: number, urls?: ReadonlyArray<string | undefined>): void;
     remove(downloadId: number): void;
-    interceptWebRequest(details: WebRequestCandidate, tabUrl: string, bytes: number): boolean;
+    interceptWebRequest(
+        details: WebRequestCandidate,
+        tabUrl: string,
+        bytes: number,
+        frameUrl?: string,
+    ): boolean;
     dispose(): void;
 }
 
@@ -23,6 +28,7 @@ interface ActiveDownloadEntry {
 interface HeldRequest {
     url: string;
     tabUrl: string;
+    frameUrl?: string;
     bytes: number;
     timer: ReturnType<typeof setTimeout>;
 }
@@ -56,12 +62,12 @@ function isCandidateType(type: WebRequestCandidate["type"]): boolean {
 }
 
 export function createDownloadDedup(
-    onRelease: (tabUrl: string, bytes: number) => void,
+    onRelease: (tabUrl: string, bytes: number, frameUrl?: string) => void,
 ): DownloadDedup {
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
     const held: HeldRequest[] = [];
-    let isActive = true;
+    let isActive = false;
     let isDisposed = false;
 
     function pruneFinished(currentTime: number) {
@@ -102,7 +108,7 @@ export function createDownloadDedup(
             const released = held.splice(0, held.length);
             for (const entry of released) {
                 clearTimeout(entry.timer);
-                onRelease(entry.tabUrl, entry.bytes);
+                onRelease(entry.tabUrl, entry.bytes, entry.frameUrl);
             }
         }
     }
@@ -156,6 +162,7 @@ export function createDownloadDedup(
         details: WebRequestCandidate,
         tabUrl: string,
         bytes: number,
+        frameUrl?: string,
     ): boolean {
         if (isDisposed || !isActive || !isCandidateType(details.type)) return false;
 
@@ -167,12 +174,13 @@ export function createDownloadDedup(
         const entry: HeldRequest = {
             url: details.url,
             tabUrl,
+            frameUrl,
             bytes,
             timer: setTimeout(() => {
                 const idx = held.indexOf(entry);
                 if (idx === -1) return;
                 held.splice(idx, 1);
-                if (!isDisposed) onRelease(entry.tabUrl, entry.bytes);
+                if (!isDisposed) onRelease(entry.tabUrl, entry.bytes, entry.frameUrl);
             }, DOWNLOAD_DEDUP_HOLD_MS),
         };
         held.push(entry);

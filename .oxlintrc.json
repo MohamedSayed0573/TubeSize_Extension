@@ -508,7 +508,7 @@
                             },
                             {
                                 "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",
-                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usageIngestion."
+                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usage ingestion."
                             },
                             {
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",

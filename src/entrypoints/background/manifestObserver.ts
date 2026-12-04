@@ -1,7 +1,4 @@
-import { parseEmbeddedPlatformUrl } from "@lib/platformUrl";
 import { storage as wxtStorage } from "@wxt-dev/storage";
-
-import { isExtensionUrl } from "./usageIngestion";
 
 type ObservedMediaKind = "hls" | "dash";
 
@@ -25,10 +22,9 @@ export type ManifestObserverStorage = {
 };
 
 export type ManifestObserver = {
+    start(): () => void;
     observeRequest(details: ObservedRequestDetails): void;
-    observeSubFrame(tabId: number, frameId: number, url: string): void;
     getManifests(tabId: number): Promise<ObservedMedia[]>;
-    getFrameUrl(tabId: number, frameId: number): string | undefined;
     clearTab(tabId: number): void;
 };
 
@@ -49,6 +45,15 @@ const defaultSessionStorage: ManifestObserverStorage = {
     get: () => manifestObserverSessionItem.getValue(),
     set: (value) => manifestObserverSessionItem.setValue(value),
 };
+
+function isExtensionUrl(url: string | undefined): boolean {
+    return !!url && (url.startsWith("chrome-extension://") || url.startsWith("moz-extension://"));
+}
+
+function stripHash(url: string): string {
+    const hashIndex = url.indexOf("#");
+    return hashIndex === -1 ? url : url.slice(0, hashIndex);
+}
 
 function getContentType(details: ObservedRequestDetails): string | undefined {
     const header = details.responseHeaders?.find(
@@ -85,20 +90,17 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
         options.storage === null ? undefined : (options.storage ?? defaultSessionStorage);
 
     const tabs = new Map<number, ObservedMedia[]>();
-    const embedFrames = new Map<number, Map<number, string>>();
+    const lastTabUrl = new Map<number, string>();
     let queue: Promise<void> | undefined;
+    let stopListening: (() => void) | undefined;
 
     async function hydrate() {
-        try {
-            const raw = await storage!.get();
-            if (!Array.isArray(raw)) return;
-            for (const [tabId, entries] of raw) {
-                if (entries.length > 0) {
-                    tabs.set(tabId, entries.slice(-maxEntriesPerTab));
-                }
+        const raw = await storage!.get().catch(() => undefined);
+        if (!Array.isArray(raw)) return;
+        for (const [tabId, entries] of raw) {
+            if (entries.length > 0) {
+                tabs.set(tabId, entries.slice(-maxEntriesPerTab));
             }
-        } catch {
-            // Start empty when session storage is unavailable.
         }
     }
 
@@ -138,75 +140,120 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
         });
     }
 
+    function clearSubFrame(tabId: number, frameId: number) {
+        if (tabId === NO_TAB_ID || frameId <= MAIN_FRAME_ID) return;
+        mutate(() => {
+            const existingMedia = tabs.get(tabId);
+            if (!existingMedia) return false;
+            const remaining = existingMedia.filter((entry) => entry.frameId !== frameId);
+            if (remaining.length === existingMedia.length) return false;
+            if (remaining.length > 0) {
+                tabs.set(tabId, remaining);
+            } else {
+                tabs.delete(tabId);
+            }
+            return true;
+        });
+    }
+
+    function clearTab(tabId: number) {
+        mutate(() => tabs.delete(tabId));
+    }
+
+    function observeRequest(details: ObservedRequestDetails) {
+        if (details.tabId === NO_TAB_ID) return;
+        if (!MEDIA_REQUEST_TYPES.has(details.type)) return;
+        if (details.statusCode >= 400 || isExtensionUrl(details.url)) return;
+
+        let url: URL;
+        try {
+            url = new URL(details.url);
+        } catch {
+            return;
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") return;
+
+        const kind = classifyManifestUrl(url, getContentType(details));
+        if (!kind) return;
+
+        record(details.tabId, {
+            kind,
+            url: url.href,
+            frameId: details.frameId,
+            observedAt: Date.now(),
+        });
+    }
+
+    function onBeforeFrameRequest(
+        details: chrome.webRequest.OnBeforeRequestDetails,
+    ): chrome.webRequest.BlockingResponse | undefined {
+        if (details.tabId !== NO_TAB_ID) {
+            if (details.type === "main_frame") {
+                lastTabUrl.set(details.tabId, stripHash(details.url));
+                clearTab(details.tabId);
+            } else if (details.type === "sub_frame" && !isExtensionUrl(details.url)) {
+                clearSubFrame(details.tabId, details.frameId);
+            }
+        }
+        return undefined;
+    }
+
+    function onRequestCompleted(details: chrome.webRequest.OnCompletedDetails) {
+        observeRequest(details);
+    }
+
+    function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) {
+        if (!changeInfo.url) return;
+        const normalized = stripHash(changeInfo.url);
+        const previous = lastTabUrl.get(tabId);
+        lastTabUrl.set(tabId, normalized);
+        if (previous !== normalized) {
+            clearTab(tabId);
+        }
+    }
+
+    function onTabRemoved(tabId: number) {
+        lastTabUrl.delete(tabId);
+        clearTab(tabId);
+    }
+
     return {
-        observeRequest(details) {
-            if (details.tabId === NO_TAB_ID) return;
-            if (!MEDIA_REQUEST_TYPES.has(details.type)) return;
-            if (details.statusCode >= 400 || isExtensionUrl(details.url)) return;
+        start() {
+            if (stopListening) return stopListening;
 
-            let url: URL;
-            try {
-                url = new URL(details.url);
-            } catch {
-                return;
-            }
-            if (url.protocol !== "http:" && url.protocol !== "https:") return;
-
-            const kind = classifyManifestUrl(url, getContentType(details));
-            if (!kind) return;
-
-            record(details.tabId, {
-                kind,
-                url: url.href,
-                frameId: details.frameId,
-                observedAt: Date.now(),
+            chrome.webRequest.onBeforeRequest.addListener(onBeforeFrameRequest, {
+                urls: ["<all_urls>"],
+                types: ["main_frame", "sub_frame"],
             });
-        },
-        observeSubFrame(tabId, frameId, url) {
-            if (tabId === NO_TAB_ID || frameId <= MAIN_FRAME_ID || isExtensionUrl(url)) return;
+            chrome.webRequest.onCompleted.addListener(
+                onRequestCompleted,
+                { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] },
+                ["responseHeaders"],
+            );
+            chrome.tabs.onUpdated.addListener(onTabUpdated);
+            chrome.tabs.onRemoved.addListener(onTabRemoved);
 
-            mutate(() => {
-                const existingMedia = tabs.get(tabId);
-                if (!existingMedia) return false;
-                const remaining = existingMedia.filter((entry) => entry.frameId !== frameId);
-                if (remaining.length === existingMedia.length) return false;
-                if (remaining.length > 0) {
-                    tabs.set(tabId, remaining);
-                } else {
-                    tabs.delete(tabId);
+            let stopped = false;
+            const stop = () => {
+                if (stopped) return;
+                stopped = true;
+                chrome.webRequest.onBeforeRequest.removeListener(onBeforeFrameRequest);
+                chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
+                chrome.tabs.onUpdated.removeListener(onTabUpdated);
+                chrome.tabs.onRemoved.removeListener(onTabRemoved);
+                if (stopListening === stop) {
+                    stopListening = undefined;
                 }
-                return true;
-            });
+            };
 
-            if (!parseEmbeddedPlatformUrl(url)) {
-                const existing = embedFrames.get(tabId);
-                if (existing?.delete(frameId) && existing.size === 0) {
-                    embedFrames.delete(tabId);
-                }
-                return;
-            }
-
-            const frames = embedFrames.get(tabId) ?? new Map<number, string>();
-            frames.delete(frameId);
-            frames.set(frameId, url);
-            while (frames.size > maxEntriesPerTab) {
-                const oldestFrameId = frames.keys().next().value;
-                if (oldestFrameId === undefined) break;
-                frames.delete(oldestFrameId);
-            }
-            embedFrames.set(tabId, frames);
+            stopListening = stop;
+            return stop;
         },
+        observeRequest,
         async getManifests(tabId) {
             await startQueue();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },
-        getFrameUrl(tabId, frameId) {
-            if (tabId === NO_TAB_ID || frameId <= MAIN_FRAME_ID) return undefined;
-            return embedFrames.get(tabId)?.get(frameId);
-        },
-        clearTab(tabId) {
-            embedFrames.delete(tabId);
-            mutate(() => tabs.delete(tabId));
-        },
+        clearTab,
     };
 }

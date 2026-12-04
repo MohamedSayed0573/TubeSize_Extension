@@ -6,7 +6,7 @@ import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 import { estimateMedia } from "./estimateMedia";
 import { createManifestObserver, type ManifestObserver } from "./manifestObserver";
 import { scanTabVideos } from "./scanTabVideos";
-import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
+import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
@@ -37,7 +37,7 @@ async function toBackgroundResponse<T>(
 }
 
 async function recordUsageFromTab(
-    ingestion: UsageIngestion,
+    usageTracker: Pick<UsageTracker, "recordTabUsage">,
     message: AddUsageMessage,
     sender: chrome.runtime.MessageSender,
 ): Promise<null> {
@@ -51,13 +51,13 @@ async function recordUsageFromTab(
     const { bytes } = message;
     if (!isValidUsageBytes(bytes)) throw new Error("Invalid usage bytes");
 
-    const recorded = await ingestion.recordTabUsage(originUrl, bytes, frameUrl);
+    const recorded = await usageTracker.recordTabUsage(originUrl, bytes, frameUrl);
     if (!recorded) throw new Error("Invalid origin in handleAddUsage");
     return null;
 }
 
 export function attachMessageHandler(
-    ingestion: UsageIngestion = createUsageIngestion(),
+    usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
     manifestObserver: ManifestObserver = createManifestObserver(),
 ): () => void {
     const unsubscribers = [
@@ -65,7 +65,7 @@ export function attachMessageHandler(
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => recordUsageFromTab(ingestion, data, sender), {
+            toBackgroundResponse(() => recordUsageFromTab(usageTracker, data, sender), {
                 logError: true,
             }),
         ),

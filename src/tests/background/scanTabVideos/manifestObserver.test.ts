@@ -1,11 +1,67 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createManifestObserver } from "@/entrypoints/background/manifestObserver";
 
+import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 import { createMemoryStorage, makeRequest } from "./helpers";
 
+const cleanups: Array<() => void> = [];
+
+function makeBeforeRequestDetails(
+    overrides: Partial<chrome.webRequest.OnBeforeRequestDetails> = {},
+): chrome.webRequest.OnBeforeRequestDetails {
+    return {
+        documentLifecycle: "active",
+        frameId: 0,
+        frameType: "outermost_frame",
+        method: "GET",
+        parentFrameId: -1,
+        requestId: "req-1",
+        tabId: 1,
+        timeStamp: 1_700_000_000_000,
+        type: "main_frame",
+        url: "https://example.com/page",
+        ...overrides,
+    };
+}
+
+function makeCompletedDetails(
+    overrides: Partial<chrome.webRequest.OnCompletedDetails> = {},
+): chrome.webRequest.OnCompletedDetails {
+    return {
+        documentLifecycle: "active",
+        frameId: 0,
+        frameType: "outermost_frame",
+        method: "GET",
+        parentFrameId: -1,
+        requestId: "req-1",
+        tabId: 1,
+        timeStamp: 1_700_000_000_000,
+        type: "xmlhttprequest",
+        url: "https://cdn.example.com/master.m3u8",
+        fromCache: false,
+        statusCode: 200,
+        statusLine: "HTTP/1.1 200 OK",
+        responseHeaders: [],
+        ...overrides,
+    };
+}
+
+beforeEach(() => {
+    fakeBrowser.reset();
+    installFakeWebRequest();
+});
+
+afterEach(() => {
+    while (cleanups.length > 0) {
+        cleanups.pop()?.();
+    }
+});
+
 describe("createManifestObserver", () => {
-    test("observes HLS and DASH manifests while ignoring non-manifests, errors, and tabless requests", async () => {
+    test("observes HLS and DASH manifests while ignoring direct video, errors, extension URLs, and tabless requests", async () => {
         const registry = createManifestObserver({ storage: null });
 
         registry.observeRequest(makeRequest({ url: "https://cdn.example.com/live/master.m3u8" }));
@@ -19,7 +75,6 @@ describe("createManifestObserver", () => {
         );
         registry.observeRequest(makeRequest({ url: "https://cdn.example.com/dash/manifest.mpd" }));
 
-        // Ignored: direct video, error response, tabless request.
         registry.observeRequest(
             makeRequest({
                 type: "media",
@@ -29,6 +84,12 @@ describe("createManifestObserver", () => {
         );
         registry.observeRequest(
             makeRequest({ url: "https://cdn.example.com/fail.m3u8", statusCode: 404 }),
+        );
+        registry.observeRequest(
+            makeRequest({ url: "chrome-extension://extension-id/player/master.m3u8" }),
+        );
+        registry.observeRequest(
+            makeRequest({ url: "moz-extension://extension-id/player/manifest.mpd" }),
         );
         registry.observeRequest(makeRequest({ tabId: -1 }));
 
@@ -82,26 +143,208 @@ describe("createManifestObserver", () => {
         expect(await thirdWorker.getManifests(8)).toHaveLength(1);
     });
 
-    test("tracks embedded sub_frame URLs and clears only navigated subframe media", async () => {
+    test("start() registers filtered webRequest + tabs listeners, handles frame/tab clears, and detaches on teardown", async () => {
         const registry = createManifestObserver({ storage: null });
-        registry.observeSubFrame(12, 5, "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1");
-        registry.observeSubFrame(12, 6, "https://example.com/non-embed");
-        expect(registry.getFrameUrl(12, 5)).toBe(
-            "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1",
-        );
-        expect(registry.getFrameUrl(12, 6)).toBeUndefined();
+        const stop = registry.start();
+        cleanups.push(stop);
 
-        registry.observeRequest(
-            makeRequest({ tabId: 12, frameId: 0, url: "https://cdn.example.com/main/master.m3u8" }),
-        );
-        registry.observeRequest(
-            makeRequest({ tabId: 12, frameId: 5, url: "https://cdn.example.com/sub/old.m3u8" }),
-        );
+        expect(registry.start()).toBe(stop);
 
-        registry.observeSubFrame(12, 5, "https://example.com/other");
-        expect(registry.getFrameUrl(12, 5)).toBeUndefined();
-        expect((await registry.getManifests(12)).map((entry) => entry.url)).toEqual([
-            "https://cdn.example.com/main/master.m3u8",
+        expect(fakeWebRequest.onBeforeRequest.getRegistrations()).toEqual([
+            {
+                filter: { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
+            },
         ]);
+        expect(fakeWebRequest.onCompleted.getRegistrations()).toEqual([
+            {
+                filter: { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] },
+                extraInfoSpec: ["responseHeaders"],
+            },
+        ]);
+        expect(fakeBrowser.tabs.onUpdated.hasListeners()).toBe(true);
+        expect(fakeBrowser.tabs.onRemoved.hasListeners()).toBe(true);
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/watch" });
+        const tabId = tab.id!;
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://cdn.example.com/main/master.m3u8",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 5,
+                type: "media",
+                url: "https://cdn.example.com/sub5/stream.mpd",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 6,
+                type: "other",
+                url: "https://cdn.example.com/sub6/playlist",
+                responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }],
+            }),
+        );
+
+        expect((await registry.getManifests(tabId)).map((entry) => entry.url)).toEqual([
+            "https://cdn.example.com/main/master.m3u8",
+            "https://cdn.example.com/sub5/stream.mpd",
+            "https://cdn.example.com/sub6/playlist",
+        ]);
+
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId,
+                frameId: 5,
+                type: "sub_frame",
+                url: "chrome-extension://extension-id/embed.html",
+            }),
+        );
+        expect(await registry.getManifests(tabId)).toHaveLength(3);
+
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId,
+                frameId: 5,
+                type: "sub_frame",
+                url: "https://player.example.com/next",
+            }),
+        );
+        expect((await registry.getManifests(tabId)).map((entry) => entry.url)).toEqual([
+            "https://cdn.example.com/main/master.m3u8",
+            "https://cdn.example.com/sub6/playlist",
+        ]);
+
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId,
+                frameId: 0,
+                type: "main_frame",
+                url: "https://example.com/other",
+            }),
+        );
+        expect(await registry.getManifests(tabId)).toEqual([]);
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                url: "https://cdn.example.com/repopulated/master.m3u8",
+            }),
+        );
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
+        await fakeBrowser.tabs.onRemoved.trigger(tabId, {
+            windowId: tab.windowId ?? 1,
+            isWindowClosing: false,
+        });
+        expect(await registry.getManifests(tabId)).toEqual([]);
+
+        stop();
+        stop();
+        expect(fakeWebRequest.onBeforeRequest.hasListeners()).toBe(false);
+        expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
+        expect(fakeBrowser.tabs.onUpdated.hasListeners()).toBe(false);
+        expect(fakeBrowser.tabs.onRemoved.hasListeners()).toBe(false);
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                url: "https://cdn.example.com/after-stop/master.m3u8",
+            }),
+        );
+        expect(await registry.getManifests(tabId)).toEqual([]);
+    });
+
+    test("start() clears manifests on SPA URL changes while preserving them across initial commit and hash jumps", async () => {
+        const registry = createManifestObserver({ storage: null });
+        cleanups.push(registry.start());
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
+        const tabId = tab.id!;
+
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://www.twitch.tv/shroud",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
+            }),
+        );
+
+        await fakeBrowser.tabs.onUpdated.trigger(tabId, { status: "complete" }, tab);
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
+
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud" },
+            tab,
+        );
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
+
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/shroud#chat" },
+            tab,
+        );
+        expect(await registry.getManifests(tabId)).toHaveLength(1);
+
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/directory" },
+            tab,
+        );
+        expect(await registry.getManifests(tabId)).toEqual([]);
+    });
+
+    test("start() clears hydrated manifests on the first SPA URL change after a worker restart", async () => {
+        const storage = createMemoryStorage();
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
+        const tabId = tab.id!;
+
+        const registry1 = createManifestObserver({ storage });
+        const stop1 = registry1.start();
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId,
+                type: "main_frame",
+                url: "https://www.twitch.tv/shroud",
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
+            }),
+        );
+        expect(await registry1.getManifests(tabId)).toHaveLength(1);
+        stop1();
+
+        const registry2 = createManifestObserver({ storage });
+        cleanups.push(registry2.start());
+
+        await fakeBrowser.tabs.onUpdated.trigger(
+            tabId,
+            { url: "https://www.twitch.tv/directory" },
+            tab,
+        );
+        expect(await registry2.getManifests(tabId)).toEqual([]);
     });
 });
