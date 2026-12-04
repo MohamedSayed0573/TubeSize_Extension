@@ -122,7 +122,7 @@ export default defineConfig({
         },
         // Firefox-only settings. Firefox 128 is the first release
         // supporting declarative content_scripts[].world: "MAIN"
-        // (used by genericObserver.content.ts).
+        // (used by genericObserver.content/index.ts).
         ...(browser === "firefox" && {
             browser_specific_settings: {
                 gecko: {
