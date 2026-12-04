@@ -158,7 +158,7 @@ bun run verify stop
 
 ## Helpers
 
-- [scripts/verify.ts](../../../scripts/verify.ts) — CLI entrypoint (`bun run verify --help`).
+- [scripts/verify/index.ts](../../../scripts/verify/index.ts) — CLI entrypoint (`bun run verify --help`), with subcommand modules under `scripts/verify/cli/`.
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
 - [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`), Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`), and automated Firefox MV3 smoke suite (`smoke.ts`, `bun run verify doctor --browser firefox`, `bun run verify smoke --browser firefox`).
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures.

@@ -21,7 +21,7 @@
         "lint": "bun lint .",
         "tsc": "bun check -p tsconfig.app.json && bun check -p tsconfig.mainWorld.json && bun check -p tsconfig.scripts.json",
         "knip": "KNIP_DISABLE_RAW_TRANSFER=1 knip",
-        "verify": "bun scripts/verify.ts",
+        "verify": "bun scripts/verify/index.ts",
         "prepare": "husky"
     },
     "dependencies": {
