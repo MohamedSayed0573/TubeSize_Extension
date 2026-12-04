@@ -81,3 +81,11 @@ jobs:
               env:
                   TMPDIR: /tmp
               run: bun run verify smoke --browser firefox
+
+            - name: Upload Verify Evidence
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: verify-evidence
+                  path: .verify-evidence
+                  if-no-files-found: ignore
