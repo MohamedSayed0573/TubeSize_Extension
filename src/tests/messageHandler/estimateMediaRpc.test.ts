@@ -1,65 +1,17 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { toOrigin } from "@lib/domain";
 import { getMediaCache } from "@lib/mediaCache";
 import { requestMediaEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { toVideoKey } from "@lib/platformUrl";
-import { waitFor } from "@testing-library/dom";
-import { fakeBrowser } from "@webext-core/fake-browser";
 
-import {
-    clearDatabaseData,
-    getAllSiteUsage,
-    getAllWatchHistory,
-    getVideoMetadataByVideoKey,
-} from "@/db";
-import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
 import { sendBackgroundMessage } from "@/messaging";
 
-import { stubFetch } from "./fetchStub";
+import { stubFetch } from "../fetchStub";
+import { setupMessageHandlerHarness } from "./helpers";
 
-const cleanups: Array<() => void> = [];
-let attached = false;
-let rootListener: Parameters<typeof fakeBrowser.runtime.onMessage.addListener>[0] | undefined;
-let senderTabUrl: string | undefined;
-let senderFrameUrl: string | undefined;
-
-function attachWrappedRootListener() {
-    if (!rootListener) return;
-    const listener = rootListener;
-    fakeBrowser.runtime.onMessage.addListener((message, sender, sendResponse) =>
-        listener(
-            message,
-            {
-                ...sender,
-                ...(senderTabUrl !== undefined && {
-                    tab: { url: senderTabUrl } as chrome.tabs.Tab,
-                }),
-                ...(senderFrameUrl !== undefined && { url: senderFrameUrl }),
-            },
-            sendResponse,
-        ),
-    );
-}
-
-function ensureMessageHandlersAttached() {
-    if (!attached) {
-        const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
-        attachMessageHandler();
-        rootListener = addListenerSpy.mock.calls[0]?.[0];
-        addListenerSpy.mockRestore();
-        if (rootListener) {
-            fakeBrowser.runtime.onMessage.removeListener(rootListener);
-            attachWrappedRootListener();
-        }
-        attached = true;
-    } else {
-        attachWrappedRootListener();
-    }
-}
+const { ensureMessageHandlersAttached } = setupMessageHandlerHarness();
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8").trim();
@@ -86,14 +38,7 @@ https://cdn.twitch.example/seg-2.ts
 https://cdn.twitch.example/seg-3.ts
 `;
 
-afterEach(async () => {
-    senderTabUrl = undefined;
-    senderFrameUrl = undefined;
-    while (cleanups.length > 0) cleanups.pop()?.();
-    await clearDatabaseData();
-});
-
-describe("attachMessageHandler RPC seam", () => {
+describe("attachMessageHandler estimateMedia RPC", () => {
     test("routes YouTube URLs through estimateMedia for success, Shorts, and invalid URLs", async () => {
         ensureMessageHandlersAttached();
         const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
@@ -419,172 +364,5 @@ describe("attachMessageHandler RPC seam", () => {
             message: "Failed to extract stream ID from the page",
             errorCode: "stream_offline",
         });
-    });
-
-    test("routes addUsage with validation, single-flush persistence, and no watch history on non-platform origins", async () => {
-        ensureMessageHandlersAttached();
-
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
-        const missingOrigin = await sendBackgroundMessage("addUsage", { bytes: 500 });
-        expect(missingOrigin).toEqual({
-            success: false,
-            message: "No origin in handleAddUsage",
-        });
-
-        senderTabUrl = "https://example.com/watch";
-
-        const usageOk = await sendBackgroundMessage("addUsage", { bytes: 4096 });
-        expect(usageOk).toEqual({ success: true, data: null });
-
-        const siteRows = await getAllSiteUsage();
-        expect(siteRows).toHaveLength(1);
-        expect(siteRows[0]?.usage[toOrigin("https://example.com")!]).toBe(4096);
-        expect(await getAllWatchHistory()).toEqual([]);
-
-        const spoofedPayload = {
-            bytes: 2048,
-            platform: "youtube",
-            mediaId: "dQw4w9WgXcQ",
-        };
-        const spoofedResult = await sendBackgroundMessage("addUsage", spoofedPayload);
-        expect(spoofedResult).toEqual({ success: true, data: null });
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://example.com")!]).toBe(6144);
-        expect(await getAllWatchHistory()).toEqual([]);
-
-        const usageInvalidBytes = await sendBackgroundMessage("addUsage", { bytes: Number.NaN });
-        expect(usageInvalidBytes).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-
-        const usageZeroBytes = await sendBackgroundMessage("addUsage", { bytes: 0 });
-        expect(usageZeroBytes).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-
-        const usageNegativeBytes = await sendBackgroundMessage("addUsage", { bytes: -5 });
-        expect(usageNegativeBytes).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-
-        const usageOverflowFirst = await sendBackgroundMessage("addUsage", { bytes: 1e308 });
-        const usageOverflowSecond = await sendBackgroundMessage("addUsage", { bytes: 1e308 });
-        expect(usageOverflowFirst).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-        expect(usageOverflowSecond).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://example.com")!]).toBe(6144);
-
-        const usageAboveCap = await sendBackgroundMessage("addUsage", { bytes: 1_000_000_000_001 });
-        expect(usageAboveCap).toEqual({
-            success: false,
-            message: "Invalid usage bytes",
-        });
-
-        senderTabUrl = "not-a-valid-url";
-        const usageInvalidOrigin = await sendBackgroundMessage("addUsage", { bytes: 100 });
-        expect(usageInvalidOrigin).toEqual({
-            success: false,
-            message: "Invalid origin in handleAddUsage",
-        });
-    });
-
-    test("derives siteUsage, watchHistory, and single-flight video metadata from trusted sender URLs on addUsage", async () => {
-        ensureMessageHandlersAttached();
-
-        const liveLdJson = JSON.stringify({
-            "@graph": [
-                {
-                    "@type": "VideoObject",
-                    description: "Bridge Stream Title",
-                    thumbnailUrl: "https://static-cdn.jtvnw.net/shroud.jpg",
-                },
-            ],
-        });
-        const fetchSpy = stubFetch(async (input) => {
-            if (input.toString() === "https://www.twitch.tv/shroud") {
-                return new Response(`<script type="application/ld+json">${liveLdJson}</script>`, {
-                    status: 200,
-                });
-            }
-            return new Response("Not found", { status: 404 });
-        });
-
-        senderTabUrl = "https://www.twitch.tv/shroud";
-
-        const [first, second] = await Promise.all([
-            sendBackgroundMessage("addUsage", { bytes: 1_500 }),
-            sendBackgroundMessage("addUsage", { bytes: 2_500 }),
-        ]);
-        expect(first).toEqual({ success: true, data: null });
-        expect(second).toEqual({ success: true, data: null });
-
-        await waitFor(async () => {
-            expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
-                videoKey: toVideoKey("twitch", "shroud"),
-                type: "twitch",
-                contentType: "live",
-                channelName: "shroud",
-                title: "Bridge Stream Title",
-            });
-        });
-
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://www.twitch.tv")!]).toBe(4_000);
-        expect((await getAllWatchHistory())[0]?.videos[toVideoKey("twitch", "shroud")]).toBe(4_000);
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-        senderTabUrl = undefined;
-        senderFrameUrl = "https://www.twitch.tv/shroud";
-        expect(await sendBackgroundMessage("addUsage", { bytes: 500 })).toEqual({
-            success: true,
-            data: null,
-        });
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://www.twitch.tv")!]).toBe(4_500);
-        expect((await getAllWatchHistory())[0]?.videos[toVideoKey("twitch", "shroud")]).toBe(4_500);
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-        senderTabUrl = "";
-        senderFrameUrl = "https://www.twitch.tv/shroud";
-        expect(await sendBackgroundMessage("addUsage", { bytes: 750 })).toEqual({
-            success: true,
-            data: null,
-        });
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://www.twitch.tv")!]).toBe(5_250);
-        expect((await getAllWatchHistory())[0]?.videos[toVideoKey("twitch", "shroud")]).toBe(5_250);
-    });
-
-    test("ignores addUsage messages originating from chrome-extension or moz-extension tab or frame URLs", async () => {
-        ensureMessageHandlersAttached();
-
-        senderTabUrl = "chrome-extension://abcdef/dashboard.html#/daily";
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
-
-        senderTabUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-        senderFrameUrl = "moz-extension://1234-5678/panel.html";
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
-
-        senderTabUrl = undefined;
-        senderFrameUrl = "chrome-extension://abcdef/popup.html";
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
-
-        expect(await getAllSiteUsage()).toEqual([]);
-        expect(await getAllWatchHistory()).toEqual([]);
     });
 });

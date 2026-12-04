@@ -1,0 +1,246 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import type { VodMediaEstimate } from "@app-types/platforms.types";
+import type { EstimateMediaMessage } from "@app-types/types";
+import {
+    formatEstimateHeader,
+    projectEstimateFormats,
+    requestMediaEstimate,
+    requestPageVideoEstimate,
+} from "@lib/mediaEstimate";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+
+import { setLanguage } from "@/i18n/language";
+import { onBackgroundMessage } from "@/messaging";
+
+import {
+    SAMPLE_KICK_LIVE,
+    SAMPLE_KICK_VOD,
+    SAMPLE_TWITCH_LIVE,
+    SAMPLE_TWITCH_VOD,
+    SAMPLE_YOUTUBE_LIVE,
+    SAMPLE_YOUTUBE_VOD,
+} from "./helpers";
+
+const cleanups: Array<() => void> = [];
+
+afterEach(async () => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+    await setLanguage("en");
+});
+
+describe("requestMediaEstimate", () => {
+    test("sends one estimateMedia RPC with normalized options across platforms", async () => {
+        const received: EstimateMediaMessage[] = [];
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", ({ data }) => {
+                received.push(data);
+                return { success: true, data: SAMPLE_YOUTUBE_VOD };
+            }),
+        );
+
+        await requestMediaEstimate("https://www.youtube.com/watch?v=dQw4w9WgXcQ", {
+            html: "<script>var ytInitialPlayerResponse = {};</script>",
+        });
+        await requestMediaEstimate("https://www.twitch.tv/shroud", {
+            isFromPopup: false,
+        });
+        await requestMediaEstimate("https://kick.com/xqc/videos/vod-123");
+
+        expect(received).toEqual([
+            {
+                url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                isFromPopup: undefined,
+                html: "<script>var ytInitialPlayerResponse = {};</script>",
+                av1Supported: undefined,
+            },
+            {
+                url: "https://www.twitch.tv/shroud",
+                isFromPopup: false,
+                html: undefined,
+                av1Supported: undefined,
+            },
+            {
+                url: "https://kick.com/xqc/videos/vod-123",
+                isFromPopup: undefined,
+                html: undefined,
+                av1Supported: undefined,
+            },
+        ]);
+    });
+
+    test("rejects unsupported or non-media URLs and reconstructs structured MediaEstimateError from background responses", async () => {
+        await expect(requestMediaEstimate("https://www.youtube.com/")).rejects.toEqual(
+            new MediaEstimateError("unsupported_url", "Unsupported or non-media URL"),
+        );
+        await expect(requestMediaEstimate("https://www.twitch.tv/directory")).rejects.toEqual(
+            new MediaEstimateError("unsupported_url", "Unsupported or non-media URL"),
+        );
+        await expect(requestMediaEstimate("https://kick.com/browse")).rejects.toEqual(
+            new MediaEstimateError("unsupported_url", "Unsupported or non-media URL"),
+        );
+
+        const codes: MediaEstimateErrorCode[] = [
+            "stream_offline",
+            "sign_in_required",
+            "members_only",
+            "geo_blocked",
+            "restricted_content",
+            "unavailable",
+            "rate_limited",
+            "network_error",
+            "no_formats",
+            "unsupported_url",
+            "unknown",
+        ];
+
+        for (const code of codes) {
+            const unsubscribe = onBackgroundMessage("estimateMedia", () => ({
+                success: false,
+                message: `Failure: ${code}`,
+                errorCode: code,
+            }));
+            try {
+                await expect(
+                    requestMediaEstimate("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+                ).rejects.toEqual(new MediaEstimateError(code, `Failure: ${code}`));
+            } finally {
+                unsubscribe();
+            }
+        }
+
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", () => ({
+                success: false,
+                message: "Legacy untyped failure",
+            })),
+        );
+
+        await expect(
+            requestMediaEstimate("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        ).rejects.toEqual(new MediaEstimateError("unknown", "Legacy untyped failure"));
+    });
+});
+
+describe("formatEstimateHeader", () => {
+    test("formats titles, localized fallbacks, and VOD durations across platforms", async () => {
+        expect(formatEstimateHeader(SAMPLE_YOUTUBE_VOD)).toEqual({
+            title: "Sample video",
+            duration: "2m",
+        });
+        expect(formatEstimateHeader({ ...SAMPLE_YOUTUBE_VOD, title: "" })).toEqual({
+            title: "YouTube Video",
+            duration: "2m",
+        });
+        expect(formatEstimateHeader(SAMPLE_YOUTUBE_LIVE)).toEqual({
+            title: "Think Planes",
+        });
+        expect(
+            formatEstimateHeader({
+                ...SAMPLE_YOUTUBE_LIVE,
+                channelName: "",
+                title: "",
+            }),
+        ).toEqual({
+            title: "YouTube Live",
+        });
+
+        expect(formatEstimateHeader(SAMPLE_TWITCH_VOD)).toEqual({
+            title: "Twitch Video",
+            duration: "5m",
+        });
+        expect(formatEstimateHeader(SAMPLE_TWITCH_LIVE)).toEqual({
+            title: "shroud",
+        });
+
+        expect(formatEstimateHeader(SAMPLE_KICK_VOD)).toEqual({
+            title: "xqc",
+            duration: "10m",
+        });
+        expect(formatEstimateHeader(SAMPLE_KICK_LIVE)).toEqual({
+            title: "xqc",
+        });
+
+        await setLanguage("ar");
+        expect(formatEstimateHeader(SAMPLE_TWITCH_VOD).title).toBe("فيديو Twitch");
+        expect(
+            formatEstimateHeader({
+                ...SAMPLE_YOUTUBE_LIVE,
+                channelName: "",
+                title: "",
+            }).title,
+        ).toBe("بث YouTube مباشر");
+        expect(
+            formatEstimateHeader({
+                platform: "generic",
+                contentType: "vod",
+                durationSeconds: 0,
+                formats: [
+                    {
+                        kind: "vod",
+                        resolution: 0,
+                        sizeBytes: 1000,
+                        sizePerSecondBytes: 0,
+                    },
+                ],
+            }),
+        ).toEqual({ title: "فيديو", duration: undefined });
+    });
+
+    test("hides rate when generic VOD sizePerSecondBytes is zero and sends generic payload via requestPageVideoEstimate", async () => {
+        const genericEstimate: VodMediaEstimate = {
+            platform: "generic",
+            contentType: "vod",
+            durationSeconds: 0,
+            formats: [
+                {
+                    kind: "vod",
+                    resolution: 0,
+                    sizeBytes: 5_000_000,
+                    sizePerSecondBytes: 0,
+                },
+            ],
+        };
+        expect(projectEstimateFormats(genericEstimate)).toEqual([
+            {
+                kind: "vod",
+                key: 0,
+                resolution: 0,
+                sizeBytes: 5_000_000,
+                sizePerSecondBytes: 0,
+                hideRate: true,
+            },
+        ]);
+
+        const received: EstimateMediaMessage[] = [];
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", ({ data }) => {
+                received.push(data);
+                return { success: true, data: genericEstimate };
+            }),
+        );
+
+        const estimate = await requestPageVideoEstimate({
+            source: {
+                kind: "direct",
+                url: "https://cdn.example.com/clip.mp4",
+                videoHeight: 720,
+            },
+            title: "Clip",
+        });
+
+        expect(estimate).toEqual(genericEstimate);
+        expect(received).toEqual([
+            {
+                url: "https://cdn.example.com/clip.mp4",
+                isFromPopup: true,
+                generic: {
+                    kind: "direct",
+                    url: "https://cdn.example.com/clip.mp4",
+                    videoHeight: 720,
+                    title: "Clip",
+                },
+            },
+        ]);
+    });
+});
