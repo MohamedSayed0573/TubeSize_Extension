@@ -50,7 +50,7 @@ jobs:
 
             - name: Get Playwright version
               id: playwright-version
-              run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+              run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
             - name: Cache Playwright Chromium
               id: playwright-cache
@@ -61,11 +61,11 @@ jobs:
 
             - name: Install Playwright Chromium
               if: steps.playwright-cache.outputs.cache-hit != 'true'
-              run: bunx playwright-core install chromium --no-shell --with-deps
+              run: bunx playwright install chromium --no-shell --with-deps
 
             - name: Install Playwright Chromium system deps
               if: steps.playwright-cache.outputs.cache-hit == 'true'
-              run: bunx playwright-core install-deps chromium
+              run: bunx playwright install-deps chromium
 
             - name: Verify MV3 Boot (Doctor)
               env:

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { type Browser, type Page, type Worker } from "playwright-core";
+import { type Browser, type Page, type Worker } from "@playwright/test";
 
 import CONFIG from "../../src/lib/constants";
 import {

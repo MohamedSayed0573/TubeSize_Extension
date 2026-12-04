@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { expect } from "@playwright/test";
 import type { Command } from "commander";
 
 import {
     findChromiumExecutable,
+    getFreePort,
     getLatestMtimeMs,
     inspectUiReadiness,
     launchExtension,
@@ -14,7 +16,6 @@ import {
     withManagedSession,
 } from "../browser";
 import { findFirefoxExecutable, launchFirefoxExtension } from "../firefox/browser";
-import { runFirefoxSmoke } from "../firefox/smoke";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,
@@ -24,7 +25,6 @@ import {
     runLiveValidation,
 } from "../live";
 import type { BrowserTarget } from "../protocol";
-import { runSmoke, type SmokeReport, type SmokeStepResult } from "../smoke";
 import {
     EXT_DIR,
     FIREFOX_EXT_DIR,
@@ -34,31 +34,6 @@ import {
     ROOT,
     type SetExitCode,
 } from "./shared";
-
-function formatSmokeStep(step: SmokeStepResult, nameWidth: number): string {
-    const mark = step.passed ? "✓" : "✗";
-    const label = step.name.padEnd(nameWidth);
-    const ms = `${step.durationMs} ms`.padStart(8);
-    const summary = step.passed ? step.detail : (step.error ?? "Failed");
-    return `  [${mark}] ${label}  ${ms}  ${summary}`;
-}
-
-function printSmokeReport(rep: SmokeReport): void {
-    out(`TubeSize Verify Smoke (ext ${rep.extId})`);
-    const nameWidth = Math.max(...rep.steps.map((s) => s.name.length), 12);
-    for (const step of rep.steps) {
-        out(formatSmokeStep(step, nameWidth));
-        for (const issue of step.issues) {
-            out(`      [✗] ${issue.source}/${issue.level}: ${issue.message}`);
-        }
-    }
-    const passedCount = rep.steps.filter((s) => s.passed).length;
-    const totalSeconds = (rep.totalDurationMs / 1000).toFixed(1);
-    const status = rep.passed ? "PASS" : "FAIL";
-    out(
-        `${status}: ${passedCount}/${rep.steps.length} smoke flows passed in ${totalSeconds}s (${rep.issues.length} runtime issue(s)).`,
-    );
-}
 
 async function runSmokeCommand(opts: {
     browser: BrowserTarget;
@@ -94,12 +69,12 @@ async function runSmokeCommand(opts: {
     if (isFirefox) {
         if (!findFirefoxExecutable()) {
             return emitInconclusive(
-                'INCONCLUSIVE: Firefox not found (run "bunx playwright-core install firefox" or set FIREFOX_PATH).',
+                'INCONCLUSIVE: Firefox not found (run "bunx playwright install firefox" or set FIREFOX_PATH).',
             );
         }
     } else if (!findChromiumExecutable()) {
         return emitInconclusive(
-            "INCONCLUSIVE: Chromium not found (set CHROME_PATH or install Playwright Chromium).",
+            'INCONCLUSIVE: Chromium not found (run "bunx playwright install chromium" or set CHROME_PATH).',
         );
     }
 
@@ -116,12 +91,27 @@ async function runSmokeCommand(opts: {
         );
     }
 
-    const smokeReport = isFirefox
-        ? await runFirefoxSmoke({ extDir, timeoutMs: opts.timeoutMs })
-        : await runSmoke({ extDir, timeoutMs: opts.timeoutMs });
-    if (opts.json) out(JSON.stringify(smokeReport, null, 2));
-    else printSmokeReport(smokeReport);
-    return smokeReport.passed ? 0 : 1;
+    const fixturePort = await getFreePort();
+    const project = isFirefox ? "firefox" : "chromium";
+    const playwrightBin = join(ROOT, "node_modules", ".bin", "playwright");
+    const args = [playwrightBin, "test", `--project=${project}`];
+    if (opts.json) args.push("--reporter=json");
+
+    const run = Bun.spawnSync({
+        cmd: args,
+        cwd: ROOT,
+        env: {
+            ...process.env,
+            TUBESIZE_FIXTURE_PORT: String(fixturePort),
+            TUBESIZE_LAUNCH_TIMEOUT_MS: String(opts.timeoutMs),
+            ...(isFirefox
+                ? { TUBESIZE_FIREFOX_EXT_DIR: extDir }
+                : { TUBESIZE_CHROME_EXT_DIR: extDir }),
+        },
+        stdout: "inherit",
+        stderr: "inherit",
+    });
+    return run.exitCode === 0 ? 0 : 1;
 }
 
 function formatLiveCheck(check: LiveCheckResult, nameWidth: number): string {
@@ -229,7 +219,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
         const ff = findFirefoxExecutable();
         if (!ff) {
             out(
-                '  [✗] firefox   Not found (run "bunx playwright-core install firefox" or set FIREFOX_PATH)',
+                '  [✗] firefox   Not found (run "bunx playwright install firefox" or set FIREFOX_PATH)',
             );
             return 2;
         }
@@ -271,22 +261,31 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
                     hasErrorBoundary: false,
                     textLength: 0,
                 };
-                const settleDeadline = Date.now() + 6_000;
-                while (Date.now() < settleDeadline) {
-                    popupState = await session
-                        .evalInUrlTarget<UiReadinessResult>(
-                            "popup.html",
-                            `(${inspectUiReadiness.toString()})()`,
-                            6_000,
+                try {
+                    await expect
+                        .poll(
+                            async () => {
+                                popupState = await session
+                                    .evalInUrlTarget<UiReadinessResult>(
+                                        "popup.html",
+                                        `(${inspectUiReadiness.toString()})()`,
+                                        6_000,
+                                    )
+                                    .catch(() => ({
+                                        ready: false,
+                                        hasErrorBoundary: false,
+                                        textLength: 0,
+                                    }));
+                                return (
+                                    popupState.ready ||
+                                    (popupState.textLength > 0 && popupState.hasErrorBoundary)
+                                );
+                            },
+                            { timeout: 6_000, intervals: [150] },
                         )
-                        .catch(() => ({ ready: false, hasErrorBoundary: false, textLength: 0 }));
-                    if (
-                        popupState.ready ||
-                        (popupState.textLength > 0 && popupState.hasErrorBoundary)
-                    ) {
-                        break;
-                    }
-                    await Bun.sleep(150);
+                        .toBe(true);
+                } catch {
+                    // Timed out; handled below using latest popupState.
                 }
                 const hasErrorBoundary = popupState.textLength > 0 && popupState.hasErrorBoundary;
                 if (
@@ -356,7 +355,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
     program
         .command("smoke")
         .description(
-            "End-to-end offline runtime smoke suite (7 flows on Chrome, 5 on Firefox MV3 via RDP)",
+            "End-to-end offline runtime smoke suite via Playwright Test (8 flows on Chrome, 5 on Firefox MV3 via RDP)",
         )
         .option(
             "--browser <browser>",

@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { Page } from "@playwright/test";
 
 import { readPageSummary } from "../../browser";
 import { formatSiBytes, RELATIVE_TOLERANCE, toSiBytes } from "../shared";

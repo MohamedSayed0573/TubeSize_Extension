@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/consistent-function-scoping -- serialized into Playwright Worker.evaluate */
-import type { Worker } from "playwright-core";
+import type { Worker } from "@playwright/test";
 
 import { DB_IDB_VERSION, DB_NAME, DB_STORE_NAMES, DB_STORES } from "../../src/lib/dbSchema";
 

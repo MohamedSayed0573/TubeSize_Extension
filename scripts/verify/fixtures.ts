@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { BrowserContext } from "playwright-core";
+import type { BrowserContext } from "@playwright/test";
 
-const ROOT = resolve(import.meta.dir, "..", "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const ASSETS_DIR = join(ROOT, "src", "tests", "assets");
 
 const TRANSPARENT_PNG = Buffer.from(

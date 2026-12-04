@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import { expect, type Page } from "@playwright/test";
 
 import { applySeed, inspectDb } from "../../seed";
 import { formatSiBytes } from "../shared";
@@ -105,31 +105,29 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
             );
         }
 
-        const connectDeadline = Date.now() + ctx.timeoutMs;
         let publisherStates: string[] = [];
         let viewerStates: string[] = [];
-        let connected = false;
-
-        while (Date.now() < connectDeadline) {
-            const [pubSnap, viewSnap] = await Promise.all([
-                readTabRtcSnapshot(pubPage),
-                readTabRtcSnapshot(viewPage),
-            ]);
-            publisherStates = pubSnap.states;
-            viewerStates = viewSnap.states;
-            if (
-                pubSnap.states.includes("connected") &&
-                viewSnap.states.includes("connected") &&
-                pubSnap.transportBytes > 0 &&
-                viewSnap.transportBytes > 0
-            ) {
-                connected = true;
-                break;
-            }
-            await Bun.sleep(500);
-        }
-
-        if (!connected) {
+        try {
+            await expect
+                .poll(
+                    async () => {
+                        const [pubSnap, viewSnap] = await Promise.all([
+                            readTabRtcSnapshot(pubPage!),
+                            readTabRtcSnapshot(viewPage!),
+                        ]);
+                        publisherStates = pubSnap.states;
+                        viewerStates = viewSnap.states;
+                        return (
+                            pubSnap.states.includes("connected") &&
+                            viewSnap.states.includes("connected") &&
+                            pubSnap.transportBytes > 0 &&
+                            viewSnap.transportBytes > 0
+                        );
+                    },
+                    { timeout: ctx.timeoutMs, intervals: [500] },
+                )
+                .toBe(true);
+        } catch {
             throw new InconclusiveError(
                 `VDO.Ninja WebRTC stream did not connect before timeout (publisher=${JSON.stringify(publisherStates)}, viewer=${JSON.stringify(viewerStates)}).`,
             );
@@ -140,13 +138,27 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
         await Bun.sleep(STREAM_WARMUP_MS);
 
         const waitForNextUsageFlush = async (prevTotal: number): Promise<number> => {
-            const deadline = Date.now() + FLUSH_SYNC_TIMEOUT_MS;
             let current = prevTotal;
-            while (Date.now() < deadline) {
-                const db = await inspectDb(ctx.serviceWorker);
-                current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
-                if (current > prevTotal) return current;
-                await Bun.sleep(100);
+            let readErr: unknown;
+            try {
+                await expect
+                    .poll(
+                        async () => {
+                            try {
+                                const db = await inspectDb(ctx.serviceWorker);
+                                readErr = undefined;
+                                current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
+                                return current;
+                            } catch (err) {
+                                readErr = err;
+                                throw err;
+                            }
+                        },
+                        { timeout: FLUSH_SYNC_TIMEOUT_MS, intervals: [100] },
+                    )
+                    .toBeGreaterThan(prevTotal);
+            } catch {
+                if (readErr) throw readErr;
             }
             return current;
         };
