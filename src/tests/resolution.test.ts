@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { fireEvent } from "@testing-library/dom";
+
 import { getCurrentResolution, trackResolutionChanges } from "@/entrypoints/content/resolution";
 
 let controller: AbortController | undefined;
@@ -34,7 +36,7 @@ describe("getCurrentResolution", () => {
 
         const video = createVideo(0);
         document.body.append(video);
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(await Promise.race([pending, Promise.resolve("pending")])).toBe("pending");
 
         Object.defineProperty(video, "videoHeight", {
             value: 720,
@@ -66,14 +68,14 @@ describe("trackResolutionChanges", () => {
         }, abortController.signal);
         expect(seen).toEqual([480]);
 
-        video.dispatchEvent(new Event("resize"));
+        fireEvent.resize(video);
         expect(seen).toEqual([480]);
 
         Object.defineProperty(video, "videoHeight", {
             value: 1440,
             configurable: true,
         });
-        video.dispatchEvent(new Event("resize"));
+        fireEvent.resize(video);
         expect(seen).toEqual([480, 1440]);
 
         abortController.abort();
@@ -81,7 +83,7 @@ describe("trackResolutionChanges", () => {
             value: 2160,
             configurable: true,
         });
-        video.dispatchEvent(new Event("resize"));
+        fireEvent.resize(video);
         expect(seen).toEqual([480, 1440]);
     });
 
@@ -97,7 +99,7 @@ describe("trackResolutionChanges", () => {
 
         const video = createVideo(1080);
         document.body.append(video);
-        video.dispatchEvent(new Event("resize"));
+        fireEvent.resize(video);
         expect(seen).toEqual([]);
     });
 });

@@ -7,6 +7,7 @@ import { getMediaCache } from "@lib/mediaCache";
 import { requestMediaEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { toVideoKey } from "@lib/platformUrl";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -526,20 +527,18 @@ describe("attachMessageHandler RPC seam", () => {
         expect(first).toEqual({ success: true, data: null });
         expect(second).toEqual({ success: true, data: null });
 
-        for (let i = 0; i < 10; i++) {
-            if (await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))) break;
-            await new Promise((resolve) => setTimeout(resolve, 5));
-        }
+        await waitFor(async () => {
+            expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
+                videoKey: toVideoKey("twitch", "shroud"),
+                type: "twitch",
+                contentType: "live",
+                channelName: "shroud",
+                title: "Bridge Stream Title",
+            });
+        });
 
         expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://www.twitch.tv")!]).toBe(4_000);
         expect((await getAllWatchHistory())[0]?.videos[toVideoKey("twitch", "shroud")]).toBe(4_000);
-        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
-            videoKey: toVideoKey("twitch", "shroud"),
-            type: "twitch",
-            contentType: "live",
-            channelName: "shroud",
-            title: "Bridge Stream Title",
-        });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
 
         senderTabUrl = undefined;

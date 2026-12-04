@@ -9,7 +9,9 @@
     "settings": {
         "better-tailwindcss": {
             "entryPoint": "src/styles/popup.css"
-        }
+        },
+        "testing-library/utils-module": "/render",
+        "testing-library/custom-renders": ["renderApp", "renderAppHook"]
     },
     "categories": {
         "correctness": "error",
@@ -895,6 +897,7 @@
                 "testing-library/prefer-presence-queries": "error",
                 "testing-library/prefer-query-by-disappearance": "error",
                 "testing-library/prefer-screen-queries": "error",
+                "testing-library/prefer-user-event-setup": "error",
                 "testing-library/render-result-naming-convention": "error",
                 "no-restricted-globals": "off",
                 "no-restricted-imports": [
@@ -909,6 +912,11 @@
                                 "name": "react",
                                 "importNames": ["act"],
                                 "message": "Import act from ./render (or @testing-library/react) instead of react directly."
+                            },
+                            {
+                                "name": "@testing-library/react",
+                                "importNames": ["render", "renderHook", "cleanup"],
+                                "message": "Use renderApp / renderAppHook from ./render (which handles providers and afterEach cleanup) instead of importing render, renderHook, or cleanup directly."
                             },
                             {
                                 "name": "happy-dom",
@@ -944,11 +952,13 @@
             "rules": {
                 "testing-library/no-container": "error",
                 "testing-library/no-dom-import": ["error", "react"],
-                "testing-library/no-node-access": "error"
+                "testing-library/no-node-access": "error",
+                "testing-library/prefer-explicit-assert": "error",
+                "testing-library/prefer-user-event": "error"
             }
         },
         {
-            "files": ["src/tests/happyDom.ts", "src/tests/setup.ts"],
+            "files": ["src/tests/happyDom.ts", "src/tests/setup.ts", "src/tests/render.tsx"],
             "rules": {
                 "no-restricted-imports": [
                     "error",

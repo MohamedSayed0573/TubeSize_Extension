@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, clearDatabaseData, getAllSiteUsage, getAllWatchHistory } from "@/db";
@@ -419,20 +420,22 @@ describe("setupTrackUsage", () => {
                 responseHeaders: [{ name: "Content-Length", value: "15000" }],
             }),
         );
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(ingestion.hasPendingUsage).toBe(true);
+        await waitFor(() => {
+            expect(ingestion.hasPendingUsage).toBe(true);
+        });
 
         await fakeBrowser.tabs.onRemoved.trigger(tab.id!, {
             windowId: tab.windowId ?? 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("15K");
+        });
 
         expect(ingestion.hasPendingUsage).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://example.com")]: 15_000,
         });
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("15K");
         expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
@@ -453,7 +456,7 @@ describe("setupTrackUsage", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
         expect(writeSiteUsage).not.toHaveBeenCalled();
 
         ingestion.bufferTabUsage("https://example.com/page", 4_000);
@@ -461,13 +464,14 @@ describe("setupTrackUsage", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await waitFor(() => {
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                "Failed to flush usage on tab close:",
+                expect.any(Error),
+            );
+        });
 
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            "Failed to flush usage on tab close:",
-            expect.any(Error),
-        );
 
         teardown();
         expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
@@ -475,7 +479,7 @@ describe("setupTrackUsage", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
     });
 
@@ -534,7 +538,9 @@ describe("setupTrackUsage", () => {
                 responseHeaders: [{ name: "Content-Length", value: "250000" }],
             }),
         );
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitFor(() => {
+            expect(ingestion.hasPendingUsage).toBe(true);
+        });
         await ingestion.flush();
 
         expect(await registry.getManifests(tabId)).toHaveLength(1);

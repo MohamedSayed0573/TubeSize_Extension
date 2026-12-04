@@ -128,11 +128,12 @@ describe("popup actionable platform error states", () => {
                 expect(screen.getByText("Youtube Usage")).toBeInTheDocument();
                 expect(screen.getByText(testCase.expectedTitle)).toBeInTheDocument();
 
-                const retryButton = screen.queryByRole("button", { name: /retry/i });
                 if (testCase.expectRetryButton) {
-                    expect(retryButton).toBeInTheDocument();
+                    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
                 } else {
-                    expect(retryButton).not.toBeInTheDocument();
+                    expect(
+                        screen.queryByRole("button", { name: /retry/i }),
+                    ).not.toBeInTheDocument();
                 }
             } finally {
                 unmount();
@@ -183,10 +184,8 @@ describe("popup actionable platform error states", () => {
 
         releaseRetry?.();
 
-        await waitFor(() => {
-            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-            expect(screen.getByText(/120 MB/)).toBeInTheDocument();
-        });
+        expect(await screen.findByText(/120 MB/)).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
         expect(screen.getByText("Recovered Video")).toBeInTheDocument();
         expect(attempts).toBe(2);
@@ -220,10 +219,8 @@ describe("popup actionable platform error states", () => {
 
             onlineManager.setOnline(true);
 
-            await waitFor(() => {
-                expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-                expect(screen.getByText("Recovered Video")).toBeInTheDocument();
-            });
+            expect(await screen.findByText("Recovered Video")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
             expect(attempts).toBe(2);
         } finally {
             onlineManager.setOnline(true);
@@ -271,10 +268,8 @@ describe("popup actionable platform error states", () => {
 
             onlineManager.setOnline(true);
 
-            await waitFor(() => {
-                expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-                expect(screen.getByText("Recovered Video")).toBeInTheDocument();
-            });
+            expect(await screen.findByText("Recovered Video")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
             expect(attempts).toBe(2);
         } finally {
             onlineManager.setOnline(true);

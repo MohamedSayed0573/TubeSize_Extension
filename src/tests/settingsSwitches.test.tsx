@@ -79,7 +79,9 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_toaster_enable"),
+        });
         const label = screen.getByText(t("settings_toaster_enable"));
         expect(switchEl).toBeChecked();
 
@@ -100,19 +102,19 @@ describe("settings and popup switches", () => {
         });
 
         releaseWrite?.();
-        await waitFor(async () => {
+        await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).toasterEnabled).toBe(false);
-            expect(switchEl).not.toBeChecked();
-            expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
         });
+        expect((await getSettings()).toasterEnabled).toBe(false);
+        expect(switchEl).not.toBeChecked();
+        expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).toasterEnabled).toBe(true);
+        await waitFor(() => {
             expect(switchEl).toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).toasterEnabled).toBe(true);
     });
 
     test("clicking advancedViewToggle label toggles and persists advancedView", async () => {
@@ -121,23 +123,25 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_advancedView_enable"),
+        });
         const label = screen.getByText(t("settings_advancedView_enable"));
         expect(switchEl).not.toBeChecked();
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).advancedView).toBe(true);
+        await waitFor(() => {
             expect(switchEl).toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).advancedView).toBe(true);
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).advancedView).toBe(false);
+        await waitFor(() => {
             expect(switchEl).not.toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).advancedView).toBe(false);
     });
 
     test("clicking hoverPreviewToggle label toggles and persists hoverPreviewEnabled", async () => {
@@ -146,23 +150,25 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_hoverPreview_enable"),
+        });
         const label = screen.getByText(t("settings_hoverPreview_enable"));
         expect(switchEl).toBeChecked();
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).hoverPreviewEnabled).toBe(false);
+        await waitFor(() => {
             expect(switchEl).not.toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).hoverPreviewEnabled).toBe(false);
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).hoverPreviewEnabled).toBe(true);
+        await waitFor(() => {
             expect(switchEl).toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).hoverPreviewEnabled).toBe(true);
     });
 
     test("clicking includeAudioToggle label toggles, persists includeAudio, and updates displayed sizes", async () => {
@@ -174,25 +180,25 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", { name: t("popup_includeAudio") });
         const label = screen.getByText(t("popup_includeAudio"));
         expect(switchEl).toBeChecked();
         expect(screen.getByText(/100 MB/)).toBeInTheDocument();
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect(await getPopupIncludeAudio()).toBe(false);
+        await waitFor(() => {
             expect(switchEl).not.toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect(await getPopupIncludeAudio()).toBe(false);
         expect(screen.getByText(/60 MB/)).toBeInTheDocument();
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect(await getPopupIncludeAudio()).toBe(true);
+        await waitFor(() => {
             expect(switchEl).toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect(await getPopupIncludeAudio()).toBe(true);
         expect(screen.getByText(/100 MB/)).toBeInTheDocument();
     });
 
@@ -204,16 +210,18 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_toaster_enable"),
+        });
         const label = screen.getByText(t("settings_toaster_enable"));
         expect(switchEl).toBeChecked();
 
         await user.click(label);
-        await waitFor(async () => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect((await getSettings()).toasterEnabled).toBe(false);
+        await waitFor(() => {
             expect(switchEl).not.toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect((await getSettings()).toasterEnabled).toBe(false);
     });
 
     test("DownloadTrackingSettings requests/removes downloads permission synchronously on click and tracks external events", async () => {
@@ -279,33 +287,38 @@ describe("settings and popup switches", () => {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch");
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_downloadTracking_enable"),
+        });
         const label = screen.getByText(t("settings_downloadTracking_enable"));
         await waitFor(() => {
             expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
-            expect(switchEl).not.toBeChecked();
         });
+        expect(switchEl).not.toBeChecked();
 
         nextRequestResult = false;
         await user.click(label);
         await waitFor(() => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect(switchEl).not.toBeChecked();
+            expect(requestedInClickTurn).toEqual([true]);
         });
+        await waitFor(() => {
+            expect(queryClient.isMutating()).toBe(0);
+        });
+        expect(switchEl).not.toBeChecked();
 
         nextRequestResult = true;
         await user.click(label);
         await waitFor(() => {
-            expect(queryClient.isMutating()).toBe(0);
-            expect(requestedInClickTurn).toEqual([true, true]);
             expect(switchEl).toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
+        expect(requestedInClickTurn).toEqual([true, true]);
 
         await user.click(label);
         await waitFor(() => {
-            expect(queryClient.isMutating()).toBe(0);
             expect(switchEl).not.toBeChecked();
         });
+        expect(queryClient.isMutating()).toBe(0);
 
         granted = true;
         for (const cb of added) cb({ permissions: ["downloads"] });

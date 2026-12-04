@@ -99,10 +99,10 @@ describe("useChangelogNotice", () => {
         expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.0");
 
         releaseWrite?.();
-        await waitFor(async () => {
+        await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
         });
+        expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
         expect(result.current.isNewRelease).toBe(false);
     });
 
@@ -164,10 +164,10 @@ describe("useChangelogNotice", () => {
             result.current.dismiss();
         });
 
-        await waitFor(async () => {
+        await waitFor(() => {
             expect(queryClient.isMutating()).toBe(0);
-            expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
         });
+        expect(await storage.getItem<string>("local:lastSeenVersion")).toBe("3.0.4");
         expect(result.current.isNewRelease).toBe(false);
     });
 });

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PageVideo } from "@app-types/types";
-import { createAppQueryClient } from "@lib/queryClient";
 import Popup from "@pages/popup/popup";
 
 import { clearDatabaseData } from "@/db";
@@ -101,7 +100,7 @@ describe("popup target resolution and page video switcher", () => {
         renderApp(<Popup />);
 
         expect(await screen.findByText(/42 MB/)).toBeInTheDocument();
-        expect(screen.getAllByText("Video").length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText("Video")[0]).toBeInTheDocument();
         expect(screen.queryByText(/0p/)).not.toBeInTheDocument();
         expect(screen.queryByText("Current")).not.toBeInTheDocument();
         expect(
@@ -274,9 +273,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
         );
 
-        const queryClient = createAppQueryClient();
-        cleanups.push(() => queryClient.clear());
-        const { user, unmount } = renderApp(<Popup />, { queryClient });
+        const { user, unmount } = renderApp(<Popup />, { gcTime: Infinity });
 
         // Video 1 renders immediately; videos 2 and 3 are NOT eagerly fetched.
         expect(await screen.findByText(/25 MB/)).toBeInTheDocument();

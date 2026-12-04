@@ -218,10 +218,13 @@ describe("createUsageIngestion", () => {
         ).toBe(true);
         await metadataDone;
 
-        for (let i = 0; i < 10; i++) {
-            if (await getVideoMetadataByVideoKey(toVideoKey("kick", "xqc"))) break;
-            await new Promise((resolve) => setTimeout(resolve, 5));
-        }
+        await waitFor(async () => {
+            expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "xqc"))).toMatchObject({
+                title: "xQc Chunked Stream",
+                channelName: "xqc",
+                contentType: "live",
+            });
+        });
 
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
         expect(writeWatchHistory).toHaveBeenCalledTimes(1);
@@ -233,11 +236,6 @@ describe("createUsageIngestion", () => {
             [toVideoKey("kick", "xqc")]: 8_192,
         });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "xqc"))).toMatchObject({
-            title: "xQc Chunked Stream",
-            channelName: "xqc",
-            contentType: "live",
-        });
 
         expect(
             await ingestion.recordTabUsage(

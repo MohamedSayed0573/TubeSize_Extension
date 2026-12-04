@@ -14,7 +14,7 @@ import {
     getSiteUsage,
 } from "@/db";
 
-import { act, renderAppHook, waitFor } from "./render";
+import { act, fireEvent, renderAppHook, waitFor } from "./render";
 
 function requireDateKey(value: string) {
     const key = toDateKey(value);
@@ -76,9 +76,7 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
             configurable: true,
         });
 
-        act(() => {
-            document.dispatchEvent(new Event("visibilitychange"));
-        });
+        fireEvent(document, new Event("visibilitychange"));
 
         expect(result.current).toBe(requireDateKey("2026-05-16"));
     });
@@ -92,8 +90,8 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
 
         await waitFor(() => {
             expect(result.current.isPending).toBe(false);
-            expect(result.current.data?.usage[yt] ?? 0).toBe(0);
         });
+        expect(result.current.data?.usage[yt] ?? 0).toBe(0);
 
         await act(async () => {
             await addSiteUsage({ [yt]: 12_345 });
@@ -114,8 +112,8 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
 
         await waitFor(() => {
             expect(result.current.isPending).toBe(false);
-            expect(result.current.data).toEqual([]);
         });
+        expect(result.current.data).toEqual([]);
 
         await act(async () => {
             await addWatchHistory({ [videoKey]: 5_000 });

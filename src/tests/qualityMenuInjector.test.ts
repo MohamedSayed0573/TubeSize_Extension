@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 
 import { clearQualityMenu, injectQualityMenu } from "@/entrypoints/content/qualityMenuInjector";
 
@@ -108,14 +108,14 @@ describe("qualityMenuInjector", () => {
         expect(badges).toEqual(["500 MB", "250 MB"]);
 
         const labels = [...settingsMenu.querySelectorAll(".ytp-menuitem-label > div")];
-        expect(labels[0]?.querySelector(".tubesize-quality-menu-panel")).toBeNull();
-        expect(labels[1]?.querySelector(".tubesize-quality-menu-panel")?.textContent).toBe(
+        expect(labels[0]?.querySelector(".tubesize-quality-menu-panel")).not.toBeInTheDocument();
+        expect(labels[1]?.querySelector(".tubesize-quality-menu-panel")).toHaveTextContent(
             "500 MB",
         );
-        expect(labels[2]?.querySelector(".tubesize-quality-menu-panel")?.textContent).toBe(
+        expect(labels[2]?.querySelector(".tubesize-quality-menu-panel")).toHaveTextContent(
             "250 MB",
         );
-        expect(labels[3]?.querySelector(".tubesize-quality-menu-panel")).toBeNull();
+        expect(labels[3]?.querySelector(".tubesize-quality-menu-panel")).not.toBeInTheDocument();
     });
 
     test("observes dynamic quality menu mounts and renders live hourly rates", async () => {
@@ -125,14 +125,8 @@ describe("qualityMenuInjector", () => {
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         settingsMenu.append(createQualityPanel([{ label: "1080p" }]));
-        await waitFor(() => {
-            expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
-        });
-
-        const badges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
-            (node) => node.textContent,
-        );
-        expect(badges).toEqual(["1.8 GB/hour"]);
+        expect(await within(settingsMenu).findByText("1.8 GB/hour")).toBeInTheDocument();
+        expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
     });
 
     test("reuses existing badges in place across observer mutations and clears on abort", async () => {
@@ -140,11 +134,8 @@ describe("qualityMenuInjector", () => {
 
         const firstController = createSignal();
         await injectQualityMenu(sampleVodFormats, firstController.signal);
-        const initialBadges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")];
-        expect(initialBadges).toHaveLength(1);
-        const firstBadge = initialBadges[0];
-        if (!firstBadge) throw new Error("Expected initial badge element");
-        expect(firstBadge.textContent).toBe("500 MB");
+        expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
+        const firstBadge = within(settingsMenu).getByText("500 MB");
 
         firstBadge.textContent = "stale";
         const panelMenu = settingsMenu.querySelector(".ytp-panel-menu");
@@ -152,10 +143,10 @@ describe("qualityMenuInjector", () => {
         panelMenu.append(createMenuItem({ label: "720p" }));
 
         await waitFor(() => {
-            expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(2);
-            expect(firstBadge.textContent).toBe("500 MB");
+            expect(firstBadge).toHaveTextContent("500 MB");
         });
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(2);
+        await Promise.resolve();
 
         const reusedBadges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")];
         expect(reusedBadges).toHaveLength(2);
@@ -178,11 +169,8 @@ describe("qualityMenuInjector", () => {
             ],
             secondController.signal,
         );
-        await new Promise((resolve) => setTimeout(resolve, 10));
-
-        const updatedBadges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")];
-        expect(updatedBadges).toHaveLength(1);
-        expect(updatedBadges[0]?.textContent).toBe("900 MB");
+        expect(await within(settingsMenu).findByText("900 MB")).toBeInTheDocument();
+        expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
 
         secondController.abort();
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
@@ -196,7 +184,7 @@ describe("qualityMenuInjector", () => {
         await pending;
 
         const settingsMenu = createSettingsMenu([{ label: "1080p" }]);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await Promise.resolve();
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 });
