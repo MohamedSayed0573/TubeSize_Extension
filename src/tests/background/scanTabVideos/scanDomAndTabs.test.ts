@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { createManifestObserver } from "@/entrypoints/background/manifestObserver";
-import { scanFrameDom, scanTabVideos } from "@/entrypoints/background/scanTabVideos";
+import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
+import { scanFrameDom, scanTabVideos } from "@/entrypoints/background/pageVideos/scanTabVideos";
 
 import { makeRequest, makeVideo } from "./helpers";
 

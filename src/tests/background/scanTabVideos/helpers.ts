@@ -1,8 +1,8 @@
 import type {
     ManifestObserverStorage,
     ObservedMedia,
-} from "@/entrypoints/background/manifestObserver";
-import type { FrameScanResult } from "@/entrypoints/background/scanTabVideos";
+} from "@/entrypoints/background/pageVideos/manifestObserver";
+import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabVideos";
 
 type ScannedVideo = FrameScanResult["videos"][number];
 

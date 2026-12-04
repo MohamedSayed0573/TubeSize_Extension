@@ -28,7 +28,7 @@ export type ManifestObserver = {
     clearTab(tabId: number): void;
 };
 
-type ManifestObserverOptions = {
+export type ManifestObserverOptions = {
     maxEntriesPerTab?: number;
     storage?: ManifestObserverStorage | null;
 };
