@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { createManifestObserver } from "@/entrypoints/background/manifestObserver";
+import { createPageVideoDetector } from "@/entrypoints/background/pageVideos";
+import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 import { createMemoryStorage, makeRequest } from "./helpers";
@@ -346,5 +347,64 @@ describe("createManifestObserver", () => {
             tab,
         );
         expect(await registry2.getManifests(tabId)).toEqual([]);
+    });
+
+    test("createPageVideoDetector starts manifest observation and scans tabs via pageVideos boundary", async () => {
+        const detector = createPageVideoDetector({ storage: null });
+        const stop = detector.start();
+        cleanups.push(stop);
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/watch" });
+        const tabId = tab.id!;
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId,
+                frameId: 0,
+                type: "xmlhttprequest",
+                url: "https://cdn.example.com/live/master.m3u8",
+            }),
+        );
+
+        const originalScripting = chrome.scripting;
+        Object.defineProperty(chrome, "scripting", {
+            configurable: true,
+            value: {
+                executeScript: async () => [
+                    {
+                        frameId: 0,
+                        result: {
+                            frameUrl: "https://example.com/watch",
+                            pageTitle: "Detected Stream",
+                            iframes: [],
+                            videos: [
+                                {
+                                    currentSrc: "blob:https://example.com/stream",
+                                    sources: [],
+                                    isPlaying: true,
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        });
+        cleanups.push(() => {
+            Object.defineProperty(chrome, "scripting", {
+                configurable: true,
+                value: originalScripting,
+            });
+        });
+
+        expect(await detector.scanTab(tabId)).toMatchObject([
+            {
+                title: "Detected Stream",
+                isPlaying: true,
+                source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
+            },
+        ]);
+
+        stop();
+        expect(fakeWebRequest.onCompleted.hasListeners()).toBe(false);
     });
 });
