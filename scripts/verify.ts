@@ -9,8 +9,8 @@ import {
     writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseArgs } from "node:util";
 
+import { Command, InvalidArgumentError } from "commander";
 import { filesize } from "filesize";
 import { z } from "zod";
 
@@ -62,41 +62,6 @@ const EVIDENCE_DIR = join(ROOT, ".verify-evidence");
 const STATE_FILE = join(EVIDENCE_DIR, ".session.json");
 const LOG_FILE = join(EVIDENCE_DIR, ".session.log");
 const SERVER_PATH = join(import.meta.dir, "verify", "server.ts");
-
-const HELP = `TubeSize Verification CLI (Playwright)
-
-Usage: bun run verify <command> [options]
-
-Commands:
-  doctor [--browser chrome|firefox] [--timeout <ms>]
-                                Health check: Bun, browser, build freshness, MV3 boot
-  smoke [--browser chrome|firefox] [--build] [--timeout <ms>] [--json]
-                                End-to-end offline runtime smoke suite (7 flows on Chrome, 5 on Firefox MV3 via RDP)
-  live [checks...] [opts]       Validate TubeSize features on real public websites (no auth, opt-in)
-                                  Checks: embed-twitch | generic-hls | generic-dash | generic-direct | usage-webrtc (default: all)
-                                  Options: --url <https://...>, --build, --timeout <ms>, --json
-  start [opts]                  Launch isolated Playwright session (--target, --seed, --lang, --prev-version, --build, --timeout)
-  status                        Check active session URL, surface, dir, and error count
-  stop                          Close active session & delete temp profile (keeps .verify-evidence/)
-  goto <target>                 Navigate (popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL)
-  popup [open|close]            Open or close the real toolbar popup targeting the active tab (default: open)
-  snapshot [file] [opts]        Print ARIA tree (--selector <css> to scope, --quiet/-q when saving to file)
-  click [locator]               Click (--role <r> [--name <n>] | --label <l> | --text <t> | --selector <css>)
-  hover [locator]               Hover an element (e.g. Advanced View tooltips, chart bars)
-  fill --value <v> [locator]    Fill an input (locators also accept --exact and --nth <n>)
-  press <key> [--repeat <n>]    Press a keyboard key N times (Enter, Escape, ArrowRight, ...)
-  wait [--ms <n>] [locator]     Sleep up to 15s and/or wait for a locator (--gone waits for hidden/detached)
-  upload <file> [locator]       Click a file-chooser trigger and upload a local file
-  download [out] [locator]      Click a download trigger and save the file (default: .verify-evidence/<name>)
-  reload                        Reload current page and wait for UI settle
-  seed <full|heavy|empty> [--lang] Re-seed IndexedDB (full=14d, heavy=90d, empty=0d) and reload extension pages
-  state [--json]                Inspect URL, surface, badge, IndexedDB counts, chrome.storage & errors
-  perf <subcmd> [opts]          Benchmark performance: bundle | popup | dashboard | memory | all
-                                  Options: --target, --runs <n>, --cached, --seed, --check, --json, --save <file>
-  screenshot [path.png]         Capture 2x PNG screenshot (default: .verify-evidence/<timestamp>.png)
-
-Exit codes: 0 verified | 1 failed | 2 inconclusive (missing Chromium, build, or active session)
-`;
 
 const out = (s: string) => process.stdout.write(s.endsWith("\n") ? s : `${s}\n`);
 
@@ -318,20 +283,18 @@ async function call(endpoint: string, payload?: Record<string, unknown>): Promis
 const PositiveIntSchema = z.coerce.number().int().positive();
 const NonNegativeIntSchema = z.coerce.number().int().nonnegative();
 
-function parsePositiveInt(raw: string | undefined, fallback: number, flagName: string): number {
-    if (raw === undefined) return fallback;
+function parsePositiveIntOption(raw: string): number {
     const parsed = PositiveIntSchema.safeParse(raw);
     if (!parsed.success) {
-        throw new Error(`${flagName} must be a positive integer (got "${raw}").`);
+        throw new InvalidArgumentError(`must be a positive integer (got "${raw}").`);
     }
     return parsed.data;
 }
 
-function parseNonNegativeInt(raw: string | undefined, flagName: string): number | undefined {
-    if (raw === undefined) return undefined;
+function parseNonNegativeIntOption(raw: string): number {
     const parsed = NonNegativeIntSchema.safeParse(raw);
     if (!parsed.success) {
-        throw new Error(`${flagName} must be a non-negative integer (got "${raw}").`);
+        throw new InvalidArgumentError(`must be a non-negative integer (got "${raw}").`);
     }
     return parsed.data;
 }
@@ -361,11 +324,10 @@ function printSmokeReport(rep: SmokeReport): void {
     );
 }
 
-function parseBrowserTarget(raw: string | undefined): BrowserTarget {
-    if (!raw) return "chrome";
+function parseBrowserTargetOption(raw: string): BrowserTarget {
     const parsed = BrowserTargetSchema.safeParse(raw);
     if (!parsed.success) {
-        throw new Error(`--browser must be "chrome" or "firefox" (got "${raw}").`);
+        throw new InvalidArgumentError(`must be "chrome" or "firefox" (got "${raw}").`);
     }
     return parsed.data;
 }
@@ -691,222 +653,296 @@ async function runStop(quiet = false): Promise<number> {
     return 0;
 }
 
+interface LocatorOpts {
+    role?: string;
+    name?: string;
+    label?: string;
+    text?: string;
+    selector?: string;
+    exact?: boolean;
+    nth?: number;
+}
+
+function addLocatorOptions(cmd: Command): Command {
+    return cmd
+        .option("--role <role>", "ARIA role locator")
+        .option("--name <name>", "Accessible name (paired with --role)")
+        .option("--label <label>", "Form label locator")
+        .option("--text <text>", "Text content locator")
+        .option("--selector <css>", "CSS selector locator")
+        .option("--exact", "Require exact text/label/name match", false)
+        .option("--nth <n>", "0-based match index", parseNonNegativeIntOption);
+}
+
+function toLocatorPayload(opts: LocatorOpts): Record<string, unknown> {
+    return {
+        role: opts.role,
+        name: opts.name,
+        label: opts.label,
+        text: opts.text,
+        selector: opts.selector,
+        exact: Boolean(opts.exact),
+        nth: opts.nth,
+    };
+}
+
 async function main(): Promise<number> {
-    const [cmd, ...rest] = process.argv.slice(2);
-    if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
-        out(HELP);
-        return 0;
-    }
+    let exitCode = 0;
 
-    const { values, positionals, tokens } = parseArgs({
-        args: rest,
-        allowPositionals: true,
-        tokens: true,
-        strict: true,
-        options: {
-            build: { type: "boolean", default: false },
-            browser: { type: "string", default: "chrome" },
-            seed: { type: "string", default: "full" },
-            lang: { type: "string", default: "en" },
-            target: { type: "string", default: "daily" },
-            url: { type: "string" },
-            "prev-version": { type: "string" },
-            runs: { type: "string" },
-            cached: { type: "boolean", default: false },
-            check: { type: "boolean", default: false },
-            save: { type: "string" },
-            timeout: { type: "string" },
-            ms: { type: "string" },
-            gone: { type: "boolean", default: false },
-            json: { type: "boolean", default: false },
-            quiet: { type: "boolean", short: "q", default: false },
-            exact: { type: "boolean", default: false },
-            nth: { type: "string" },
-            repeat: { type: "string" },
-            role: { type: "string" },
-            name: { type: "string" },
-            label: { type: "string" },
-            text: { type: "string" },
-            selector: { type: "string" },
-            value: { type: "string" },
-            help: { type: "boolean", short: "h", default: false },
-        },
-    });
-    if (values.help) {
-        out(HELP);
-        return 0;
-    }
+    const program = new Command();
+    program
+        .name("bun run verify")
+        .description("TubeSize Verification CLI (Playwright)")
+        .showHelpAfterError()
+        .addHelpText(
+            "after",
+            "\nExit codes: 0 verified | 1 failed | 2 inconclusive (missing Chromium, build, or active session)",
+        );
 
-    const locatorPayload = () => ({
-        role: values.role,
-        name: values.name,
-        label: values.label,
-        text: values.text,
-        selector: values.selector,
-        exact: values.exact,
-        nth: parseNonNegativeInt(values.nth, "--nth"),
-    });
+    program
+        .command("doctor")
+        .description("Health check: Bun, browser, build freshness, MV3 boot")
+        .option(
+            "--browser <browser>",
+            "Target browser (chrome|firefox)",
+            parseBrowserTargetOption,
+            "chrome",
+        )
+        .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
+        .action(async (opts: { browser: BrowserTarget; timeout: number }) => {
+            exitCode = await runDoctor(opts.timeout, opts.browser);
+        });
 
-    switch (cmd) {
-        case "doctor":
-            return await runDoctor(
-                parsePositiveInt(values.timeout, 30_000, "--timeout"),
-                parseBrowserTarget(values.browser),
-            );
-
-        case "smoke":
-            return await runSmokeCommand({
-                browser: parseBrowserTarget(values.browser),
-                build: values.build,
-                timeoutMs: parsePositiveInt(values.timeout, 30_000, "--timeout"),
-                json: values.json,
-            });
-
-        case "live": {
-            if (values.url && positionals.length > 0) {
-                out("FAIL: Pass either --url <https://...> or named live checks, not both.");
-                return 1;
-            }
-            let checkNames: LiveCheckName[] | undefined;
-            if (positionals.length > 0) {
-                const invalid = positionals.filter((name) => !isLiveCheckName(name));
-                if (invalid.length > 0) {
-                    out(
-                        `FAIL: Unknown live check(s): ${invalid.join(", ")}. Available: ${LIVE_CHECK_NAMES.join(", ")}`,
-                    );
-                    return 1;
-                }
-                checkNames = [...new Set(positionals)] as LiveCheckName[];
-            }
-            return await runLiveCommand({
-                build: values.build,
-                timeoutMs: parsePositiveInt(values.timeout, 30_000, "--timeout"),
-                json: values.json,
-                checkNames,
-                customUrl: values.url,
-            });
-        }
-
-        case "start": {
-            const startTimeoutMs = parsePositiveInt(values.timeout, 40_000, "--timeout");
-            if (values.build) {
-                const b = Bun.spawnSync({
-                    cmd: ["bun", "run", "build"],
-                    cwd: ROOT,
-                    stdout: "inherit",
-                    stderr: "inherit",
+    program
+        .command("smoke")
+        .description(
+            "End-to-end offline runtime smoke suite (7 flows on Chrome, 5 on Firefox MV3 via RDP)",
+        )
+        .option(
+            "--browser <browser>",
+            "Target browser (chrome|firefox)",
+            parseBrowserTargetOption,
+            "chrome",
+        )
+        .option("--build", "Rebuild extension before running", false)
+        .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
+        .option("--json", "Emit JSON report", false)
+        .action(
+            async (opts: {
+                browser: BrowserTarget;
+                build: boolean;
+                timeout: number;
+                json: boolean;
+            }) => {
+                exitCode = await runSmokeCommand({
+                    browser: opts.browser,
+                    build: opts.build,
+                    timeoutMs: opts.timeout,
+                    json: opts.json,
                 });
-                if (b.exitCode !== 0) return 1;
-            } else if (!existsSync(join(EXT_DIR, "manifest.json"))) {
-                out(
-                    'INCONCLUSIVE: Missing .output/chrome-mv3. Run "bun run build" or pass --build.',
-                );
-                return 2;
-            }
-            if (!findChromiumExecutable()) {
-                out("INCONCLUSIVE: Chromium not found.");
-                return 2;
-            }
-            await runStop(true);
-            mkdirSync(EVIDENCE_DIR, { recursive: true });
-            const fd = openSync(LOG_FILE, "w");
-            const serverArgs = [
-                SERVER_PATH,
-                "--ext-dir",
-                EXT_DIR,
-                "--state-file",
-                STATE_FILE,
-                "--seed",
-                values.seed,
-                "--lang",
-                values.lang,
-                "--target",
-                values.target,
-                "--timeout",
-                String(startTimeoutMs),
-                ...(values["prev-version"] ? ["--prev-version", values["prev-version"]] : []),
-            ];
-            const child = spawn(process.execPath, serverArgs, {
-                cwd: ROOT,
-                detached: true,
-                stdio: ["ignore", fd, fd],
-            });
-            child.on("error", (err) => {
-                console.error(`Failed to start verify server: ${err.message}`);
-            });
-            child.unref();
-            closeSync(fd);
+            },
+        );
 
-            const deadline = Date.now() + startTimeoutMs;
-            while (Date.now() < deadline) {
-                const s = readSession();
-                if (s) {
-                    const res = await fetch(`http://127.0.0.1:${s.port}/health`, {
-                        signal: AbortSignal.timeout(2000),
-                    }).catch(() => null);
-                    if (res?.ok) {
-                        const data = VerifyResponseSchema.parse(await res.json());
-                        const failed =
-                            (data.issueCount ?? 0) > 0 ||
-                            data.ready === false ||
-                            data.page?.hasErrorBoundary;
-                        out(
-                            `Session ${failed ? "STARTED WITH ERRORS" : "READY"} (pid ${s.pid}, ext ${s.extId}) → ${data.page?.url} (dir=${data.page?.dir}, errors=${data.issueCount}, ready=${data.ready})`,
-                        );
-                        if (failed) out('  Run "bun run verify state" for details.');
-                        return failed ? 1 : 0;
-                    }
+    program
+        .command("live [checks...]")
+        .description(
+            `Validate TubeSize features on real public websites (${LIVE_CHECK_NAMES.join(" | ")})`,
+        )
+        .option("--url <url>", "Custom public https:// URL to validate")
+        .option("--build", "Rebuild extension before running", false)
+        .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
+        .option("--json", "Emit JSON report", false)
+        .action(
+            async (
+                checks: string[],
+                opts: { url?: string; build: boolean; timeout: number; json: boolean },
+            ) => {
+                if (opts.url && checks.length > 0) {
+                    out("FAIL: Pass either --url <https://...> or named live checks, not both.");
+                    exitCode = 1;
+                    return;
                 }
-                await Bun.sleep(150);
-            }
-            out(
-                `FAIL: Session timed out.\n${existsSync(LOG_FILE) ? readFileSync(LOG_FILE, "utf8").slice(-600) : ""}`,
-            );
-            return 1;
-        }
+                let checkNames: LiveCheckName[] | undefined;
+                if (checks.length > 0) {
+                    const invalid = checks.filter((name) => !isLiveCheckName(name));
+                    if (invalid.length > 0) {
+                        out(
+                            `FAIL: Unknown live check(s): ${invalid.join(", ")}. Available: ${LIVE_CHECK_NAMES.join(", ")}`,
+                        );
+                        exitCode = 1;
+                        return;
+                    }
+                    checkNames = [...new Set(checks)] as LiveCheckName[];
+                }
+                exitCode = await runLiveCommand({
+                    build: opts.build,
+                    timeoutMs: opts.timeout,
+                    json: opts.json,
+                    checkNames,
+                    customUrl: opts.url,
+                });
+            },
+        );
 
-        case "stop":
-            return await runStop();
+    program
+        .command("start")
+        .description("Launch isolated Playwright session")
+        .option("--target <target>", "Initial target page/route", "daily")
+        .option("--seed <mode>", "Seed mode (full|heavy|empty)", "full")
+        .option("--lang <lang>", "Initial UI language (en|ar)", "en")
+        .option("--prev-version <version>", "Seed lastSeenVersion for changelog testing")
+        .option("--build", "Rebuild extension before starting", false)
+        .option("--timeout <ms>", "Startup timeout in ms", parsePositiveIntOption, 40_000)
+        .action(
+            async (opts: {
+                target: string;
+                seed: string;
+                lang: string;
+                prevVersion?: string;
+                build: boolean;
+                timeout: number;
+            }) => {
+                const startTimeoutMs = opts.timeout;
+                if (opts.build) {
+                    const b = Bun.spawnSync({
+                        cmd: ["bun", "run", "build"],
+                        cwd: ROOT,
+                        stdout: "inherit",
+                        stderr: "inherit",
+                    });
+                    if (b.exitCode !== 0) {
+                        exitCode = 1;
+                        return;
+                    }
+                } else if (!existsSync(join(EXT_DIR, "manifest.json"))) {
+                    out(
+                        'INCONCLUSIVE: Missing .output/chrome-mv3. Run "bun run build" or pass --build.',
+                    );
+                    exitCode = 2;
+                    return;
+                }
+                if (!findChromiumExecutable()) {
+                    out("INCONCLUSIVE: Chromium not found.");
+                    exitCode = 2;
+                    return;
+                }
+                await runStop(true);
+                mkdirSync(EVIDENCE_DIR, { recursive: true });
+                const fd = openSync(LOG_FILE, "w");
+                const serverArgs = [
+                    SERVER_PATH,
+                    "--ext-dir",
+                    EXT_DIR,
+                    "--state-file",
+                    STATE_FILE,
+                    "--seed",
+                    opts.seed,
+                    "--lang",
+                    opts.lang,
+                    "--target",
+                    opts.target,
+                    "--timeout",
+                    String(startTimeoutMs),
+                    ...(opts.prevVersion ? ["--prev-version", opts.prevVersion] : []),
+                ];
+                const child = spawn(process.execPath, serverArgs, {
+                    cwd: ROOT,
+                    detached: true,
+                    stdio: ["ignore", fd, fd],
+                });
+                child.on("error", (err) => {
+                    console.error(`Failed to start verify server: ${err.message}`);
+                });
+                child.unref();
+                closeSync(fd);
 
-        case "status": {
+                const deadline = Date.now() + startTimeoutMs;
+                while (Date.now() < deadline) {
+                    const s = readSession();
+                    if (s) {
+                        const res = await fetch(`http://127.0.0.1:${s.port}/health`, {
+                            signal: AbortSignal.timeout(2000),
+                        }).catch(() => null);
+                        if (res?.ok) {
+                            const data = VerifyResponseSchema.parse(await res.json());
+                            const failed =
+                                (data.issueCount ?? 0) > 0 ||
+                                data.ready === false ||
+                                data.page?.hasErrorBoundary;
+                            out(
+                                `Session ${failed ? "STARTED WITH ERRORS" : "READY"} (pid ${s.pid}, ext ${s.extId}) → ${data.page?.url} (dir=${data.page?.dir}, errors=${data.issueCount}, ready=${data.ready})`,
+                            );
+                            if (failed) out('  Run "bun run verify state" for details.');
+                            exitCode = failed ? 1 : 0;
+                            return;
+                        }
+                    }
+                    await Bun.sleep(150);
+                }
+                out(
+                    `FAIL: Session timed out.\n${existsSync(LOG_FILE) ? readFileSync(LOG_FILE, "utf8").slice(-600) : ""}`,
+                );
+                exitCode = 1;
+            },
+        );
+
+    program
+        .command("stop")
+        .description("Close active session & delete temp profile (keeps .verify-evidence/)")
+        .action(async () => {
+            exitCode = await runStop();
+        });
+
+    program
+        .command("status")
+        .description("Check active session URL, surface, dir, and error count")
+        .action(async () => {
             const data = await call("/health");
             out(
                 `RUNNING (pid ${data.pid}, surface=${data.surface}) → ${data.page?.url} (dir=${data.page?.dir}, errors=${data.issueCount})`,
             );
-            return 0;
-        }
+            exitCode = 0;
+        });
 
-        case "goto": {
-            const target = positionals[0];
-            if (!target) {
-                out("Usage: bun run verify goto <target>");
-                return 1;
-            }
+    program
+        .command("goto <target>")
+        .description(
+            "Navigate (popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL)",
+        )
+        .action(async (target: string) => {
             const data = await call("/goto", { target });
             out(
                 `→ ${data.page?.url} (dir=${data.page?.dir}, newErrors=${(data.newIssues as RuntimeIssue[]).length})`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        });
 
-        case "popup": {
-            const action = positionals[0] ?? "open";
+    program
+        .command("popup [action]")
+        .description("Open or close the real toolbar popup targeting the active tab")
+        .action(async (action = "open") => {
             if (action !== "open" && action !== "close") {
                 out("Usage: bun run verify popup [open|close]");
-                return 1;
+                exitCode = 1;
+                return;
             }
             const data = await call("/popup", { action });
             out(
                 `Popup ${action} (${data.surface}) → ${data.page?.url} (dir=${data.page?.dir}, newErrors=${(data.newIssues as RuntimeIssue[]).length})`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        });
 
-        case "snapshot": {
-            const data = await call("/snapshot", { selector: values.selector });
+    program
+        .command("snapshot [file]")
+        .description("Print ARIA tree (optionally scoped or saved to a file)")
+        .option("--selector <css>", "Scope ARIA snapshot to a CSS selector")
+        .option("-q, --quiet", "Suppress stdout tree when saving to a file", false)
+        .action(async (file: string | undefined, opts: { selector?: string; quiet: boolean }) => {
+            const data = await call("/snapshot", { selector: opts.selector });
             const aria = data.aria ?? "";
-            if (positionals[0]) {
-                const dest = resolve(positionals[0]);
+            if (file) {
+                const dest = resolve(file);
                 mkdirSync(dirname(dest), { recursive: true });
                 const content = `${aria}\n`;
                 writeFileSync(dest, content);
@@ -916,283 +952,346 @@ async function main(): Promise<number> {
                 }
                 const bytes = Buffer.byteLength(content, "utf8");
                 out(`# Saved → ${relative(ROOT, dest)} (${lines} lines, ${bytes} B)`);
-                if (values.quiet) return 0;
+                if (opts.quiet) {
+                    exitCode = 0;
+                    return;
+                }
             }
-            const scope = values.selector ? ` selector=${values.selector}` : "";
+            const scope = opts.selector ? ` selector=${opts.selector}` : "";
             out(
                 `# ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}${scope})\n${aria}`,
             );
-            return 0;
-        }
+            exitCode = 0;
+        });
 
-        case "click":
-        case "hover":
-        case "fill": {
-            if (cmd === "fill" && values.value === undefined) {
-                out("Usage: bun run verify fill --value <text> [--role/--name|--label|--selector]");
-                return 1;
-            }
-            const data = await call(`/${cmd}`, {
-                ...locatorPayload(),
-                value: values.value,
-            });
-            const errs = (data.newIssues as RuntimeIssue[]) ?? [];
-            const verb = cmd === "click" ? "Clicked" : cmd === "hover" ? "Hovered" : "Filled";
-            out(
-                `${verb} → ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}, newErrors=${errs.length})`,
-            );
-            return report(data);
-        }
-
-        case "press": {
-            if (!positionals[0]) {
-                out("Usage: bun run verify press <key> [--repeat <n>]");
-                return 1;
-            }
-            const repeat = parsePositiveInt(values.repeat, 1, "--repeat");
-            const data = await call("/press", { key: positionals[0], repeat });
+    addLocatorOptions(program.command("click").description("Click an element")).action(
+        async (opts: LocatorOpts) => {
+            const data = await call("/click", toLocatorPayload(opts));
             const errs = (data.newIssues as RuntimeIssue[]) ?? [];
             out(
-                `Pressed ${positionals[0]}${repeat > 1 ? ` x${repeat}` : ""} → ${data.page?.url} (newErrors=${errs.length})`,
+                `Clicked → ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}, newErrors=${errs.length})`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        },
+    );
 
-        case "wait": {
-            const ms = parseNonNegativeInt(values.ms, "--ms");
-            const timeoutMs = values.timeout
-                ? parsePositiveInt(values.timeout, 10_000, "--timeout")
-                : undefined;
-            const data = await call("/wait", {
-                ms,
-                gone: values.gone,
-                timeoutMs,
-                ...locatorPayload(),
-            });
-            const errs = (data.newIssues as RuntimeIssue[]) ?? [];
-            out(`Waited → ${data.page?.url} (surface=${data.surface}, newErrors=${errs.length})`);
-            return report(data);
-        }
+    addLocatorOptions(
+        program.command("hover").description("Hover an element (e.g. tooltips, chart bars)"),
+    ).action(async (opts: LocatorOpts) => {
+        const data = await call("/hover", toLocatorPayload(opts));
+        const errs = (data.newIssues as RuntimeIssue[]) ?? [];
+        out(
+            `Hovered → ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}, newErrors=${errs.length})`,
+        );
+        exitCode = report(data);
+    });
 
-        case "upload": {
-            if (!positionals[0]) {
-                out(
-                    "Usage: bun run verify upload <file> [--role/--name|--label|--text|--selector]",
-                );
-                return 1;
-            }
-            const absFile = resolve(positionals[0]);
-            if (!existsSync(absFile)) {
-                out(`FAIL: File not found: ${absFile}`);
-                return 1;
-            }
-            const data = await call("/upload", {
-                file: absFile,
-                ...locatorPayload(),
-            });
-            const errs = (data.newIssues as RuntimeIssue[]) ?? [];
-            out(
-                `Uploaded ${relative(ROOT, absFile)} → ${data.page?.url} (dir=${data.page?.dir}, newErrors=${errs.length})`,
-            );
-            return report(data);
-        }
+    addLocatorOptions(
+        program
+            .command("fill")
+            .description("Fill an input element")
+            .requiredOption("--value <text>", "Text value to fill"),
+    ).action(async (opts: LocatorOpts & { value: string }) => {
+        const data = await call("/fill", {
+            ...toLocatorPayload(opts),
+            value: opts.value,
+        });
+        const errs = (data.newIssues as RuntimeIssue[]) ?? [];
+        out(
+            `Filled → ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}, newErrors=${errs.length})`,
+        );
+        exitCode = report(data);
+    });
 
-        case "download": {
-            const dest = positionals[0] ? resolve(positionals[0]) : undefined;
-            const data = await call("/download", {
-                path: dest,
-                outDir: EVIDENCE_DIR,
-                ...locatorPayload(),
-            });
+    program
+        .command("press <key>")
+        .description("Press a keyboard key N times (Enter, Escape, ArrowRight, ...)")
+        .option("--repeat <n>", "Number of key presses", parsePositiveIntOption, 1)
+        .action(async (key: string, opts: { repeat: number }) => {
+            const data = await call("/press", { key, repeat: opts.repeat });
             const errs = (data.newIssues as RuntimeIssue[]) ?? [];
             out(
-                `Downloaded ${data.suggestedFilename ?? ""} (${String(data.bytes ?? 0)} B) → ${relative(ROOT, data.path ?? "")} (newErrors=${errs.length})`,
+                `Pressed ${key}${opts.repeat > 1 ? ` x${opts.repeat}` : ""} → ${data.page?.url} (newErrors=${errs.length})`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        });
 
-        case "reload": {
+    addLocatorOptions(
+        program
+            .command("wait")
+            .description("Sleep up to 15s and/or wait for a locator")
+            .option("--ms <n>", "Milliseconds to sleep", parseNonNegativeIntOption)
+            .option("--gone", "Wait for locator to become hidden/detached", false)
+            .option("--timeout <ms>", "Locator wait timeout in ms", parsePositiveIntOption),
+    ).action(async (opts: LocatorOpts & { ms?: number; gone: boolean; timeout?: number }) => {
+        const data = await call("/wait", {
+            ms: opts.ms,
+            gone: opts.gone,
+            timeoutMs: opts.timeout,
+            ...toLocatorPayload(opts),
+        });
+        const errs = (data.newIssues as RuntimeIssue[]) ?? [];
+        out(`Waited → ${data.page?.url} (surface=${data.surface}, newErrors=${errs.length})`);
+        exitCode = report(data);
+    });
+
+    addLocatorOptions(
+        program
+            .command("upload <file>")
+            .description("Click a file-chooser trigger and upload a local file"),
+    ).action(async (file: string, opts: LocatorOpts) => {
+        const absFile = resolve(file);
+        if (!existsSync(absFile)) {
+            out(`FAIL: File not found: ${absFile}`);
+            exitCode = 1;
+            return;
+        }
+        const data = await call("/upload", {
+            file: absFile,
+            ...toLocatorPayload(opts),
+        });
+        const errs = (data.newIssues as RuntimeIssue[]) ?? [];
+        out(
+            `Uploaded ${relative(ROOT, absFile)} → ${data.page?.url} (dir=${data.page?.dir}, newErrors=${errs.length})`,
+        );
+        exitCode = report(data);
+    });
+
+    addLocatorOptions(
+        program.command("download [out]").description("Click a download trigger and save the file"),
+    ).action(async (outPath: string | undefined, opts: LocatorOpts) => {
+        const dest = outPath ? resolve(outPath) : undefined;
+        const data = await call("/download", {
+            path: dest,
+            outDir: EVIDENCE_DIR,
+            ...toLocatorPayload(opts),
+        });
+        const errs = (data.newIssues as RuntimeIssue[]) ?? [];
+        out(
+            `Downloaded ${data.suggestedFilename ?? ""} (${String(data.bytes ?? 0)} B) → ${relative(ROOT, data.path ?? "")} (newErrors=${errs.length})`,
+        );
+        exitCode = report(data);
+    });
+
+    program
+        .command("reload")
+        .description("Reload current page and wait for UI settle")
+        .action(async () => {
             const data = await call("/reload", {});
             out(
                 `Reloaded → ${data.page?.url} (dir=${data.page?.dir}, newErrors=${(data.newIssues as RuntimeIssue[]).length})`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        });
 
-        case "seed": {
-            const mode =
-                positionals[0] === "empty"
-                    ? "empty"
-                    : positionals[0] === "heavy"
-                      ? "heavy"
-                      : "full";
+    program
+        .command("seed [mode]")
+        .description("Re-seed IndexedDB (full|heavy|empty) and reload extension pages")
+        .option("--lang <lang>", "Update UI language (en|ar)")
+        .action(async (rawMode: string | undefined, opts: { lang?: string }) => {
+            const mode = rawMode === "empty" ? "empty" : rawMode === "heavy" ? "heavy" : "full";
             const data = await call("/seed", {
                 mode,
-                lang: tokens.some((t) => t.kind === "option" && t.name === "lang")
-                    ? values.lang
-                    : undefined,
+                lang: opts.lang,
             });
             out(
                 `Seeded (${mode}): ${data.db?.siteUsageDays} days, ${data.db?.videoMetaCount} videos → ${data.page?.url}`,
             );
-            return report(data);
-        }
+            exitCode = report(data);
+        });
 
-        case "perf": {
-            const sub = positionals[0] ?? "all";
-            const runs = parsePositiveInt(values.runs, 3, "--runs");
-            const hasTarget = tokens.some((t) => t.kind === "option" && t.name === "target");
-            const hasSeed = tokens.some((t) => t.kind === "option" && t.name === "seed");
-
-            if (sub === "bundle") {
-                const bundleReport = measureBundle(ROOT);
-                if (values.check) {
-                    const budgets = evaluateBundleBudgets(bundleReport);
-                    const payload = { ...bundleReport, budgets };
-                    if (budgets.missingBuilds.length > 0) {
-                        const missing = budgets.missingBuilds.map((t) => `.output/${t}`).join(", ");
-                        const hint = `INCONCLUSIVE: Missing build(s): ${missing}. Run "bun run build && bun run build:firefox" first.`;
-                        if (values.json) {
-                            out(JSON.stringify(payload, null, 2));
-                            process.stderr.write(`${hint}\n`);
-                        } else {
-                            out(hint);
+    program
+        .command("perf [subcmd]")
+        .description("Benchmark performance: bundle | popup | dashboard | memory | all")
+        .option("--target <target>", "Target fixture or dashboard route")
+        .option("--runs <n>", "Number of benchmark iterations", parsePositiveIntOption, 3)
+        .option("--cached", "Measure cached popup open", false)
+        .option("--seed <mode>", "Seed mode before dashboard benchmark (full|heavy|empty)")
+        .option("--check", "Enforce bundle size budgets", false)
+        .option("--json", "Emit JSON report", false)
+        .option("--save <file>", "Save JSON report to a file")
+        .action(
+            async (
+                sub = "all",
+                opts: {
+                    target?: string;
+                    runs: number;
+                    cached: boolean;
+                    seed?: string;
+                    check: boolean;
+                    json: boolean;
+                    save?: string;
+                },
+            ) => {
+                if (sub === "bundle") {
+                    const bundleReport = measureBundle(ROOT);
+                    if (opts.check) {
+                        const budgets = evaluateBundleBudgets(bundleReport);
+                        const payload = { ...bundleReport, budgets };
+                        if (budgets.missingBuilds.length > 0) {
+                            const missing = budgets.missingBuilds
+                                .map((t) => `.output/${t}`)
+                                .join(", ");
+                            const hint = `INCONCLUSIVE: Missing build(s): ${missing}. Run "bun run build && bun run build:firefox" first.`;
+                            if (opts.json) {
+                                out(JSON.stringify(payload, null, 2));
+                                process.stderr.write(`${hint}\n`);
+                            } else {
+                                out(hint);
+                            }
+                            maybeSaveJson(opts.save, payload, opts.json);
+                            exitCode = 2;
+                            return;
                         }
-                        maybeSaveJson(values.save, payload, values.json);
-                        return 2;
+                        if (opts.json) {
+                            out(JSON.stringify(payload, null, 2));
+                        } else {
+                            printBundlePerf(bundleReport);
+                            out("");
+                            printBundleBudgets(budgets);
+                        }
+                        maybeSaveJson(opts.save, payload, opts.json);
+                        exitCode = budgets.passed ? 0 : 1;
+                        return;
                     }
-                    if (values.json) {
-                        out(JSON.stringify(payload, null, 2));
+                    if (!bundleReport.chrome && !bundleReport.firefox) {
+                        out(
+                            'INCONCLUSIVE: No build found under .output/. Run "bun run build" first.',
+                        );
+                        exitCode = 2;
+                        return;
+                    }
+                    if (opts.json) out(JSON.stringify(bundleReport, null, 2));
+                    else printBundlePerf(bundleReport);
+                    maybeSaveJson(opts.save, bundleReport, opts.json);
+                    exitCode = 0;
+                    return;
+                }
+
+                if (sub === "popup") {
+                    const target = opts.target ?? "fixture:youtube-vod";
+                    const data = await call("/perf/popup", {
+                        target,
+                        runs: opts.runs,
+                        cached: opts.cached,
+                    });
+                    const perfReport = data.report as PopupPerfReport;
+                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
+                    else printPopupPerf(perfReport);
+                    maybeSaveJson(opts.save, perfReport, opts.json);
+                    exitCode = report(data);
+                    return;
+                }
+
+                if (sub === "dashboard") {
+                    const target = opts.target ?? "daily";
+                    const data = await call("/perf/dashboard", {
+                        target,
+                        runs: opts.runs,
+                        seed: opts.seed,
+                    });
+                    const perfReport = data.report as DashboardPerfReport;
+                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
+                    else printDashboardPerf(perfReport);
+                    maybeSaveJson(opts.save, perfReport, opts.json);
+                    exitCode = report(data);
+                    return;
+                }
+
+                if (sub === "memory") {
+                    const data = await call("/perf/memory", {});
+                    const perfReport = data.report as MemoryPerfReport;
+                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
+                    else printMemoryPerf(perfReport);
+                    maybeSaveJson(opts.save, perfReport, opts.json);
+                    exitCode = report(data);
+                    return;
+                }
+
+                if (sub === "all") {
+                    const bundleReport = measureBundle(ROOT);
+                    const ytCold = await call("/perf/popup", {
+                        target: "fixture:youtube-vod",
+                        runs: opts.runs,
+                        cached: false,
+                    });
+                    const ytWarm = await call("/perf/popup", {
+                        target: "fixture:youtube-vod",
+                        runs: opts.runs,
+                        cached: true,
+                    });
+                    const twCold = await call("/perf/popup", {
+                        target: "fixture:twitch-live",
+                        runs: opts.runs,
+                        cached: false,
+                    });
+                    const dashDaily = await call("/perf/dashboard", {
+                        target: "daily",
+                        runs: opts.runs,
+                        seed: opts.seed ?? "full",
+                    });
+                    const dashSites = await call("/perf/dashboard", {
+                        target: "sites",
+                        runs: opts.runs,
+                    });
+                    const mem = await call("/perf/memory", {});
+
+                    const combined = {
+                        bundle: bundleReport,
+                        popup: {
+                            youtubeVodUncached: ytCold.report as PopupPerfReport,
+                            youtubeVodCached: ytWarm.report as PopupPerfReport,
+                            twitchLiveUncached: twCold.report as PopupPerfReport,
+                        },
+                        dashboard: {
+                            daily: dashDaily.report as DashboardPerfReport,
+                            sites: dashSites.report as DashboardPerfReport,
+                        },
+                        memory: mem.report as MemoryPerfReport,
+                    };
+                    if (opts.json) {
+                        out(JSON.stringify(combined, null, 2));
                     } else {
-                        printBundlePerf(bundleReport);
+                        printBundlePerf(combined.bundle);
                         out("");
-                        printBundleBudgets(budgets);
+                        printPopupPerf(combined.popup.youtubeVodUncached);
+                        out("");
+                        printPopupPerf(combined.popup.youtubeVodCached);
+                        out("");
+                        printPopupPerf(combined.popup.twitchLiveUncached);
+                        out("");
+                        printDashboardPerf(combined.dashboard.daily);
+                        out("");
+                        printDashboardPerf(combined.dashboard.sites);
+                        out("");
+                        printMemoryPerf(combined.memory);
                     }
-                    maybeSaveJson(values.save, payload, values.json);
-                    return budgets.passed ? 0 : 1;
+                    maybeSaveJson(opts.save, combined, opts.json);
+                    const allIssues = [ytCold, ytWarm, twCold, dashDaily, dashSites, mem].flatMap(
+                        (r) => r.newIssues ?? [],
+                    );
+                    exitCode = report({ newIssues: allIssues });
+                    return;
                 }
-                if (!bundleReport.chrome && !bundleReport.firefox) {
-                    out('INCONCLUSIVE: No build found under .output/. Run "bun run build" first.');
-                    return 2;
-                }
-                if (values.json) out(JSON.stringify(bundleReport, null, 2));
-                else printBundlePerf(bundleReport);
-                maybeSaveJson(values.save, bundleReport, values.json);
-                return 0;
-            }
 
-            if (sub === "popup") {
-                const target = hasTarget ? values.target : "fixture:youtube-vod";
-                const data = await call("/perf/popup", {
-                    target,
-                    runs,
-                    cached: values.cached,
-                });
-                const perfReport = data.report as PopupPerfReport;
-                if (values.json) out(JSON.stringify(perfReport, null, 2));
-                else printPopupPerf(perfReport);
-                maybeSaveJson(values.save, perfReport, values.json);
-                return report(data);
-            }
-
-            if (sub === "dashboard") {
-                const target = hasTarget ? values.target : "daily";
-                const data = await call("/perf/dashboard", {
-                    target,
-                    runs,
-                    seed: hasSeed ? values.seed : undefined,
-                });
-                const perfReport = data.report as DashboardPerfReport;
-                if (values.json) out(JSON.stringify(perfReport, null, 2));
-                else printDashboardPerf(perfReport);
-                maybeSaveJson(values.save, perfReport, values.json);
-                return report(data);
-            }
-
-            if (sub === "memory") {
-                const data = await call("/perf/memory", {});
-                const perfReport = data.report as MemoryPerfReport;
-                if (values.json) out(JSON.stringify(perfReport, null, 2));
-                else printMemoryPerf(perfReport);
-                maybeSaveJson(values.save, perfReport, values.json);
-                return report(data);
-            }
-
-            if (sub === "all") {
-                const bundleReport = measureBundle(ROOT);
-                const ytCold = await call("/perf/popup", {
-                    target: "fixture:youtube-vod",
-                    runs,
-                    cached: false,
-                });
-                const ytWarm = await call("/perf/popup", {
-                    target: "fixture:youtube-vod",
-                    runs,
-                    cached: true,
-                });
-                const twCold = await call("/perf/popup", {
-                    target: "fixture:twitch-live",
-                    runs,
-                    cached: false,
-                });
-                const dashDaily = await call("/perf/dashboard", {
-                    target: "daily",
-                    runs,
-                    seed: hasSeed ? values.seed : "full",
-                });
-                const dashSites = await call("/perf/dashboard", {
-                    target: "sites",
-                    runs,
-                });
-                const mem = await call("/perf/memory", {});
-
-                const combined = {
-                    bundle: bundleReport,
-                    popup: {
-                        youtubeVodUncached: ytCold.report as PopupPerfReport,
-                        youtubeVodCached: ytWarm.report as PopupPerfReport,
-                        twitchLiveUncached: twCold.report as PopupPerfReport,
-                    },
-                    dashboard: {
-                        daily: dashDaily.report as DashboardPerfReport,
-                        sites: dashSites.report as DashboardPerfReport,
-                    },
-                    memory: mem.report as MemoryPerfReport,
-                };
-                if (values.json) {
-                    out(JSON.stringify(combined, null, 2));
-                } else {
-                    printBundlePerf(combined.bundle);
-                    out("");
-                    printPopupPerf(combined.popup.youtubeVodUncached);
-                    out("");
-                    printPopupPerf(combined.popup.youtubeVodCached);
-                    out("");
-                    printPopupPerf(combined.popup.twitchLiveUncached);
-                    out("");
-                    printDashboardPerf(combined.dashboard.daily);
-                    out("");
-                    printDashboardPerf(combined.dashboard.sites);
-                    out("");
-                    printMemoryPerf(combined.memory);
-                }
-                maybeSaveJson(values.save, combined, values.json);
-                const allIssues = [ytCold, ytWarm, twCold, dashDaily, dashSites, mem].flatMap(
-                    (r) => r.newIssues ?? [],
+                out(
+                    `Unknown perf subcommand "${sub}". Use: bundle | popup | dashboard | memory | all`,
                 );
-                return report({ newIssues: allIssues });
-            }
+                exitCode = 1;
+            },
+        );
 
-            out(`Unknown perf subcommand "${sub}". Use: bundle | popup | dashboard | memory | all`);
-            return 1;
-        }
-
-        case "state": {
+    program
+        .command("state")
+        .description("Inspect URL, surface, badge, IndexedDB counts, chrome.storage & errors")
+        .option("--json", "Emit JSON state", false)
+        .action(async (opts: { json: boolean }) => {
             const data = await call("/state", {});
-            if (values.json) {
+            if (opts.json) {
                 out(JSON.stringify(data, null, 2));
                 const errs = (data.issues as RuntimeIssue[]) ?? [];
-                return errs.length > 0 || data.page?.hasErrorBoundary ? 1 : 0;
+                exitCode = errs.length > 0 || data.page?.hasErrorBoundary ? 1 : 0;
+                return;
             }
             const errs = (data.issues as RuntimeIssue[]) ?? [];
             out(
@@ -1227,26 +1326,30 @@ async function main(): Promise<number> {
             if (data.storageLocal) out(`Local:   ${JSON.stringify(data.storageLocal)}`);
             out(`Errors:  ${errs.length}`);
             for (const e of errs) out(`  [✗] ${e.source}/${e.level}: ${e.message}`);
-            return errs.length > 0 || data.page?.hasErrorBoundary ? 1 : 0;
-        }
+            exitCode = errs.length > 0 || data.page?.hasErrorBoundary ? 1 : 0;
+        });
 
-        case "screenshot": {
+    program
+        .command("screenshot [path]")
+        .description("Capture 2x PNG screenshot (default: .verify-evidence/<timestamp>.png)")
+        .action(async (outPath: string | undefined) => {
             const stamp = new Date()
                 .toISOString()
                 .replaceAll(":", "-")
                 .replace(/\.\d+Z$/, "Z");
-            const dest = positionals[0]
-                ? resolve(positionals[0])
-                : join(EVIDENCE_DIR, `${stamp}.png`);
+            const dest = outPath ? resolve(outPath) : join(EVIDENCE_DIR, `${stamp}.png`);
             await call("/screenshot", { path: dest });
             out(`Screenshot → ${relative(ROOT, dest)}`);
-            return 0;
-        }
+            exitCode = 0;
+        });
 
-        default:
-            out(`Unknown command "${cmd}".\n\n${HELP}`);
-            return 1;
+    if (process.argv.length <= 2) {
+        program.outputHelp();
+        return 0;
     }
+
+    await program.parseAsync(process.argv);
+    return exitCode;
 }
 
 main()
