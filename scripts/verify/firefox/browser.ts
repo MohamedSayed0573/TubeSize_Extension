@@ -1,11 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { type BrowserContext, firefox, type Page } from "playwright-core";
+import { type BrowserContext, expect, firefox, type Page } from "@playwright/test";
 
 import { DB_NAME, DB_STORE_NAMES } from "../../../src/lib/dbSchema";
-import { getFreePort, type ManagedSessionContext, type RuntimeIssue } from "../browser";
+import {
+    getFreePort,
+    isManagedSessionContext,
+    type ManagedLifecycle,
+    type RuntimeIssue,
+} from "../browser";
 import {
     type FirefoxAddonDescriptor,
     FirefoxRdpClient,
@@ -43,25 +48,6 @@ export function findFirefoxExecutable(): string | null {
     if (process.env.FIREFOX_PATH && existsSync(process.env.FIREFOX_PATH)) {
         return process.env.FIREFOX_PATH;
     }
-    for (const cache of [
-        join(homedir(), ".cache", "ms-playwright"),
-        join(homedir(), "Library", "Caches", "ms-playwright"),
-    ]) {
-        if (!existsSync(cache)) continue;
-        const dirs = readdirSync(cache)
-            .filter((n) => /^firefox-\d+$/.test(n))
-            .toSorted((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
-        for (const d of dirs) {
-            for (const rel of [
-                "firefox/firefox",
-                "firefox/Nightly.app/Contents/MacOS/firefox",
-                "firefox/firefox.exe",
-            ]) {
-                const full = join(cache, d, rel);
-                if (existsSync(full)) return full;
-            }
-        }
-    }
     const playwrightDefault = firefox.executablePath();
     if (playwrightDefault && existsSync(playwrightDefault)) return playwrightDefault;
     return null;
@@ -93,11 +79,12 @@ function attachFirefoxPageListeners(p: Page, baseUrl: string, issues: RuntimeIss
 }
 
 export async function launchFirefoxExtension(
-    ctl: ManagedSessionContext,
+    ctl: ManagedLifecycle,
     extDir: string,
     timeoutMs = 30_000,
 ): Promise<FirefoxExtensionSession> {
-    return await ctl.trackLaunch(launchFirefoxExtensionImpl(extDir, timeoutMs));
+    const promise = launchFirefoxExtensionImpl(extDir, timeoutMs);
+    return isManagedSessionContext(ctl) ? await ctl.trackLaunch(promise) : await promise;
 }
 
 async function launchFirefoxExtensionImpl(
@@ -108,7 +95,7 @@ async function launchFirefoxExtensionImpl(
     const firefoxPath = findFirefoxExecutable();
     if (!firefoxPath) {
         throw new Error(
-            'Firefox not found. Run "bunx playwright-core install firefox" or set FIREFOX_PATH.',
+            'Firefox not found. Run "bunx playwright install firefox" or set FIREFOX_PATH.',
         );
     }
 
@@ -229,15 +216,20 @@ async function launchFirefoxExtensionImpl(
             urlSubstring: string,
             waitMs = 10_000,
         ): Promise<FirefoxTargetDescriptor> => {
-            const deadline = Date.now() + waitMs;
-            while (Date.now() < deadline) {
-                const found = findTarget(urlSubstring);
-                if (found) return found;
-                await Bun.sleep(100);
-            }
-            throw new Error(
-                `Timed out waiting for Firefox extension target matching "${urlSubstring}" (saw: ${JSON.stringify(targets.map((t) => t.url))})`,
-            );
+            let found: FirefoxTargetDescriptor | undefined;
+            await expect
+                .poll(
+                    () => {
+                        found = findTarget(urlSubstring);
+                        return found;
+                    },
+                    {
+                        timeout: waitMs,
+                        message: `Timed out waiting for Firefox extension target matching "${urlSubstring}"`,
+                    },
+                )
+                .toBeDefined();
+            return found!;
         };
 
         const bgTarget = await waitForTarget("_generated_background_page.html", timeoutMs);

@@ -979,13 +979,31 @@
             }
         },
         {
-            "files": ["scripts/**/*.{ts,tsx}", "wxt.config.ts"],
+            "files": ["scripts/**/*.{ts,tsx}", "wxt.config.ts", "playwright.config.ts"],
             "env": {
                 "node": true
             },
             "rules": {
                 "typescript/no-unsafe-type-assertion": "off",
-                "no-await-in-loop": "off"
+                "no-await-in-loop": "off",
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "playwright-core",
+                                "message": "Import from @playwright/test instead of playwright-core."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["scripts/verify/e2e/**/*.ts"],
+            "rules": {
+                "no-empty-pattern": "off",
+                "react/rules-of-hooks": "off"
             }
         },
         {

@@ -5,7 +5,7 @@ description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtim
 
 # Verify TubeSize
 
-TubeSize is a WXT + React + Dexie Manifest V3 browser extension targeting Chromium (`playwright-core` `--load-extension` + CDP popup attachment) and Firefox (`bun run build:firefox` + Playwright Firefox with RDP `installTemporaryAddon`).
+TubeSize is a WXT + React + Dexie Manifest V3 browser extension targeting Chromium (`@playwright/test` `--load-extension` + CDP popup attachment) and Firefox (`bun run build:firefox` + Playwright Firefox with RDP `installTemporaryAddon`).
 
 A green `tsc` / `bun test` / `wxt build` proves code compiles — it does **not** prove the built extension loads, injects content scripts, counts network bytes, displays the badge/toaster/quality menu, opens the toolbar popup against an active tab, or persists state at runtime. Use this skill and the feature map in [features/README.md](./features/README.md) to prove user-facing behavior before claiming work is done.
 
@@ -25,8 +25,8 @@ bun run verify start [--target daily|popup|settings|fixture:*|...] [--seed full|
 
 What `start` does:
 
-- Discovers Chromium via `CHROME_PATH`, newest `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`, or system `google-chrome` / `chromium`.
-- Launches `chromium.launchPersistentContext` in `--headless=new` with an ephemeral profile (`ts-verify-*` under a short safe `TMPDIR`), `--remote-debugging-port` on an ephemeral port (for real toolbar popup attachment via `chrome.action.openPopup()`), `acceptDownloads: true`, and `--disable-extensions-except=.output/chrome-mv3 --load-extension=.output/chrome-mv3`.
+- Discovers Chromium via `CHROME_PATH`, Playwright's built-in `chromium.executablePath()`, or system `google-chrome` / `chromium`.
+- Launches `chromium.launchPersistentContext` (`channel: "chromium"`, `headless: true` for Playwright Chromium, or `--headless=new` for custom `CHROME_PATH`) with an ephemeral profile (`ts-verify-*` under a short safe `TMPDIR`), `--remote-debugging-port` on an ephemeral port (for real toolbar popup attachment via `chrome.action.openPopup()`), `acceptDownloads: true`, and `--disable-extensions-except=.output/chrome-mv3 --load-extension=.output/chrome-mv3`.
 - **Readiness criteria:** waits for the MV3 background service worker (`chrome-extension://<extId>/background.js`) to come online, seeds IndexedDB via the service worker (`full` = 14 deterministic days + 6 video metadata records, or `empty`), sets `chrome.storage.sync.language` (and optional `lastSeenVersion` when `--prev-version` is passed), opens the initial target, and waits until content renders with no `[data-slot="skeleton"]` or `.animate-spin` elements and `document.fonts.ready` settles.
 - **Network-boundary fixtures (`fixture:*`):** `fixture:usage-site` and `fixture:realtime-call` are served locally by `scripts/verify/server.ts` over real HTTP and WebSocket (`/__fixture__/*`); platform targets (`fixture:youtube-*`, `fixture:twitch-*`, `fixture:kick-*`, `fixture:google-drive`) install Playwright `context.route(...)` handlers so 100% of TubeSize's real built MV3 content scripts, background service worker parsers, IndexedDB writers, badge updater, quality menu injector, toaster, and popup execute offline without bot checks or external network flakiness. Routes are removed again on the next live (`http`/`https`) `goto`, so a later live-site check never receives fixture HTML.
 - **Isolation:** Uses an ephemeral profile and ephemeral localhost ports (`127.0.0.1:0`), never touching the user's personal browser. One active session runs at a time; calling `start` again cleanly stops any prior session first.
@@ -158,12 +158,13 @@ bun run verify stop
 
 ## Helpers
 
+- [playwright.config.ts](../../../playwright.config.ts) — Playwright Test configuration (`chromium` and `firefox` projects, built-in `webServer` running `scripts/verify/fixtureServer.ts`, failure screenshots/traces).
 - [scripts/verify/index.ts](../../../scripts/verify/index.ts) — CLI entrypoint (`bun run verify --help`), with subcommand modules under `scripts/verify/cli/`.
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
-- [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`), Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`), and automated Firefox MV3 smoke suite (`smoke.ts`, `bun run verify doctor --browser firefox`, `bun run verify smoke --browser firefox`).
-- [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures.
+- [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`) and Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`).
+- [scripts/verify/e2e/](../../../scripts/verify/e2e/) — Playwright Test smoke suites (`chromium.pw.ts` with 8 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox]` or `bunx playwright test`.
+- [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
-- [scripts/verify/smoke.ts](../../../scripts/verify/smoke.ts) — Automated single-session end-to-end smoke suite (`bun run verify smoke`) covering usage tracking, realtime call (`WebSocket`/`WebRTC`/module `blob:` `Worker`), YouTube toaster/quality menu/popup, Twitch & Kick live popups, embedded/generic video detection, Settings + Arabic RTL persistence, and Dashboard export/clear/import.
 - [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded Twitch on `multitwitch.tv`, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).
