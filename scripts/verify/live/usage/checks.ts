@@ -139,19 +139,26 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
 
         const waitForNextUsageFlush = async (prevTotal: number): Promise<number> => {
             let current = prevTotal;
+            let readErr: unknown;
             try {
                 await expect
                     .poll(
                         async () => {
-                            const db = await inspectDb(ctx.serviceWorker);
-                            current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
-                            return current;
+                            try {
+                                const db = await inspectDb(ctx.serviceWorker);
+                                readErr = undefined;
+                                current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
+                                return current;
+                            } catch (err) {
+                                readErr = err;
+                                throw err;
+                            }
                         },
                         { timeout: FLUSH_SYNC_TIMEOUT_MS, intervals: [100] },
                     )
                     .toBeGreaterThan(prevTotal);
             } catch {
-                // Return latest observed total if no further flush landed within the sync window.
+                if (readErr) throw readErr;
             }
             return current;
         };

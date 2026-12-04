@@ -68,7 +68,15 @@ export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
                     throw new Error("CDP port was not assigned for Chromium smoke session.");
                 }
                 await installPlatformRoutes(session.context);
+                expect(
+                    session.issues,
+                    "Unexpected Chromium extension startup runtime issue(s)",
+                ).toEqual([]);
                 await use(session);
+                expect(
+                    session.issues,
+                    "Unexpected trailing Chromium extension runtime issue(s)",
+                ).toEqual([]);
             } finally {
                 await session.close();
             }
@@ -174,9 +182,8 @@ export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
 
     verifyNoRuntimeIssues: [
         async ({ extensionSession }, use) => {
-            const issueStart = extensionSession.issues.length;
             await use();
-            const stepIssues = extensionSession.issues.slice(issueStart);
+            const stepIssues = extensionSession.issues.splice(0);
             expect(stepIssues, "Unexpected extension runtime issue(s)").toEqual([]);
         },
         { auto: true },

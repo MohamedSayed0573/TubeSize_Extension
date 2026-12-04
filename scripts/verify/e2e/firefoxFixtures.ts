@@ -43,7 +43,15 @@ export const test = base.extend<FirefoxTestFixtures, FirefoxWorkerFixtures>({
             const session = await launchFirefoxExtension(workerInfo, extDir, timeoutMs);
             try {
                 await installPlatformRoutes(session.context);
+                expect(
+                    session.issues,
+                    "Unexpected Firefox extension startup runtime issue(s)",
+                ).toEqual([]);
                 await use(session);
+                expect(
+                    session.issues,
+                    "Unexpected trailing Firefox extension runtime issue(s)",
+                ).toEqual([]);
             } finally {
                 await session.close();
             }
@@ -61,9 +69,8 @@ export const test = base.extend<FirefoxTestFixtures, FirefoxWorkerFixtures>({
 
     verifyNoRuntimeIssues: [
         async ({ firefoxSession }, use) => {
-            const issueStart = firefoxSession.issues.length;
             await use();
-            const stepIssues = firefoxSession.issues.slice(issueStart);
+            const stepIssues = firefoxSession.issues.splice(0);
             expect(stepIssues, "Unexpected Firefox extension runtime issue(s)").toEqual([]);
         },
         { auto: true },
