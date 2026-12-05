@@ -16,22 +16,16 @@ import {
 
 import {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
-    DOWNLOAD_DEDUP_HOLD_MS,
-    type DownloadDedup,
-    createDownloadDedup,
-    isAttachmentNavigation,
-} from "./downloadDedup";
-import {
     DOWNLOAD_POLL_INTERVAL_MS,
     type DownloadApi,
     type DownloadTracker,
     createDownloadTracker,
+    isAttachmentNavigation,
 } from "./downloadTracker";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from "./ingestion";
 
 export {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
-    DOWNLOAD_DEDUP_HOLD_MS,
     DOWNLOAD_POLL_INTERVAL_MS,
     USAGE_FLUSH_INTERVAL_MS,
     isExtensionUrl,
@@ -67,8 +61,6 @@ export interface UsageTrackerDeps {
 
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
-    readonly activeDownloadCount: number;
-    readonly isDownloadPolling: boolean;
     start(): () => void;
     recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
     flush(): Promise<void>;
@@ -159,11 +151,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         }
     }
 
-    async function trackRequest(
-        details: CompletedRequestDetails,
-        downloadDedup: DownloadDedup,
-        isTornDown: () => boolean,
-    ) {
+    async function trackRequest(details: CompletedRequestDetails) {
         try {
             if (!isCountableRequest(details)) return;
             const bytes = getContentLength(details);
@@ -173,10 +161,9 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                 resolveRequestTabUrl(details),
                 resolveRequestFrameUrl(details),
             ]);
-            if (isTornDown()) return;
             if (!tabUrl) return;
 
-            if (downloadDedup.interceptWebRequest(details, tabUrl, bytes, frameUrl)) return;
+            if (activeDownloadTracker?.isDownloadRequest(details)) return;
 
             ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
         } catch (err) {
@@ -184,17 +171,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         }
     }
 
+    const onRequestCompleted = (details: CompletedRequestDetails) => {
+        void trackRequest(details);
+    };
+
     function start(): () => void {
         if (stopTracking) return stopTracking;
-
-        let tornDown = false;
-        const downloadDedup = createDownloadDedup((tabUrl, bytes, frameUrl) => {
-            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
-        });
-
-        const onRequestCompleted = (details: CompletedRequestDetails) => {
-            void trackRequest(details, downloadDedup, () => tornDown);
-        };
 
         const onTabRemoved = () => {
             if (!ingestion.hasPendingUsage) return;
@@ -224,12 +206,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                     initialGranted: Boolean(getDownloadsApi()),
                     mount: () => {
                         const api = getDownloadsApi();
-                        if (!api) {
-                            downloadDedup.setActive(false);
-                            return undefined;
-                        }
-                        downloadDedup.setActive(true);
-                        const tracker = createDownloadTracker(downloadDedup, {
+                        if (!api) return undefined;
+                        const tracker = createDownloadTracker({
                             downloads: api,
                             loadCheckpoints: deps.loadCheckpoints,
                             commitBatch: (batch, shouldRefreshBadge) =>
@@ -241,11 +219,9 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                             if (activeDownloadTracker === tracker) {
                                 activeDownloadTracker = undefined;
                             }
-                            downloadDedup.setActive(false);
                         };
                     },
                     onPermissionAbsent: () => {
-                        downloadDedup.setActive(false);
                         void clearCheckpoints().catch((err: unknown) => {
                             console.error("Failed to clear download checkpoints:", err);
                         });
@@ -256,13 +232,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         }
 
         stopTracking = () => {
-            if (tornDown) return;
-            tornDown = true;
             stopTracking = undefined;
             chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
-            downloadDedup.dispose();
             permissionGate?.dispose();
             permissionGate = undefined;
             activeDownloadTracker = undefined;
@@ -274,12 +247,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     return {
         get hasPendingUsage() {
             return ingestion.hasPendingUsage;
-        },
-        get activeDownloadCount() {
-            return activeDownloadTracker?.activeCount ?? 0;
-        },
-        get isDownloadPolling() {
-            return activeDownloadTracker?.isPolling ?? false;
         },
         start,
         recordTabUsage(tabUrl, bytes, frameUrl) {
