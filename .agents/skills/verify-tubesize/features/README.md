@@ -41,7 +41,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Features
 
-- [All-sites usage tracking & watch history](./usage-tracking.md) covers `webRequest` `Content-Length` accounting, page-world `fetch`, `XMLHttpRequest`, `WebSocket`, `RTCPeerConnection`, and classic or module `blob:` `Worker` observers, `chrome.downloads` file download tracking with `DownloadDedup`, deduplication & exclusions, watch-history attribution with lazy metadata, and site-key normalization.
+- [All-sites usage tracking & watch history](./usage-tracking.md) covers `webRequest` `Content-Length` accounting, page-world `fetch`, `XMLHttpRequest`, `WebSocket`, `RTCPeerConnection`, and classic or module `blob:` `Worker` observers, `chrome.downloads` file download tracking, deduplication & exclusions, watch-history attribution with lazy metadata, and site-key normalization.
 - [Toolbar usage badge](./toolbar-badge.md) covers clearing the badge at `0 B`, live compact SI updates (`B`/`K`/`M`/`G`) from tab traffic and browser downloads, startup/install/midnight rollover via `chrome.alarms`, and badge color consistency.
 - [Usage warning toaster](./usage-warning-toaster.md) covers bitrate threshold alerts on YouTube/Twitch/Kick VODs and live streams, resolution-change re-evaluation, `OK` vs daily suppression, Settings opt-out, and RTL layout.
 - [YouTube quality menu injection](./youtube-quality-menu.md) covers injected `.ytp-quality-menu` size badges for VOD and live streams, skipping `Auto`/Premium entries, dynamic panel opens, and SPA navigation cleanup.
