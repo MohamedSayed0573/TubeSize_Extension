@@ -13,16 +13,18 @@ import { isExtensionUrl } from "./ingestion";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
 export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
-const MAX_HYDRATE_RETRIES = 3;
 const MAX_RECENT_FINISHED = 256;
 const CONTENT_DISPOSITION_HEADER = "content-disposition";
 const ATTACHMENT_DISPOSITION_RE = /^\s*attachment(?:\s*;|\s*$)/i;
 
 type WebRequestCandidate = Pick<chrome.webRequest.OnCompletedDetails, "url" | "type">;
 
-interface ActiveDownloadEntry {
+interface TrackedDownload {
+    checkpoint?: DownloadCheckpoint;
+    polling: boolean;
+    pendingCreate: boolean;
     urls: Set<string>;
-    matched: boolean;
+    matchedWebRequest: boolean;
 }
 
 export interface DownloadApi {
@@ -111,18 +113,35 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
 
-    const checkpoints = new Map<number, DownloadCheckpoint>();
-    const pollingIds = new Set<number>();
-    const createdIds = new Set<number>();
-    const activeDownloads = new Map<number, ActiveDownloadEntry>();
+    const tracked = new Map<number, TrackedDownload>();
     const recentlyFinished = new Map<string, number>();
 
     let pollTimerId: ReturnType<typeof setInterval> | undefined;
-    let hydrateRetryTimerId: ReturnType<typeof setTimeout> | undefined;
-    let hydrateRetries = 0;
     let pollQueued = false;
     let isDisposed = false;
     let operationQueue: Promise<void> = Promise.resolve();
+
+    function getOrCreateTracked(id: number): TrackedDownload {
+        let entry = tracked.get(id);
+        if (!entry) {
+            entry = {
+                polling: false,
+                pendingCreate: false,
+                urls: new Set<string>(),
+                matchedWebRequest: false,
+            };
+            tracked.set(id, entry);
+        }
+        return entry;
+    }
+
+    function pruneTracked(id: number) {
+        const entry = tracked.get(id);
+        if (!entry) return;
+        if (!entry.checkpoint && !entry.polling && !entry.pendingCreate && entry.urls.size === 0) {
+            tracked.delete(id);
+        }
+    }
 
     function pruneFinished(currentTime: number) {
         for (const [url, expiresAt] of recentlyFinished) {
@@ -130,26 +149,28 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         }
     }
 
-    function trackDedupUrls(downloadId: number, urls: ReadonlyArray<string | undefined>) {
+    function addTrackedUrls(id: number, urls: ReadonlyArray<string | undefined>) {
         if (isDisposed) return;
         const cleanUrls = collectUrls(urls);
         if (cleanUrls.length === 0) return;
 
-        let entry = activeDownloads.get(downloadId);
-        if (!entry) {
-            entry = { urls: new Set<string>(), matched: false };
-            activeDownloads.set(downloadId, entry);
-        }
+        const entry = getOrCreateTracked(id);
         for (const url of cleanUrls) entry.urls.add(url);
     }
 
-    function finishDedupUrls(downloadId: number, urls: ReadonlyArray<string | undefined> = []) {
-        const active = activeDownloads.get(downloadId);
-        activeDownloads.delete(downloadId);
-        if (isDisposed) return;
+    function markFinishedUrls(id: number, urls: ReadonlyArray<string | undefined> = []) {
+        const entry = tracked.get(id);
+        const existingUrls = entry ? [...entry.urls] : [];
+        const alreadyMatched = entry?.matchedWebRequest ?? false;
+        if (entry) {
+            entry.urls.clear();
+            entry.matchedWebRequest = false;
+            pruneTracked(id);
+        }
+        if (isDisposed || alreadyMatched) return;
 
-        const allUrls = collectUrls([...(active?.urls ?? []), ...urls]);
-        if (allUrls.length === 0 || active?.matched) return;
+        const allUrls = collectUrls([...existingUrls, ...urls]);
+        if (allUrls.length === 0) return;
 
         const currentTime = Date.now();
         pruneFinished(currentTime);
@@ -168,9 +189,9 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     function isDownloadRequest(details: WebRequestCandidate): boolean {
         if (isDisposed || !isCandidateType(details.type)) return false;
 
-        for (const entry of activeDownloads.values()) {
+        for (const entry of tracked.values()) {
             if (entry.urls.has(details.url)) {
-                entry.matched = true;
+                entry.matchedWebRequest = true;
                 return true;
             }
         }
@@ -198,8 +219,16 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         pollTimerId = undefined;
     }
 
+    function getActivePollIds(): number[] {
+        const ids: number[] = [];
+        for (const [id, entry] of tracked) {
+            if (entry.polling || entry.pendingCreate) ids.push(id);
+        }
+        return ids;
+    }
+
     function syncPolling() {
-        if (isDisposed || (pollingIds.size === 0 && createdIds.size === 0)) {
+        if (isDisposed || getActivePollIds().length === 0) {
             stopPolling();
             return;
         }
@@ -209,8 +238,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             pollQueued = true;
             enqueue(async () => {
                 try {
-                    const tracked = new Set([...pollingIds, ...createdIds]);
-                    await syncActiveAndTracked(Array.from(tracked));
+                    await syncActiveAndTracked(getActivePollIds());
                 } finally {
                     pollQueued = false;
                 }
@@ -221,7 +249,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     function getMatchingCheckpoint(
         item: Pick<chrome.downloads.DownloadItem, "id" | "startTime">,
     ): DownloadCheckpoint | undefined {
-        const stored = checkpoints.get(item.id);
+        const stored = tracked.get(item.id)?.checkpoint;
         if (!stored) return undefined;
         if (stored.startTime && item.startTime && stored.startTime !== item.startTime) {
             return undefined;
@@ -252,32 +280,24 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         baselineIfNew: "zero" | "received",
     ) {
         const batch: DownloadCommitBatch = { usage: {}, upserts: [], deletes: [] };
-        const nextCheckpoints = new Map<number, DownloadCheckpoint>();
-        const deletedCheckpoints = new Set<number>();
         const postCommit: Array<() => void> = [];
 
         for (const item of items) {
             const origin = resolveDownloadOrigin(item);
+            const current = tracked.get(item.id);
             const existing = getMatchingCheckpoint(item);
             const urls = collectUrls([item.finalUrl, item.url]);
 
             if (!origin) {
-                if (checkpoints.has(item.id)) {
-                    batch.deletes.push(item.id);
-                    deletedCheckpoints.add(item.id);
-                }
-                postCommit.push(() => {
-                    pollingIds.delete(item.id);
-                    createdIds.delete(item.id);
-                    activeDownloads.delete(item.id);
-                });
+                if (current?.checkpoint) batch.deletes.push(item.id);
+                postCommit.push(() => tracked.delete(item.id));
                 continue;
             }
 
             const received = sanitizeBytes(item.bytesReceived);
             const prior = existing
                 ? existing.bytesReceived
-                : baselineIfNew === "zero" || createdIds.has(item.id)
+                : baselineIfNew === "zero" || current?.pendingCreate
                   ? 0
                   : received;
             const delta = computeDelta(received, prior);
@@ -289,6 +309,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             const shouldKeepCheckpoint =
                 item.state === "in_progress" || (item.state === "interrupted" && item.canResume);
 
+            let nextCheckpoint: DownloadCheckpoint | undefined;
             if (shouldKeepCheckpoint) {
                 const checkpoint: DownloadCheckpoint = {
                     id: item.id,
@@ -301,63 +322,52 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
                     existing.startTime !== checkpoint.startTime
                 ) {
                     batch.upserts.push(checkpoint);
-                    nextCheckpoints.set(item.id, checkpoint);
                 }
-            } else if (checkpoints.has(item.id)) {
+                nextCheckpoint = checkpoint;
+            } else if (current?.checkpoint) {
                 batch.deletes.push(item.id);
-                deletedCheckpoints.add(item.id);
             }
 
             postCommit.push(() => {
-                createdIds.delete(item.id);
+                const entry = getOrCreateTracked(item.id);
+                entry.checkpoint = nextCheckpoint;
+                entry.pendingCreate = false;
+                entry.polling = shouldPoll;
                 if (shouldPoll) {
-                    pollingIds.add(item.id);
-                    trackDedupUrls(item.id, urls);
+                    addTrackedUrls(item.id, urls);
+                } else if (item.state === "complete" || item.state === "interrupted") {
+                    markFinishedUrls(item.id, urls);
                 } else {
-                    pollingIds.delete(item.id);
-                    if (item.state === "complete" || item.state === "interrupted") {
-                        finishDedupUrls(item.id, urls);
-                    } else {
-                        activeDownloads.delete(item.id);
-                    }
+                    entry.urls.clear();
+                    entry.matchedWebRequest = false;
+                    pruneTracked(item.id);
                 }
             });
         }
 
         for (const id of removedIds) {
-            if (checkpoints.has(id)) {
-                batch.deletes.push(id);
-                deletedCheckpoints.add(id);
-            }
-            postCommit.push(() => {
-                pollingIds.delete(id);
-                createdIds.delete(id);
-                activeDownloads.delete(id);
-            });
+            if (tracked.get(id)?.checkpoint) batch.deletes.push(id);
+            postCommit.push(() => tracked.delete(id));
         }
 
         if (isDisposed || !(await commitBatch(batch))) {
             syncPolling();
-            return false;
+            return;
         }
 
-        if (isDisposed) return false;
+        if (isDisposed) return;
 
-        for (const [id, checkpoint] of nextCheckpoints) checkpoints.set(id, checkpoint);
-        for (const id of deletedCheckpoints) checkpoints.delete(id);
         for (const apply of postCommit) apply();
         syncPolling();
-        return true;
     }
 
-    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>): Promise<boolean> {
+    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>) {
         const inProgress = await safeSearch({ state: "in_progress" });
-        if (!inProgress) return false;
+        if (!inProgress) return;
 
         const itemsToReconcile: chrome.downloads.DownloadItem[] = [];
         const removedIds: number[] = [];
         const seenInProgress = new Set<number>();
-        let allSearchesSucceeded = true;
 
         for (const item of inProgress) {
             seenInProgress.add(item.id);
@@ -370,13 +380,10 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         );
 
         for (const { id, found } of searchResults) {
-            if (!found) {
-                allSearchesSucceeded = false;
-                continue;
-            }
+            if (!found) continue;
 
             const [item] = found;
-            const checkpoint = checkpoints.get(id);
+            const checkpoint = tracked.get(id)?.checkpoint;
             if (
                 !item ||
                 (checkpoint?.startTime && item.startTime && checkpoint.startTime !== item.startTime)
@@ -388,24 +395,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             itemsToReconcile.push(item);
         }
 
-        const committed = await reconcile(itemsToReconcile, removedIds, "received");
-        return allSearchesSucceeded && committed;
-    }
-
-    function scheduleHydrateRetry() {
-        if (
-            isDisposed ||
-            hydrateRetryTimerId !== undefined ||
-            hydrateRetries >= MAX_HYDRATE_RETRIES
-        ) {
-            return;
-        }
-        hydrateRetries += 1;
-        hydrateRetryTimerId = setTimeout(() => {
-            hydrateRetryTimerId = undefined;
-            if (isDisposed) return;
-            enqueue(hydrate);
-        }, DOWNLOAD_POLL_INTERVAL_MS);
+        await reconcile(itemsToReconcile, removedIds, "received");
     }
 
     async function hydrate() {
@@ -414,16 +404,13 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             stored = await loadCheckpoints();
         } catch (err) {
             console.error("Failed to load download checkpoints:", err);
-            scheduleHydrateRetry();
             return;
         }
         for (const checkpoint of stored) {
-            if (!checkpoints.has(checkpoint.id)) {
-                checkpoints.set(checkpoint.id, checkpoint);
-            }
+            const entry = getOrCreateTracked(checkpoint.id);
+            entry.checkpoint ??= checkpoint;
         }
-        const synced = await syncActiveAndTracked(Array.from(checkpoints.keys()));
-        if (!synced) scheduleHydrateRetry();
+        await syncActiveAndTracked(Array.from(tracked.keys()));
     }
 
     async function handleChanged(delta: chrome.downloads.DownloadDelta) {
@@ -432,16 +419,13 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
         const [item] = found;
         if (!item) {
-            if (checkpoints.has(delta.id) || pollingIds.has(delta.id) || createdIds.has(delta.id)) {
-                await reconcile([], [delta.id], "received");
-            }
+            if (tracked.has(delta.id)) await reconcile([], [delta.id], "received");
             return;
         }
 
+        const entry = tracked.get(item.id);
         const isTracked =
-            pollingIds.has(item.id) ||
-            getMatchingCheckpoint(item) !== undefined ||
-            createdIds.has(item.id);
+            entry?.polling || entry?.pendingCreate || getMatchingCheckpoint(item) !== undefined;
         const isActivating =
             delta.state?.current === "in_progress" || delta.paused?.current === false;
         if (!isTracked && !isActivating) return;
@@ -451,10 +435,11 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
     const onCreated = (item: chrome.downloads.DownloadItem) => {
         if (isDisposed || !resolveDownloadOrigin(item)) return;
-        trackDedupUrls(item.id, collectUrls([item.finalUrl, item.url]));
-        createdIds.add(item.id);
+        const entry = getOrCreateTracked(item.id);
+        entry.pendingCreate = true;
+        addTrackedUrls(item.id, [item.finalUrl, item.url]);
         enqueue(async () => {
-            if (!createdIds.has(item.id)) return;
+            if (!tracked.get(item.id)?.pendingCreate) return;
             const found = await safeSearch({ id: item.id });
             const current = found?.[0] ?? item;
             await reconcile([current], [], "zero");
@@ -464,11 +449,8 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     const onChanged = (delta: chrome.downloads.DownloadDelta) => {
         if (isDisposed) return;
         const updatedUrls = collectUrls([delta.finalUrl?.current, delta.url?.current]);
-        if (
-            updatedUrls.length > 0 &&
-            (pollingIds.has(delta.id) || checkpoints.has(delta.id) || createdIds.has(delta.id))
-        ) {
-            trackDedupUrls(delta.id, updatedUrls);
+        if (updatedUrls.length > 0 && tracked.has(delta.id)) {
+            addTrackedUrls(delta.id, updatedUrls);
         }
 
         const nextState = delta.state?.current;
@@ -487,13 +469,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     const onErased = (downloadId: number) => {
         if (isDisposed) return;
         enqueue(async () => {
-            if (
-                !checkpoints.has(downloadId) &&
-                !pollingIds.has(downloadId) &&
-                !createdIds.has(downloadId)
-            ) {
-                return;
-            }
+            if (!tracked.has(downloadId)) return;
             await reconcile([], [downloadId], "received");
         });
     };
@@ -505,7 +481,11 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
     return {
         get activeCount() {
-            return pollingIds.size;
+            let count = 0;
+            for (const entry of tracked.values()) {
+                if (entry.polling) count += 1;
+            }
+            return count;
         },
         get isPolling() {
             return pollTimerId !== undefined;
@@ -518,11 +498,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             if (isDisposed) return;
             isDisposed = true;
             stopPolling();
-            if (hydrateRetryTimerId !== undefined) {
-                clearTimeout(hydrateRetryTimerId);
-                hydrateRetryTimerId = undefined;
-            }
-            activeDownloads.clear();
+            tracked.clear();
             recentlyFinished.clear();
             downloads.onCreated.removeListener(onCreated);
             downloads.onChanged.removeListener(onChanged);

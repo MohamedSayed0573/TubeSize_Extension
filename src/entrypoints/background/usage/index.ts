@@ -173,12 +173,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         }
     }
 
+    const onRequestCompleted = (details: CompletedRequestDetails) => {
+        void trackRequest(details);
+    };
+
     function start(): () => void {
         if (stopTracking) return stopTracking;
-
-        const onRequestCompleted = (details: CompletedRequestDetails) => {
-            void trackRequest(details);
-        };
 
         const onTabRemoved = () => {
             if (!ingestion.hasPendingUsage) return;

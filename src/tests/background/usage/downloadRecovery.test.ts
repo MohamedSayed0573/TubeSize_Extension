@@ -198,68 +198,6 @@ describe("download recovery, retries, and disposal", () => {
         expect(await getDownloadCheckpoints()).toEqual([]);
     });
 
-    test("retries startup hydration after transient loadCheckpoints or downloads.search failure without overwriting newer checkpoints", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
-        const controller = new FakeDownloadsController();
-        controller.items.set(
-            16,
-            makeDownloadItem({
-                id: 16,
-                url: "https://files.example.com/startup-retry.bin",
-                finalUrl: "https://files.example.com/startup-retry.bin",
-                bytesReceived: 80_000,
-                state: "in_progress",
-            }),
-        );
-
-        await commitDownloadProgress({
-            usage: { [origin("https://files.example.com")]: 30_000 },
-            upserts: [{ id: 16, startTime: DEFAULT_TIME_ISO, bytesReceived: 30_000 }],
-            deletes: [],
-        });
-
-        let failLoadOnce = true;
-        let failSearchOnce = true;
-        const originalSearch = controller.api.search;
-        controller.api.search = async (query) => {
-            if (failSearchOnce && query.state === "in_progress") {
-                failSearchOnce = false;
-                throw new Error("transient search failure");
-            }
-            return originalSearch(query);
-        };
-
-        const { tracker } = startDownloadTracker(cleanups, {
-            controller,
-            deps: {
-                loadCheckpoints: async () => {
-                    if (failLoadOnce) {
-                        failLoadOnce = false;
-                        throw new Error("transient load failure");
-                    }
-                    return getDownloadCheckpoints();
-                },
-            },
-        });
-        await tracker.whenDownloadsIdle();
-        expect(tracker.isDownloadPolling).toBe(false);
-
-        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenDownloadsIdle();
-        await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenDownloadsIdle();
-
-        expect(tracker.isDownloadPolling).toBe(true);
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://files.example.com")]: 80_000,
-        });
-        expect(await getDownloadCheckpoints()).toEqual([
-            { id: 16, startTime: DEFAULT_TIME_ISO, bytesReceived: 80_000 },
-        ]);
-    });
-
     test("disposing mid-search skips stale commits and revoking optional permission clears checkpoints so disabled-period bytes are excluded", async () => {
         const controller = new FakeDownloadsController();
         const permissions = new FakePermissionsController(true);
