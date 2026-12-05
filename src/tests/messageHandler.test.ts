@@ -604,7 +604,6 @@ describe("attachMessageHandler RPC seam", () => {
 
         const policyState = {
             trackingEnabled: true,
-            excludeLocalAddresses: false,
             excludedSites: [parseExcludedSite("excluded.example")!],
         };
         const ingestion = createUsageIngestion({

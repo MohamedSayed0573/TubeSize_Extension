@@ -38,12 +38,8 @@ export function TrackingStatusBar({ tabUrl }: Props) {
     } else if (decision.status === "excluded") {
         containerClasses = "border-white/12 bg-white/6 text-zinc-300";
         dotClasses = "bg-zinc-400";
-        if (decision.reason === "local_address") {
-            statusText = t("popup_tracking_localExcluded");
-        } else {
-            statusText = t("popup_tracking_siteExcluded");
-            statusTitle = t("popup_tracking_excludedRuleTitle", [decision.rule]);
-        }
+        statusText = t("popup_tracking_siteExcluded");
+        statusTitle = t("popup_tracking_excludedRuleTitle", [decision.rule]);
     }
 
     return (
@@ -79,7 +75,7 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                     </button>
                 )}
 
-                {decision.status === "excluded" && decision.reason === "excluded_site" && (
+                {decision.status === "excluded" && (
                     <button
                         type="button"
                         disabled={isPending}

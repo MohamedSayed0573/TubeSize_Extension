@@ -6,7 +6,6 @@ import {
     DEFAULT_TRACKING_POLICY,
     evaluateTrackingPolicy,
     getSuggestedExclusionRule,
-    isLocalAddress,
     matchesExcludedSite,
     parseExcludedSite,
     sanitizeExcludedSites,
@@ -29,7 +28,6 @@ function makeSettings(overrides: Partial<SettingsMap> = {}): SettingsMap {
         advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
         hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
         trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-        excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
         excludedSites: [],
         ...overrides,
     };
@@ -134,68 +132,6 @@ describe("sanitizeExcludedSites", () => {
     });
 });
 
-describe("isLocalAddress", () => {
-    test("identifies localhost, .local, private/local IPv4 ranges, and local/mapped IPv6 addresses", () => {
-        const localHosts = [
-            "localhost",
-            "LOCALHOST.",
-            "app.localhost",
-            "printer.local",
-            "127.0.0.1",
-            "127.255.255.254",
-            "10.0.0.1",
-            "10.255.255.255",
-            "172.16.0.1",
-            "172.31.255.254",
-            "192.168.0.1",
-            "192.168.1.50",
-            "169.254.1.1",
-            "100.64.0.1",
-            "100.127.255.254",
-            "0.0.0.0",
-            "0.1.2.3",
-            "::1",
-            "[::1]",
-            "::",
-            "fc00::1",
-            "fd12:3456:789a::1",
-            "fe80::1",
-            "febf::abcd",
-            "::ffff:192.168.1.1",
-            "::ffff:c0a8:101",
-            "::ffff:127.0.0.1",
-            "::ffff:7f00:1",
-        ];
-
-        for (const host of localHosts) {
-            expect(isLocalAddress(host), `expected local: ${host}`).toBe(true);
-        }
-
-        const publicHosts = [
-            "",
-            "example.com",
-            "localhost.example.com",
-            "mylocal",
-            "8.8.8.8",
-            "1.1.1.1",
-            "172.15.255.255",
-            "172.32.0.0",
-            "100.63.255.255",
-            "100.128.0.0",
-            "192.169.1.1",
-            "2001:db8::1",
-            "2606:4700:4700::1111",
-            "fec0::1",
-            "::ffff:8.8.8.8",
-            "::ffff:808:808",
-        ];
-
-        for (const host of publicHosts) {
-            expect(isLocalAddress(host), `expected public: ${host}`).toBe(false);
-        }
-    });
-});
-
 describe("matchesExcludedSite", () => {
     test("matches domains, subdomains, IPv4 literals, IPv4 CIDRs including /0, and IPv6 literals", () => {
         expect(matchesExcludedSite("example.com", rule("example.com"))).toBe(true);
@@ -219,10 +155,9 @@ describe("matchesExcludedSite", () => {
 });
 
 describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
-    test("evaluates pause, local addresses, ordered site exclusions, and non-host URLs", () => {
+    test("evaluates pause, ordered site exclusions, and non-host URLs", () => {
         const pausedPolicy: TrackingPolicy = {
             trackingEnabled: false,
-            excludeLocalAddresses: true,
             excludedSites: [rule("example.com")],
         };
         expect(evaluateTrackingPolicy(pausedPolicy, "https://example.com")).toEqual({
@@ -231,22 +166,15 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
 
         const policy: TrackingPolicy = {
             trackingEnabled: true,
-            excludeLocalAddresses: true,
             excludedSites: [rule("example.com"), rule("sub.example.com"), rule("198.51.100.0/24")],
         };
 
-        expect(evaluateTrackingPolicy(policy, "http://localhost:3000/dashboard")).toEqual({
-            status: "excluded",
-            reason: "local_address",
-        });
         expect(evaluateTrackingPolicy(policy, "https://sub.example.com/page")).toEqual({
             status: "excluded",
-            reason: "excluded_site",
             rule: rule("example.com"),
         });
         expect(evaluateTrackingPolicy(policy, "https://198.51.100.42/api")).toEqual({
             status: "excluded",
-            reason: "excluded_site",
             rule: rule("198.51.100.0/24"),
         });
         expect(evaluateTrackingPolicy(policy, "https://github.com/tubesize")).toEqual({
@@ -331,7 +259,6 @@ describe("createBackgroundTrackingPolicy", () => {
         listener?.(
             makeSettings({
                 trackingEnabled: true,
-                excludeLocalAddresses: true,
                 excludedSites: [rule("example.com")],
             }),
         );
@@ -341,7 +268,6 @@ describe("createBackgroundTrackingPolicy", () => {
         listener?.(
             makeSettings({
                 trackingEnabled: true,
-                excludeLocalAddresses: false,
                 excludedSites: [],
             }),
         );

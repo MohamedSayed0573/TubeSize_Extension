@@ -82,7 +82,6 @@ const DEFAULT_SETTINGS: SettingsMap = {
     advancedView: false,
     hoverPreviewEnabled: true,
     trackingEnabled: true,
-    excludeLocalAddresses: false,
     excludedSites: [],
 };
 

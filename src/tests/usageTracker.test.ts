@@ -663,7 +663,6 @@ describe("setupTrackUsage", () => {
     test("skips tabs.get when paused while keeping tabMediaRegistry active, and skips dedup/buffering for excluded sites", async () => {
         let policyState: TrackingPolicy = {
             trackingEnabled: false,
-            excludeLocalAddresses: true,
             excludedSites: [parseExcludedSite("excluded.example")!],
         };
         const trackingPolicy = {

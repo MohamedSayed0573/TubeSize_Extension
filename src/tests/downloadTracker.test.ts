@@ -1270,7 +1270,6 @@ describe("webRequest deduplication", () => {
     test("skips usage deltas when paused or excluded while advancing checkpoints so resume never back-charges", async () => {
         let policyState: TrackingPolicy = {
             trackingEnabled: false,
-            excludeLocalAddresses: false,
             excludedSites: [parseExcludedSite("excluded.example")!],
         };
         const trackingPolicy = {

@@ -86,26 +86,6 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
                         }}
                     />
                 </Field>
-
-                <Field orientation="horizontal">
-                    <div className="flex flex-col gap-0.5">
-                        <FieldLabel htmlFor="excludeLocalAddressesToggle">
-                            {t("settings_tracking_excludeLocal")}
-                        </FieldLabel>
-                        <p className="text-[11px] leading-snug text-zinc-400">
-                            {t("settings_tracking_excludeLocalHint")}
-                        </p>
-                    </div>
-                    <Switch
-                        id="excludeLocalAddressesToggle"
-                        className="cursor-pointer"
-                        checked={settingsState.excludeLocalAddresses}
-                        disabled={isPending}
-                        onCheckedChange={(checked) => {
-                            updateSettings({ excludeLocalAddresses: checked });
-                        }}
-                    />
-                </Field>
             </FieldGroup>
 
             <FieldGroup className="gap-2.5 rounded-lg border border-white/5 bg-white/4 p-3 transition-all duration-300 hover:border-white/15 hover:bg-white/8">

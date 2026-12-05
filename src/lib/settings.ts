@@ -31,10 +31,6 @@ const trackingEnabledItem = storage.defineItem<boolean>("sync:trackingEnabled", 
     fallback: CONFIG.DEFAULT_TRACKING_ENABLED,
 });
 
-const excludeLocalAddressesItem = storage.defineItem<boolean>("sync:excludeLocalAddresses", {
-    fallback: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
-});
-
 const excludedSitesItem = storage.defineItem<ExcludedSite[]>("sync:excludedSites", {
     fallback: [],
 });
@@ -46,7 +42,6 @@ const SETTINGS_ITEMS = [
     advancedViewItem,
     hoverPreviewEnabledItem,
     trackingEnabledItem,
-    excludeLocalAddressesItem,
     excludedSitesItem,
 ] as const;
 
@@ -58,7 +53,6 @@ export async function getSettings(): Promise<SettingsMap> {
         advancedView,
         hoverPreviewEnabled,
         trackingEnabled,
-        excludeLocalAddresses,
         rawExcludedSites,
     ] = await Promise.all([
         toasterEnabledItem.getValue(),
@@ -67,7 +61,6 @@ export async function getSettings(): Promise<SettingsMap> {
         advancedViewItem.getValue(),
         hoverPreviewEnabledItem.getValue(),
         trackingEnabledItem.getValue(),
-        excludeLocalAddressesItem.getValue(),
         excludedSitesItem.getValue(),
     ]);
 
@@ -78,7 +71,6 @@ export async function getSettings(): Promise<SettingsMap> {
         advancedView,
         hoverPreviewEnabled,
         trackingEnabled,
-        excludeLocalAddresses,
         excludedSites: sanitizeExcludedSites(rawExcludedSites),
     };
 }
@@ -103,9 +95,6 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     }
     if (settings.trackingEnabled !== undefined) {
         updates.push(trackingEnabledItem.setValue(settings.trackingEnabled));
-    }
-    if (settings.excludeLocalAddresses !== undefined) {
-        updates.push(excludeLocalAddressesItem.setValue(settings.excludeLocalAddresses));
     }
     if (settings.excludedSites !== undefined) {
         updates.push(excludedSitesItem.setValue(sanitizeExcludedSites(settings.excludedSites)));

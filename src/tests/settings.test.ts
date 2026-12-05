@@ -31,7 +31,6 @@ describe("settings", () => {
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
             hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
             trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
             excludedSites: [],
         });
         expect(await getPopupIncludeAudio()).toBe(CONFIG.DEFAULT_INCLUDE_AUDIO);
@@ -44,7 +43,6 @@ describe("settings", () => {
             cacheTTL: 3600,
             hoverPreviewEnabled: false,
             trackingEnabled: false,
-            excludeLocalAddresses: true,
             excludedSites: [
                 parseExcludedSite("example.com")!,
                 parseExcludedSite("192.168.1.55/24")!,
@@ -59,7 +57,6 @@ describe("settings", () => {
             advancedView: true,
             hoverPreviewEnabled: false,
             trackingEnabled: false,
-            excludeLocalAddresses: true,
             excludedSites: [
                 parseExcludedSite("example.com")!,
                 parseExcludedSite("192.168.1.0/24")!,
@@ -94,7 +91,6 @@ describe("settings", () => {
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
             hoverPreviewEnabled: false,
             trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
             excludedSites: [],
         });
 
@@ -114,7 +110,6 @@ describe("settings", () => {
             advancedView: true,
             hoverPreviewEnabled: false,
             trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-            excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
             excludedSites: [],
         });
 

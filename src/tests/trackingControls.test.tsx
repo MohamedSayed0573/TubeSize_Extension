@@ -113,27 +113,14 @@ describe("TrackingStatusBar", () => {
         });
     });
 
-    test("shows local address excluded state and renders localized Arabic copy in RTL", async () => {
-        await saveSettings({ excludeLocalAddresses: true });
+    test("renders localized Arabic copy in RTL for excluded site", async () => {
+        await saveSettings({ excludedSites: [parseExcludedSite("example.com")!] });
 
-        const { unmount } = renderApp(<TrackingStatusBar tabUrl="http://localhost:3000/app" />, {
-            providers: "query",
-            retry: false,
-        });
-
-        expect(await screen.findByText(t("popup_tracking_localExcluded"))).toBeInTheDocument();
-        expect(
-            screen.queryByRole("button", {
-                name: t("popup_tracking_excludeSiteAria", ["localhost"]),
-            }),
-        ).not.toBeInTheDocument();
-
-        unmount();
         await setLanguage("ar");
-        renderApp(<TrackingStatusBar tabUrl="http://localhost:3000/app" />);
+        renderApp(<TrackingStatusBar tabUrl="https://www.example.com/news" />);
 
         expect(document.documentElement).toHaveAttribute("dir", "rtl");
-        expect(await screen.findByText("العنوان المحلي مستثنى")).toBeInTheDocument();
+        expect(await screen.findByText("الموقع مستثنى")).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "إيقاف تتبّع الاستهلاك مؤقتًا" }),
         ).toBeInTheDocument();
@@ -150,28 +137,20 @@ describe("TrackingSettings", () => {
         await setLanguage("en");
     });
 
-    test("toggles tracking and local exclusion switches, manages excluded sites, and validates errors", async () => {
+    test("toggles tracking switch, manages excluded sites, and validates errors", async () => {
         const { user } = renderApp(<TrackingSettingsHarness />, {
             providers: "query",
             retry: false,
         });
 
         const trackingLabel = await screen.findByText(t("settings_tracking_enable"));
-        const localLabel = screen.getByText(t("settings_tracking_excludeLocal"));
-        const switches = screen.getAllByRole("switch");
-        expect(switches[0]).toHaveAttribute("aria-checked", "true");
-        expect(switches[1]).toHaveAttribute("aria-checked", "false");
+        const trackingSwitch = screen.getByRole("switch");
+        expect(trackingSwitch).toHaveAttribute("aria-checked", "true");
 
         await user.click(trackingLabel);
         await waitFor(async () => {
             expect((await getSettings()).trackingEnabled).toBe(false);
-            expect(switches[0]).toHaveAttribute("aria-checked", "false");
-        });
-
-        await user.click(localLabel);
-        await waitFor(async () => {
-            expect((await getSettings()).excludeLocalAddresses).toBe(true);
-            expect(switches[1]).toHaveAttribute("aria-checked", "true");
+            expect(trackingSwitch).toHaveAttribute("aria-checked", "false");
         });
 
         const input = screen.getByLabelText(t("settings_tracking_excludedSites_label"));

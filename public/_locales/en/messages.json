@@ -150,20 +150,12 @@
         "description": "Usage tracking settings section legend"
     },
     "settings_tracking_description": {
-        "message": "Pause tracking globally or exclude specific websites and local networks.",
+        "message": "Pause tracking globally or exclude specific websites and IPs.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {
         "message": "Track website data usage",
         "description": "Global usage tracking switch label"
-    },
-    "settings_tracking_excludeLocal": {
-        "message": "Exclude local & LAN addresses",
-        "description": "Toggle label to exclude localhost and private LAN addresses"
-    },
-    "settings_tracking_excludeLocalHint": {
-        "message": "Skip localhost, .local hosts, and private LAN IPs.",
-        "description": "Helper text describing local and LAN addresses excluded by the toggle"
     },
     "settings_tracking_excludedSites_label": {
         "message": "Excluded domains & IPs",
@@ -284,10 +276,6 @@
     "popup_tracking_siteExcluded": {
         "message": "Site excluded",
         "description": "Status label in the popup when the current tab matches an excluded site rule"
-    },
-    "popup_tracking_localExcluded": {
-        "message": "Local address excluded",
-        "description": "Status label in the popup when the current tab is excluded as a local or LAN address"
     },
     "popup_tracking_pause": {
         "message": "Pause",

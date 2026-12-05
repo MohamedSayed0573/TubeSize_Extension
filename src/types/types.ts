@@ -18,7 +18,6 @@ export type SettingsMap = {
     advancedView: boolean;
     hoverPreviewEnabled: boolean;
     trackingEnabled: boolean;
-    excludeLocalAddresses: boolean;
     excludedSites: ExcludedSite[];
 };
 

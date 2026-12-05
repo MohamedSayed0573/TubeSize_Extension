@@ -1,20 +1,15 @@
 import type { ExcludedSite, SettingsMap } from "@app-types/types";
 import CONFIG from "@lib/constants";
 
-export type TrackingPolicy = Pick<
-    SettingsMap,
-    "trackingEnabled" | "excludeLocalAddresses" | "excludedSites"
->;
+export type TrackingPolicy = Pick<SettingsMap, "trackingEnabled" | "excludedSites">;
 
 export type TrackingDecision =
     | { status: "track" }
     | { status: "paused" }
-    | { status: "excluded"; reason: "local_address" }
-    | { status: "excluded"; reason: "excluded_site"; rule: ExcludedSite };
+    | { status: "excluded"; rule: ExcludedSite };
 
 export const DEFAULT_TRACKING_POLICY: TrackingPolicy = {
     trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-    excludeLocalAddresses: CONFIG.DEFAULT_EXCLUDE_LOCAL_ADDRESSES,
     excludedSites: [],
 };
 
@@ -100,31 +95,6 @@ function parseIpv6(input: string): string | undefined {
     } catch {
         return undefined;
     }
-}
-
-function parseIpv6Hextets(canonicalIpv6: string): number[] | undefined {
-    const doubleColonParts = canonicalIpv6.split("::");
-    if (doubleColonParts.length > 2) return undefined;
-
-    const leftGroups = doubleColonParts[0] ? doubleColonParts[0].split(":") : [];
-    const rightGroups = doubleColonParts[1] ? doubleColonParts[1].split(":") : [];
-
-    let groups: string[];
-    if (doubleColonParts.length === 1) {
-        if (leftGroups.length !== 8) return undefined;
-        groups = leftGroups;
-    } else {
-        const missing = 8 - leftGroups.length - rightGroups.length;
-        if (missing < 1) return undefined;
-        groups = [...leftGroups, ...Array.from({ length: missing }, () => "0"), ...rightGroups];
-    }
-
-    const hextets: number[] = [];
-    for (const group of groups) {
-        if (!/^[0-9a-f]{1,4}$/.test(group)) return undefined;
-        hextets.push(Number.parseInt(group, 16));
-    }
-    return hextets;
 }
 
 function isValidDnsHostname(host: string): boolean {
@@ -248,80 +218,11 @@ export function sanitizeExcludedSites(raw: unknown): ExcludedSite[] {
     return sanitized;
 }
 
-function isLocalIpv4(ip: number): boolean {
-    const first = (ip >>> 24) & 255;
-    const second = (ip >>> 16) & 255;
-
-    return (
-        first === 127 ||
-        first === 10 ||
-        (first === 172 && (second & 0xf0) === 16) ||
-        (first === 192 && second === 168) ||
-        (first === 169 && second === 254) ||
-        (first === 100 && (second & 0xc0) === 64) ||
-        first === 0
-    );
-}
-
 function normalizeHostnameInput(hostname: string): string {
     const trimmed = hostname.trim().toLowerCase();
     const unbracketed =
         trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
     return stripSingleTrailingDot(unbracketed);
-}
-
-export function isLocalAddress(hostname: string): boolean {
-    const normalized = normalizeHostnameInput(hostname);
-    if (!normalized) return false;
-
-    if (
-        normalized === "localhost" ||
-        normalized.endsWith(".localhost") ||
-        normalized.endsWith(".local")
-    ) {
-        return true;
-    }
-
-    const ipv4 = parseIpv4ToUint32(normalized);
-    if (ipv4 !== undefined) {
-        return isLocalIpv4(ipv4);
-    }
-
-    if (normalized.includes(":")) {
-        const canonicalIpv6 = parseIpv6(normalized);
-        if (!canonicalIpv6) return false;
-
-        const hextets = parseIpv6Hextets(canonicalIpv6);
-        if (!hextets) return false;
-
-        const first = hextets[0] ?? 0;
-        const isAllZeroPrefix =
-            hextets[0] === 0 &&
-            hextets[1] === 0 &&
-            hextets[2] === 0 &&
-            hextets[3] === 0 &&
-            hextets[4] === 0;
-
-        if (
-            isAllZeroPrefix &&
-            hextets[5] === 0 &&
-            hextets[6] === 0 &&
-            (hextets[7] === 0 || hextets[7] === 1)
-        ) {
-            return true;
-        }
-
-        if ((first & 0xfe00) === 0xfc00) return true;
-
-        if ((first & 0xffc0) === 0xfe80) return true;
-
-        if (isAllZeroPrefix && hextets[5] === 0xffff) {
-            const mappedIpv4 = (((hextets[6] ?? 0) << 16) | (hextets[7] ?? 0)) >>> 0;
-            return isLocalIpv4(mappedIpv4);
-        }
-    }
-
-    return false;
 }
 
 export function matchesExcludedSite(hostname: string, rule: ExcludedSite): boolean {
@@ -400,13 +301,9 @@ export function evaluateTrackingPolicy(
         return { status: "track" };
     }
 
-    if (policy.excludeLocalAddresses && isLocalAddress(hostname)) {
-        return { status: "excluded", reason: "local_address" };
-    }
-
     for (const rule of policy.excludedSites) {
         if (matchesExcludedSite(hostname, rule)) {
-            return { status: "excluded", reason: "excluded_site", rule };
+            return { status: "excluded", rule };
         }
     }
 

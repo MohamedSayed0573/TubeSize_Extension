@@ -382,7 +382,6 @@ describe("createUsageIngestion", () => {
     test("enforces trackingPolicy for paused state, excluded tabs, excluded embedded platforms, and cold-start hydration", async () => {
         let activePolicy: TrackingPolicy = {
             trackingEnabled: false,
-            excludeLocalAddresses: false,
             excludedSites: [],
         };
         let releaseHydration!: () => void;
@@ -403,7 +402,6 @@ describe("createUsageIngestion", () => {
                         ? activePolicy
                         : {
                               trackingEnabled: true,
-                              excludeLocalAddresses: false,
                               excludedSites: [],
                           },
                     urlOrOrigin,
@@ -420,8 +418,7 @@ describe("createUsageIngestion", () => {
 
         activePolicy = {
             trackingEnabled: true,
-            excludeLocalAddresses: true,
-            excludedSites: [parseExcludedSite("youtube.com")!],
+            excludedSites: [parseExcludedSite("localhost")!, parseExcludedSite("youtube.com")!],
         };
 
         expect(ingestion.bufferTabUsage("http://localhost:3000/app", 2_000)).toBe(false);

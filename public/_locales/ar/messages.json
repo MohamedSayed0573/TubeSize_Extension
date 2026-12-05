@@ -150,20 +150,12 @@
         "description": "Usage tracking settings section legend"
     },
     "settings_tracking_description": {
-        "message": "أوقف التتبّع مؤقتًا أو استثنِ مواقع محددة والشبكات المحلية.",
+        "message": "أوقف التتبّع مؤقتًا أو استثنِ مواقع وعناوين IP محددة.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {
         "message": "تتبّع استهلاك بيانات المواقع",
         "description": "Global usage tracking switch label"
-    },
-    "settings_tracking_excludeLocal": {
-        "message": "استثناء العناوين المحلية والشبكة الداخلية",
-        "description": "Toggle label to exclude localhost and private LAN addresses"
-    },
-    "settings_tracking_excludeLocalHint": {
-        "message": "تجاهل localhost ونطاقات .local وعناوين IP المحلية الخاصة.",
-        "description": "Helper text describing local and LAN addresses excluded by the toggle"
     },
     "settings_tracking_excludedSites_label": {
         "message": "النطاقات وعناوين IP المستثناة",
@@ -284,10 +276,6 @@
     "popup_tracking_siteExcluded": {
         "message": "الموقع مستثنى",
         "description": "Status label in the popup when the current tab matches an excluded site rule"
-    },
-    "popup_tracking_localExcluded": {
-        "message": "العنوان المحلي مستثنى",
-        "description": "Status label in the popup when the current tab is excluded as a local or LAN address"
     },
     "popup_tracking_pause": {
         "message": "إيقاف",

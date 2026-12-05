@@ -23,7 +23,6 @@ export interface BackgroundTrackingPolicyDeps {
 function toTrackingPolicy(settings: SettingsMap): TrackingPolicy {
     return {
         trackingEnabled: settings.trackingEnabled,
-        excludeLocalAddresses: settings.excludeLocalAddresses,
         excludedSites: settings.excludedSites,
     };
 }
