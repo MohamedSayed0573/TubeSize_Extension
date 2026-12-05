@@ -34,7 +34,6 @@ export default function TrackingSettings() {
             setErrorMessage(t("settings_tracking_excludedSites_errorInvalid"));
             return;
         }
-
         if (policy.excludedSites.includes(parsed)) {
             setErrorMessage(t("settings_tracking_excludedSites_errorDuplicate", [parsed]));
             return;
@@ -43,19 +42,8 @@ export default function TrackingSettings() {
         setErrorMessage(null);
         updatePolicy(
             { excludedSites: [...policy.excludedSites, parsed] },
-            {
-                onSuccess: () => {
-                    setSiteInput("");
-                },
-            },
+            { onSuccess: () => setSiteInput("") },
         );
-    };
-
-    const handleRemoveSite = (site: string) => {
-        setErrorMessage(null);
-        updatePolicy({
-            excludedSites: policy.excludedSites.filter((entry) => entry !== site),
-        });
     };
 
     return (
@@ -75,9 +63,7 @@ export default function TrackingSettings() {
                         className="cursor-pointer"
                         checked={policy.trackingEnabled}
                         disabled={isPending}
-                        onCheckedChange={(checked) => {
-                            updatePolicy({ trackingEnabled: checked });
-                        }}
+                        onCheckedChange={(trackingEnabled) => updatePolicy({ trackingEnabled })}
                     />
                 </Field>
             </FieldGroup>
@@ -144,7 +130,12 @@ export default function TrackingSettings() {
                                             [site],
                                         )}
                                         onClick={() => {
-                                            handleRemoveSite(site);
+                                            setErrorMessage(null);
+                                            updatePolicy({
+                                                excludedSites: policy.excludedSites.filter(
+                                                    (entry) => entry !== site,
+                                                ),
+                                            });
                                         }}
                                         className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 transition-colors hover:bg-white/10 hover:text-zinc-100 disabled:pointer-events-none disabled:opacity-50"
                                     >

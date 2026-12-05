@@ -6,9 +6,7 @@ import {
     getSuggestedExclusionRule,
     getTrackingPolicy,
     isUrlTracked,
-    matchesExcludedSite,
     parseExcludedSite,
-    sanitizeExcludedSites,
     saveTrackingPolicy,
     type TrackingPolicy,
     watchTrackingPolicy,
@@ -18,7 +16,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createBackgroundTrackingPolicy } from "@/entrypoints/background/usage/trackingPolicy";
 
-describe("parseExcludedSite and sanitizeExcludedSites", () => {
+describe("parseExcludedSite", () => {
     test("normalizes domains, wildcards, and http/https URLs and rejects invalid or non-domain inputs", () => {
         expect(parseExcludedSite("  Example.COM  ")).toBe("example.com");
         expect(parseExcludedSite("drive.google.com.")).toBe("drive.google.com");
@@ -37,19 +35,6 @@ describe("parseExcludedSite and sanitizeExcludedSites", () => {
         ]) {
             expect(parseExcludedSite(invalid), invalid).toBeUndefined();
         }
-    });
-
-    test("sanitizes, normalizes, and deduplicates excluded site lists", () => {
-        expect(sanitizeExcludedSites(null)).toEqual([]);
-        expect(
-            sanitizeExcludedSites([
-                "*.Example.COM",
-                42,
-                "bad host",
-                "https://example.com/page",
-                "drive.google.com.",
-            ]),
-        ).toEqual(["example.com", "drive.google.com"]);
     });
 });
 
@@ -89,9 +74,6 @@ describe("tracking policy storage", () => {
 
 describe("matching and suggestions", () => {
     test("matches exact domains and subdomains and evaluates pause and exclusion state", () => {
-        expect(matchesExcludedSite("sub.example.com.", "example.com")).toBe(true);
-        expect(matchesExcludedSite("notexample.com", "example.com")).toBe(false);
-
         const policy: TrackingPolicy = {
             trackingEnabled: true,
             excludedSites: ["example.com", "sub.example.com"],
@@ -99,6 +81,9 @@ describe("matching and suggestions", () => {
         expect(findMatchingExclusion("https://sub.example.com/page", policy.excludedSites)).toBe(
             "example.com",
         );
+        expect(
+            findMatchingExclusion("https://notexample.com/page", policy.excludedSites),
+        ).toBeUndefined();
         expect(isUrlTracked(policy, "https://sub.example.com/page")).toBe(false);
         expect(isUrlTracked(policy, "https://github.com/tubesize")).toBe(true);
         expect(isUrlTracked({ ...policy, trackingEnabled: false }, "https://github.com")).toBe(

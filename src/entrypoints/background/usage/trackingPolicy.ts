@@ -9,7 +9,6 @@ import {
 import { refreshUsageBadge } from "@/badge";
 
 export interface BackgroundTrackingPolicy {
-    readonly current: TrackingPolicy;
     start(): () => void;
     ensureLoaded(): Promise<TrackingPolicy>;
     isTracked(urlOrOrigin: string): boolean;
@@ -34,29 +33,16 @@ export function createBackgroundTrackingPolicy(
     let stopWatching: (() => void) | undefined;
     let hydrationPromise: Promise<TrackingPolicy> | undefined;
 
-    function handleTrackingToggle(enabled: boolean) {
-        void (async () => {
-            if (!enabled && deps.onPause) {
-                await deps.onPause().catch((err) => {
-                    console.error("Failed to flush usage before pause:", err);
-                });
-            }
-            await refreshBadge().catch((err) => {
-                console.error("Failed to refresh usage badge:", err);
-            });
-        })();
-    }
-
     function ensureLoaded(): Promise<TrackingPolicy> {
-        hydrationPromise ??= (async () => {
-            try {
-                const loaded = await loadPolicy();
+        hydrationPromise ??= loadPolicy()
+            .then((loaded) => {
                 if (!hasLiveUpdate) current = loaded;
-            } catch (err) {
+                return current;
+            })
+            .catch((err) => {
                 console.error("Failed to load tracking policy:", err);
-            }
-            return current;
-        })();
+                return current;
+            });
         return hydrationPromise.then(() => current);
     }
 
@@ -68,7 +54,16 @@ export function createBackgroundTrackingPolicy(
             const prevEnabled = current.trackingEnabled;
             current = next;
             if (prevEnabled !== next.trackingEnabled) {
-                handleTrackingToggle(next.trackingEnabled);
+                void (async () => {
+                    if (!next.trackingEnabled && deps.onPause) {
+                        await deps.onPause().catch((err) => {
+                            console.error("Failed to flush usage before pause:", err);
+                        });
+                    }
+                    await refreshBadge().catch((err) => {
+                        console.error("Failed to refresh usage badge:", err);
+                    });
+                })();
             }
         });
         void ensureLoaded();
@@ -81,13 +76,8 @@ export function createBackgroundTrackingPolicy(
     }
 
     return {
-        get current() {
-            return current;
-        },
         start,
         ensureLoaded,
-        isTracked(urlOrOrigin: string) {
-            return isUrlTracked(current, urlOrOrigin);
-        },
+        isTracked: (urlOrOrigin) => isUrlTracked(current, urlOrOrigin),
     };
 }

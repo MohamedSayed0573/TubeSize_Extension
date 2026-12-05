@@ -4,20 +4,21 @@ import { Pause, Play, ShieldCheck, ShieldOff } from "lucide-react";
 
 import { t } from "@/i18n/t";
 
-type Props = {
-    tabUrl?: string;
-};
-
-export function TrackingStatusBar({ tabUrl }: Props) {
-    const { query: policyQuery, updateMutation } = useTrackingPolicy();
-    const policy = policyQuery.data;
+export function TrackingStatusBar({ tabUrl }: { tabUrl?: string }) {
+    const { query, updateMutation } = useTrackingPolicy();
+    const policy = query.data;
     if (!policy) return null;
 
     const isPaused = !policy.trackingEnabled;
     const matchedRule = isPaused ? undefined : findMatchingExclusion(tabUrl, policy.excludedSites);
     const status = isPaused ? "paused" : matchedRule ? "excluded" : "track";
-    const suggestedRule = status === "track" ? getSuggestedExclusionRule(tabUrl) : undefined;
-    const siteActionRule = matchedRule ?? suggestedRule;
+    const siteActionRule =
+        matchedRule ?? (status === "track" ? getSuggestedExclusionRule(tabUrl) : undefined);
+    const siteActionLabel = siteActionRule
+        ? t(matchedRule ? "popup_tracking_includeSiteAria" : "popup_tracking_excludeSiteAria", [
+              siteActionRule,
+          ])
+        : undefined;
     const isPending = updateMutation.isPending;
 
     const containerClasses = isPaused
@@ -31,9 +32,6 @@ export function TrackingStatusBar({ tabUrl }: Props) {
         : matchedRule
           ? t("popup_tracking_siteExcluded")
           : t("popup_tracking_active");
-    const statusTitle = matchedRule
-        ? t("popup_tracking_excludedRuleTitle", [matchedRule])
-        : undefined;
 
     return (
         <div
@@ -45,7 +43,14 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                     className={`size-1.5 shrink-0 rounded-full ${dotClasses}`}
                     aria-hidden="true"
                 />
-                <span className="truncate font-medium" title={statusTitle}>
+                <span
+                    className="truncate font-medium"
+                    title={
+                        matchedRule
+                            ? t("popup_tracking_excludedRuleTitle", [matchedRule])
+                            : undefined
+                    }
+                >
                     {statusText}
                 </span>
             </div>
@@ -55,18 +60,8 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                     <button
                         type="button"
                         disabled={isPending}
-                        aria-label={t(
-                            matchedRule
-                                ? "popup_tracking_includeSiteAria"
-                                : "popup_tracking_excludeSiteAria",
-                            [siteActionRule],
-                        )}
-                        title={t(
-                            matchedRule
-                                ? "popup_tracking_includeSiteAria"
-                                : "popup_tracking_excludeSiteAria",
-                            [siteActionRule],
-                        )}
+                        aria-label={siteActionLabel}
+                        title={siteActionLabel}
                         onClick={() => {
                             updateMutation.mutate({
                                 excludedSites: matchedRule
