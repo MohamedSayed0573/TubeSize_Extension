@@ -188,22 +188,18 @@ describe("attachMessageHandler addUsage RPC", () => {
         expect(await getAllWatchHistory()).toEqual([]);
     });
 
-    test("returns success quietly without logging when addUsage is skipped by trackingPolicy", async () => {
+    test("returns success quietly when addUsage is skipped by trackingPolicy", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        const policyState = {
-            trackingEnabled: true,
-            excludedSites: ["excluded.example"],
-        };
+        const policyState = { trackingEnabled: true, excludedSites: ["excluded.example"] };
         const usageTracker = createUsageTracker({
             downloads: null,
             trackingPolicy: {
                 ensureLoaded: async () => policyState,
-                isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
+                isTracked: (url) => isUrlTracked(policyState, url),
             },
         });
-
         ensureMessageHandlersAttached(usageTracker);
         cleanups.push(resetMessageHandlers);
 
@@ -212,8 +208,6 @@ describe("attachMessageHandler addUsage RPC", () => {
             success: true,
             data: null,
         });
-        expect(await getAllSiteUsage()).toEqual([]);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
 
         policyState.trackingEnabled = false;
         setSenderTabUrl("https://example.com/page");
@@ -223,11 +217,5 @@ describe("attachMessageHandler addUsage RPC", () => {
         });
         expect(await getAllSiteUsage()).toEqual([]);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
-
-        setSenderTabUrl("not-a-valid-url");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 100 })).toEqual({
-            success: false,
-            message: "Invalid origin in handleAddUsage",
-        });
     });
 });

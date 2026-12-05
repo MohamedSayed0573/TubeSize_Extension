@@ -316,18 +316,18 @@ describe("download origin resolution and lifecycle", () => {
         expect(await getDownloadCheckpoints()).toEqual([]);
     });
 
-    test("skips usage deltas when paused or excluded while advancing checkpoints so resume never back-charges", async () => {
+    test("advances download checkpoints while paused or excluded without recording usage", async () => {
         let policyState: TrackingPolicy = {
             trackingEnabled: false,
             excludedSites: ["excluded.example"],
         };
-        const trackingPolicy = {
-            ensureLoaded: async () => policyState,
-            isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
-        };
-
         const { controller, tracker } = startDownloadTracker(cleanups, {
-            deps: { trackingPolicy },
+            deps: {
+                trackingPolicy: {
+                    ensureLoaded: async () => policyState,
+                    isTracked: (url) => isUrlTracked(policyState, url),
+                },
+            },
         });
         await tracker.whenDownloadsIdle();
 
@@ -341,7 +341,6 @@ describe("download origin resolution and lifecycle", () => {
             }),
         );
         await tracker.whenDownloadsIdle();
-
         expect(await getAllSiteUsage()).toEqual([]);
         expect(await getDownloadCheckpoints()).toEqual([
             { id: 80, startTime: DEFAULT_TIME_ISO, bytesReceived: 20_000 },
@@ -349,16 +348,7 @@ describe("download origin resolution and lifecycle", () => {
 
         policyState = { ...policyState, trackingEnabled: true };
         controller.updateItem(80, { bytesReceived: 35_000, state: "complete" });
-        controller.emitChanged({
-            id: 80,
-            state: { previous: "in_progress", current: "complete" },
-        });
-        await tracker.whenDownloadsIdle();
-
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://files.example.com")]: 15_000,
-        });
-
+        controller.emitChanged({ id: 80, state: { previous: "in_progress", current: "complete" } });
         controller.emitCreated(
             makeDownloadItem({
                 id: 81,

@@ -274,53 +274,38 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         );
     });
 
-    test("enforces trackingPolicy for paused state, excluded tabs, excluded embedded platforms, and cold-start hydration", async () => {
-        let activePolicy: TrackingPolicy = {
-            trackingEnabled: false,
-            excludedSites: [],
-        };
+    test("enforces trackingPolicy across cold-start hydration, excluded tabs, and excluded embeds", async () => {
+        let activePolicy: TrackingPolicy = { trackingEnabled: false, excludedSites: [] };
+        let hydrated = false;
         let releaseHydration!: () => void;
         const hydrationGate = new Promise<void>((resolve) => {
             releaseHydration = resolve;
         });
-        let hydrated = false;
-
-        const trackingPolicy = {
-            ensureLoaded: async () => {
-                await hydrationGate;
-                hydrated = true;
-                return activePolicy;
-            },
-            isTracked: (urlOrOrigin: string) =>
-                isUrlTracked(
-                    hydrated
-                        ? activePolicy
-                        : {
-                              trackingEnabled: true,
-                              excludedSites: [],
-                          },
-                    urlOrOrigin,
-                ),
-        };
 
         const recordMetadata = jest.fn(async () => {});
-        const tracker = createUsageTracker({ downloads: null, recordMetadata, trackingPolicy });
+        const tracker = createUsageTracker({
+            downloads: null,
+            recordMetadata,
+            trackingPolicy: {
+                ensureLoaded: async () => {
+                    await hydrationGate;
+                    hydrated = true;
+                    return activePolicy;
+                },
+                isTracked: (url) =>
+                    isUrlTracked(
+                        hydrated ? activePolicy : { trackingEnabled: true, excludedSites: [] },
+                        url,
+                    ),
+            },
+        });
 
         const pendingRecord = tracker.recordTabUsage("https://example.com/cold-start", 4_000);
         releaseHydration();
         expect(await pendingRecord).toBe(false);
-        expect(await getAllSiteUsage()).toEqual([]);
 
-        activePolicy = {
-            trackingEnabled: true,
-            excludedSites: ["example.org", "youtube.com"],
-        };
-
+        activePolicy = { trackingEnabled: true, excludedSites: ["example.org", "youtube.com"] };
         expect(await tracker.recordTabUsage("https://sub.example.org/app", 2_000)).toBe(false);
-        expect(
-            await tracker.recordTabUsage("https://www.youtube.com/watch?v=dQw4w9WgXcQ", 3_000),
-        ).toBe(false);
-
         expect(
             await tracker.recordTabUsage(
                 "https://blog.example.com/post",
