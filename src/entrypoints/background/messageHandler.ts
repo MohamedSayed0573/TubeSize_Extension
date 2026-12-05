@@ -5,9 +5,8 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
-import { scanTabVideos } from "./scanTabVideos";
-import { createTabMediaRegistry, type TabMediaRegistry } from "./tabMediaRegistry";
-import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
+import { createPageVideoDetector, type PageVideoDetector } from "./pageVideos";
+import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
@@ -38,7 +37,7 @@ async function toBackgroundResponse<T>(
 }
 
 async function recordUsageFromTab(
-    ingestion: UsageIngestion,
+    usageTracker: Pick<UsageTracker, "recordTabUsage">,
     message: AddUsageMessage,
     sender: chrome.runtime.MessageSender,
 ): Promise<null> {
@@ -54,25 +53,25 @@ async function recordUsageFromTab(
 
     if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
-    await ingestion.recordTabUsage(originUrl, bytes, frameUrl);
+    await usageTracker.recordTabUsage(originUrl, bytes, frameUrl);
     return null;
 }
 
 export function attachMessageHandler(
-    ingestion: UsageIngestion = createUsageIngestion(),
-    tabMediaRegistry: TabMediaRegistry = createTabMediaRegistry(),
+    usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
+    pageVideos: Pick<PageVideoDetector, "scanTab"> = createPageVideoDetector(),
 ): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => recordUsageFromTab(ingestion, data, sender), {
+            toBackgroundResponse(() => recordUsageFromTab(usageTracker, data, sender), {
                 logError: true,
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => scanTabVideos(data.tabId, tabMediaRegistry)),
+            toBackgroundResponse(() => pageVideos.scanTab(data.tabId)),
         ),
     ];
 

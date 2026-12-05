@@ -4,9 +4,5 @@
         "types": ["vite/client", "chrome"]
     },
     "include": ["./src", "./.wxt/wxt.d.ts"],
-    "exclude": [
-        "./src/tests",
-        "./src/entrypoints/genericObserver.content.ts",
-        "./src/lib/pageUsageObserver"
-    ]
+    "exclude": ["./src/tests", "./src/entrypoints/genericObserver.content"]
 }
