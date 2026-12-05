@@ -44,8 +44,6 @@ export interface DownloadTrackerDeps {
 }
 
 export interface DownloadTracker {
-    readonly activeCount: number;
-    readonly isPolling: boolean;
     isDownloadRequest(details: WebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
     dispose(): void;
@@ -480,16 +478,6 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     enqueue(hydrate);
 
     return {
-        get activeCount() {
-            let count = 0;
-            for (const entry of tracked.values()) {
-                if (entry.polling) count += 1;
-            }
-            return count;
-        },
-        get isPolling() {
-            return pollTimerId !== undefined;
-        },
         isDownloadRequest,
         whenIdle() {
             return operationQueue;

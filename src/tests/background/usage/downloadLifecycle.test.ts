@@ -93,8 +93,6 @@ describe("download origin resolution and lifecycle", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(0);
-        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://app.example.com")]: 1_000,
             [origin("https://cdn.example.net")]: 2_000,
@@ -127,8 +125,6 @@ describe("download origin resolution and lifecycle", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(1);
-        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://www.youtube.com")]: 10_000,
         });
@@ -150,8 +146,6 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(0);
-        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://www.youtube.com")]: 50_000,
         });
@@ -184,8 +178,6 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(0);
-        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 22_000,
         });
@@ -218,7 +210,6 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(false);
         expect(await getDownloadCheckpoints()).toEqual([
             { id: 4, startTime: DEFAULT_TIME_ISO, bytesReceived: 60_000 },
         ]);
@@ -230,7 +221,6 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 95_000,
         });
@@ -302,14 +292,11 @@ describe("download origin resolution and lifecycle", () => {
             }),
         );
         await tracker.whenDownloadsIdle();
-        expect(tracker.isDownloadPolling).toBe(true);
 
         controller.updateItem(6, { paused: true, bytesReceived: 14_000 });
         controller.emitChanged({ id: 6, paused: { previous: false, current: true } });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(0);
-        expect(tracker.isDownloadPolling).toBe(false);
         expect(await getDownloadCheckpoints()).toEqual([
             { id: 6, startTime: DEFAULT_TIME_ISO, bytesReceived: 14_000 },
         ]);
@@ -318,7 +305,6 @@ describe("download origin resolution and lifecycle", () => {
         controller.emitChanged({ id: 6, paused: { previous: true, current: false } });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 20_000,
         });
@@ -326,7 +312,6 @@ describe("download origin resolution and lifecycle", () => {
         controller.emitErased(6);
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(false);
         expect(await getDownloadCheckpoints()).toEqual([]);
     });
 });

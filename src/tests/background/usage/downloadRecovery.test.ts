@@ -62,8 +62,6 @@ describe("download recovery, retries, and disposal", () => {
         const { tracker } = startDownloadTracker(cleanups, { controller });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeDownloadCount).toBe(2);
-        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 130_000,
         });
@@ -155,7 +153,6 @@ describe("download recovery, retries, and disposal", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(true);
         expect(await getAllSiteUsage()).toEqual([]);
 
         controller.updateItem(14, { bytesReceived: 30_000, state: "complete" });
@@ -165,7 +162,6 @@ describe("download recovery, retries, and disposal", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 30_000,
         });
@@ -183,7 +179,6 @@ describe("download recovery, retries, and disposal", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 30_000,
         });
@@ -191,7 +186,6 @@ describe("download recovery, retries, and disposal", () => {
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenDownloadsIdle();
 
-        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 48_000,
         });

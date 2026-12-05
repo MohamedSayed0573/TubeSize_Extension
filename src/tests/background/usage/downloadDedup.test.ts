@@ -188,9 +188,6 @@ describe("webRequest deduplication and regressions", () => {
 
         permissions.revoke();
 
-        expect(tracker.activeDownloadCount).toBe(0);
-        expect(tracker.isDownloadPolling).toBe(false);
-
         await tracker.flush();
         await flushMicrotasks(12);
 

@@ -61,8 +61,6 @@ export interface UsageTrackerDeps {
 
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
-    readonly activeDownloadCount: number;
-    readonly isDownloadPolling: boolean;
     start(): () => void;
     recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
     flush(): Promise<void>;
@@ -249,12 +247,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     return {
         get hasPendingUsage() {
             return ingestion.hasPendingUsage;
-        },
-        get activeDownloadCount() {
-            return activeDownloadTracker?.activeCount ?? 0;
-        },
-        get isDownloadPolling() {
-            return activeDownloadTracker?.isPolling ?? false;
         },
         start,
         recordTabUsage(tabUrl, bytes, frameUrl) {
