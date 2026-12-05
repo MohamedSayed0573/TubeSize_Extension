@@ -246,10 +246,6 @@ export async function commitDownloadProgress(batch: DownloadCommitBatch) {
     );
 }
 
-export async function clearDownloadCheckpoints(): Promise<void> {
-    await database.downloadCheckpoints.clear();
-}
-
 export async function clearDatabaseData() {
     await database.transaction(
         "readwrite",

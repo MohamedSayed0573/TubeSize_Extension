@@ -10,14 +10,7 @@ import { typedEntries } from "@lib/utils";
 import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { refreshUsageBadge } from "@/badge";
-import {
-    type DownloadCommitBatch,
-    MAX_SAFE_BYTES,
-    addSafeBytes,
-    addSiteUsage,
-    addWatchHistory,
-    commitDownloadProgress,
-} from "@/db";
+import { MAX_SAFE_BYTES, addSafeBytes, addSiteUsage, addWatchHistory } from "@/db";
 
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
 
@@ -31,17 +24,13 @@ export interface UsageIngestionDeps {
     writeWatchHistory?: (watchHistory: Record<VideoKey, number>) => Promise<void>;
     refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
-    commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
 }
 
 export interface UsageIngestion {
     readonly hasPendingUsage: boolean;
     bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean;
     recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
-    commitDownloadBatch(
-        batch: DownloadCommitBatch,
-        shouldRefreshBadge?: () => boolean,
-    ): Promise<boolean>;
+    recordDownloadUsage(origin: Origin, bytes: number): Promise<void>;
     flush(): Promise<void>;
     startAutoFlush(): () => void;
 }
@@ -78,7 +67,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const writeWatchHistory = deps.writeWatchHistory ?? addWatchHistory;
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
-    const commitDownload = deps.commitDownloadProgress ?? commitDownloadProgress;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -171,30 +159,14 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return true;
     }
 
-    async function commitDownloadBatch(
-        batch: DownloadCommitBatch,
-        shouldRefreshBadge?: () => boolean,
-    ): Promise<boolean> {
-        const hasUsage = Object.keys(batch.usage).length > 0;
-        if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
-            return true;
-        }
-
+    async function recordDownloadUsage(origin: Origin, bytes: number): Promise<void> {
+        if (!Number.isFinite(bytes) || bytes <= 0 || bytes > MAX_SAFE_BYTES) return;
+        await writeSiteUsage({ [origin]: bytes });
         try {
-            await commitDownload(batch);
+            await refreshBadge();
         } catch (err) {
-            console.error("Failed to commit download progress:", err);
-            return false;
+            console.error("Failed to refresh usage badge:", err);
         }
-
-        if (hasUsage && (shouldRefreshBadge?.() ?? true)) {
-            try {
-                await refreshBadge();
-            } catch (err) {
-                console.error("Failed to refresh usage badge:", err);
-            }
-        }
-        return true;
     }
 
     function stopAutoFlush() {
@@ -221,7 +193,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         },
         bufferTabUsage,
         recordTabUsage,
-        commitDownloadBatch,
+        recordDownloadUsage,
         flush,
         startAutoFlush,
     };
