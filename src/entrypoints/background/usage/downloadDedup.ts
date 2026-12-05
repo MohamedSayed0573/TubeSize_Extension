@@ -1,6 +1,5 @@
 const CONTENT_DISPOSITION_HEADER = "content-disposition";
 const ATTACHMENT_DISPOSITION_RE = /^\s*attachment(?:\s*;|\s*$)/i;
-export const DOWNLOAD_DEDUP_HOLD_MS = 500;
 export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
 const MAX_RECENT_FINISHED = 256;
 
@@ -11,26 +10,13 @@ export interface DownloadDedup {
     track(downloadId: number, urls: ReadonlyArray<string | undefined>): void;
     finish(downloadId: number, urls?: ReadonlyArray<string | undefined>): void;
     remove(downloadId: number): void;
-    interceptWebRequest(
-        details: WebRequestCandidate,
-        tabUrl: string,
-        bytes: number,
-        frameUrl?: string,
-    ): boolean;
+    interceptWebRequest(details: WebRequestCandidate): boolean;
     dispose(): void;
 }
 
 interface ActiveDownloadEntry {
     urls: Set<string>;
     matched: boolean;
-}
-
-interface HeldRequest {
-    url: string;
-    tabUrl: string;
-    frameUrl?: string;
-    bytes: number;
-    timer: ReturnType<typeof setTimeout>;
 }
 
 export function collectUrls(urls: ReadonlyArray<string | undefined>): string[] {
@@ -61,12 +47,9 @@ function isCandidateType(type: WebRequestCandidate["type"]): boolean {
     return type === "main_frame" || type === "sub_frame" || type === "other";
 }
 
-export function createDownloadDedup(
-    onRelease: (tabUrl: string, bytes: number, frameUrl?: string) => void,
-): DownloadDedup {
+export function createDownloadDedup(): DownloadDedup {
     const activeDownloads = new Map<number, ActiveDownloadEntry>();
     const recentlyFinished = new Map<string, number>();
-    const held: HeldRequest[] = [];
     let isActive = false;
     let isDisposed = false;
 
@@ -74,19 +57,6 @@ export function createDownloadDedup(
         for (const [url, expiresAt] of recentlyFinished) {
             if (expiresAt <= currentTime) recentlyFinished.delete(url);
         }
-    }
-
-    function cancelHeldMatching(urls: ReadonlyArray<string>): boolean {
-        if (urls.length === 0 || held.length === 0) return false;
-        let cancelled = false;
-        for (let i = held.length - 1; i >= 0; i -= 1) {
-            const entry = held[i]!;
-            if (!urls.includes(entry.url)) continue;
-            clearTimeout(entry.timer);
-            held.splice(i, 1);
-            cancelled = true;
-        }
-        return cancelled;
     }
 
     function matchActiveUrl(url: string): boolean {
@@ -105,11 +75,6 @@ export function createDownloadDedup(
         if (!active) {
             activeDownloads.clear();
             recentlyFinished.clear();
-            const released = held.splice(0, held.length);
-            for (const entry of released) {
-                clearTimeout(entry.timer);
-                onRelease(entry.tabUrl, entry.bytes, entry.frameUrl);
-            }
         }
     }
 
@@ -124,9 +89,6 @@ export function createDownloadDedup(
             activeDownloads.set(downloadId, entry);
         }
         for (const url of cleanUrls) entry.urls.add(url);
-        if (cancelHeldMatching(cleanUrls)) {
-            entry.matched = true;
-        }
     }
 
     function finish(downloadId: number, urls: ReadonlyArray<string | undefined> = []) {
@@ -137,8 +99,7 @@ export function createDownloadDedup(
         const allUrls = collectUrls([...(active?.urls ?? []), ...urls]);
         if (allUrls.length === 0) return;
 
-        const cancelled = cancelHeldMatching(allUrls);
-        if (cancelled || active?.matched) return;
+        if (active?.matched) return;
 
         const currentTime = Date.now();
         pruneFinished(currentTime);
@@ -158,40 +119,18 @@ export function createDownloadDedup(
         activeDownloads.delete(downloadId);
     }
 
-    function interceptWebRequest(
-        details: WebRequestCandidate,
-        tabUrl: string,
-        bytes: number,
-        frameUrl?: string,
-    ): boolean {
+    function interceptWebRequest(details: WebRequestCandidate): boolean {
         if (isDisposed || !isActive || !isCandidateType(details.type)) return false;
 
         if (matchActiveUrl(details.url)) return true;
 
         pruneFinished(Date.now());
-        if (recentlyFinished.delete(details.url)) return true;
-
-        const entry: HeldRequest = {
-            url: details.url,
-            tabUrl,
-            frameUrl,
-            bytes,
-            timer: setTimeout(() => {
-                const idx = held.indexOf(entry);
-                if (idx === -1) return;
-                held.splice(idx, 1);
-                if (!isDisposed) onRelease(entry.tabUrl, entry.bytes, entry.frameUrl);
-            }, DOWNLOAD_DEDUP_HOLD_MS),
-        };
-        held.push(entry);
-        return true;
+        return recentlyFinished.delete(details.url);
     }
 
     function dispose() {
         if (isDisposed) return;
         isDisposed = true;
-        for (const entry of held) clearTimeout(entry.timer);
-        held.length = 0;
         activeDownloads.clear();
         recentlyFinished.clear();
     }

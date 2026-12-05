@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
-import { DOWNLOAD_DEDUP_HOLD_MS, DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
+import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
 
 import {
     DEFAULT_TIME_ISO,
@@ -107,7 +107,6 @@ describe("download origin resolution and lifecycle", () => {
             url: "https://example.com/report.pdf",
         });
         await flushMicrotasks();
-        await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_HOLD_MS);
         await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage[origin("https://example.com")]).toBe(8_000);

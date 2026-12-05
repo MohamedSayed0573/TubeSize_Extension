@@ -16,7 +16,6 @@ import {
 
 import {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
-    DOWNLOAD_DEDUP_HOLD_MS,
     type DownloadDedup,
     createDownloadDedup,
     isAttachmentNavigation,
@@ -31,7 +30,6 @@ import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from ".
 
 export {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
-    DOWNLOAD_DEDUP_HOLD_MS,
     DOWNLOAD_POLL_INTERVAL_MS,
     USAGE_FLUSH_INTERVAL_MS,
     isExtensionUrl,
@@ -176,7 +174,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             if (isTornDown()) return;
             if (!tabUrl) return;
 
-            if (downloadDedup.interceptWebRequest(details, tabUrl, bytes, frameUrl)) return;
+            if (downloadDedup.interceptWebRequest(details)) return;
 
             ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
         } catch (err) {
@@ -188,9 +186,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         if (stopTracking) return stopTracking;
 
         let tornDown = false;
-        const downloadDedup = createDownloadDedup((tabUrl, bytes, frameUrl) => {
-            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
-        });
+        const downloadDedup = createDownloadDedup();
 
         const onRequestCompleted = (details: CompletedRequestDetails) => {
             void trackRequest(details, downloadDedup, () => tornDown);
