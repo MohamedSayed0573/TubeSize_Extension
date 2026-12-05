@@ -34,36 +34,18 @@ function makeSettings(overrides: Partial<SettingsMap> = {}): SettingsMap {
 }
 
 describe("parseExcludedSite", () => {
-    test("normalizes domains, subdomains, wildcards, URLs, single-label hosts, IPs, and CIDRs", () => {
+    test("normalizes domains, subdomains, wildcards, and http/https URLs", () => {
         expect(parseExcludedSite("  Example.COM  ")).toBe(rule("example.com"));
         expect(parseExcludedSite("drive.google.com.")).toBe(rule("drive.google.com"));
         expect(parseExcludedSite("*.example.com")).toBe(rule("example.com"));
         expect(parseExcludedSite("https://www.example.com/path?a=1#frag")).toBe(
             rule("www.example.com"),
         );
-        expect(parseExcludedSite("http://localhost:3000/app")).toBe(rule("localhost"));
-        expect(parseExcludedSite("http://[::1]:8080/")).toBe(rule("::1"));
-        expect(parseExcludedSite("localhost")).toBe(rule("localhost"));
-        expect(parseExcludedSite("my-nas")).toBe(rule("my-nas"));
-        expect(parseExcludedSite("router")).toBe(rule("router"));
-        expect(parseExcludedSite("127.0.0.1")).toBe(rule("127.0.0.1"));
-        expect(parseExcludedSite("192.168.1.50")).toBe(rule("192.168.1.50"));
-        expect(parseExcludedSite("192.168.1.55/24")).toBe(rule("192.168.1.0/24"));
-        expect(parseExcludedSite("10.20.30.40/8")).toBe(rule("10.0.0.0/8"));
-        expect(parseExcludedSite("192.168.1.55/0")).toBe(rule("0.0.0.0/0"));
-        expect(parseExcludedSite("192.168.1.55/32")).toBe(rule("192.168.1.55/32"));
-        expect(parseExcludedSite("::1")).toBe(rule("::1"));
-        expect(parseExcludedSite("FE80::1")).toBe(rule("fe80::1"));
-        expect(parseExcludedSite("[::1]")).toBe(rule("::1"));
-        expect(parseExcludedSite("[::1]:8080")).toBe(rule("::1"));
-        expect(parseExcludedSite("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe(
-            rule("2001:db8::1"),
-        );
-        expect(parseExcludedSite("localhost:3000")).toBe(rule("localhost"));
-        expect(parseExcludedSite("192.168.1.10:8080")).toBe(rule("192.168.1.10"));
+        expect(parseExcludedSite("http://sub.example.org:8080/app")).toBe(rule("sub.example.org"));
+        expect(parseExcludedSite("example.com:8080")).toBe(rule("example.com"));
     });
 
-    test("rejects empty, malformed, out-of-range, and unsafe inputs", () => {
+    test("rejects IPs, CIDRs, single-label hosts, malformed, and unsafe inputs", () => {
         const invalidInputs = [
             "",
             "   ",
@@ -72,32 +54,30 @@ describe("parseExcludedSite", () => {
             "*example.com",
             "*.192.168.1.1",
             "example..com",
-            "a..b",
             ".example.com",
-            "example.com..",
             "-example.com",
             "example-.com",
-            "ex_ample.com",
-            "999.999.999.999",
-            "256.0.0.1",
-            "01.2.3.4",
-            "1.2.3",
-            "1.2.3.4.5",
-            "12345",
-            "foo.123",
+            "localhost",
+            "my-nas",
+            "http://localhost:3000/app",
+            "127.0.0.1",
+            "192.168.1.50",
+            "192.168.1.55/24",
+            "192.168.1.10:8080",
+            "http://127.0.0.1:8080/",
             "http://1.2.3/",
             "http://01.2.3.4/",
-            "192.168.1.0/33",
-            "192.168.1.0/-1",
-            "192.168.1.0/08",
-            "192.168.1.0/abc",
+            "999.999.999.999",
+            "::1",
+            "[::1]",
+            "[::1]:8080",
+            "http://[::1]:8080/",
+            "12345",
+            "foo.123",
             "example.com/24",
             "ftp://example.com/file",
             "chrome://extensions",
             "javascript:alert(1)",
-            "[::1]:99999",
-            "[not-ipv6]",
-            "2001:db8:::1",
         ];
 
         for (const input of invalidInputs) {
@@ -115,12 +95,12 @@ describe("sanitizeExcludedSites", () => {
                 "*.Example.COM",
                 42,
                 "invalid host",
+                "192.168.1.1",
                 "https://example.com/page",
-                "192.168.1.99/24",
-                "192.168.1.1/24",
+                "drive.google.com.",
                 "[::1]:8080",
             ]),
-        ).toEqual([rule("example.com"), rule("192.168.1.0/24"), rule("::1")]);
+        ).toEqual([rule("example.com"), rule("drive.google.com")]);
 
         const many = Array.from({ length: CONFIG.MAX_EXCLUDED_SITES + 25 }, (_, i) => `s${i}.test`);
         const capped = sanitizeExcludedSites(many);
@@ -133,29 +113,17 @@ describe("sanitizeExcludedSites", () => {
 });
 
 describe("matchesExcludedSite", () => {
-    test("matches domains, subdomains, IPv4 literals, IPv4 CIDRs including /0, and IPv6 literals", () => {
+    test("matches exact domains and subdomains without false suffix matches", () => {
         expect(matchesExcludedSite("example.com", rule("example.com"))).toBe(true);
         expect(matchesExcludedSite("sub.example.com", rule("example.com"))).toBe(true);
+        expect(matchesExcludedSite("SUB.EXAMPLE.COM.", rule("example.com"))).toBe(true);
         expect(matchesExcludedSite("notexample.com", rule("example.com"))).toBe(false);
-
-        expect(matchesExcludedSite("192.168.1.50", rule("192.168.1.50"))).toBe(true);
-        expect(matchesExcludedSite("192.168.1.51", rule("192.168.1.50"))).toBe(false);
-
-        expect(matchesExcludedSite("192.168.1.250", rule("192.168.1.0/24"))).toBe(true);
-        expect(matchesExcludedSite("192.168.2.1", rule("192.168.1.0/24"))).toBe(false);
-        expect(matchesExcludedSite("example.com", rule("192.168.1.0/24"))).toBe(false);
-
-        expect(matchesExcludedSite("8.8.8.8", rule("0.0.0.0/0"))).toBe(true);
-        expect(matchesExcludedSite("example.com", rule("0.0.0.0/0"))).toBe(false);
-
-        expect(matchesExcludedSite("[::1]", rule("::1"))).toBe(true);
-        expect(matchesExcludedSite("2001:0db8::1", rule("2001:db8::1"))).toBe(true);
-        expect(matchesExcludedSite("2001:db8::2", rule("2001:db8::1"))).toBe(false);
+        expect(matchesExcludedSite("example.com", rule("sub.example.com"))).toBe(false);
     });
 });
 
 describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
-    test("evaluates pause, ordered site exclusions, and non-host URLs", () => {
+    test("evaluates pause, ordered domain exclusions, and non-host URLs", () => {
         const pausedPolicy: TrackingPolicy = {
             trackingEnabled: false,
             excludedSites: [rule("example.com")],
@@ -166,18 +134,17 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
 
         const policy: TrackingPolicy = {
             trackingEnabled: true,
-            excludedSites: [rule("example.com"), rule("sub.example.com"), rule("198.51.100.0/24")],
+            excludedSites: [rule("example.com"), rule("sub.example.com")],
         };
 
         expect(evaluateTrackingPolicy(policy, "https://sub.example.com/page")).toEqual({
             status: "excluded",
             rule: rule("example.com"),
         });
-        expect(evaluateTrackingPolicy(policy, "https://198.51.100.42/api")).toEqual({
-            status: "excluded",
-            rule: rule("198.51.100.0/24"),
-        });
         expect(evaluateTrackingPolicy(policy, "https://github.com/tubesize")).toEqual({
+            status: "track",
+        });
+        expect(evaluateTrackingPolicy(policy, "http://127.0.0.1:3000/app")).toEqual({
             status: "track",
         });
         expect(evaluateTrackingPolicy(policy, "about:blank")).toEqual({ status: "track" });
@@ -186,18 +153,16 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
         });
     });
 
-    test("suggests clean exclusion rules for http/https tabs only", () => {
+    test("suggests clean domain exclusion rules for http/https domain tabs only", () => {
         expect(getSuggestedExclusionRule("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(
             rule("youtube.com"),
         );
         expect(getSuggestedExclusionRule("https://drive.google.com/drive/my-drive")).toBe(
             rule("drive.google.com"),
         );
-        expect(getSuggestedExclusionRule("http://localhost:3000/app")).toBe(rule("localhost"));
-        expect(getSuggestedExclusionRule("http://192.168.1.10:8080/status")).toBe(
-            rule("192.168.1.10"),
-        );
-        expect(getSuggestedExclusionRule("http://[::1]:8080/")).toBe(rule("::1"));
+        expect(getSuggestedExclusionRule("http://localhost:3000/app")).toBeUndefined();
+        expect(getSuggestedExclusionRule("http://192.168.1.10:8080/status")).toBeUndefined();
+        expect(getSuggestedExclusionRule("http://[::1]:8080/")).toBeUndefined();
         expect(getSuggestedExclusionRule("chrome://extensions/")).toBeUndefined();
         expect(getSuggestedExclusionRule("about:blank")).toBeUndefined();
         expect(getSuggestedExclusionRule(undefined)).toBeUndefined();

@@ -150,7 +150,7 @@
         "description": "Usage tracking settings section legend"
     },
     "settings_tracking_description": {
-        "message": "أوقف التتبّع مؤقتًا أو استثنِ مواقع وعناوين IP محددة.",
+        "message": "أوقف التتبّع مؤقتًا أو استثنِ مواقع محددة.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {
@@ -158,11 +158,11 @@
         "description": "Global usage tracking switch label"
     },
     "settings_tracking_excludedSites_label": {
-        "message": "النطاقات وعناوين IP المستثناة",
+        "message": "النطاقات المستثناة",
         "description": "Label for the excluded sites input and list"
     },
     "settings_tracking_excludedSites_placeholder": {
-        "message": "example.com, 192.168.1.0/24",
+        "message": "example.com",
         "description": "Placeholder text for the excluded sites input"
     },
     "settings_tracking_excludedSites_add": {
@@ -184,7 +184,7 @@
         }
     },
     "settings_tracking_excludedSites_errorInvalid": {
-        "message": "أدخل نطاقًا أو رابطًا أو عنوان IP أو نطاق IPv4 CIDR صالحًا.",
+        "message": "أدخل نطاقًا أو رابطًا صالحًا.",
         "description": "Validation error when the excluded site input cannot be parsed"
     },
     "settings_tracking_excludedSites_errorDuplicate": {

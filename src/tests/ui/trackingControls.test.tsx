@@ -158,7 +158,7 @@ describe("TrackingSettings", () => {
             name: t("settings_tracking_excludedSites_add"),
         });
 
-        await user.type(input, "999.999.999.999");
+        await user.type(input, "192.168.1.50");
         await user.click(addBtn);
         expect(screen.getByRole("alert")).toHaveTextContent(
             t("settings_tracking_excludedSites_errorInvalid"),
@@ -180,18 +180,6 @@ describe("TrackingSettings", () => {
             expect(screen.getByText("drive.google.com")).toBeInTheDocument();
         });
 
-        await user.type(input, "192.168.1.55/24");
-        await user.click(addBtn);
-        await waitFor(() => {
-            expect(screen.getByText("192.168.1.0/24")).toBeInTheDocument();
-        });
-
-        await user.type(input, "[[::1]:8080");
-        await user.click(addBtn);
-        await waitFor(() => {
-            expect(screen.getByText("::1")).toBeInTheDocument();
-        });
-
         await user.type(input, "example.com");
         await user.click(addBtn);
         expect(screen.getByRole("alert")).toHaveTextContent(
@@ -200,16 +188,14 @@ describe("TrackingSettings", () => {
 
         await user.click(
             screen.getByRole("button", {
-                name: t("settings_tracking_excludedSites_removeAria", ["192.168.1.0/24"]),
+                name: t("settings_tracking_excludedSites_removeAria", ["drive.google.com"]),
             }),
         );
         await waitFor(async () => {
             expect((await getSettings()).excludedSites).toEqual([
                 parseExcludedSite("example.com")!,
-                parseExcludedSite("drive.google.com")!,
-                parseExcludedSite("::1")!,
             ]);
-            expect(screen.queryByText("192.168.1.0/24")).not.toBeInTheDocument();
+            expect(screen.queryByText("drive.google.com")).not.toBeInTheDocument();
         });
     });
 
@@ -222,13 +208,15 @@ describe("TrackingSettings", () => {
         });
 
         const input = await screen.findByLabelText(t("settings_tracking_excludedSites_label"));
-        await user.type(input, "localhost");
+        await user.type(input, "example.org");
         await user.click(
             screen.getByRole("button", { name: t("settings_tracking_excludedSites_add") }),
         );
 
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([parseExcludedSite("localhost")!]);
+            expect((await getSettings()).excludedSites).toEqual([
+                parseExcludedSite("example.org")!,
+            ]);
         });
     });
 });

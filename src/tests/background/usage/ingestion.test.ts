@@ -317,10 +317,10 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
 
         activePolicy = {
             trackingEnabled: true,
-            excludedSites: [parseExcludedSite("localhost")!, parseExcludedSite("youtube.com")!],
+            excludedSites: [parseExcludedSite("example.org")!, parseExcludedSite("youtube.com")!],
         };
 
-        expect(await tracker.recordTabUsage("http://localhost:3000/app", 2_000)).toBe(false);
+        expect(await tracker.recordTabUsage("https://sub.example.org/app", 2_000)).toBe(false);
         expect(
             await tracker.recordTabUsage("https://www.youtube.com/watch?v=dQw4w9WgXcQ", 3_000),
         ).toBe(false);

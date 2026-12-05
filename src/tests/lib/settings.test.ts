@@ -44,7 +44,7 @@ describe("settings", () => {
             trackingEnabled: false,
             excludedSites: [
                 parseExcludedSite("example.com")!,
-                parseExcludedSite("192.168.1.55/24")!,
+                parseExcludedSite("drive.google.com")!,
                 parseExcludedSite("example.com")!,
             ],
         });
@@ -58,7 +58,7 @@ describe("settings", () => {
             trackingEnabled: false,
             excludedSites: [
                 parseExcludedSite("example.com")!,
-                parseExcludedSite("192.168.1.0/24")!,
+                parseExcludedSite("drive.google.com")!,
             ],
         });
 
