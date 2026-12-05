@@ -1,24 +1,22 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import {
-    clearDownloadCheckpoints,
-    commitDownloadProgress,
-    getAllSiteUsage,
-    getDownloadCheckpoints,
-} from "@/db";
-import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/downloadTracker";
+import { commitDownloadProgress, getAllSiteUsage, getDownloadCheckpoints } from "@/db";
+import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
 
 import {
     DEFAULT_TIME_ISO,
     FakeDownloadsController,
+    FakePermissionsController,
+    flushMicrotasks,
     makeDownloadItem,
     origin,
-    setupDownloadTrackerHarness,
+    setupUsageHarness,
+    startDownloadTracker,
 } from "./helpers";
 
-const { cleanups, createTestHarness } = setupDownloadTrackerHarness();
+const { cleanups } = setupUsageHarness({ fakeTimers: true });
 
-describe("createDownloadTracker recovery and retries", () => {
+describe("download recovery, retries, and disposal", () => {
     test("resumes from IndexedDB checkpoints across SW restart and baselines unknown pre-existing downloads", async () => {
         const controller = new FakeDownloadsController();
         controller.items.set(
@@ -61,11 +59,11 @@ describe("createDownloadTracker recovery and retries", () => {
             deletes: [],
         });
 
-        const { tracker } = createTestHarness({ controller });
-        await tracker.whenIdle();
+        const { tracker } = startDownloadTracker(cleanups, { controller });
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.activeCount).toBe(2);
-        expect(tracker.isPolling).toBe(true);
+        expect(tracker.activeDownloadCount).toBe(2);
+        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 130_000,
         });
@@ -79,7 +77,7 @@ describe("createDownloadTracker recovery and retries", () => {
             id: 12,
             state: { previous: "in_progress", current: "complete" },
         });
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 130_000,
@@ -87,14 +85,14 @@ describe("createDownloadTracker recovery and retries", () => {
         });
     });
 
-    test("preserves checkpoints on transient commit failure and commits full delta on next poll", async () => {
+    test("preserves checkpoints on transient commitDownloadProgress failure and commits full delta on next poll", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let failOnce = false;
-        const { controller, tracker } = createTestHarness({
-            trackerDeps: {
-                commitProgress: async (batch) => {
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: {
+                commitDownloadProgress: async (batch) => {
                     if (failOnce) {
                         failOnce = false;
                         throw new Error("transient idb error");
@@ -103,7 +101,7 @@ describe("createDownloadTracker recovery and retries", () => {
                 },
             },
         });
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         controller.emitCreated(
             makeDownloadItem({
@@ -113,39 +111,39 @@ describe("createDownloadTracker recovery and retries", () => {
                 bytesReceived: 10_000,
             }),
         );
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         failOnce = true;
         controller.updateItem(13, { bytesReceived: 25_000 });
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         controller.updateItem(13, { bytesReceived: 40_000 });
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 40_000,
         });
     });
 
-    test("retries new downloads from zero baseline when the initial commit fails and later completes", async () => {
+    test("retries new downloads from zero baseline when initial commit fails (on complete and on next poll)", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        let failOnce = true;
-        const { controller, tracker } = createTestHarness({
-            trackerDeps: {
-                commitProgress: async (batch) => {
-                    if (failOnce) {
-                        failOnce = false;
+        let failCount = 1;
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: {
+                commitDownloadProgress: async (batch) => {
+                    if (failCount > 0) {
+                        failCount -= 1;
                         throw new Error("initial idb failure");
                     }
                     await commitDownloadProgress(batch);
                 },
             },
         });
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         controller.emitCreated(
             makeDownloadItem({
@@ -155,9 +153,9 @@ describe("createDownloadTracker recovery and retries", () => {
                 bytesReceived: 12_000,
             }),
         );
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.isPolling).toBe(true);
+        expect(tracker.isDownloadPolling).toBe(true);
         expect(await getAllSiteUsage()).toEqual([]);
 
         controller.updateItem(14, { bytesReceived: 30_000, state: "complete" });
@@ -165,33 +163,15 @@ describe("createDownloadTracker recovery and retries", () => {
             id: 14,
             state: { previous: "in_progress", current: "complete" },
         });
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.isPolling).toBe(false);
+        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 30_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
-    });
 
-    test("retries new downloads from zero baseline on next poll when the initial commit fails without further events", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
-        let failOnce = true;
-        const { controller, tracker } = createTestHarness({
-            trackerDeps: {
-                commitProgress: async (batch) => {
-                    if (failOnce) {
-                        failOnce = false;
-                        throw new Error("initial idb failure");
-                    }
-                    await commitDownloadProgress(batch);
-                },
-            },
-        });
-        await tracker.whenIdle();
-
+        failCount = 1;
         controller.emitCreated(
             makeDownloadItem({
                 id: 15,
@@ -201,22 +181,24 @@ describe("createDownloadTracker recovery and retries", () => {
                 state: "complete",
             }),
         );
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.isPolling).toBe(true);
-        expect(await getAllSiteUsage()).toEqual([]);
+        expect(tracker.isDownloadPolling).toBe(true);
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 30_000,
+        });
 
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.isPolling).toBe(false);
+        expect(tracker.isDownloadPolling).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://files.example.com")]: 18_000,
+            [origin("https://files.example.com")]: 48_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
     });
 
-    test("retries startup hydration after transient load or search failure without overwriting newer checkpoints", async () => {
+    test("retries startup hydration after transient loadCheckpoints or downloads.search failure without overwriting newer checkpoints", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
@@ -249,9 +231,9 @@ describe("createDownloadTracker recovery and retries", () => {
             return originalSearch(query);
         };
 
-        const { tracker } = createTestHarness({
+        const { tracker } = startDownloadTracker(cleanups, {
             controller,
-            trackerDeps: {
+            deps: {
                 loadCheckpoints: async () => {
                     if (failLoadOnce) {
                         failLoadOnce = false;
@@ -261,15 +243,15 @@ describe("createDownloadTracker recovery and retries", () => {
                 },
             },
         });
-        await tracker.whenIdle();
-        expect(tracker.isPolling).toBe(false);
+        await tracker.whenDownloadsIdle();
+        expect(tracker.isDownloadPolling).toBe(false);
 
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
-        expect(tracker.isPolling).toBe(true);
+        expect(tracker.isDownloadPolling).toBe(true);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 80_000,
         });
@@ -278,12 +260,11 @@ describe("createDownloadTracker recovery and retries", () => {
         ]);
     });
 
-    test("disposing mid-search skips stale commits and clearDownloadCheckpoints excludes disabled-period bytes on restart", async () => {
+    test("disposing mid-search skips stale commits and revoking optional permission clears checkpoints so disabled-period bytes are excluded", async () => {
         const controller = new FakeDownloadsController();
-        const { tracker } = createTestHarness({
-            controller,
-        });
-        await tracker.whenIdle();
+        const permissions = new FakePermissionsController(true);
+        const { tracker, stop } = startDownloadTracker(cleanups, { controller, permissions });
+        await tracker.whenDownloadsIdle();
 
         controller.emitCreated(
             makeDownloadItem({
@@ -294,7 +275,7 @@ describe("createDownloadTracker recovery and retries", () => {
                 state: "in_progress",
             }),
         );
-        await tracker.whenIdle();
+        await tracker.whenDownloadsIdle();
 
         let releaseSearch!: () => void;
         controller.searchGate = new Promise<void>((resolve) => {
@@ -312,31 +293,41 @@ describe("createDownloadTracker recovery and retries", () => {
         await searchEntered;
         controller.onSearchBlocked = undefined;
 
-        tracker.dispose();
+        stop();
         controller.searchGate = undefined;
         releaseSearch();
-        await tracker.whenIdle();
-        await clearDownloadCheckpoints();
+        await tracker.whenDownloadsIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 10_000,
         });
+        expect(await getDownloadCheckpoints()).toEqual([
+            { id: 50, startTime: DEFAULT_TIME_ISO, bytesReceived: 10_000 },
+        ]);
+
+        const { tracker: restarted } = startDownloadTracker(cleanups, { controller, permissions });
+        await restarted.whenDownloadsIdle();
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 40_000,
+        });
+
+        permissions.revoke();
+        await flushMicrotasks(12);
         expect(await getDownloadCheckpoints()).toEqual([]);
 
-        const restarted = createTestHarness({
-            controller,
-        }).tracker;
-        await restarted.whenIdle();
+        controller.updateItem(50, { bytesReceived: 55_000, state: "in_progress" });
+        permissions.grant();
+        await restarted.whenDownloadsIdle();
 
-        controller.updateItem(50, { bytesReceived: 55_000, state: "complete" });
+        controller.updateItem(50, { bytesReceived: 70_000, state: "complete" });
         controller.emitChanged({
             id: 50,
             state: { previous: "in_progress", current: "complete" },
         });
-        await restarted.whenIdle();
+        await restarted.whenDownloadsIdle();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://files.example.com")]: 25_000,
+            [origin("https://files.example.com")]: 55_000,
         });
     });
 });

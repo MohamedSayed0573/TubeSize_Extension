@@ -72,6 +72,7 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
             origins: string[];
         }>(`browser.permissions.getAll()`);
         expect(perms.permissions).not.toContain("favicon");
+        expect(perms.permissions).not.toContain("webNavigation");
         expect(perms.permissions).not.toContain("downloads");
         for (const required of ["activeTab", "alarms", "scripting", "storage", "webRequest"]) {
             expect(perms.permissions).toContain(required);

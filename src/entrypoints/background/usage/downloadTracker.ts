@@ -1,18 +1,16 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
 
-import { refreshUsageBadge } from "@/badge";
 import {
     type DownloadCheckpoint,
     type DownloadCommitBatch,
     MAX_SAFE_BYTES,
     addSafeBytes,
-    commitDownloadProgress,
     getDownloadCheckpoints,
 } from "@/db";
 
 import { type DownloadDedup, collectUrls } from "./downloadDedup";
-import { isExtensionUrl } from "./usageIngestion";
+import { isExtensionUrl } from "./ingestion";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
 const MAX_HYDRATE_RETRIES = 3;
@@ -27,8 +25,10 @@ export interface DownloadApi {
 export interface DownloadTrackerDeps {
     downloads?: DownloadApi;
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
-    commitProgress?: (batch: DownloadCommitBatch) => Promise<void>;
-    refreshBadge?: () => Promise<void>;
+    commitBatch: (
+        batch: DownloadCommitBatch,
+        shouldRefreshBadge?: () => boolean,
+    ) => Promise<boolean>;
 }
 
 export interface DownloadTracker {
@@ -62,7 +62,7 @@ function computeDelta(received: number, prior: number): number {
     return received < prior ? received : received - prior;
 }
 
-export function resolveDownloadOrigin(item: DownloadOriginSource): Origin | undefined {
+function resolveDownloadOrigin(item: DownloadOriginSource): Origin | undefined {
     const targetOrigin = toWebOrigin(item.finalUrl) ?? toWebOrigin(item.url);
     if (!targetOrigin || isExtensionUrl(item.referrer)) return undefined;
     return toWebOrigin(item.referrer) ?? targetOrigin;
@@ -70,12 +70,10 @@ export function resolveDownloadOrigin(item: DownloadOriginSource): Origin | unde
 
 export function createDownloadTracker(
     dedup: DownloadDedup,
-    deps: DownloadTrackerDeps = {},
+    deps: DownloadTrackerDeps,
 ): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
-    const commitProgress = deps.commitProgress ?? commitDownloadProgress;
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     const checkpoints = new Map<number, DownloadCheckpoint>();
     const pollingIds = new Set<number>();
@@ -151,28 +149,8 @@ export function createDownloadTracker(
 
     async function commitBatch(batch: DownloadCommitBatch): Promise<boolean> {
         if (isDisposed) return false;
-        const hasUsage = Object.keys(batch.usage).length > 0;
-        if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
-            return true;
-        }
-
-        try {
-            await commitProgress(batch);
-        } catch (err) {
-            console.error("Failed to commit download progress:", err);
-            return false;
-        }
-
-        if (isDisposed) return false;
-
-        if (hasUsage) {
-            try {
-                await refreshBadge();
-            } catch (err) {
-                console.error("Failed to refresh usage badge:", err);
-            }
-        }
-        return true;
+        const committed = await deps.commitBatch(batch, () => !isDisposed);
+        return !isDisposed && committed;
     }
 
     async function reconcile(

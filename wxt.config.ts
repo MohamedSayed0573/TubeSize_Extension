@@ -108,7 +108,7 @@ export default defineConfig({
             "scripting",
             "storage",
             "webRequest",
-            ...(browser === "firefox" ? [] : ["favicon"]), // `favicon` is Chromium-only; unknown to Firefox so omitted there.
+            ...(browser === "firefox" ? [] : ["favicon", "webNavigation"]), // Chromium-only: Firefox rejects `favicon` and already supplies `details.documentUrl` on webRequest.
         ],
         optional_permissions: ["downloads"],
         commands: {
@@ -122,7 +122,7 @@ export default defineConfig({
         },
         // Firefox-only settings. Firefox 128 is the first release
         // supporting declarative content_scripts[].world: "MAIN"
-        // (used by genericObserver.content.ts).
+        // (used by genericObserver.content/index.ts).
         ...(browser === "firefox" && {
             browser_specific_settings: {
                 gecko: {
