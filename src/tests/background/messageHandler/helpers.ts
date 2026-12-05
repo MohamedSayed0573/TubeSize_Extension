@@ -4,12 +4,10 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
 import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
-import type { UsageTracker } from "@/entrypoints/background/usage";
 
 export function setupMessageHandlerHarness() {
     const cleanups: Array<() => void> = [];
     let attached = false;
-    let detachRootHandlers: (() => void) | undefined;
     let rootListener: Parameters<typeof fakeBrowser.runtime.onMessage.addListener>[0] | undefined;
     let senderTabUrl: string | undefined;
     let senderFrameUrl: string | undefined;
@@ -32,15 +30,10 @@ export function setupMessageHandlerHarness() {
         );
     }
 
-    function ensureMessageHandlersAttached(usageTracker?: Pick<UsageTracker, "recordTabUsage">) {
-        if (usageTracker) {
-            detachRootHandlers?.();
-            detachRootHandlers = undefined;
-            attached = false;
-        }
+    function ensureMessageHandlersAttached() {
         if (!attached) {
             const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
-            detachRootHandlers = attachMessageHandler(usageTracker);
+            attachMessageHandler();
             rootListener = addListenerSpy.mock.calls[0]?.[0];
             addListenerSpy.mockRestore();
             if (rootListener) {
@@ -63,11 +56,6 @@ export function setupMessageHandlerHarness() {
     return {
         cleanups,
         ensureMessageHandlersAttached,
-        resetMessageHandlers: () => {
-            detachRootHandlers?.();
-            detachRootHandlers = undefined;
-            attached = false;
-        },
         setSenderTabUrl: (url: string | undefined) => {
             senderTabUrl = url;
         },

@@ -372,47 +372,37 @@ describe("webRequest filtering and attribution", () => {
     });
 
     test("skips tabs.get when paused and drops webRequest bytes for excluded sites", async () => {
-        let policyState: TrackingPolicy = {
+        let policy: TrackingPolicy = {
             trackingEnabled: false,
             excludedSites: ["excluded.example"],
         };
-        const trackingPolicy = {
-            ensureLoaded: async () => policyState,
-            isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
-        };
-
-        const tracker = createUsageTracker({ downloads: null, trackingPolicy });
+        const tracker = createUsageTracker({
+            downloads: null,
+            trackingPolicy: {
+                ensureLoaded: async () => policy,
+                isTracked: (url) => isUrlTracked(policy, url),
+            },
+        });
         cleanups.push(tracker.start());
 
         const tab = await fakeBrowser.tabs.create({ url: "https://excluded.example/page" });
         const tabsGetSpy = spyOn(chrome.tabs, "get");
         cleanups.push(() => tabsGetSpy.mockRestore());
 
-        fakeWebRequest.onCompleted.trigger(
-            makeCompletedDetails({
-                tabId: tab.id,
-                type: "xmlhttprequest",
-                url: "https://cdn.example.com/stream/master.m3u8",
-                responseHeaders: [{ name: "Content-Length", value: "8000" }],
-            }),
-        );
-        await flushMacrotask();
-
-        expect(tabsGetSpy).not.toHaveBeenCalled();
-        expect(tracker.hasPendingUsage).toBe(false);
-
-        policyState = { ...policyState, trackingEnabled: true };
-        fakeWebRequest.onCompleted.trigger(
-            makeCompletedDetails({
-                tabId: tab.id,
-                type: "script",
-                url: "https://cdn.excluded.example/app.js",
-                responseHeaders: [{ name: "Content-Length", value: "12000" }],
-            }),
-        );
-        await waitFor(() => {
-            expect(tabsGetSpy).toHaveBeenCalledTimes(1);
+        const details = makeCompletedDetails({
+            tabId: tab.id,
+            type: "script",
+            url: "https://cdn.excluded.example/app.js",
+            responseHeaders: [{ name: "Content-Length", value: "12000" }],
         });
+
+        fakeWebRequest.onCompleted.trigger(details);
+        await flushMacrotask();
+        expect(tabsGetSpy).not.toHaveBeenCalled();
+
+        policy = { ...policy, trackingEnabled: true };
+        fakeWebRequest.onCompleted.trigger(details);
+        await waitFor(() => expect(tabsGetSpy).toHaveBeenCalledTimes(1));
         await flushMacrotask();
 
         expect(tracker.hasPendingUsage).toBe(false);

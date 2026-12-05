@@ -430,16 +430,14 @@ describe("clearAllUsage and refreshUsageBadge", () => {
         expect(await fakeBrowser.action.getBadgeText({})).toBe("");
     });
 
-    test("shows OFF badge on amber when tracking is paused and restores active usage badge when resumed", async () => {
+    test("shows OFF badge on amber when paused and restores active usage badge on resume", async () => {
         setSystemTime(new Date("2026-05-20T12:00:00"));
-        const yt = origin("https://www.youtube.com");
-        await addSiteUsage({ [yt]: 2_500_000 });
+        await addSiteUsage({ [origin("https://www.youtube.com")]: 2_500_000 });
         const badgeColorSpy = spyOn(chrome.action, "setBadgeBackgroundColor");
 
         try {
             await saveTrackingPolicy({ trackingEnabled: false });
             await refreshUsageBadge();
-
             expect(await fakeBrowser.action.getBadgeText({})).toBe(PAUSED_BADGE_TEXT);
             expect(badgeColorSpy).toHaveBeenLastCalledWith({
                 tabId: undefined,
@@ -448,7 +446,6 @@ describe("clearAllUsage and refreshUsageBadge", () => {
 
             await saveTrackingPolicy({ trackingEnabled: true });
             await refreshUsageBadge();
-
             expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
             expect(badgeColorSpy).toHaveBeenLastCalledWith({
                 tabId: undefined,

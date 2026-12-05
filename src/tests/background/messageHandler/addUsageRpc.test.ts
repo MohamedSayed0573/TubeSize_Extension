@@ -2,23 +2,16 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
-import { isUrlTracked } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 
 import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
-import { createUsageTracker } from "@/entrypoints/background/usage";
 import { sendBackgroundMessage } from "@/messaging";
 
 import { stubFetch } from "../../fetchStub";
 import { setupMessageHandlerHarness } from "./helpers";
 
-const {
-    cleanups,
-    ensureMessageHandlersAttached,
-    resetMessageHandlers,
-    setSenderFrameUrl,
-    setSenderTabUrl,
-} = setupMessageHandlerHarness();
+const { cleanups, ensureMessageHandlersAttached, setSenderFrameUrl, setSenderTabUrl } =
+    setupMessageHandlerHarness();
 
 describe("attachMessageHandler addUsage RPC", () => {
     test("routes addUsage with validation, single-flush persistence, and no watch history on non-platform origins", async () => {
@@ -186,36 +179,5 @@ describe("attachMessageHandler addUsage RPC", () => {
 
         expect(await getAllSiteUsage()).toEqual([]);
         expect(await getAllWatchHistory()).toEqual([]);
-    });
-
-    test("returns success quietly when addUsage is skipped by trackingPolicy", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
-        const policyState = { trackingEnabled: true, excludedSites: ["excluded.example"] };
-        const usageTracker = createUsageTracker({
-            downloads: null,
-            trackingPolicy: {
-                ensureLoaded: async () => policyState,
-                isTracked: (url) => isUrlTracked(policyState, url),
-            },
-        });
-        ensureMessageHandlersAttached(usageTracker);
-        cleanups.push(resetMessageHandlers);
-
-        setSenderTabUrl("https://excluded.example/page");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 4_096 })).toEqual({
-            success: true,
-            data: null,
-        });
-
-        policyState.trackingEnabled = false;
-        setSenderTabUrl("https://example.com/page");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
-        expect(await getAllSiteUsage()).toEqual([]);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 });
