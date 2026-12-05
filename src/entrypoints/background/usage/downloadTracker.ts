@@ -9,11 +9,21 @@ import {
     getDownloadCheckpoints,
 } from "@/db";
 
-import { type DownloadDedup, collectUrls } from "./downloadDedup";
 import { isExtensionUrl } from "./ingestion";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
+export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
 const MAX_HYDRATE_RETRIES = 3;
+const MAX_RECENT_FINISHED = 256;
+const CONTENT_DISPOSITION_HEADER = "content-disposition";
+const ATTACHMENT_DISPOSITION_RE = /^\s*attachment(?:\s*;|\s*$)/i;
+
+type WebRequestCandidate = Pick<chrome.webRequest.OnCompletedDetails, "url" | "type">;
+
+interface ActiveDownloadEntry {
+    urls: Set<string>;
+    matched: boolean;
+}
 
 export interface DownloadApi {
     onCreated: Pick<typeof chrome.downloads.onCreated, "addListener" | "removeListener">;
@@ -34,6 +44,7 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     readonly activeCount: number;
     readonly isPolling: boolean;
+    isDownloadRequest(details: WebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
     dispose(): void;
 }
@@ -68,16 +79,43 @@ function resolveDownloadOrigin(item: DownloadOriginSource): Origin | undefined {
     return toWebOrigin(item.referrer) ?? targetOrigin;
 }
 
-export function createDownloadTracker(
-    dedup: DownloadDedup,
-    deps: DownloadTrackerDeps,
-): DownloadTracker {
+function isCandidateType(type: WebRequestCandidate["type"]): boolean {
+    return type === "main_frame" || type === "sub_frame" || type === "other";
+}
+
+function collectUrls(urls: ReadonlyArray<string | undefined>): string[] {
+    const out: string[] = [];
+    for (const url of urls) {
+        if (typeof url === "string" && url.length > 0 && !out.includes(url)) {
+            out.push(url);
+        }
+    }
+    return out;
+}
+
+export function isAttachmentNavigation(
+    details: Pick<chrome.webRequest.OnCompletedDetails, "type" | "responseHeaders">,
+): boolean {
+    if (!isCandidateType(details.type)) return false;
+    return (
+        details.responseHeaders?.some(
+            (candidate) =>
+                candidate.name.toLowerCase() === CONTENT_DISPOSITION_HEADER &&
+                typeof candidate.value === "string" &&
+                ATTACHMENT_DISPOSITION_RE.test(candidate.value),
+        ) ?? false
+    );
+}
+
+export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
 
     const checkpoints = new Map<number, DownloadCheckpoint>();
     const pollingIds = new Set<number>();
     const createdIds = new Set<number>();
+    const activeDownloads = new Map<number, ActiveDownloadEntry>();
+    const recentlyFinished = new Map<string, number>();
 
     let pollTimerId: ReturnType<typeof setInterval> | undefined;
     let hydrateRetryTimerId: ReturnType<typeof setTimeout> | undefined;
@@ -85,6 +123,61 @@ export function createDownloadTracker(
     let pollQueued = false;
     let isDisposed = false;
     let operationQueue: Promise<void> = Promise.resolve();
+
+    function pruneFinished(currentTime: number) {
+        for (const [url, expiresAt] of recentlyFinished) {
+            if (expiresAt <= currentTime) recentlyFinished.delete(url);
+        }
+    }
+
+    function trackDedupUrls(downloadId: number, urls: ReadonlyArray<string | undefined>) {
+        if (isDisposed) return;
+        const cleanUrls = collectUrls(urls);
+        if (cleanUrls.length === 0) return;
+
+        let entry = activeDownloads.get(downloadId);
+        if (!entry) {
+            entry = { urls: new Set<string>(), matched: false };
+            activeDownloads.set(downloadId, entry);
+        }
+        for (const url of cleanUrls) entry.urls.add(url);
+    }
+
+    function finishDedupUrls(downloadId: number, urls: ReadonlyArray<string | undefined> = []) {
+        const active = activeDownloads.get(downloadId);
+        activeDownloads.delete(downloadId);
+        if (isDisposed) return;
+
+        const allUrls = collectUrls([...(active?.urls ?? []), ...urls]);
+        if (allUrls.length === 0 || active?.matched) return;
+
+        const currentTime = Date.now();
+        pruneFinished(currentTime);
+        const expiresAt = currentTime + DOWNLOAD_DEDUP_FINISHED_TTL_MS;
+        for (const url of allUrls) {
+            recentlyFinished.delete(url);
+            recentlyFinished.set(url, expiresAt);
+        }
+        while (recentlyFinished.size > MAX_RECENT_FINISHED) {
+            const oldest = recentlyFinished.keys().next().value;
+            if (oldest === undefined) break;
+            recentlyFinished.delete(oldest);
+        }
+    }
+
+    function isDownloadRequest(details: WebRequestCandidate): boolean {
+        if (isDisposed || !isCandidateType(details.type)) return false;
+
+        for (const entry of activeDownloads.values()) {
+            if (entry.urls.has(details.url)) {
+                entry.matched = true;
+                return true;
+            }
+        }
+
+        pruneFinished(Date.now());
+        return recentlyFinished.delete(details.url);
+    }
 
     function enqueue(task: () => Promise<void>) {
         const previous = operationQueue;
@@ -176,7 +269,7 @@ export function createDownloadTracker(
                 postCommit.push(() => {
                     pollingIds.delete(item.id);
                     createdIds.delete(item.id);
-                    dedup.remove(item.id);
+                    activeDownloads.delete(item.id);
                 });
                 continue;
             }
@@ -219,13 +312,13 @@ export function createDownloadTracker(
                 createdIds.delete(item.id);
                 if (shouldPoll) {
                     pollingIds.add(item.id);
-                    dedup.track(item.id, urls);
+                    trackDedupUrls(item.id, urls);
                 } else {
                     pollingIds.delete(item.id);
                     if (item.state === "complete" || item.state === "interrupted") {
-                        dedup.finish(item.id, urls);
+                        finishDedupUrls(item.id, urls);
                     } else {
-                        dedup.remove(item.id);
+                        activeDownloads.delete(item.id);
                     }
                 }
             });
@@ -239,7 +332,7 @@ export function createDownloadTracker(
             postCommit.push(() => {
                 pollingIds.delete(id);
                 createdIds.delete(id);
-                dedup.remove(id);
+                activeDownloads.delete(id);
             });
         }
 
@@ -358,7 +451,7 @@ export function createDownloadTracker(
 
     const onCreated = (item: chrome.downloads.DownloadItem) => {
         if (isDisposed || !resolveDownloadOrigin(item)) return;
-        dedup.track(item.id, collectUrls([item.finalUrl, item.url]));
+        trackDedupUrls(item.id, collectUrls([item.finalUrl, item.url]));
         createdIds.add(item.id);
         enqueue(async () => {
             if (!createdIds.has(item.id)) return;
@@ -375,7 +468,7 @@ export function createDownloadTracker(
             updatedUrls.length > 0 &&
             (pollingIds.has(delta.id) || checkpoints.has(delta.id) || createdIds.has(delta.id))
         ) {
-            dedup.track(delta.id, updatedUrls);
+            trackDedupUrls(delta.id, updatedUrls);
         }
 
         const nextState = delta.state?.current;
@@ -417,6 +510,7 @@ export function createDownloadTracker(
         get isPolling() {
             return pollTimerId !== undefined;
         },
+        isDownloadRequest,
         whenIdle() {
             return operationQueue;
         },
@@ -428,6 +522,8 @@ export function createDownloadTracker(
                 clearTimeout(hydrateRetryTimerId);
                 hydrateRetryTimerId = undefined;
             }
+            activeDownloads.clear();
+            recentlyFinished.clear();
             downloads.onCreated.removeListener(onCreated);
             downloads.onChanged.removeListener(onChanged);
             downloads.onErased?.removeListener(onErased);
