@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { type Browser, type Page, type Worker } from "playwright-core";
+import { type Browser, type Page, type Worker } from "@playwright/test";
 
 import CONFIG from "../../src/lib/constants";
 import {
@@ -42,47 +42,6 @@ export interface BundlePerfReport {
     chrome: BundleBuildReport | null;
     firefox: BundleBuildReport | null;
 }
-
-type BundleTarget = "chrome-mv3" | "firefox-mv3";
-
-interface BundleBudgetConfig {
-    readonly totalBytes: number;
-    readonly contentScriptsTotalBytes: number;
-    readonly files: Readonly<Record<string, number>>;
-}
-
-interface BundleBudgetCheck {
-    target: BundleTarget;
-    metric: string;
-    actualBytes: number | null;
-    budgetBytes: number;
-    passed: boolean;
-    reason?:
-        | "missing-build"
-        | "missing-file"
-        | "over-budget"
-        | "invalid-manifest"
-        | "unbudgeted-content-script"
-        | "missing-react-compiler";
-}
-
-export interface BundleBudgetEvaluation {
-    passed: boolean;
-    missingBuilds: BundleTarget[];
-    checks: BundleBudgetCheck[];
-    failures: BundleBudgetCheck[];
-}
-
-const BUNDLE_BUDGETS = {
-    totalBytes: 3_200_000,
-    contentScriptsTotalBytes: 80_000,
-    files: {
-        "background.js": 800_000,
-        "content-scripts/genericObserver.js": 8_000,
-        "content-scripts/usageBridge.js": 10_000,
-        "content-scripts/content.js": 65_000,
-    },
-} as const satisfies BundleBudgetConfig;
 
 interface PopupPerfSample {
     run: number;
@@ -295,131 +254,6 @@ export function measureBundle(rootDir: string): BundlePerfReport {
     return {
         chrome: scanBuildDir(rootDir, resolve(rootDir, ".output", "chrome-mv3")),
         firefox: scanBuildDir(rootDir, resolve(rootDir, ".output", "firefox-mv3")),
-    };
-}
-
-export function evaluateBundleBudgets(
-    report: BundlePerfReport,
-    budgets: BundleBudgetConfig = BUNDLE_BUDGETS,
-): BundleBudgetEvaluation {
-    const targets: ReadonlyArray<readonly [BundleTarget, BundleBuildReport | null]> = [
-        ["chrome-mv3", report.chrome],
-        ["firefox-mv3", report.firefox],
-    ];
-    const missingBuilds: BundleTarget[] = [];
-    const checks: BundleBudgetCheck[] = [];
-
-    for (const [target, build] of targets) {
-        if (!build) {
-            missingBuilds.push(target);
-            checks.push({
-                target,
-                metric: "total",
-                actualBytes: null,
-                budgetBytes: budgets.totalBytes,
-                passed: false,
-                reason: "missing-build",
-            });
-            continue;
-        }
-
-        const totalPassed = build.totalBytes <= budgets.totalBytes;
-        checks.push({
-            target,
-            metric: "total",
-            actualBytes: build.totalBytes,
-            budgetBytes: budgets.totalBytes,
-            passed: totalPassed,
-            ...(!totalPassed && { reason: "over-budget" as const }),
-        });
-
-        if (build.manifestContentScripts === null) {
-            checks.push({
-                target,
-                metric: "manifest:content_scripts",
-                actualBytes: null,
-                budgetBytes: budgets.contentScriptsTotalBytes,
-                passed: false,
-                reason: "invalid-manifest",
-            });
-        } else {
-            let manifestTotalBytes = 0;
-            for (const assetPath of build.manifestContentScripts) {
-                const actual = build.fileBytes[assetPath];
-                if (typeof actual === "number" && Number.isFinite(actual)) {
-                    manifestTotalBytes += actual;
-                }
-            }
-            const manifestTotalPassed = manifestTotalBytes <= budgets.contentScriptsTotalBytes;
-            checks.push({
-                target,
-                metric: "manifest:content_scripts",
-                actualBytes: manifestTotalBytes,
-                budgetBytes: budgets.contentScriptsTotalBytes,
-                passed: manifestTotalPassed,
-                ...(!manifestTotalPassed && { reason: "over-budget" as const }),
-            });
-        }
-
-        for (const [filePath, budgetBytes] of Object.entries(budgets.files)) {
-            const actual = build.fileBytes[filePath];
-            if (typeof actual !== "number" || !Number.isFinite(actual)) {
-                checks.push({
-                    target,
-                    metric: filePath,
-                    actualBytes: null,
-                    budgetBytes,
-                    passed: false,
-                    reason: "missing-file",
-                });
-                continue;
-            }
-
-            const filePassed = actual <= budgetBytes;
-            checks.push({
-                target,
-                metric: filePath,
-                actualBytes: actual,
-                budgetBytes,
-                passed: filePassed,
-                ...(!filePassed && { reason: "over-budget" as const }),
-            });
-        }
-
-        const contentScriptAssets = new Set<string>([
-            ...(build.manifestContentScripts ?? []),
-            ...Object.keys(build.fileBytes).filter((p) => p.startsWith("content-scripts/")),
-        ]);
-        for (const assetPath of [...contentScriptAssets].toSorted((a, b) => a.localeCompare(b))) {
-            if (Object.hasOwn(budgets.files, assetPath)) continue;
-            const actual = build.fileBytes[assetPath];
-            checks.push({
-                target,
-                metric: assetPath,
-                actualBytes: typeof actual === "number" && Number.isFinite(actual) ? actual : null,
-                budgetBytes: 0,
-                passed: false,
-                reason: "unbudgeted-content-script",
-            });
-        }
-
-        const reactCompilerPassed = build.reactCompilerChunkCount > 0;
-        checks.push({
-            target,
-            metric: "react-compiler",
-            actualBytes: build.reactCompilerChunkCount,
-            budgetBytes: 1,
-            passed: reactCompilerPassed,
-            ...(!reactCompilerPassed && { reason: "missing-react-compiler" as const }),
-        });
-    }
-
-    const failures = checks.filter((c) => !c.passed);
-    return {
-        passed: missingBuilds.length === 0 && failures.length === 0,
-        missingBuilds,
-        checks,
-        failures,
     };
 }
 

@@ -1,5 +1,4 @@
 import type { Origin } from "@app-types/types";
-import useTab from "@hooks/useTab";
 import { useTodayUsageSummary } from "@hooks/useUsage";
 import { getSiteKey, getSiteLabel, toOrigin } from "@lib/domain";
 import { buildRangePath, buildSitePath } from "@lib/routes";
@@ -28,8 +27,7 @@ type Props = {
 };
 
 export function PopupViewContainer({ children, tabUrl }: Props) {
-    const { data: tab } = useTab();
-    const origin = getTabOrigin(tabUrl ?? tab?.tabUrl);
+    const origin = getTabOrigin(tabUrl);
     const siteKey = origin ? getSiteKey(origin) : undefined;
 
     const { data: todayUsage } = useTodayUsageSummary(siteKey);

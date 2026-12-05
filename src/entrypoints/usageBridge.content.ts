@@ -1,7 +1,8 @@
-import { SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { sendBackgroundMessage } from "@/messaging";
+
+import { SITE_USAGE_EVENT } from "./genericObserver.content/observer";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 

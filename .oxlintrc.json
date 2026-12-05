@@ -9,7 +9,9 @@
     "settings": {
         "better-tailwindcss": {
             "entryPoint": "src/styles/popup.css"
-        }
+        },
+        "testing-library/utils-module": "/render",
+        "testing-library/custom-renders": ["renderApp", "renderAppHook"]
     },
     "categories": {
         "correctness": "error",
@@ -329,7 +331,7 @@
         {
             "files": [
                 "src/entrypoints/background/migrations.ts",
-                "src/entrypoints/background/tabMediaRegistry.ts"
+                "src/entrypoints/background/pageVideos/manifestObserver.ts"
             ],
             "rules": {
                 "no-restricted-imports": [
@@ -364,7 +366,8 @@
         {
             "files": [
                 "src/entrypoints/content/**/*.{ts,tsx}",
-                "src/entrypoints/**/*.content.{ts,tsx}"
+                "src/entrypoints/**/*.content.{ts,tsx}",
+                "src/entrypoints/**/*.content/**/*.{ts,tsx}"
             ],
             "rules": {
                 "import/no-unassigned-import": "error",
@@ -506,7 +509,7 @@
                             },
                             {
                                 "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",
-                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usageIngestion."
+                                "message": "usageBridge.content.ts must not import platformUrl; URL parsing belongs in background usage ingestion."
                             },
                             {
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
@@ -639,7 +642,27 @@
             }
         },
         {
-            "files": ["src/entrypoints/genericObserver.content.ts"],
+            "files": ["src/entrypoints/genericObserver.content/**/*.ts"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
+                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
+                            },
+                            {
+                                "group": ["*", "**", "!./*", "!@app-types/*", "!@app-types/**"],
+                                "message": "MAIN-world genericObserver.content modules may only import sibling ./ modules or @app-types/*."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["src/entrypoints/genericObserver.content/index.ts"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -653,34 +676,12 @@
                                 "group": [
                                     "*",
                                     "**",
+                                    "!./*",
                                     "!@app-types/*",
                                     "!@app-types/**",
-                                    "!@lib/pageUsageObserver",
-                                    "!../lib/pageUsageObserver",
-                                    "!./pageUsageObserver",
                                     "!wxt/utils/define-content-script"
                                 ],
-                                "message": "MAIN-world genericObserver.content.ts may only import @app-types/*, @lib/pageUsageObserver, or wxt/utils/define-content-script."
-                            }
-                        ]
-                    }
-                ]
-            }
-        },
-        {
-            "files": ["src/lib/pageUsageObserver/**/*.ts"],
-            "rules": {
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        "patterns": [
-                            {
-                                "regex": "^(?:node:|bun(?::|$)|(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/|$))",
-                                "message": "Node and Bun built-in modules cannot be imported in browser extension code."
-                            },
-                            {
-                                "group": ["*", "**", "!./*", "!@app-types/*", "!@app-types/**"],
-                                "message": "MAIN-world pageUsageObserver modules may only import sibling ./ modules or @app-types/*."
+                                "message": "MAIN-world genericObserver.content/index.ts may only import sibling ./ modules, @app-types/*, or wxt/utils/define-content-script."
                             }
                         ]
                     }
@@ -895,6 +896,7 @@
                 "testing-library/prefer-presence-queries": "error",
                 "testing-library/prefer-query-by-disappearance": "error",
                 "testing-library/prefer-screen-queries": "error",
+                "testing-library/prefer-user-event-setup": "error",
                 "testing-library/render-result-naming-convention": "error",
                 "no-restricted-globals": "off",
                 "no-restricted-imports": [
@@ -911,12 +913,27 @@
                                 "message": "Import act from ./render (or @testing-library/react) instead of react directly."
                             },
                             {
+                                "name": "@testing-library/react",
+                                "importNames": ["render", "renderHook", "cleanup"],
+                                "message": "Use renderApp / renderAppHook from ./render (which handles providers and afterEach cleanup) instead of importing render, renderHook, or cleanup directly."
+                            },
+                            {
                                 "name": "happy-dom",
                                 "message": "DOM globals are registered once by src/tests/happyDom.ts via @happy-dom/global-registrator; do not import happy-dom in tests."
                             },
                             {
                                 "name": "@happy-dom/global-registrator",
                                 "message": "DOM globals are registered once by src/tests/happyDom.ts; do not re-register @happy-dom/global-registrator in tests."
+                            }
+                        ],
+                        "patterns": [
+                            {
+                                "regex": "^(?:\\./|(?:\\.\\./){1,2})[^./][^/]*/",
+                                "message": "Test suites must not cross-import from other test folders; import shared test utilities from src/tests/ root (render, fetchStub, fakeWebRequest) or your own sibling ./helpers."
+                            },
+                            {
+                                "regex": "^@/tests/",
+                                "message": "Do not import from @/tests/ across test folders; import shared test utilities relatively from src/tests/ root or your own sibling ./helpers."
                             }
                         ]
                     }
@@ -944,11 +961,13 @@
             "rules": {
                 "testing-library/no-container": "error",
                 "testing-library/no-dom-import": ["error", "react"],
-                "testing-library/no-node-access": "error"
+                "testing-library/no-node-access": "error",
+                "testing-library/prefer-explicit-assert": "error",
+                "testing-library/prefer-user-event": "error"
             }
         },
         {
-            "files": ["src/tests/happyDom.ts", "src/tests/setup.ts"],
+            "files": ["src/tests/happyDom.ts", "src/tests/setup.ts", "src/tests/render.tsx"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -969,13 +988,31 @@
             }
         },
         {
-            "files": ["scripts/**/*.{ts,tsx}", "wxt.config.ts"],
+            "files": ["scripts/**/*.{ts,tsx}", "wxt.config.ts", "playwright.config.ts"],
             "env": {
                 "node": true
             },
             "rules": {
                 "typescript/no-unsafe-type-assertion": "off",
-                "no-await-in-loop": "off"
+                "no-await-in-loop": "off",
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "playwright-core",
+                                "message": "Import from @playwright/test instead of playwright-core."
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["scripts/verify/e2e/**/*.ts"],
+            "rules": {
+                "no-empty-pattern": "off",
+                "react/rules-of-hooks": "off"
             }
         },
         {

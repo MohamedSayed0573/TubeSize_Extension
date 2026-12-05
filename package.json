@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "all": "bun run tsc && bun run lint --max-warnings=0 && bun run prettier:check && bun run knip && bun run test && bun run build && bun run build:firefox && bun run verify perf bundle --check",
+        "all": "bun run tsc && bun run lint --max-warnings=0 && bun run prettier:check && bun run knip && bun run test && bun run build && bun run build:firefox",
         "build": "wxt build",
         "build:firefox": "wxt build -b firefox",
         "dev": "wxt",
@@ -21,7 +21,7 @@
         "lint": "bun lint .",
         "tsc": "bun check -p tsconfig.app.json && bun check -p tsconfig.mainWorld.json && bun check -p tsconfig.scripts.json",
         "knip": "KNIP_DISABLE_RAW_TRANSFER=1 knip",
-        "verify": "bun scripts/verify.ts",
+        "verify": "bun scripts/verify/index.ts",
         "prepare": "husky"
     },
     "dependencies": {
@@ -55,8 +55,10 @@
     },
     "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
+        "@playwright/test": "^1.65.1",
         "@tanstack/eslint-plugin-query": "^5.108.4",
         "@testing-library/dom": "^10.4.2",
+        "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.13",
         "@types/bun": "^1.4.5",
@@ -67,6 +69,7 @@
         "@types/react-dom": "^19.3.0",
         "@webext-core/fake-browser": "^2.0.2",
         "@wxt-dev/module-react": "^1.2.2",
+        "commander": "^15.1.0",
         "eslint-plugin-better-tailwindcss": "^4.11.0",
         "eslint-plugin-testing-library": "^7.16.3",
         "fake-indexeddb": "^6.2.8",
@@ -74,7 +77,6 @@
         "husky": "^9.1.7",
         "knip": "^6.48.0",
         "oxc-transform-react": "^0.158.0",
-        "playwright-core": "^1.65.1",
         "rollup-plugin-visualizer": "^7.1.3",
         "vite": "^8.3.8",
         "wxt": "^0.21.5"

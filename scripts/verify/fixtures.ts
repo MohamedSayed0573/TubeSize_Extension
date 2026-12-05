@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { BrowserContext } from "playwright-core";
+import type { BrowserContext } from "@playwright/test";
 
-const ROOT = resolve(import.meta.dir, "..", "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const ASSETS_DIR = join(ROOT, "src", "tests", "assets");
 
 const TRANSPARENT_PNG = Buffer.from(
@@ -725,6 +725,10 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
       video.srcObject = canvas.captureStream(5);
       void video.play().catch(() => {});
       window.__tsSetVideoSize = (w, h) => {
+        const prevStream = video.srcObject;
+        if (prevStream && typeof prevStream.getTracks === "function") {
+          for (const track of prevStream.getTracks()) track.stop();
+        }
         canvas.width = w;
         canvas.height = h;
         const c = canvas.getContext("2d");
@@ -732,6 +736,10 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
           c.fillStyle = "#09090b";
           c.fillRect(0, 0, w, h);
         }
+        // Re-bind a fresh captureStream so Firefox updates native HTMLVideoElement.videoHeight
+        // (visible across Xray wrappers in content scripts) and fires a native resize event.
+        video.srcObject = canvas.captureStream(5);
+        void video.play().catch(() => {});
       };
       window.__tsSendMediaTraffic = async () => {
         await fetch("/__ts_media_fixed").then((r) => r.arrayBuffer());
