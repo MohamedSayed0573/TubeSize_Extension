@@ -1,11 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
-import {
-    evaluateTrackingPolicy,
-    parseExcludedSite,
-    type TrackingPolicy,
-} from "@lib/trackingPolicy";
+import { evaluateTrackingPolicy, type TrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -378,7 +374,7 @@ describe("webRequest filtering and attribution", () => {
     test("skips tabs.get when paused and drops webRequest bytes for excluded sites", async () => {
         let policyState: TrackingPolicy = {
             trackingEnabled: false,
-            excludedSites: [parseExcludedSite("excluded.example")!],
+            excludedSites: ["excluded.example"],
         };
         const trackingPolicy = {
             ensureLoaded: async () => policyState,

@@ -1,48 +1,31 @@
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
-import type { SettingsMap } from "@app-types/types";
 import CONFIG from "@lib/constants";
 import {
     DEFAULT_TRACKING_POLICY,
     evaluateTrackingPolicy,
     getSuggestedExclusionRule,
+    getTrackingPolicy,
     matchesExcludedSite,
     parseExcludedSite,
     sanitizeExcludedSites,
+    saveTrackingPolicy,
     type TrackingPolicy,
+    watchTrackingPolicy,
 } from "@lib/trackingPolicy";
+import { waitFor } from "@testing-library/dom";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createBackgroundTrackingPolicy } from "@/entrypoints/background/usage/trackingPolicy";
 
-function rule(raw: string) {
-    const parsed = parseExcludedSite(raw);
-    if (!parsed) throw new Error(`Expected valid excluded site rule: ${raw}`);
-    return parsed;
-}
-
-function makeSettings(overrides: Partial<SettingsMap> = {}): SettingsMap {
-    return {
-        toasterEnabled: CONFIG.DEFAULT_TOASTER_ENABLED,
-        toasterThreshold: CONFIG.DEFAULT_TOASTER_THRESHOLD,
-        cacheTTL: CONFIG.DEFAULT_CACHE_TTL,
-        advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
-        hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
-        trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
-        excludedSites: [],
-        ...overrides,
-    };
-}
-
 describe("parseExcludedSite", () => {
     test("normalizes domains, subdomains, wildcards, and http/https URLs", () => {
-        expect(parseExcludedSite("  Example.COM  ")).toBe(rule("example.com"));
-        expect(parseExcludedSite("drive.google.com.")).toBe(rule("drive.google.com"));
-        expect(parseExcludedSite("*.example.com")).toBe(rule("example.com"));
-        expect(parseExcludedSite("https://www.example.com/path?a=1#frag")).toBe(
-            rule("www.example.com"),
-        );
-        expect(parseExcludedSite("http://sub.example.org:8080/app")).toBe(rule("sub.example.org"));
-        expect(parseExcludedSite("example.com:8080")).toBe(rule("example.com"));
+        expect(parseExcludedSite("  Example.COM  ")).toBe("example.com");
+        expect(parseExcludedSite("drive.google.com.")).toBe("drive.google.com");
+        expect(parseExcludedSite("*.example.com")).toBe("example.com");
+        expect(parseExcludedSite("https://www.example.com/path?a=1#frag")).toBe("www.example.com");
+        expect(parseExcludedSite("http://sub.example.org:8080/app")).toBe("sub.example.org");
+        expect(parseExcludedSite("example.com:8080")).toBe("example.com");
     });
 
     test("rejects IPs, CIDRs, single-label hosts, malformed, and unsafe inputs", () => {
@@ -100,25 +83,66 @@ describe("sanitizeExcludedSites", () => {
                 "drive.google.com.",
                 "[::1]:8080",
             ]),
-        ).toEqual([rule("example.com"), rule("drive.google.com")]);
+        ).toEqual(["example.com", "drive.google.com"]);
 
         const many = Array.from({ length: CONFIG.MAX_EXCLUDED_SITES + 25 }, (_, i) => `s${i}.test`);
         const capped = sanitizeExcludedSites(many);
         expect(capped).toHaveLength(CONFIG.MAX_EXCLUDED_SITES);
-        expect(capped[0]).toBe(rule("s0.test"));
+        expect(capped[0]).toBe("s0.test");
         expect(capped[CONFIG.MAX_EXCLUDED_SITES - 1]).toBe(
-            rule(`s${CONFIG.MAX_EXCLUDED_SITES - 1}.test`),
+            `s${CONFIG.MAX_EXCLUDED_SITES - 1}.test`,
         );
+    });
+});
+
+describe("tracking policy storage", () => {
+    const cleanups: Array<() => void> = [];
+
+    afterEach(() => {
+        while (cleanups.length > 0) cleanups.pop()?.();
+    });
+
+    test("returns defaults, persists partial updates, sanitizes storage, and notifies watchers", async () => {
+        expect(await getTrackingPolicy()).toEqual(DEFAULT_TRACKING_POLICY);
+
+        const snapshots: TrackingPolicy[] = [];
+        cleanups.push(
+            watchTrackingPolicy((next) => {
+                snapshots.push(next);
+            }),
+        );
+
+        await saveTrackingPolicy({
+            trackingEnabled: false,
+            excludedSites: ["example.com", "drive.google.com", "example.com"],
+        });
+
+        expect(await getTrackingPolicy()).toEqual({
+            trackingEnabled: false,
+            excludedSites: ["example.com", "drive.google.com"],
+        });
+
+        await waitFor(() => {
+            expect(snapshots.at(-1)).toEqual({
+                trackingEnabled: false,
+                excludedSites: ["example.com", "drive.google.com"],
+            });
+        });
+
+        await fakeBrowser.storage.sync.set({
+            excludedSites: ["*.Test.ORG", "bad host", 123, "test.org"],
+        });
+        expect((await getTrackingPolicy()).excludedSites).toEqual(["test.org"]);
     });
 });
 
 describe("matchesExcludedSite", () => {
     test("matches exact domains and subdomains without false suffix matches", () => {
-        expect(matchesExcludedSite("example.com", rule("example.com"))).toBe(true);
-        expect(matchesExcludedSite("sub.example.com", rule("example.com"))).toBe(true);
-        expect(matchesExcludedSite("SUB.EXAMPLE.COM.", rule("example.com"))).toBe(true);
-        expect(matchesExcludedSite("notexample.com", rule("example.com"))).toBe(false);
-        expect(matchesExcludedSite("example.com", rule("sub.example.com"))).toBe(false);
+        expect(matchesExcludedSite("example.com", "example.com")).toBe(true);
+        expect(matchesExcludedSite("sub.example.com", "example.com")).toBe(true);
+        expect(matchesExcludedSite("SUB.EXAMPLE.COM.", "example.com")).toBe(true);
+        expect(matchesExcludedSite("notexample.com", "example.com")).toBe(false);
+        expect(matchesExcludedSite("example.com", "sub.example.com")).toBe(false);
     });
 });
 
@@ -126,7 +150,7 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
     test("evaluates pause, ordered domain exclusions, and non-host URLs", () => {
         const pausedPolicy: TrackingPolicy = {
             trackingEnabled: false,
-            excludedSites: [rule("example.com")],
+            excludedSites: ["example.com"],
         };
         expect(evaluateTrackingPolicy(pausedPolicy, "https://example.com")).toEqual({
             status: "paused",
@@ -134,12 +158,12 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
 
         const policy: TrackingPolicy = {
             trackingEnabled: true,
-            excludedSites: [rule("example.com"), rule("sub.example.com")],
+            excludedSites: ["example.com", "sub.example.com"],
         };
 
         expect(evaluateTrackingPolicy(policy, "https://sub.example.com/page")).toEqual({
             status: "excluded",
-            rule: rule("example.com"),
+            rule: "example.com",
         });
         expect(evaluateTrackingPolicy(policy, "https://github.com/tubesize")).toEqual({
             status: "track",
@@ -155,10 +179,10 @@ describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
 
     test("suggests clean domain exclusion rules for http/https domain tabs only", () => {
         expect(getSuggestedExclusionRule("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(
-            rule("youtube.com"),
+            "youtube.com",
         );
         expect(getSuggestedExclusionRule("https://drive.google.com/drive/my-drive")).toBe(
-            rule("drive.google.com"),
+            "drive.google.com",
         );
         expect(getSuggestedExclusionRule("http://localhost:3000/app")).toBeUndefined();
         expect(getSuggestedExclusionRule("http://192.168.1.10:8080/status")).toBeUndefined();
@@ -177,22 +201,22 @@ describe("createBackgroundTrackingPolicy", () => {
     });
 
     test("hydrates once, serves ensureLoaded, reacts to live updates, and ignores stale hydration", async () => {
-        let resolveLoad!: (settings: SettingsMap) => void;
-        const loadSettings = jest.fn(
+        let resolveLoad!: (policy: TrackingPolicy) => void;
+        const loadPolicy = jest.fn(
             () =>
-                new Promise<SettingsMap>((resolve) => {
+                new Promise<TrackingPolicy>((resolve) => {
                     resolveLoad = resolve;
                 }),
         );
-        let listener: ((settings: SettingsMap) => void) | undefined;
+        let listener: ((policy: TrackingPolicy) => void) | undefined;
         const unsubscribe = jest.fn(() => {
             listener = undefined;
         });
         const onTrackingEnabledChange = jest.fn();
 
         const policy = createBackgroundTrackingPolicy({
-            loadSettings,
-            subscribeSettings: (cb) => {
+            loadPolicy,
+            subscribePolicy: (cb) => {
                 listener = cb;
                 return unsubscribe;
             },
@@ -200,42 +224,36 @@ describe("createBackgroundTrackingPolicy", () => {
         });
         cleanups.push(() => policy.dispose());
 
-        expect(loadSettings).toHaveBeenCalledTimes(1);
+        expect(loadPolicy).toHaveBeenCalledTimes(1);
         expect(policy.current).toEqual(DEFAULT_TRACKING_POLICY);
 
         const waitA = policy.ensureLoaded();
         const waitB = policy.ensureLoaded();
 
-        listener?.(
-            makeSettings({
-                trackingEnabled: false,
-                excludedSites: [rule("example.com")],
-            }),
-        );
+        listener?.({
+            trackingEnabled: false,
+            excludedSites: ["example.com"],
+        });
         expect(onTrackingEnabledChange).toHaveBeenCalledWith(false);
         expect(policy.evaluate("https://github.com")).toEqual({ status: "paused" });
 
-        resolveLoad(makeSettings({ trackingEnabled: true }));
+        resolveLoad({ trackingEnabled: true, excludedSites: [] });
         const [loadedA, loadedB] = await Promise.all([waitA, waitB]);
         expect(loadedA.trackingEnabled).toBe(false);
-        expect(loadedB.excludedSites).toEqual([rule("example.com")]);
+        expect(loadedB.excludedSites).toEqual(["example.com"]);
         expect(policy.current.trackingEnabled).toBe(false);
 
-        listener?.(
-            makeSettings({
-                trackingEnabled: true,
-                excludedSites: [rule("example.com")],
-            }),
-        );
+        listener?.({
+            trackingEnabled: true,
+            excludedSites: ["example.com"],
+        });
         expect(onTrackingEnabledChange).toHaveBeenCalledTimes(2);
         expect(onTrackingEnabledChange).toHaveBeenLastCalledWith(true);
 
-        listener?.(
-            makeSettings({
-                trackingEnabled: true,
-                excludedSites: [],
-            }),
-        );
+        listener?.({
+            trackingEnabled: true,
+            excludedSites: [],
+        });
         expect(onTrackingEnabledChange).toHaveBeenCalledTimes(2);
 
         policy.dispose();
@@ -247,10 +265,10 @@ describe("createBackgroundTrackingPolicy", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         const policy = createBackgroundTrackingPolicy({
-            loadSettings: async () => {
+            loadPolicy: async () => {
                 throw new Error("sync storage unavailable");
             },
-            subscribeSettings: () => () => {},
+            subscribePolicy: () => () => {},
         });
         cleanups.push(() => policy.dispose());
 

@@ -1,5 +1,4 @@
-import type { ExcludedSite, SettingsMap } from "@app-types/types";
-import useSettings from "@hooks/useSettings";
+import useTrackingPolicy from "@hooks/useTrackingPolicy";
 import CONFIG from "@lib/constants";
 import { parseExcludedSite } from "@lib/trackingPolicy";
 import { X } from "lucide-react";
@@ -18,12 +17,15 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
 
-export default function TrackingSettings({ settingsState }: { settingsState: SettingsMap }) {
+export default function TrackingSettings() {
     const [siteInput, setSiteInput] = useState("");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    const { updateSettingsMutation } = useSettings();
-    const { mutate: updateSettings, isPending } = updateSettingsMutation;
+    const { query, updateMutation } = useTrackingPolicy();
+    const policy = query.data;
+    if (!policy) return null;
+
+    const { mutate: updatePolicy, isPending } = updateMutation;
 
     const handleAddSite = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -34,12 +36,12 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
             return;
         }
 
-        if (settingsState.excludedSites.includes(parsed)) {
+        if (policy.excludedSites.includes(parsed)) {
             setErrorMessage(t("settings_tracking_excludedSites_errorDuplicate", [parsed]));
             return;
         }
 
-        if (settingsState.excludedSites.length >= CONFIG.MAX_EXCLUDED_SITES) {
+        if (policy.excludedSites.length >= CONFIG.MAX_EXCLUDED_SITES) {
             setErrorMessage(
                 t("settings_tracking_excludedSites_errorLimit", [CONFIG.MAX_EXCLUDED_SITES]),
             );
@@ -47,8 +49,8 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
         }
 
         setErrorMessage(null);
-        updateSettings(
-            { excludedSites: [...settingsState.excludedSites, parsed] },
+        updatePolicy(
+            { excludedSites: [...policy.excludedSites, parsed] },
             {
                 onSuccess: () => {
                     setSiteInput("");
@@ -57,10 +59,10 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
         );
     };
 
-    const handleRemoveSite = (site: ExcludedSite) => {
+    const handleRemoveSite = (site: string) => {
         setErrorMessage(null);
-        updateSettings({
-            excludedSites: settingsState.excludedSites.filter((entry) => entry !== site),
+        updatePolicy({
+            excludedSites: policy.excludedSites.filter((entry) => entry !== site),
         });
     };
 
@@ -79,10 +81,10 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
                     <Switch
                         id="trackingEnabledToggle"
                         className="cursor-pointer"
-                        checked={settingsState.trackingEnabled}
+                        checked={policy.trackingEnabled}
                         disabled={isPending}
                         onCheckedChange={(checked) => {
-                            updateSettings({ trackingEnabled: checked });
+                            updatePolicy({ trackingEnabled: checked });
                         }}
                     />
                 </Field>
@@ -125,13 +127,13 @@ export default function TrackingSettings({ settingsState }: { settingsState: Set
                         </p>
                     )}
 
-                    {settingsState.excludedSites.length === 0 ? (
+                    {policy.excludedSites.length === 0 ? (
                         <p className="text-[11px] text-zinc-400">
                             {t("settings_tracking_excludedSites_empty")}
                         </p>
                     ) : (
                         <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
-                            {settingsState.excludedSites.map((site) => (
+                            {policy.excludedSites.map((site) => (
                                 <li
                                     key={site}
                                     className="flex items-center justify-between gap-2 rounded-md border border-white/8 bg-white/4 px-2 py-1"

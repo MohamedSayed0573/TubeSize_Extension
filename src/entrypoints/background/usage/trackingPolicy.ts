@@ -1,10 +1,10 @@
-import type { SettingsMap } from "@app-types/types";
-import { getSettings, watchSettings } from "@lib/settings";
 import {
     DEFAULT_TRACKING_POLICY,
     evaluateTrackingPolicy,
+    getTrackingPolicy,
     type TrackingDecision,
     type TrackingPolicy,
+    watchTrackingPolicy,
 } from "@lib/trackingPolicy";
 
 export interface BackgroundTrackingPolicy {
@@ -15,34 +15,26 @@ export interface BackgroundTrackingPolicy {
 }
 
 export interface BackgroundTrackingPolicyDeps {
-    loadSettings?: () => Promise<SettingsMap>;
-    subscribeSettings?: typeof watchSettings;
+    loadPolicy?: () => Promise<TrackingPolicy>;
+    subscribePolicy?: typeof watchTrackingPolicy;
     onTrackingEnabledChange?: (enabled: boolean) => void | Promise<void>;
-}
-
-function toTrackingPolicy(settings: SettingsMap): TrackingPolicy {
-    return {
-        trackingEnabled: settings.trackingEnabled,
-        excludedSites: settings.excludedSites,
-    };
 }
 
 export function createBackgroundTrackingPolicy(
     deps: BackgroundTrackingPolicyDeps = {},
 ): BackgroundTrackingPolicy {
-    const loadSettings = deps.loadSettings ?? getSettings;
-    const subscribeSettings = deps.subscribeSettings ?? watchSettings;
+    const loadPolicy = deps.loadPolicy ?? getTrackingPolicy;
+    const subscribePolicy = deps.subscribePolicy ?? watchTrackingPolicy;
     const onTrackingEnabledChange = deps.onTrackingEnabledChange;
 
     let current: TrackingPolicy = DEFAULT_TRACKING_POLICY;
     let hasLiveUpdate = false;
     let disposed = false;
 
-    const unsubscribe = subscribeSettings((settings) => {
+    const unsubscribe = subscribePolicy((next) => {
         if (disposed) return;
         hasLiveUpdate = true;
         const prevEnabled = current.trackingEnabled;
-        const next = toTrackingPolicy(settings);
         current = next;
         if (prevEnabled !== next.trackingEnabled && onTrackingEnabledChange) {
             void Promise.resolve(onTrackingEnabledChange(next.trackingEnabled)).catch((err) => {
@@ -53,9 +45,9 @@ export function createBackgroundTrackingPolicy(
 
     const hydrationPromise: Promise<TrackingPolicy> = (async () => {
         try {
-            const settings = await loadSettings();
+            const loaded = await loadPolicy();
             if (!disposed && !hasLiveUpdate) {
-                current = toTrackingPolicy(settings);
+                current = loaded;
             }
         } catch (err) {
             console.error("Failed to load tracking policy:", err);

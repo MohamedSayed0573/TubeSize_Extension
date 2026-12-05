@@ -1,4 +1,4 @@
-import useSettings from "@hooks/useSettings";
+import useTrackingPolicy from "@hooks/useTrackingPolicy";
 import CONFIG from "@lib/constants";
 import { evaluateTrackingPolicy, getSuggestedExclusionRule } from "@lib/trackingPolicy";
 import { Pause, Play, ShieldCheck, ShieldOff } from "lucide-react";
@@ -10,21 +10,21 @@ type Props = {
 };
 
 export function TrackingStatusBar({ tabUrl }: Props) {
-    const { query: settingsQuery, updateSettingsMutation } = useSettings();
-    const settings = settingsQuery.data;
-    if (!settings) return null;
+    const { query: policyQuery, updateMutation } = useTrackingPolicy();
+    const policy = policyQuery.data;
+    if (!policy) return null;
 
     const decision = tabUrl
-        ? evaluateTrackingPolicy(settings, tabUrl)
-        : settings.trackingEnabled
+        ? evaluateTrackingPolicy(policy, tabUrl)
+        : policy.trackingEnabled
           ? ({ status: "track" } as const)
           : ({ status: "paused" } as const);
     const suggestedRule = getSuggestedExclusionRule(tabUrl);
-    const isPending = updateSettingsMutation.isPending;
+    const isPending = updateMutation.isPending;
     const canExcludeSuggested =
         decision.status === "track" &&
         suggestedRule !== undefined &&
-        settings.excludedSites.length < CONFIG.MAX_EXCLUDED_SITES;
+        policy.excludedSites.length < CONFIG.MAX_EXCLUDED_SITES;
 
     let containerClasses = "border-emerald-500/20 bg-emerald-500/8 text-emerald-300";
     let dotClasses = "bg-emerald-400";
@@ -65,8 +65,8 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                         aria-label={t("popup_tracking_excludeSiteAria", [suggestedRule])}
                         title={t("popup_tracking_excludeSiteAria", [suggestedRule])}
                         onClick={() => {
-                            updateSettingsMutation.mutate({
-                                excludedSites: [...settings.excludedSites, suggestedRule],
+                            updateMutation.mutate({
+                                excludedSites: [...policy.excludedSites, suggestedRule],
                             });
                         }}
                         className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border border-white/12 bg-white/8 text-zinc-200 transition-colors hover:bg-white/15 disabled:pointer-events-none disabled:opacity-50"
@@ -82,8 +82,8 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                         aria-label={t("popup_tracking_includeSiteAria", [decision.rule])}
                         title={t("popup_tracking_includeSiteAria", [decision.rule])}
                         onClick={() => {
-                            updateSettingsMutation.mutate({
-                                excludedSites: settings.excludedSites.filter(
+                            updateMutation.mutate({
+                                excludedSites: policy.excludedSites.filter(
                                     (site) => site !== decision.rule,
                                 ),
                             });
@@ -100,7 +100,7 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                         disabled={isPending}
                         aria-label={t("popup_tracking_resumeAria")}
                         onClick={() => {
-                            updateSettingsMutation.mutate({ trackingEnabled: true });
+                            updateMutation.mutate({ trackingEnabled: true });
                         }}
                         className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-amber-400/30 bg-amber-400/15 px-2 text-[10.5px] font-medium text-amber-100 transition-colors hover:bg-amber-400/25 disabled:pointer-events-none disabled:opacity-50"
                     >
@@ -113,7 +113,7 @@ export function TrackingStatusBar({ tabUrl }: Props) {
                         disabled={isPending}
                         aria-label={t("popup_tracking_pauseAria")}
                         onClick={() => {
-                            updateSettingsMutation.mutate({ trackingEnabled: false });
+                            updateMutation.mutate({ trackingEnabled: false });
                         }}
                         className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-white/12 bg-white/8 px-2 text-[10.5px] font-medium text-neutral-100 transition-colors hover:bg-white/15 disabled:pointer-events-none disabled:opacity-50"
                     >

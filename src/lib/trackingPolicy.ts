@@ -1,32 +1,37 @@
-import type { ExcludedSite, SettingsMap } from "@app-types/types";
 import CONFIG from "@lib/constants";
+import { storage } from "@wxt-dev/storage";
 import { parse } from "tldts-icann";
 
-export type TrackingPolicy = Pick<SettingsMap, "trackingEnabled" | "excludedSites">;
+export type TrackingPolicy = {
+    trackingEnabled: boolean;
+    excludedSites: string[];
+};
 
 export type TrackingDecision =
     | { status: "track" }
     | { status: "paused" }
-    | { status: "excluded"; rule: ExcludedSite };
+    | { status: "excluded"; rule: string };
 
 export const DEFAULT_TRACKING_POLICY: TrackingPolicy = {
     trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
     excludedSites: [],
 };
 
-function isCanonicalExcludedSite(value: string): value is ExcludedSite {
-    return value.length > 0;
-}
+const trackingEnabledItem = storage.defineItem<boolean>("sync:trackingEnabled", {
+    fallback: CONFIG.DEFAULT_TRACKING_ENABLED,
+});
 
-function toExcludedSite(canonical: string): ExcludedSite | undefined {
-    return isCanonicalExcludedSite(canonical) ? canonical : undefined;
-}
+const excludedSitesItem = storage.defineItem<string[]>("sync:excludedSites", {
+    fallback: [],
+});
+
+const TRACKING_POLICY_ITEMS = [trackingEnabledItem, excludedSitesItem] as const;
 
 function stripTrailingDot(value: string): string {
     return value.endsWith(".") ? value.slice(0, -1) : value;
 }
 
-export function parseExcludedSite(raw: string): ExcludedSite | undefined {
+export function parseExcludedSite(raw: string): string | undefined {
     const trimmed = raw.trim().toLowerCase();
     if (!trimmed || /\s/.test(trimmed)) return undefined;
 
@@ -49,14 +54,14 @@ export function parseExcludedSite(raw: string): ExcludedSite | undefined {
         return undefined;
     }
 
-    return toExcludedSite(parsed.hostname);
+    return parsed.hostname;
 }
 
-export function sanitizeExcludedSites(raw: unknown): ExcludedSite[] {
+export function sanitizeExcludedSites(raw: unknown): string[] {
     if (!Array.isArray(raw)) return [];
 
-    const seen = new Set<ExcludedSite>();
-    const sanitized: ExcludedSite[] = [];
+    const seen = new Set<string>();
+    const sanitized: string[] = [];
 
     for (const item of raw) {
         if (typeof item !== "string") continue;
@@ -70,7 +75,60 @@ export function sanitizeExcludedSites(raw: unknown): ExcludedSite[] {
     return sanitized;
 }
 
-export function matchesExcludedSite(hostname: string, rule: ExcludedSite): boolean {
+export async function getTrackingPolicy(): Promise<TrackingPolicy> {
+    const [trackingEnabled, rawExcludedSites] = await Promise.all([
+        trackingEnabledItem.getValue(),
+        excludedSitesItem.getValue(),
+    ]);
+
+    return {
+        trackingEnabled,
+        excludedSites: sanitizeExcludedSites(rawExcludedSites),
+    };
+}
+
+export async function saveTrackingPolicy(patch: Partial<TrackingPolicy>): Promise<void> {
+    const updates: Promise<void>[] = [];
+
+    if (patch.trackingEnabled !== undefined) {
+        updates.push(trackingEnabledItem.setValue(patch.trackingEnabled));
+    }
+    if (patch.excludedSites !== undefined) {
+        updates.push(excludedSitesItem.setValue(sanitizeExcludedSites(patch.excludedSites)));
+    }
+
+    await Promise.all(updates);
+}
+
+export function watchTrackingPolicy(onChange: (policy: TrackingPolicy) => void): () => void {
+    let active = true;
+    let version = 0;
+
+    const notify = () => {
+        if (!active) return;
+        const currentVersion = ++version;
+        void (async () => {
+            try {
+                const policy = await getTrackingPolicy();
+                if (!active || currentVersion !== version) return;
+                onChange(policy);
+            } catch (err) {
+                console.error("Failed to read updated tracking policy", err);
+            }
+        })();
+    };
+
+    const unwatchers = TRACKING_POLICY_ITEMS.map((item) => item.watch(notify));
+
+    return () => {
+        active = false;
+        for (const unwatch of unwatchers) {
+            unwatch();
+        }
+    };
+}
+
+export function matchesExcludedSite(hostname: string, rule: string): boolean {
     const normalized = stripTrailingDot(hostname.trim().toLowerCase());
     return normalized === rule || normalized.endsWith(`.${rule}`);
 }
@@ -109,7 +167,7 @@ export function evaluateTrackingPolicy(
     return { status: "track" };
 }
 
-export function getSuggestedExclusionRule(url: string | undefined): ExcludedSite | undefined {
+export function getSuggestedExclusionRule(url: string | undefined): string | undefined {
     if (!url) return undefined;
 
     let parsed: URL;

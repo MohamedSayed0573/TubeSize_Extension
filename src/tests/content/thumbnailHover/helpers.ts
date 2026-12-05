@@ -78,8 +78,6 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     cacheTTL: 259_200,
     advancedView: false,
     hoverPreviewEnabled: true,
-    trackingEnabled: true,
-    excludedSites: [],
 };
 
 export const SAMPLE_VOD: VodMediaEstimate = {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { toDateKey } from "@lib/dateUtils";
 import { getSiteKey, toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
-import { saveSettings } from "@lib/settings";
+import { saveTrackingPolicy } from "@lib/trackingPolicy";
 import {
     aggregateSitesUsage,
     clearAllUsage,
@@ -437,7 +437,7 @@ describe("clearAllUsage and refreshUsageBadge", () => {
         const badgeColorSpy = spyOn(chrome.action, "setBadgeBackgroundColor");
 
         try {
-            await saveSettings({ trackingEnabled: false });
+            await saveTrackingPolicy({ trackingEnabled: false });
             await refreshUsageBadge();
 
             expect(await fakeBrowser.action.getBadgeText({})).toBe(PAUSED_BADGE_TEXT);
@@ -446,7 +446,7 @@ describe("clearAllUsage and refreshUsageBadge", () => {
                 color: PAUSED_BADGE_COLOR,
             });
 
-            await saveSettings({ trackingEnabled: true });
+            await saveTrackingPolicy({ trackingEnabled: true });
             await refreshUsageBadge();
 
             expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");

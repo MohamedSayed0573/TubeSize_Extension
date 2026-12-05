@@ -1,10 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import {
-    evaluateTrackingPolicy,
-    parseExcludedSite,
-    type TrackingPolicy,
-} from "@lib/trackingPolicy";
+import { evaluateTrackingPolicy, type TrackingPolicy } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
@@ -323,7 +319,7 @@ describe("download origin resolution and lifecycle", () => {
     test("skips usage deltas when paused or excluded while advancing checkpoints so resume never back-charges", async () => {
         let policyState: TrackingPolicy = {
             trackingEnabled: false,
-            excludedSites: [parseExcludedSite("excluded.example")!],
+            excludedSites: ["excluded.example"],
         };
         const trackingPolicy = {
             ensureLoaded: async () => policyState,

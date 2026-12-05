@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
-import { evaluateTrackingPolicy, parseExcludedSite } from "@lib/trackingPolicy";
+import { evaluateTrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 
 import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
@@ -194,7 +194,7 @@ describe("attachMessageHandler addUsage RPC", () => {
 
         const policyState = {
             trackingEnabled: true,
-            excludedSites: [parseExcludedSite("excluded.example")!],
+            excludedSites: ["excluded.example"],
         };
         const usageTracker = createUsageTracker({
             downloads: null,

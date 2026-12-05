@@ -4,7 +4,6 @@ type Brand<T, Name extends string> = T & { readonly __brand: Name };
 
 export type Origin = Brand<string, "Origin">;
 export type SiteKey = Brand<string, "SiteKey">;
-export type ExcludedSite = Brand<string, "ExcludedSite">;
 export type VideoKey = Brand<`${PlatformId}:${string}`, "VideoKey">;
 export type DateKey = Brand<
     `${number}${number}${number}${number}-${number}${number}-${number}${number}`,
@@ -17,8 +16,6 @@ export type SettingsMap = {
     cacheTTL: number;
     advancedView: boolean;
     hoverPreviewEnabled: boolean;
-    trackingEnabled: boolean;
-    excludedSites: ExcludedSite[];
 };
 
 export type AddUsageMessage = {

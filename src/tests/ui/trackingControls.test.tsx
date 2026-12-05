@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import useSettings from "@hooks/useSettings";
 import { toOrigin } from "@lib/domain";
-import { getSettings, saveSettings } from "@lib/settings";
-import { parseExcludedSite } from "@lib/trackingPolicy";
+import { getTrackingPolicy, saveTrackingPolicy } from "@lib/trackingPolicy";
 import { TrackingStatusBar } from "@pages/popup/trackingStatusBar";
 import TrackingSettings from "@pages/settings/trackingSettings";
 import { onlineManager } from "@tanstack/react-query";
@@ -15,12 +13,6 @@ import { setLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
 import { renderApp, screen, waitFor } from "../render";
-
-function TrackingSettingsHarness() {
-    const { query } = useSettings();
-    if (!query.data) return null;
-    return <TrackingSettings settingsState={query.data} />;
-}
 
 describe("TrackingStatusBar", () => {
     beforeEach(async () => {
@@ -53,7 +45,7 @@ describe("TrackingStatusBar", () => {
             await user.click(screen.getByRole("button", { name: t("popup_tracking_pauseAria") }));
 
             await waitFor(async () => {
-                expect((await getSettings()).trackingEnabled).toBe(false);
+                expect((await getTrackingPolicy()).trackingEnabled).toBe(false);
                 expect(screen.getByText(t("popup_tracking_paused"))).toBeInTheDocument();
                 expect(await fakeBrowser.action.getBadgeText({})).toBe(PAUSED_BADGE_TEXT);
                 expect(badgeColorSpy).toHaveBeenLastCalledWith({
@@ -65,7 +57,7 @@ describe("TrackingStatusBar", () => {
             await user.click(screen.getByRole("button", { name: t("popup_tracking_resumeAria") }));
 
             await waitFor(async () => {
-                expect((await getSettings()).trackingEnabled).toBe(true);
+                expect((await getTrackingPolicy()).trackingEnabled).toBe(true);
                 expect(screen.getByText(t("popup_tracking_active"))).toBeInTheDocument();
                 expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
                 expect(badgeColorSpy).toHaveBeenLastCalledWith({
@@ -90,9 +82,7 @@ describe("TrackingStatusBar", () => {
         await user.click(excludeBtn);
 
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([
-                parseExcludedSite("example.com")!,
-            ]);
+            expect((await getTrackingPolicy()).excludedSites).toEqual(["example.com"]);
             expect(screen.getByText(t("popup_tracking_siteExcluded"))).toBeInTheDocument();
         });
 
@@ -108,13 +98,13 @@ describe("TrackingStatusBar", () => {
         await user.click(includeBtn);
 
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([]);
+            expect((await getTrackingPolicy()).excludedSites).toEqual([]);
             expect(screen.getByText(t("popup_tracking_active"))).toBeInTheDocument();
         });
     });
 
     test("renders localized Arabic copy in RTL for excluded site", async () => {
-        await saveSettings({ excludedSites: [parseExcludedSite("example.com")!] });
+        await saveTrackingPolicy({ excludedSites: ["example.com"] });
 
         await setLanguage("ar");
         renderApp(<TrackingStatusBar tabUrl="https://www.example.com/news" />);
@@ -138,7 +128,7 @@ describe("TrackingSettings", () => {
     });
 
     test("toggles tracking switch, manages excluded sites, and validates errors", async () => {
-        const { user } = renderApp(<TrackingSettingsHarness />, {
+        const { user } = renderApp(<TrackingSettings />, {
             providers: "query",
             retry: false,
         });
@@ -149,7 +139,7 @@ describe("TrackingSettings", () => {
 
         await user.click(trackingLabel);
         await waitFor(async () => {
-            expect((await getSettings()).trackingEnabled).toBe(false);
+            expect((await getTrackingPolicy()).trackingEnabled).toBe(false);
             expect(trackingSwitch).toHaveAttribute("aria-checked", "false");
         });
 
@@ -168,9 +158,7 @@ describe("TrackingSettings", () => {
         await user.type(input, "*.Example.COM");
         await user.click(addBtn);
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([
-                parseExcludedSite("example.com")!,
-            ]);
+            expect((await getTrackingPolicy()).excludedSites).toEqual(["example.com"]);
             expect(input).toHaveValue("");
         });
 
@@ -192,9 +180,7 @@ describe("TrackingSettings", () => {
             }),
         );
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([
-                parseExcludedSite("example.com")!,
-            ]);
+            expect((await getTrackingPolicy()).excludedSites).toEqual(["example.com"]);
             expect(screen.queryByText("drive.google.com")).not.toBeInTheDocument();
         });
     });
@@ -202,7 +188,7 @@ describe("TrackingSettings", () => {
     test("persists tracking changes while offline", async () => {
         onlineManager.setOnline(false);
 
-        const { user } = renderApp(<TrackingSettingsHarness />, {
+        const { user } = renderApp(<TrackingSettings />, {
             providers: "query",
             retry: false,
         });
@@ -214,9 +200,7 @@ describe("TrackingSettings", () => {
         );
 
         await waitFor(async () => {
-            expect((await getSettings()).excludedSites).toEqual([
-                parseExcludedSite("example.org")!,
-            ]);
+            expect((await getTrackingPolicy()).excludedSites).toEqual(["example.org"]);
         });
     });
 });
