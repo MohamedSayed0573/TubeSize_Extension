@@ -6,17 +6,20 @@ import {
     watchTrackingPolicy,
 } from "@lib/trackingPolicy";
 
+import { refreshUsageBadge } from "@/badge";
+
 export interface BackgroundTrackingPolicy {
     readonly current: TrackingPolicy;
+    start(): () => void;
     ensureLoaded(): Promise<TrackingPolicy>;
     isTracked(urlOrOrigin: string): boolean;
-    dispose(): void;
 }
 
 export interface BackgroundTrackingPolicyDeps {
     loadPolicy?: () => Promise<TrackingPolicy>;
     subscribePolicy?: typeof watchTrackingPolicy;
-    onTrackingEnabledChange?: (enabled: boolean) => void | Promise<void>;
+    onPause?: () => Promise<void>;
+    refreshBadge?: () => Promise<void>;
 }
 
 export function createBackgroundTrackingPolicy(
@@ -24,50 +27,67 @@ export function createBackgroundTrackingPolicy(
 ): BackgroundTrackingPolicy {
     const loadPolicy = deps.loadPolicy ?? getTrackingPolicy;
     const subscribePolicy = deps.subscribePolicy ?? watchTrackingPolicy;
-    const onTrackingEnabledChange = deps.onTrackingEnabledChange;
+    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     let current: TrackingPolicy = DEFAULT_TRACKING_POLICY;
     let hasLiveUpdate = false;
-    let disposed = false;
+    let stopWatching: (() => void) | undefined;
+    let hydrationPromise: Promise<TrackingPolicy> | undefined;
 
-    const unsubscribe = subscribePolicy((next) => {
-        if (disposed) return;
-        hasLiveUpdate = true;
-        const prevEnabled = current.trackingEnabled;
-        current = next;
-        if (prevEnabled !== next.trackingEnabled && onTrackingEnabledChange) {
-            void Promise.resolve(onTrackingEnabledChange(next.trackingEnabled)).catch((err) => {
-                console.error("Failed to handle trackingEnabled change:", err);
-            });
-        }
-    });
-
-    const hydrationPromise: Promise<TrackingPolicy> = (async () => {
-        try {
-            const loaded = await loadPolicy();
-            if (!disposed && !hasLiveUpdate) {
-                current = loaded;
+    function handleTrackingToggle(enabled: boolean) {
+        void (async () => {
+            if (!enabled && deps.onPause) {
+                await deps.onPause().catch((err) => {
+                    console.error("Failed to flush usage before pause:", err);
+                });
             }
-        } catch (err) {
-            console.error("Failed to load tracking policy:", err);
-        }
-        return current;
-    })();
+            await refreshBadge().catch((err) => {
+                console.error("Failed to refresh usage badge:", err);
+            });
+        })();
+    }
+
+    function ensureLoaded(): Promise<TrackingPolicy> {
+        hydrationPromise ??= (async () => {
+            try {
+                const loaded = await loadPolicy();
+                if (!hasLiveUpdate) current = loaded;
+            } catch (err) {
+                console.error("Failed to load tracking policy:", err);
+            }
+            return current;
+        })();
+        return hydrationPromise.then(() => current);
+    }
+
+    function start(): () => void {
+        if (stopWatching) return stopWatching;
+
+        const unsubscribe = subscribePolicy((next) => {
+            hasLiveUpdate = true;
+            const prevEnabled = current.trackingEnabled;
+            current = next;
+            if (prevEnabled !== next.trackingEnabled) {
+                handleTrackingToggle(next.trackingEnabled);
+            }
+        });
+        void ensureLoaded();
+
+        stopWatching = () => {
+            stopWatching = undefined;
+            unsubscribe();
+        };
+        return stopWatching;
+    }
 
     return {
         get current() {
             return current;
         },
-        ensureLoaded() {
-            return hydrationPromise.then(() => current);
-        },
+        start,
+        ensureLoaded,
         isTracked(urlOrOrigin: string) {
             return isUrlTracked(current, urlOrOrigin);
-        },
-        dispose() {
-            if (disposed) return;
-            disposed = true;
-            unsubscribe();
         },
     };
 }

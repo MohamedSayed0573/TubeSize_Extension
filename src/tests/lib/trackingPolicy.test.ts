@@ -125,7 +125,7 @@ describe("createBackgroundTrackingPolicy", () => {
         while (cleanups.length > 0) cleanups.pop()?.();
     });
 
-    test("hydrates once, prefers live updates over stale hydration, and notifies on toggle changes", async () => {
+    test("hydrates once, prefers live updates over stale hydration, and flushes/refreshes on toggle", async () => {
         let resolveLoad!: (policy: TrackingPolicy) => void;
         const loadPolicy = jest.fn(
             () =>
@@ -137,7 +137,8 @@ describe("createBackgroundTrackingPolicy", () => {
         const unsubscribe = jest.fn(() => {
             listener = undefined;
         });
-        const onTrackingEnabledChange = jest.fn();
+        const onPause = jest.fn(async () => {});
+        const refreshBadge = jest.fn(async () => {});
 
         const policy = createBackgroundTrackingPolicy({
             loadPolicy,
@@ -145,13 +146,14 @@ describe("createBackgroundTrackingPolicy", () => {
                 listener = cb;
                 return unsubscribe;
             },
-            onTrackingEnabledChange,
+            onPause,
+            refreshBadge,
         });
-        cleanups.push(() => policy.dispose());
+        const stop = policy.start();
+        cleanups.push(stop);
 
         const pending = policy.ensureLoaded();
         listener?.({ trackingEnabled: false, excludedSites: ["example.com"] });
-        expect(onTrackingEnabledChange).toHaveBeenCalledWith(false);
         expect(policy.isTracked("https://github.com")).toBe(false);
 
         resolveLoad({ trackingEnabled: true, excludedSites: [] });
@@ -159,10 +161,12 @@ describe("createBackgroundTrackingPolicy", () => {
 
         listener?.({ trackingEnabled: true, excludedSites: ["example.com"] });
         listener?.({ trackingEnabled: true, excludedSites: [] });
-        expect(onTrackingEnabledChange).toHaveBeenCalledTimes(2);
-        expect(onTrackingEnabledChange).toHaveBeenLastCalledWith(true);
+        await waitFor(() => {
+            expect(onPause).toHaveBeenCalledTimes(1);
+            expect(refreshBadge).toHaveBeenCalledTimes(2);
+        });
 
-        policy.dispose();
+        stop();
         expect(unsubscribe).toHaveBeenCalledTimes(1);
     });
 
@@ -176,7 +180,7 @@ describe("createBackgroundTrackingPolicy", () => {
             },
             subscribePolicy: () => () => {},
         });
-        cleanups.push(() => policy.dispose());
+        cleanups.push(policy.start());
 
         expect(await policy.ensureLoaded()).toEqual(DEFAULT_TRACKING_POLICY);
         expect(consoleErrorSpy).toHaveBeenCalled();

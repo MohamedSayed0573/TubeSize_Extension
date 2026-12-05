@@ -6,9 +6,7 @@ import {
     gateByOptionalPermission,
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
-import { DEFAULT_TRACKING_POLICY } from "@lib/trackingPolicy";
 
-import { refreshUsageBadge } from "@/badge";
 import {
     type DownloadCheckpoint,
     type DownloadCommitBatch,
@@ -60,7 +58,8 @@ export interface UsageTrackerDeps {
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
     clearDownloadCheckpoints?: () => Promise<void>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
+    trackingPolicy?: Partial<Pick<BackgroundTrackingPolicy, "start">> &
+        Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
 }
 
 export interface UsageTracker {
@@ -116,18 +115,17 @@ async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<s
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
-    let ownedPolicy: BackgroundTrackingPolicy | undefined;
-    const trackingPolicy: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked"> =
-        deps.trackingPolicy ?? {
-            ensureLoaded: async () => ownedPolicy?.ensureLoaded() ?? DEFAULT_TRACKING_POLICY,
-            isTracked: (urlOrOrigin) => ownedPolicy?.isTracked(urlOrOrigin) ?? true,
-        };
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
+    const trackingPolicy =
+        deps.trackingPolicy ??
+        createBackgroundTrackingPolicy({
+            onPause: () => ingestion.flush(),
+            refreshBadge: deps.refreshBadge,
+        });
 
     const ingestion = createUsageIngestion({
         writeSiteUsage: deps.writeSiteUsage,
         writeWatchHistory: deps.writeWatchHistory,
-        refreshBadge,
+        refreshBadge: deps.refreshBadge,
         recordMetadata: deps.recordMetadata,
         commitDownloadProgress: deps.commitDownloadProgress,
         trackingPolicy,
@@ -196,20 +194,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     function start(): () => void {
         if (stopTracking) return stopTracking;
 
-        if (!deps.trackingPolicy) {
-            ownedPolicy = createBackgroundTrackingPolicy({
-                onTrackingEnabledChange: async (enabled) => {
-                    if (!enabled && ingestion.hasPendingUsage) {
-                        await ingestion.flush().catch((err) => {
-                            console.error("Failed to flush usage before pause:", err);
-                        });
-                    }
-                    await refreshBadge().catch((err) => {
-                        console.error("Failed to refresh usage badge:", err);
-                    });
-                },
-            });
-        }
+        const stopPolicy = trackingPolicy.start?.();
 
         const onTabRemoved = () => {
             if (!ingestion.hasPendingUsage) return;
@@ -273,8 +258,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             permissionGate?.dispose();
             permissionGate = undefined;
             activeDownloadTracker = undefined;
-            ownedPolicy?.dispose();
-            ownedPolicy = undefined;
+            stopPolicy?.();
         };
 
         return stopTracking;
