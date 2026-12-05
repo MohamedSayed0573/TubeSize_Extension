@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from "bun:test";
 import { toVideoKey } from "@lib/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { getAllSiteUsage, getAllWatchHistory } from "@/db";
+import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
 import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "@/entrypoints/background/usage";
 
 import {
@@ -148,7 +148,7 @@ describe("webRequest deduplication and regressions", () => {
         });
     });
 
-    test("revoking downloads permission disables dedup until re-granted", async () => {
+    test("revoking downloads permission clears checkpoints and disables dedup until re-granted", async () => {
         const getFrame = jest.fn(async () => ({
             documentId: "doc-yt-revoke",
             documentLifecycle: "active" as const,
@@ -173,6 +173,7 @@ describe("webRequest deduplication and regressions", () => {
             }),
         );
         await tracker.whenDownloadsIdle();
+        expect(await getDownloadCheckpoints()).toHaveLength(1);
 
         const tab = await fakeBrowser.tabs.create({ url: "https://developers.google.com/article" });
 
@@ -187,16 +188,23 @@ describe("webRequest deduplication and regressions", () => {
 
         permissions.revoke();
 
+        expect(tracker.activeDownloadCount).toBe(0);
+        expect(tracker.isDownloadPolling).toBe(false);
+
         await tracker.flush();
         await flushMicrotasks(12);
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 5_000,
             [origin("https://developers.google.com")]: 9_000,
         });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("youtube", "bHQqvYy5KYo")]: 9_000,
         });
+        expect(await getDownloadCheckpoints()).toEqual([]);
 
+        // While permission is revoked, matching an active-looking download URL is not suppressed
+        // (tracking is off), and normal requests count immediately.
         triggerCompletedRequest("4000", {
             tabId: tab.id,
             type: "main_frame",
@@ -207,7 +215,7 @@ describe("webRequest deduplication and regressions", () => {
         await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage[origin("https://files.example.com")]).toBe(
-            4_000,
+            9_000,
         );
 
         permissions.grant();

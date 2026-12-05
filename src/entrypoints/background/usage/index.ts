@@ -7,10 +7,16 @@ import {
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
 
-import { MAX_SAFE_BYTES } from "@/db";
+import {
+    type DownloadCheckpoint,
+    type DownloadCommitBatch,
+    MAX_SAFE_BYTES,
+    clearDownloadCheckpoints,
+} from "@/db";
 
 import {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
+    DOWNLOAD_POLL_INTERVAL_MS,
     type DownloadApi,
     type DownloadTracker,
     createDownloadTracker,
@@ -18,7 +24,12 @@ import {
 } from "./downloadTracker";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from "./ingestion";
 
-export { DOWNLOAD_DEDUP_FINISHED_TTL_MS, USAGE_FLUSH_INTERVAL_MS, isExtensionUrl };
+export {
+    DOWNLOAD_DEDUP_FINISHED_TTL_MS,
+    DOWNLOAD_POLL_INTERVAL_MS,
+    USAGE_FLUSH_INTERVAL_MS,
+    isExtensionUrl,
+};
 export type { DownloadApi };
 
 const CONTENT_LENGTH_HEADER = "content-length";
@@ -43,10 +54,15 @@ export interface UsageTrackerDeps {
     getFrame?: GetFrameFn | null;
     downloads?: DownloadApi | null;
     permissions?: OptionalPermissionsApi;
+    loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
+    commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
+    clearDownloadCheckpoints?: () => Promise<void>;
 }
 
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
+    readonly activeDownloadCount: number;
+    readonly isDownloadPolling: boolean;
     start(): () => void;
     recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
     flush(): Promise<void>;
@@ -103,6 +119,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         writeWatchHistory: deps.writeWatchHistory,
         refreshBadge: deps.refreshBadge,
         recordMetadata: deps.recordMetadata,
+        commitDownloadProgress: deps.commitDownloadProgress,
     });
 
     let activeDownloadTracker: DownloadTracker | undefined;
@@ -183,6 +200,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         if (deps.downloads !== null) {
             const getDownloadsApi = (): DownloadApi | undefined =>
                 deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
+            const clearCheckpoints = deps.clearDownloadCheckpoints ?? clearDownloadCheckpoints;
 
             permissionGate = gateByOptionalPermission(
                 "downloads",
@@ -193,8 +211,9 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                         if (!api) return undefined;
                         const tracker = createDownloadTracker({
                             downloads: api,
-                            recordDownloadUsage: (origin, bytes) =>
-                                ingestion.recordDownloadUsage(origin, bytes),
+                            loadCheckpoints: deps.loadCheckpoints,
+                            commitBatch: (batch, shouldRefreshBadge) =>
+                                ingestion.commitDownloadBatch(batch, shouldRefreshBadge),
                         });
                         activeDownloadTracker = tracker;
                         return () => {
@@ -203,6 +222,11 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                                 activeDownloadTracker = undefined;
                             }
                         };
+                    },
+                    onPermissionAbsent: () => {
+                        void clearCheckpoints().catch((err: unknown) => {
+                            console.error("Failed to clear download checkpoints:", err);
+                        });
                     },
                 },
                 deps.permissions,
@@ -225,6 +249,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     return {
         get hasPendingUsage() {
             return ingestion.hasPendingUsage;
+        },
+        get activeDownloadCount() {
+            return activeDownloadTracker?.activeCount ?? 0;
+        },
+        get isDownloadPolling() {
+            return activeDownloadTracker?.isPolling ?? false;
         },
         start,
         recordTabUsage(tabUrl, bytes, frameUrl) {

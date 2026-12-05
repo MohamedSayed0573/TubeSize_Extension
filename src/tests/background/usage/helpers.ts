@@ -14,7 +14,7 @@ import {
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 
-const DEFAULT_TIME_ISO = "2026-11-25T00:00:00.000Z";
+export const DEFAULT_TIME_ISO = "2026-11-25T00:00:00.000Z";
 const DEFAULT_TIME_MS = Date.parse(DEFAULT_TIME_ISO);
 
 export function origin(url: string) {
