@@ -1,6 +1,9 @@
 import { afterEach, expect, jest } from "bun:test";
 
-import { createPageUsageObserver, SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
+import {
+    createPageUsageObserver,
+    SITE_USAGE_EVENT,
+} from "@/entrypoints/genericObserver.content/observer";
 
 export const FLUSH_INTERVAL_MS = 3_000;
 
