@@ -24,14 +24,13 @@ export function createBackgroundTrackingPolicy(
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     let enabled: boolean = CONFIG.DEFAULT_TRACKING_ENABLED;
-    let hasLiveUpdate = false;
     let stopWatching: (() => void) | undefined;
     let hydrationPromise: Promise<boolean> | undefined;
 
     function ensureLoaded(): Promise<boolean> {
         hydrationPromise ??= loadEnabled()
             .then((loaded) => {
-                if (!hasLiveUpdate) enabled = loaded;
+                enabled = loaded;
                 return enabled;
             })
             .catch((err) => {
@@ -45,7 +44,6 @@ export function createBackgroundTrackingPolicy(
         if (stopWatching) return stopWatching;
 
         const unsubscribe = subscribeEnabled((next) => {
-            hasLiveUpdate = true;
             const prev = enabled;
             enabled = next;
             if (prev !== next) {
