@@ -145,6 +145,58 @@
         "message": "تتبّع تنزيلات ملفات المتصفح",
         "description": "Browser download tracking switch label"
     },
+    "settings_tracking_legend": {
+        "message": "تتبّع الاستهلاك",
+        "description": "Usage tracking settings section legend"
+    },
+    "settings_tracking_description": {
+        "message": "أوقف التتبّع مؤقتًا أو استثنِ مواقع محددة.",
+        "description": "Usage tracking settings section description"
+    },
+    "settings_tracking_enable": {
+        "message": "تتبّع استهلاك بيانات المواقع",
+        "description": "Global usage tracking switch label"
+    },
+    "settings_tracking_excludedSites_label": {
+        "message": "النطاقات المستثناة",
+        "description": "Label for the excluded sites input and list"
+    },
+    "settings_tracking_excludedSites_placeholder": {
+        "message": "example.com",
+        "description": "Placeholder text for the excluded sites input"
+    },
+    "settings_tracking_excludedSites_add": {
+        "message": "إضافة",
+        "description": "Submit button to add an excluded site rule"
+    },
+    "settings_tracking_excludedSites_empty": {
+        "message": "لا توجد مواقع مستثناة بعد.",
+        "description": "Empty state shown when no sites are excluded"
+    },
+    "settings_tracking_excludedSites_removeAria": {
+        "message": "إزالة $1",
+        "description": "Accessible label for removing an excluded site rule",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "example.com"
+            }
+        }
+    },
+    "settings_tracking_excludedSites_errorInvalid": {
+        "message": "أدخل نطاقًا أو رابطًا صالحًا.",
+        "description": "Validation error when the excluded site input cannot be parsed"
+    },
+    "settings_tracking_excludedSites_errorDuplicate": {
+        "message": "$1 مستثنى بالفعل.",
+        "description": "Validation error when the excluded site rule already exists",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "example.com"
+            }
+        }
+    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"
@@ -203,9 +255,63 @@
         "message": "فيديو",
         "description": "Fallback title for a generic detected video"
     },
-    "popup_usageTrackingEnabled": {
-        "message": "تتبع الاستهلاك مفعّل.",
-        "description": "Info shown when usage tracking is enabled"
+    "popup_tracking_active": {
+        "message": "التتبّع نشط",
+        "description": "Status label in the popup when usage tracking is active for the current tab"
+    },
+    "popup_tracking_paused": {
+        "message": "التتبّع متوقف مؤقتًا",
+        "description": "Status label in the popup when usage tracking is globally paused"
+    },
+    "popup_tracking_siteExcluded": {
+        "message": "الموقع مستثنى",
+        "description": "Status label in the popup when the current tab matches an excluded site rule"
+    },
+    "popup_tracking_pause": {
+        "message": "إيقاف",
+        "description": "Compact button label in the popup to pause usage tracking"
+    },
+    "popup_tracking_pauseAria": {
+        "message": "إيقاف تتبّع الاستهلاك مؤقتًا",
+        "description": "Accessible label for pausing usage tracking from the popup"
+    },
+    "popup_tracking_resume": {
+        "message": "استئناف",
+        "description": "Compact button label in the popup to resume usage tracking"
+    },
+    "popup_tracking_resumeAria": {
+        "message": "استئناف تتبّع الاستهلاك",
+        "description": "Accessible label for resuming usage tracking from the popup"
+    },
+    "popup_tracking_excludeSiteAria": {
+        "message": "استثناء $1 من تتبّع الاستهلاك",
+        "description": "Accessible label for adding the current site to the exclusion list from the popup",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "example.com"
+            }
+        }
+    },
+    "popup_tracking_includeSiteAria": {
+        "message": "إزالة $1 من المواقع المستثناة",
+        "description": "Accessible label for removing the matching exclusion rule from the popup",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "example.com"
+            }
+        }
+    },
+    "popup_tracking_excludedRuleTitle": {
+        "message": "القاعدة المطابقة: $1",
+        "description": "Tooltip showing which exclusion rule matched the current tab",
+        "placeholders": {
+            "rule": {
+                "content": "$1",
+                "example": "example.com"
+            }
+        }
     },
     "popup_noVideo_title": {
         "message": "لم يتم العثور على فيديو",

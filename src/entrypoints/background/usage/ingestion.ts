@@ -19,6 +19,8 @@ import {
     commitDownloadProgress,
 } from "@/db";
 
+import type { BackgroundTrackingPolicy } from "./trackingPolicy";
+
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
 
 interface UsageSnapshot {
@@ -32,6 +34,7 @@ export interface UsageIngestionDeps {
     refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
 }
 
 export interface UsageIngestion {
@@ -79,6 +82,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
     const commitDownload = deps.commitDownloadProgress ?? commitDownloadProgress;
+    const trackingPolicy = deps.trackingPolicy;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -145,11 +149,15 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         const origin = toOrigin(tabUrl);
         if (!origin) return false;
 
+        if (trackingPolicy && !trackingPolicy.isTracked(origin)) {
+            return false;
+        }
+
         origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
 
         try {
             const matched = resolvePlatformMedia(tabUrl, frameUrl);
-            if (matched) {
+            if (matched && (!trackingPolicy || trackingPolicy.isTracked(matched.url))) {
                 const videoKey = toVideoKey(matched.media.platform, matched.media.mediaId);
                 videos[videoKey] = addSafeBytes(videos[videoKey] ?? 0, bytes);
                 void recordMetadata(matched.media, matched.url);
@@ -166,6 +174,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         bytes: number,
         frameUrl?: string,
     ): Promise<boolean> {
+        await trackingPolicy?.ensureLoaded();
         if (!bufferTabUsage(tabUrl, bytes, frameUrl)) return false;
         await flush();
         return true;

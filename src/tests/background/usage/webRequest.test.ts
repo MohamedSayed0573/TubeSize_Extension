@@ -1,6 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -368,5 +369,43 @@ describe("webRequest filtering and attribution", () => {
         });
         expect(recordMetadata).toHaveBeenCalledTimes(3);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test("skips tabs.get when paused and drops webRequest bytes for excluded sites", async () => {
+        let policy: TrackingPolicy = {
+            trackingEnabled: false,
+            excludedSites: ["excluded.example"],
+        };
+        const tracker = createUsageTracker({
+            downloads: null,
+            trackingPolicy: {
+                ensureLoaded: async () => policy,
+                isTracked: (url) => isUrlTracked(policy, url),
+            },
+        });
+        cleanups.push(tracker.start());
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://excluded.example/page" });
+        const tabsGetSpy = spyOn(chrome.tabs, "get");
+        cleanups.push(() => tabsGetSpy.mockRestore());
+
+        const details = makeCompletedDetails({
+            tabId: tab.id,
+            type: "script",
+            url: "https://cdn.excluded.example/app.js",
+            responseHeaders: [{ name: "Content-Length", value: "12000" }],
+        });
+
+        fakeWebRequest.onCompleted.trigger(details);
+        await flushMacrotask();
+        expect(tabsGetSpy).not.toHaveBeenCalled();
+
+        policy = { ...policy, trackingEnabled: true };
+        fakeWebRequest.onCompleted.trigger(details);
+        await waitFor(() => expect(tabsGetSpy).toHaveBeenCalledTimes(1));
+        await flushMacrotask();
+
+        expect(tracker.hasPendingUsage).toBe(false);
+        expect(await getAllSiteUsage()).toEqual([]);
     });
 });

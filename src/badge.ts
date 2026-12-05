@@ -1,8 +1,19 @@
 import { formatBadge } from "@lib/format";
+import { getTrackingPolicy } from "@lib/trackingPolicy";
 
 import { getSiteUsage } from "@/db";
 
+export const PAUSED_BADGE_TEXT = "OFF";
+export const PAUSED_BADGE_COLOR = "rgb(217, 119, 6)";
+export const ACTIVE_BADGE_COLOR = "rgb(102, 126, 234)";
+
 export async function refreshUsageBadge() {
+    const policy = await getTrackingPolicy();
+    if (!policy.trackingEnabled) {
+        await setBadge(PAUSED_BADGE_TEXT, PAUSED_BADGE_COLOR);
+        return;
+    }
+
     const siteUsage = await getSiteUsage();
     let totalBytes = 0;
     if (siteUsage) {
@@ -10,16 +21,16 @@ export async function refreshUsageBadge() {
             totalBytes += bytes;
         }
     }
-    await setUsageBadge(totalBytes);
+    await setBadge(totalBytes > 0 ? formatBadge(totalBytes) : "", ACTIVE_BADGE_COLOR);
 }
 
-async function setUsageBadge(bytes: number, tabId?: number) {
+async function setBadge(text: string, color: string, tabId?: number) {
     await chrome.action.setBadgeText({
         tabId,
-        text: bytes > 0 ? formatBadge(bytes) : "",
+        text,
     });
     await chrome.action.setBadgeBackgroundColor({
         tabId,
-        color: "rgb(102, 126, 234)",
+        color,
     });
 }

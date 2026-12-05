@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
@@ -313,5 +314,54 @@ describe("download origin resolution and lifecycle", () => {
         await tracker.whenDownloadsIdle();
 
         expect(await getDownloadCheckpoints()).toEqual([]);
+    });
+
+    test("advances download checkpoints while paused or excluded without recording usage", async () => {
+        let policyState: TrackingPolicy = {
+            trackingEnabled: false,
+            excludedSites: ["excluded.example"],
+        };
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: {
+                trackingPolicy: {
+                    ensureLoaded: async () => policyState,
+                    isTracked: (url) => isUrlTracked(policyState, url),
+                },
+            },
+        });
+        await tracker.whenDownloadsIdle();
+
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 80,
+                url: "https://files.example.com/archive.tar.gz",
+                finalUrl: "https://files.example.com/archive.tar.gz",
+                bytesReceived: 20_000,
+                state: "in_progress",
+            }),
+        );
+        await tracker.whenDownloadsIdle();
+        expect(await getAllSiteUsage()).toEqual([]);
+        expect(await getDownloadCheckpoints()).toEqual([
+            { id: 80, startTime: DEFAULT_TIME_ISO, bytesReceived: 20_000 },
+        ]);
+
+        policyState = { ...policyState, trackingEnabled: true };
+        controller.updateItem(80, { bytesReceived: 35_000, state: "complete" });
+        controller.emitChanged({ id: 80, state: { previous: "in_progress", current: "complete" } });
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 81,
+                url: "https://cdn.excluded.example/file.bin",
+                finalUrl: "https://cdn.excluded.example/file.bin",
+                bytesReceived: 50_000,
+                state: "complete",
+            }),
+        );
+        await tracker.whenDownloadsIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 15_000,
+        });
     });
 });

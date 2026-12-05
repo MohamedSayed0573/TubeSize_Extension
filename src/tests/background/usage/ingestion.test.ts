@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -271,5 +272,52 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         expect((await getAllWatchHistory())[0]?.videos[toVideoKey("youtube", "dQw4w9WgXcQ")]).toBe(
             Number.MAX_SAFE_INTEGER,
         );
+    });
+
+    test("enforces trackingPolicy across cold-start hydration, excluded tabs, and excluded embeds", async () => {
+        let activePolicy: TrackingPolicy = { trackingEnabled: false, excludedSites: [] };
+        let hydrated = false;
+        let releaseHydration!: () => void;
+        const hydrationGate = new Promise<void>((resolve) => {
+            releaseHydration = resolve;
+        });
+
+        const recordMetadata = jest.fn(async () => {});
+        const tracker = createUsageTracker({
+            downloads: null,
+            recordMetadata,
+            trackingPolicy: {
+                ensureLoaded: async () => {
+                    await hydrationGate;
+                    hydrated = true;
+                    return activePolicy;
+                },
+                isTracked: (url) =>
+                    isUrlTracked(
+                        hydrated ? activePolicy : { trackingEnabled: true, excludedSites: [] },
+                        url,
+                    ),
+            },
+        });
+
+        const pendingRecord = tracker.recordTabUsage("https://example.com/cold-start", 4_000);
+        releaseHydration();
+        expect(await pendingRecord).toBe(false);
+
+        activePolicy = { trackingEnabled: true, excludedSites: ["example.org", "youtube.com"] };
+        expect(await tracker.recordTabUsage("https://sub.example.org/app", 2_000)).toBe(false);
+        expect(
+            await tracker.recordTabUsage(
+                "https://blog.example.com/post",
+                5_000,
+                "https://www.youtube.com/embed/bHQqvYy5KYo?enablejsapi=1",
+            ),
+        ).toBe(true);
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://blog.example.com")]: 5_000,
+        });
+        expect(await getAllWatchHistory()).toEqual([]);
+        expect(recordMetadata).not.toHaveBeenCalled();
     });
 });
