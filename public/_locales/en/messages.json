@@ -145,6 +145,18 @@
         "message": "Track browser file downloads",
         "description": "Browser download tracking switch label"
     },
+    "settings_tracking_legend": {
+        "message": "Usage Tracking",
+        "description": "Usage tracking settings section legend"
+    },
+    "settings_tracking_description": {
+        "message": "Pause or resume website data usage tracking globally.",
+        "description": "Usage tracking settings section description"
+    },
+    "settings_tracking_enable": {
+        "message": "Track website data usage",
+        "description": "Global usage tracking switch label"
+    },
     "settings_errorFailed": {
         "message": "Failed to load your settings.",
         "description": "Settings load error"
@@ -203,9 +215,29 @@
         "message": "Video",
         "description": "Fallback title for a generic detected video"
     },
-    "popup_usageTrackingEnabled": {
-        "message": "Usage tracking is enabled.",
-        "description": "Info shown when usage tracking is enabled"
+    "popup_tracking_active": {
+        "message": "Tracking active",
+        "description": "Status label in the popup when usage tracking is active"
+    },
+    "popup_tracking_paused": {
+        "message": "Tracking paused",
+        "description": "Status label in the popup when usage tracking is globally paused"
+    },
+    "popup_tracking_pause": {
+        "message": "Pause",
+        "description": "Compact button label in the popup to pause usage tracking"
+    },
+    "popup_tracking_pauseAria": {
+        "message": "Pause usage tracking",
+        "description": "Accessible label for pausing usage tracking from the popup"
+    },
+    "popup_tracking_resume": {
+        "message": "Resume",
+        "description": "Compact button label in the popup to resume usage tracking"
+    },
+    "popup_tracking_resumeAria": {
+        "message": "Resume usage tracking",
+        "description": "Accessible label for resuming usage tracking from the popup"
     },
     "popup_noVideo_title": {
         "message": "No video found",

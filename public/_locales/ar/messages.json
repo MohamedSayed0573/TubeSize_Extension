@@ -145,6 +145,18 @@
         "message": "تتبّع تنزيلات ملفات المتصفح",
         "description": "Browser download tracking switch label"
     },
+    "settings_tracking_legend": {
+        "message": "تتبّع الاستهلاك",
+        "description": "Usage tracking settings section legend"
+    },
+    "settings_tracking_description": {
+        "message": "أوقف تتبّع استهلاك بيانات المواقع مؤقتًا أو استأنفه.",
+        "description": "Usage tracking settings section description"
+    },
+    "settings_tracking_enable": {
+        "message": "تتبّع استهلاك بيانات المواقع",
+        "description": "Global usage tracking switch label"
+    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"
@@ -203,9 +215,29 @@
         "message": "فيديو",
         "description": "Fallback title for a generic detected video"
     },
-    "popup_usageTrackingEnabled": {
-        "message": "تتبع الاستهلاك مفعّل.",
-        "description": "Info shown when usage tracking is enabled"
+    "popup_tracking_active": {
+        "message": "التتبّع نشط",
+        "description": "Status label in the popup when usage tracking is active"
+    },
+    "popup_tracking_paused": {
+        "message": "التتبّع متوقف مؤقتًا",
+        "description": "Status label in the popup when usage tracking is globally paused"
+    },
+    "popup_tracking_pause": {
+        "message": "إيقاف",
+        "description": "Compact button label in the popup to pause usage tracking"
+    },
+    "popup_tracking_pauseAria": {
+        "message": "إيقاف تتبّع الاستهلاك مؤقتًا",
+        "description": "Accessible label for pausing usage tracking from the popup"
+    },
+    "popup_tracking_resume": {
+        "message": "استئناف",
+        "description": "Compact button label in the popup to resume usage tracking"
+    },
+    "popup_tracking_resumeAria": {
+        "message": "استئناف تتبّع الاستهلاك",
+        "description": "Accessible label for resuming usage tracking from the popup"
     },
     "popup_noVideo_title": {
         "message": "لم يتم العثور على فيديو",

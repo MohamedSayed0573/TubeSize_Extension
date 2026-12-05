@@ -7,6 +7,7 @@ import { t } from "@/i18n/t";
 
 import { PopupFooter } from "./popupFooter";
 import PopupUsage from "./popupUsage";
+import { TrackingStatusBar } from "./trackingStatusBar";
 
 function getTabOrigin(tabUrl: string | undefined): Origin | undefined {
     if (!tabUrl) return;
@@ -37,6 +38,8 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
 
     return (
         <div className="flex flex-col gap-2 px-3 py-2 text-xs text-zinc-400">
+            <TrackingStatusBar />
+
             {hasUsageCards && (
                 <div className="flex flex-col gap-1.5">
                     <PopupUsage

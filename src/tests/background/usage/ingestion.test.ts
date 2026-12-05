@@ -272,4 +272,17 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
             Number.MAX_SAFE_INTEGER,
         );
     });
+
+    test("skips recording tab usage when tracking is paused", async () => {
+        const tracker = createUsageTracker({
+            downloads: null,
+            trackingPolicy: {
+                ensureLoaded: async () => false,
+                isEnabled: () => false,
+            },
+        });
+
+        expect(await tracker.recordTabUsage("https://example.com/page", 4_000)).toBe(false);
+        expect(await getAllSiteUsage()).toEqual([]);
+    });
 });

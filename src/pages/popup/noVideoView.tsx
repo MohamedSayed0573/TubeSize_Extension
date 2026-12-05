@@ -5,23 +5,11 @@ import { t } from "@/i18n/t";
 import Header from "./header";
 import { PopupViewContainer } from "./popupViewContainer";
 
-function isTrackableHttpUrl(tabUrl: string | undefined): boolean {
-    if (!tabUrl) return false;
-    try {
-        const { protocol } = new URL(tabUrl);
-        return protocol === "http:" || protocol === "https:";
-    } catch {
-        return false;
-    }
-}
-
 type Props = {
     tabUrl?: string;
 };
 
 export function NoVideoView({ tabUrl }: Props) {
-    const showTrackingBadge = isTrackableHttpUrl(tabUrl);
-
     return (
         <>
             <Header />
@@ -42,15 +30,6 @@ export function NoVideoView({ tabUrl }: Props) {
                     <p className="max-w-[202px] text-[11px] leading-relaxed text-zinc-400">
                         {t("popup_noVideo_body")}
                     </p>
-                    {showTrackingBadge && (
-                        <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/8 px-2.5 py-1 text-[10.5px] font-medium text-emerald-300">
-                            <span
-                                className="size-1.5 shrink-0 rounded-full bg-emerald-400"
-                                aria-hidden="true"
-                            />
-                            <span>{t("popup_usageTrackingEnabled")}</span>
-                        </div>
-                    )}
                 </div>
             </PopupViewContainer>
         </>
