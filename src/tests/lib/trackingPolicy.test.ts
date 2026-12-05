@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
-import CONFIG from "@lib/constants";
 import {
     DEFAULT_TRACKING_POLICY,
-    evaluateTrackingPolicy,
+    findMatchingExclusion,
     getSuggestedExclusionRule,
     getTrackingPolicy,
+    isUrlTracked,
     matchesExcludedSite,
     parseExcludedSite,
     sanitizeExcludedSites,
@@ -70,7 +70,7 @@ describe("parseExcludedSite", () => {
 });
 
 describe("sanitizeExcludedSites", () => {
-    test("validates, normalizes, deduplicates preserving order, and caps at MAX_EXCLUDED_SITES", () => {
+    test("validates, normalizes, and deduplicates preserving order", () => {
         expect(sanitizeExcludedSites(null)).toEqual([]);
         expect(sanitizeExcludedSites("example.com")).toEqual([]);
         expect(
@@ -84,14 +84,6 @@ describe("sanitizeExcludedSites", () => {
                 "[::1]:8080",
             ]),
         ).toEqual(["example.com", "drive.google.com"]);
-
-        const many = Array.from({ length: CONFIG.MAX_EXCLUDED_SITES + 25 }, (_, i) => `s${i}.test`);
-        const capped = sanitizeExcludedSites(many);
-        expect(capped).toHaveLength(CONFIG.MAX_EXCLUDED_SITES);
-        expect(capped[0]).toBe("s0.test");
-        expect(capped[CONFIG.MAX_EXCLUDED_SITES - 1]).toBe(
-            `s${CONFIG.MAX_EXCLUDED_SITES - 1}.test`,
-        );
     });
 });
 
@@ -146,35 +138,27 @@ describe("matchesExcludedSite", () => {
     });
 });
 
-describe("evaluateTrackingPolicy and getSuggestedExclusionRule", () => {
+describe("findMatchingExclusion, isUrlTracked, and getSuggestedExclusionRule", () => {
     test("evaluates pause, ordered domain exclusions, and non-host URLs", () => {
         const pausedPolicy: TrackingPolicy = {
             trackingEnabled: false,
             excludedSites: ["example.com"],
         };
-        expect(evaluateTrackingPolicy(pausedPolicy, "https://example.com")).toEqual({
-            status: "paused",
-        });
+        expect(isUrlTracked(pausedPolicy, "https://example.com")).toBe(false);
 
         const policy: TrackingPolicy = {
             trackingEnabled: true,
             excludedSites: ["example.com", "sub.example.com"],
         };
 
-        expect(evaluateTrackingPolicy(policy, "https://sub.example.com/page")).toEqual({
-            status: "excluded",
-            rule: "example.com",
-        });
-        expect(evaluateTrackingPolicy(policy, "https://github.com/tubesize")).toEqual({
-            status: "track",
-        });
-        expect(evaluateTrackingPolicy(policy, "http://127.0.0.1:3000/app")).toEqual({
-            status: "track",
-        });
-        expect(evaluateTrackingPolicy(policy, "about:blank")).toEqual({ status: "track" });
-        expect(evaluateTrackingPolicy(policy, "data:text/plain,hello")).toEqual({
-            status: "track",
-        });
+        expect(findMatchingExclusion("https://sub.example.com/page", policy.excludedSites)).toBe(
+            "example.com",
+        );
+        expect(isUrlTracked(policy, "https://sub.example.com/page")).toBe(false);
+        expect(isUrlTracked(policy, "https://github.com/tubesize")).toBe(true);
+        expect(isUrlTracked(policy, "http://127.0.0.1:3000/app")).toBe(true);
+        expect(isUrlTracked(policy, "about:blank")).toBe(true);
+        expect(isUrlTracked(policy, "data:text/plain,hello")).toBe(true);
     });
 
     test("suggests clean domain exclusion rules for http/https domain tabs only", () => {
@@ -235,7 +219,7 @@ describe("createBackgroundTrackingPolicy", () => {
             excludedSites: ["example.com"],
         });
         expect(onTrackingEnabledChange).toHaveBeenCalledWith(false);
-        expect(policy.evaluate("https://github.com")).toEqual({ status: "paused" });
+        expect(policy.isTracked("https://github.com")).toBe(false);
 
         resolveLoad({ trackingEnabled: true, excludedSites: [] });
         const [loadedA, loadedB] = await Promise.all([waitA, waitB]);

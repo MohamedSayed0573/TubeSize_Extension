@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
-import { evaluateTrackingPolicy, type TrackingPolicy } from "@lib/trackingPolicy";
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -291,8 +291,8 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
                 hydrated = true;
                 return activePolicy;
             },
-            evaluate: (urlOrOrigin: string) =>
-                evaluateTrackingPolicy(
+            isTracked: (urlOrOrigin: string) =>
+                isUrlTracked(
                     hydrated
                         ? activePolicy
                         : {

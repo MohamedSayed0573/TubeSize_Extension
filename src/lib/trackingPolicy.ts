@@ -7,11 +7,6 @@ export type TrackingPolicy = {
     excludedSites: string[];
 };
 
-export type TrackingDecision =
-    | { status: "track" }
-    | { status: "paused" }
-    | { status: "excluded"; rule: string };
-
 export const DEFAULT_TRACKING_POLICY: TrackingPolicy = {
     trackingEnabled: CONFIG.DEFAULT_TRACKING_ENABLED,
     excludedSites: [],
@@ -31,19 +26,25 @@ function stripTrailingDot(value: string): string {
     return value.endsWith(".") ? value.slice(0, -1) : value;
 }
 
+function parseHttpHostname(url: string): string | undefined {
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+        return stripTrailingDot(parsed.hostname.toLowerCase()) || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export function parseExcludedSite(raw: string): string | undefined {
     const trimmed = raw.trim().toLowerCase();
     if (!trimmed || /\s/.test(trimmed)) return undefined;
 
     let candidate = trimmed;
     if (trimmed.includes("://")) {
-        try {
-            const url = new URL(trimmed);
-            if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-            candidate = url.hostname;
-        } catch {
-            return undefined;
-        }
+        const hostname = parseHttpHostname(trimmed);
+        if (!hostname) return undefined;
+        candidate = hostname;
     } else {
         if (trimmed.includes("/")) return undefined;
         if (trimmed.startsWith("*.")) candidate = trimmed.slice(2);
@@ -69,7 +70,6 @@ export function sanitizeExcludedSites(raw: unknown): string[] {
         if (!parsed || seen.has(parsed)) continue;
         seen.add(parsed);
         sanitized.push(parsed);
-        if (sanitized.length >= CONFIG.MAX_EXCLUDED_SITES) break;
     }
 
     return sanitized;
@@ -133,53 +133,31 @@ export function matchesExcludedSite(hostname: string, rule: string): boolean {
     return normalized === rule || normalized.endsWith(`.${rule}`);
 }
 
-function extractHostname(urlOrOrigin: string): string | undefined {
-    const trimmed = urlOrOrigin.trim();
-    if (!trimmed) return undefined;
+export function findMatchingExclusion(
+    urlOrOrigin: string | undefined,
+    excludedSites: readonly string[],
+): string | undefined {
+    const trimmed = urlOrOrigin?.trim();
+    if (!trimmed || excludedSites.length === 0) return undefined;
 
-    try {
-        const parsed = new URL(trimmed.includes("://") ? trimmed : `http://${trimmed}`);
-        return stripTrailingDot(parsed.hostname.toLowerCase()) || undefined;
-    } catch {
-        return undefined;
-    }
+    const hostname = trimmed.includes("://")
+        ? parseHttpHostname(trimmed)
+        : parseHttpHostname(`http://${trimmed}`);
+    if (!hostname) return undefined;
+
+    return excludedSites.find((rule) => matchesExcludedSite(hostname, rule));
 }
 
-export function evaluateTrackingPolicy(
-    policy: TrackingPolicy,
-    urlOrOrigin: string,
-): TrackingDecision {
-    if (!policy.trackingEnabled) {
-        return { status: "paused" };
-    }
-
-    const hostname = extractHostname(urlOrOrigin);
-    if (!hostname) {
-        return { status: "track" };
-    }
-
-    for (const rule of policy.excludedSites) {
-        if (matchesExcludedSite(hostname, rule)) {
-            return { status: "excluded", rule };
-        }
-    }
-
-    return { status: "track" };
+export function isUrlTracked(policy: TrackingPolicy, urlOrOrigin: string): boolean {
+    return policy.trackingEnabled && !findMatchingExclusion(urlOrOrigin, policy.excludedSites);
 }
 
 export function getSuggestedExclusionRule(url: string | undefined): string | undefined {
     if (!url) return undefined;
 
-    let parsed: URL;
-    try {
-        parsed = new URL(url);
-    } catch {
-        return undefined;
-    }
+    const hostname = parseHttpHostname(url);
+    if (!hostname) return undefined;
 
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
-
-    const hostname = stripTrailingDot(parsed.hostname.toLowerCase());
     const suggested =
         hostname.startsWith("www.") && hostname.slice(4).includes(".")
             ? hostname.slice(4)

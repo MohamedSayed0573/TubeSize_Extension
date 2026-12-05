@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { evaluateTrackingPolicy, type TrackingPolicy } from "@lib/trackingPolicy";
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
@@ -323,7 +323,7 @@ describe("download origin resolution and lifecycle", () => {
         };
         const trackingPolicy = {
             ensureLoaded: async () => policyState,
-            evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+            isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
         };
 
         const { controller, tracker } = startDownloadTracker(cleanups, {

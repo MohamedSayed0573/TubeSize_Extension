@@ -1,8 +1,7 @@
 import {
     DEFAULT_TRACKING_POLICY,
-    evaluateTrackingPolicy,
     getTrackingPolicy,
-    type TrackingDecision,
+    isUrlTracked,
     type TrackingPolicy,
     watchTrackingPolicy,
 } from "@lib/trackingPolicy";
@@ -10,7 +9,7 @@ import {
 export interface BackgroundTrackingPolicy {
     readonly current: TrackingPolicy;
     ensureLoaded(): Promise<TrackingPolicy>;
-    evaluate(urlOrOrigin: string): TrackingDecision;
+    isTracked(urlOrOrigin: string): boolean;
     dispose(): void;
 }
 
@@ -62,8 +61,8 @@ export function createBackgroundTrackingPolicy(
         ensureLoaded() {
             return hydrationPromise.then(() => current);
         },
-        evaluate(urlOrOrigin: string) {
-            return evaluateTrackingPolicy(current, urlOrOrigin);
+        isTracked(urlOrOrigin: string) {
+            return isUrlTracked(current, urlOrOrigin);
         },
         dispose() {
             if (disposed) return;

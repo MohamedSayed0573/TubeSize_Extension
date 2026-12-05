@@ -34,7 +34,7 @@ export interface UsageIngestionDeps {
     refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">;
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
 }
 
 export interface UsageIngestion {
@@ -149,7 +149,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         const origin = toOrigin(tabUrl);
         if (!origin) return false;
 
-        if (trackingPolicy && trackingPolicy.evaluate(origin).status !== "track") {
+        if (trackingPolicy && !trackingPolicy.isTracked(origin)) {
             return false;
         }
 
@@ -157,10 +157,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         try {
             const matched = resolvePlatformMedia(tabUrl, frameUrl);
-            if (
-                matched &&
-                (!trackingPolicy || trackingPolicy.evaluate(matched.url).status === "track")
-            ) {
+            if (matched && (!trackingPolicy || trackingPolicy.isTracked(matched.url))) {
                 const videoKey = toVideoKey(matched.media.platform, matched.media.mediaId);
                 videos[videoKey] = addSafeBytes(videos[videoKey] ?? 0, bytes);
                 void recordMetadata(matched.media, matched.url);

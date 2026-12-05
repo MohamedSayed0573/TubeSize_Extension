@@ -42,7 +42,7 @@ export interface DownloadTrackerDeps {
         batch: DownloadCommitBatch,
         shouldRefreshBadge?: () => boolean,
     ) => Promise<boolean>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">;
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
 }
 
 export interface DownloadTracker {
@@ -304,8 +304,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
                   ? 0
                   : received;
             const delta = computeDelta(received, prior);
-            const shouldCountUsage =
-                !trackingPolicy || trackingPolicy.evaluate(origin).status === "track";
+            const shouldCountUsage = !trackingPolicy || trackingPolicy.isTracked(origin);
             if (delta > 0 && shouldCountUsage) {
                 batch.usage[origin] = addSafeBytes(batch.usage[origin] ?? 0, delta);
             }

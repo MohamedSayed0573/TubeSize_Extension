@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
-import { evaluateTrackingPolicy } from "@lib/trackingPolicy";
+import { isUrlTracked } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 
 import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
@@ -200,7 +200,7 @@ describe("attachMessageHandler addUsage RPC", () => {
             downloads: null,
             trackingPolicy: {
                 ensureLoaded: async () => policyState,
-                evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+                isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
             },
         });
 

@@ -1,5 +1,4 @@
 import useTrackingPolicy from "@hooks/useTrackingPolicy";
-import CONFIG from "@lib/constants";
 import { parseExcludedSite } from "@lib/trackingPolicy";
 import { X } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -38,13 +37,6 @@ export default function TrackingSettings() {
 
         if (policy.excludedSites.includes(parsed)) {
             setErrorMessage(t("settings_tracking_excludedSites_errorDuplicate", [parsed]));
-            return;
-        }
-
-        if (policy.excludedSites.length >= CONFIG.MAX_EXCLUDED_SITES) {
-            setErrorMessage(
-                t("settings_tracking_excludedSites_errorLimit", [CONFIG.MAX_EXCLUDED_SITES]),
-            );
             return;
         }
 

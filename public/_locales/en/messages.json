@@ -197,16 +197,6 @@
             }
         }
     },
-    "settings_tracking_excludedSites_errorLimit": {
-        "message": "You can exclude up to $1 sites.",
-        "description": "Validation error when the excluded sites list reaches its maximum length",
-        "placeholders": {
-            "max": {
-                "content": "$1",
-                "example": "200"
-            }
-        }
-    },
     "settings_errorFailed": {
         "message": "Failed to load your settings.",
         "description": "Settings load error"

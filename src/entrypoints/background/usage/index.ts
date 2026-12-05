@@ -6,6 +6,7 @@ import {
     gateByOptionalPermission,
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
+import { DEFAULT_TRACKING_POLICY } from "@lib/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
 import {
@@ -59,7 +60,7 @@ export interface UsageTrackerDeps {
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
     clearDownloadCheckpoints?: () => Promise<void>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate">;
+    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked">;
 }
 
 export interface UsageTracker {
@@ -116,12 +117,11 @@ async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<s
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     let ownedPolicy: BackgroundTrackingPolicy | undefined;
-    const activePolicy = () => deps.trackingPolicy ?? ownedPolicy;
-    const trackingPolicy: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "evaluate"> = {
-        ensureLoaded: async () =>
-            activePolicy()?.ensureLoaded() ?? { trackingEnabled: true, excludedSites: [] },
-        evaluate: (urlOrOrigin) => activePolicy()?.evaluate(urlOrOrigin) ?? { status: "track" },
-    };
+    const trackingPolicy: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isTracked"> =
+        deps.trackingPolicy ?? {
+            ensureLoaded: async () => ownedPolicy?.ensureLoaded() ?? DEFAULT_TRACKING_POLICY,
+            isTracked: (urlOrOrigin) => ownedPolicy?.isTracked(urlOrOrigin) ?? true,
+        };
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     const ingestion = createUsageIngestion({
@@ -179,7 +179,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             ]);
             if (!tabUrl) return;
 
-            if (trackingPolicy.evaluate(tabUrl).status !== "track") return;
+            if (!trackingPolicy.isTracked(tabUrl)) return;
 
             if (activeDownloadTracker?.isDownloadRequest(details)) return;
 

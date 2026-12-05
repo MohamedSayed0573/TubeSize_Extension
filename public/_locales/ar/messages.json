@@ -197,16 +197,6 @@
             }
         }
     },
-    "settings_tracking_excludedSites_errorLimit": {
-        "message": "يمكنك استثناء ما يصل إلى $1 موقعًا.",
-        "description": "Validation error when the excluded sites list reaches its maximum length",
-        "placeholders": {
-            "max": {
-                "content": "$1",
-                "example": "200"
-            }
-        }
-    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"

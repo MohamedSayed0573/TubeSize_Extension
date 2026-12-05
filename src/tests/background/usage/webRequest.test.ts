@@ -1,7 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
-import { evaluateTrackingPolicy, type TrackingPolicy } from "@lib/trackingPolicy";
+import { isUrlTracked, type TrackingPolicy } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -378,7 +378,7 @@ describe("webRequest filtering and attribution", () => {
         };
         const trackingPolicy = {
             ensureLoaded: async () => policyState,
-            evaluate: (urlOrOrigin: string) => evaluateTrackingPolicy(policyState, urlOrOrigin),
+            isTracked: (urlOrOrigin: string) => isUrlTracked(policyState, urlOrOrigin),
         };
 
         const tracker = createUsageTracker({ downloads: null, trackingPolicy });
