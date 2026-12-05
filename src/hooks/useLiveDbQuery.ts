@@ -58,6 +58,7 @@ export function useCurrentDateKey(): DateKey {
 export function scopeDepKey(scope: UsageScope | undefined, today?: DateKey): string {
     if (!scope) return "all";
     if (scope.type === "date") return `date:${scope.date}`;
+    if (scope.type === "custom") return `custom:${scope.from}..${scope.to}`;
     if (scope.range === "lifetime") return "range:lifetime";
     return today ? `range:${scope.range}:${today}` : `range:${scope.range}`;
 }

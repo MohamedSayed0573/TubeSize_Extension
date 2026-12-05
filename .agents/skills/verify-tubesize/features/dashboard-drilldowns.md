@@ -4,8 +4,10 @@ Dashboard drill-downs let a user inspect usage for a specific time scope (a sing
 
 ## Sub-features
 
-- `drilldown-scope` opens `#/<today|week|month|lifetime|YYYY-MM-DD>` showing `PlatformCards` and `AllSitesTable` for that scope.
-- `drilldown-range-propagation` preserves the active scope (`?range=today|week|month|lifetime` or `?date=YYYY-MM-DD`) when clicking a `PlatformCard` into `#/platform/<platformId>`.
+- `drilldown-scope` opens `#/<today|week|month|lifetime|YYYY-MM-DD|YYYY-MM-DD..YYYY-MM-DD>` showing `PlatformCards` and `AllSitesTable` for that scope.
+- `drilldown-day-navigation` shows `Previous day` and `Next day` controls in `Day navigation` on single-day (`#/<YYYY-MM-DD>`) and `#/today` scope pages (kept visible on empty days, with `Next day` disabled on today).
+- `drilldown-custom-range` shows a `Change range` picker in `DashboardHeader` on `#/<from>..<to>` scope pages and propagates `?from=<from>&to=<to>` into `#/platform/<platformId>`.
+- `drilldown-range-propagation` preserves the active scope (`?range=today|week|month|lifetime`, `?date=YYYY-MM-DD`, or `?from=YYYY-MM-DD&to=YYYY-MM-DD`) when clicking a `PlatformCard` into `#/platform/<platformId>`.
 - `drilldown-platform` opens `#/platform/<youtube|twitch|kick>` showing `VideosTable` merged with `videoMetaData`, video count badge, external video/channel links, and scope date links (or `DashboardHeader` `0 B`, `No videos yet`, and `NoUsageData` for a valid platform on an empty scope).
 - `drilldown-google-subdomains` separates Google product subdomains (`drive.google.com`, `mail.google.com`) in `AllSitesTable` while merging subdomains of other domains (`www.youtube.com` + `m.youtube.com` under `youtube.com`).
 - `drilldown-site` opens `#/site/<domain>` showing `DailyUsageTable` sorted by descending byte usage with percentage share and date links.

@@ -4,6 +4,7 @@ import { chromeNavigate, faviconURL, originFaviconURL } from "@lib/browser";
 import { toDateKey } from "@lib/dateUtils";
 import { getSiteKey } from "@lib/domain";
 import {
+    buildCustomRangePath,
     buildDatePath,
     buildExtensionPagePath,
     buildPlatformPath,
@@ -34,6 +35,20 @@ describe("parseScopeParam", () => {
         expect(parseScopeParam("2026-02-28")).toEqual({ type: "date", date });
     });
 
+    test("parses valid custom date ranges and rejects inverted or malformed ranges", () => {
+        const from = requireDateKey("2026-05-01");
+        const to = requireDateKey("2026-05-14");
+        expect(parseScopeParam("2026-05-01..2026-05-14")).toEqual({ type: "custom", from, to });
+        expect(parseScopeParam("2026-05-01..2026-05-01")).toEqual({
+            type: "custom",
+            from,
+            to: from,
+        });
+        expect(parseScopeParam("2026-05-14..2026-05-01")).toBeUndefined();
+        expect(parseScopeParam("2026-02-30..2026-03-01")).toBeUndefined();
+        expect(parseScopeParam("2026-05-01..2026-05-05..2026-05-10")).toBeUndefined();
+    });
+
     test("rejects missing, malformed, and rolled-over dates", () => {
         expect(parseScopeParam(undefined)).toBeUndefined();
         expect(parseScopeParam("")).toBeUndefined();
@@ -44,11 +59,37 @@ describe("parseScopeParam", () => {
 });
 
 describe("parseScopeSearch", () => {
-    test("prefers a valid date param over range", () => {
+    test("prefers a valid date param over custom from/to and range", () => {
         const date = requireDateKey("2026-05-15");
-        expect(parseScopeSearch(new URLSearchParams("date=2026-05-15&range=week"))).toEqual({
+        expect(
+            parseScopeSearch(
+                new URLSearchParams("date=2026-05-15&from=2026-05-01&to=2026-05-10&range=week"),
+            ),
+        ).toEqual({
             type: "date",
             date,
+        });
+    });
+
+    test("parses valid custom from/to params and falls back when inverted or invalid", () => {
+        const from = requireDateKey("2026-05-01");
+        const to = requireDateKey("2026-05-14");
+        expect(parseScopeSearch(new URLSearchParams("from=2026-05-01&to=2026-05-14"))).toEqual({
+            type: "custom",
+            from,
+            to,
+        });
+        expect(
+            parseScopeSearch(new URLSearchParams("from=2026-05-14&to=2026-05-01&range=week")),
+        ).toEqual({
+            type: "range",
+            range: "week",
+        });
+        expect(
+            parseScopeSearch(new URLSearchParams("from=2026-02-30&to=2026-03-01&range=month")),
+        ).toEqual({
+            type: "range",
+            range: "month",
         });
     });
 
@@ -82,6 +123,9 @@ describe("typed route builders", () => {
         expect(buildRangePath("today")).toBe("/today");
         expect(buildRangePath("lifetime")).toBe("/lifetime");
         expect(buildDatePath(date)).toBe("/2026-05-15");
+        expect(buildCustomRangePath(requireDateKey("2026-05-01"), date)).toBe(
+            "/2026-05-01..2026-05-15",
+        );
         expect(buildSitePath(getSiteKey("https://drive.google.com"))).toBe(
             "/site/drive.google.com",
         );
@@ -94,6 +138,13 @@ describe("typed route builders", () => {
         expect(buildPlatformPath("twitch", { type: "date", date })).toBe(
             "/platform/twitch?date=2026-05-15",
         );
+        expect(
+            buildPlatformPath("kick", {
+                type: "custom",
+                from: requireDateKey("2026-05-01"),
+                to: date,
+            }),
+        ).toBe("/platform/kick?from=2026-05-01&to=2026-05-15");
     });
 
     test("builds relative extension page paths for dashboard and popup targets", () => {
