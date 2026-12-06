@@ -1,6 +1,4 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import type { SettingsMap } from "@app-types/types";
-import CONFIG from "@lib/constants";
 import { formatDisplaySizes } from "@lib/format";
 import { getMediaCache } from "@lib/mediaCache";
 import { requestMediaEstimate, selectHoverPreviewFormats } from "@lib/mediaEstimate";
@@ -10,7 +8,7 @@ import {
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
-import { getSettings, watchSettings } from "@lib/settings";
+import { getSettings } from "@lib/settings";
 
 import { t } from "@/i18n/t";
 
@@ -40,7 +38,6 @@ export type ThumbnailHoverController = {
 
 export type ThumbnailHoverDeps = {
     getSettings?: typeof getSettings;
-    watchSettings?: typeof watchSettings;
     getMediaCache?: typeof getMediaCache;
     requestMediaEstimate?: typeof requestMediaEstimate;
     renderStrip?: typeof renderHoverStrip;
@@ -115,7 +112,6 @@ export function createThumbnailHoverController(
     customDeps?: ThumbnailHoverDeps,
 ): ThumbnailHoverController {
     const readSettings = customDeps?.getSettings ?? getSettings;
-    const subscribeSettings = customDeps?.watchSettings ?? watchSettings;
     const readMediaCache = customDeps?.getMediaCache ?? getMediaCache;
     const fetchEstimate = customDeps?.requestMediaEstimate ?? requestMediaEstimate;
     const renderStrip = customDeps?.renderStrip ?? renderHoverStrip;
@@ -124,8 +120,6 @@ export function createThumbnailHoverController(
     let state: HoverState = { phase: "idle" };
     let nextToken = 0;
     let disposed = false;
-    let enabled: boolean = CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED;
-    let settingsSyncedByWatch = false;
     let rateLimitedUntil = 0;
     const negativeCache = new Map<string, NegativeCacheEntry>();
     const listenerController = new AbortController();
@@ -144,29 +138,6 @@ export function createThumbnailHoverController(
     const dismiss = () => {
         resetToIdle(true);
     };
-
-    const applySettings = (settings: Pick<SettingsMap, "hoverPreviewEnabled">) => {
-        enabled = settings.hoverPreviewEnabled;
-        if (!enabled) {
-            dismiss();
-        }
-    };
-
-    const unwatchSettings = subscribeSettings((settings) => {
-        if (disposed) return;
-        settingsSyncedByWatch = true;
-        applySettings(settings);
-    });
-
-    const settingsReady = (async () => {
-        try {
-            const settings = await readSettings();
-            if (disposed || settingsSyncedByWatch) return;
-            applySettings(settings);
-        } catch (err) {
-            console.error("[content] Failed to load hover preview settings", err);
-        }
-    })();
 
     const isWaitingToken = (token: number): boolean =>
         state.phase === "waiting" && state.token === token;
@@ -202,7 +173,7 @@ export function createThumbnailHoverController(
         code: MediaEstimateErrorCode,
         rect: DOMRect | null,
     ) => {
-        if (!disposed && enabled && rect) {
+        if (!disposed && rect) {
             renderStrip({ kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) }, rect);
             state = { phase: "visible", target };
             return;
@@ -214,8 +185,16 @@ export function createThumbnailHoverController(
         if (!isWaitingToken(token)) return;
         state = { phase: "waiting", target, timerId: null, token };
 
-        await settingsReady;
-        if (disposed || !enabled || !isWaitingToken(token) || !getAnchorRect(target)) {
+        let hoverPreviewEnabled = false;
+        try {
+            ({ hoverPreviewEnabled } = await readSettings());
+        } catch (err) {
+            console.error("[content] Failed to load hover preview settings", err);
+            if (isWaitingToken(token)) resetToIdle(false);
+            return;
+        }
+
+        if (disposed || !hoverPreviewEnabled || !isWaitingToken(token) || !getAnchorRect(target)) {
             if (isWaitingToken(token)) resetToIdle(false);
             return;
         }
@@ -228,7 +207,7 @@ export function createThumbnailHoverController(
         }
 
         const initialAnchorRect = getAnchorRect(target);
-        if (disposed || !enabled || !isWaitingToken(token) || !initialAnchorRect) {
+        if (disposed || !isWaitingToken(token) || !initialAnchorRect) {
             if (isWaitingToken(token)) resetToIdle(false);
             return;
         }
@@ -258,7 +237,7 @@ export function createThumbnailHoverController(
 
         try {
             const estimate = await fetchEstimate(target.url, { isFromPopup: false });
-            if (disposed || !enabled || !isLoadingRequest(requestId)) return;
+            if (disposed || !isLoadingRequest(requestId)) return;
             const anchorRect = getAnchorRect(target);
             if (!anchorRect) {
                 resetToIdle(true);
@@ -290,7 +269,7 @@ export function createThumbnailHoverController(
     };
 
     const handlePointerOver = (event: PointerEvent) => {
-        if (disposed || !enabled) return;
+        if (disposed) return;
 
         const target = resolveYoutubeCardTarget(event.target);
         if (!target) return;
@@ -367,7 +346,6 @@ export function createThumbnailHoverController(
         if (disposed) return;
         disposed = true;
         listenerController.abort();
-        unwatchSettings();
         dismiss();
     };
 
