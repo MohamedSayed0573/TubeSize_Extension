@@ -1,4 +1,6 @@
-import { assertWithinTolerance, formatSiBytes, probeDirectHttpSize } from "../shared";
+import { probeContentLength } from "../../../../src/lib/mediaFetch";
+import { formatSiBytes } from "../../cli/shared";
+import { assertWithinTolerance, PROBE_TIMEOUT_MS } from "../shared";
 import { InconclusiveError, type LiveCheck } from "../types";
 import {
     discoverLiveTwitchGroundTruth,
@@ -279,7 +281,10 @@ export const ESTIMATION_CHECKS: readonly LiveCheck[] = [
                 );
             }
 
-            const httpBytes = await probeDirectHttpSize(prepared.directVideoUrl);
+            const httpBytes = await probeContentLength(prepared.directVideoUrl, {
+                tryHead: true,
+                timeoutMs: PROBE_TIMEOUT_MS,
+            });
             if (httpBytes === undefined) {
                 throw new InconclusiveError(
                     `Independent HTTP HEAD/Range probe returned no Content-Length for ${prepared.directVideoUrl}`,
@@ -345,7 +350,10 @@ export function createCustomUrlCheck(url: string): LiveCheck {
                 assertRateMatchesDuration(rows, prepared.videoDurationSeconds);
             }
             if (prepared.directVideoUrl && rows.length === 1) {
-                const httpBytes = await probeDirectHttpSize(prepared.directVideoUrl);
+                const httpBytes = await probeContentLength(prepared.directVideoUrl, {
+                    tryHead: true,
+                    timeoutMs: PROBE_TIMEOUT_MS,
+                });
                 if (httpBytes !== undefined) {
                     const err = assertWithinTolerance({
                         label: `Direct ${top.label}`,
