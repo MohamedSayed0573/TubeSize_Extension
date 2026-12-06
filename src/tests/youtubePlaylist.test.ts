@@ -221,6 +221,186 @@ describe("youtubePlaylist pure parsing & aggregation", () => {
         });
     });
 
+    test("parses modern YouTube lockupViewModel playlists, pageHeaderRenderer metadata, and continuationItemViewModel tokens", () => {
+        const ytInitialData = {
+            metadata: { playlistMetadataRenderer: { title: "Modern Playlist" } },
+            header: {
+                pageHeaderRenderer: {
+                    pageTitle: "Modern Playlist",
+                    content: {
+                        pageHeaderViewModel: {
+                            metadata: {
+                                contentMetadataViewModel: {
+                                    metadataRows: [
+                                        {
+                                            metadataParts: [
+                                                {
+                                                    avatarStack: {
+                                                        avatarStackViewModel: {
+                                                            text: { content: "by Demo Channel" },
+                                                        },
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                        {
+                                            metadataParts: [
+                                                { text: { content: "Playlist" } },
+                                                { text: { content: "13 videos" } },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            contents: {
+                twoColumnBrowseResultsRenderer: {
+                    tabs: [
+                        {
+                            tabRenderer: {
+                                content: {
+                                    sectionListRenderer: {
+                                        contents: [
+                                            {
+                                                itemSectionRenderer: {
+                                                    contents: [
+                                                        {
+                                                            lockupViewModel: {
+                                                                contentId: "_T0ImpXhRSs",
+                                                                contentType:
+                                                                    "LOCKUP_CONTENT_TYPE_VIDEO",
+                                                                contentImage: {
+                                                                    thumbnailViewModel: {
+                                                                        overlays: [
+                                                                            {
+                                                                                thumbnailBottomOverlayViewModel:
+                                                                                    {
+                                                                                        progressBar:
+                                                                                            {
+                                                                                                thumbnailOverlayProgressBarViewModel:
+                                                                                                    {
+                                                                                                        startPercent: 95,
+                                                                                                    },
+                                                                                            },
+                                                                                    },
+                                                                            },
+                                                                        ],
+                                                                    },
+                                                                },
+                                                                rendererContext: {
+                                                                    commandContext: {
+                                                                        onTap: {
+                                                                            innertubeCommand: {
+                                                                                watchEndpoint: {
+                                                                                    videoId:
+                                                                                        "_T0ImpXhRSs",
+                                                                                    playlistId:
+                                                                                        "PLDnvDSKsy8IE",
+                                                                                },
+                                                                            },
+                                                                        },
+                                                                    },
+                                                                },
+                                                            },
+                                                        },
+                                                        {
+                                                            lockupViewModel: {
+                                                                contentId: "XG4MTf0npL0",
+                                                                contentType:
+                                                                    "LOCKUP_CONTENT_TYPE_VIDEO",
+                                                                contentImage: {
+                                                                    thumbnailViewModel: {
+                                                                        overlays: [
+                                                                            {
+                                                                                thumbnailBottomOverlayViewModel:
+                                                                                    {
+                                                                                        badges: [
+                                                                                            {
+                                                                                                thumbnailBadgeViewModel:
+                                                                                                    {
+                                                                                                        badgeStyle:
+                                                                                                            "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE",
+                                                                                                    },
+                                                                                            },
+                                                                                        ],
+                                                                                    },
+                                                                            },
+                                                                        ],
+                                                                    },
+                                                                },
+                                                            },
+                                                        },
+                                                        {
+                                                            continuationItemViewModel: {
+                                                                continuationCommand: {
+                                                                    innertubeCommand: {
+                                                                        continuationCommand: {
+                                                                            token: "tok-modern-2",
+                                                                        },
+                                                                    },
+                                                                },
+                                                            },
+                                                        },
+                                                    ],
+                                                },
+                                            },
+                                        ],
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            },
+        };
+
+        const html = `<script>var ytInitialData = ${JSON.stringify(ytInitialData)};</script>`;
+        const page1 = parseYoutubePlaylistHtml(html, "PLDnvDSKsy8IE");
+
+        expect(page1.title).toBe("Modern Playlist");
+        expect(page1.channelName).toBe("Demo Channel");
+        expect(page1.declaredTotal).toBe(13);
+        expect(page1.continuationToken).toBe("tok-modern-2");
+        expect(page1.items).toEqual([
+            { videoId: "_T0ImpXhRSs", watchedOnYoutube: true },
+            { videoId: "XG4MTf0npL0", isLive: true },
+        ]);
+
+        const page2 = parseYoutubePlaylistContinuation({
+            onResponseReceivedActions: [
+                {
+                    appendContinuationItemsAction: {
+                        continuationItems: [
+                            {
+                                lockupViewModel: {
+                                    contentId: "edvaF75vOOs",
+                                    contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
+                                },
+                            },
+                            {
+                                continuationItemViewModel: {
+                                    continuationCommand: {
+                                        innertubeCommand: {
+                                            continuationCommand: { token: "tok-modern-3" },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+        });
+
+        expect(page2).toEqual({
+            items: [{ videoId: "edvaF75vOOs" }],
+            continuationToken: "tok-modern-3",
+        });
+    });
+
     test("partitions remaining items using WatchHistory, YouTube watched overlay, and currentIndex while retaining currentVideoId", () => {
         const items = [
             { videoId: "vid00000001" },

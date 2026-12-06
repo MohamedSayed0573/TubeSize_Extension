@@ -98,10 +98,91 @@ const ytContinuationItemRendererSchema = z.object({
         .nullish(),
 });
 
+const ytContinuationItemViewModelSchema = z.object({
+    continuationCommand: z
+        .object({
+            innertubeCommand: z
+                .object({
+                    continuationCommand: z
+                        .object({
+                            token: z.string().nullish(),
+                        })
+                        .nullish(),
+                })
+                .nullish(),
+        })
+        .nullish(),
+});
+
+const ytLockupOverlaySchema = z.object({
+    thumbnailBottomOverlayViewModel: z
+        .object({
+            progressBar: z
+                .object({
+                    thumbnailOverlayProgressBarViewModel: z
+                        .object({
+                            startPercent: z.number().nullish(),
+                        })
+                        .nullish(),
+                })
+                .nullish(),
+            badges: z
+                .array(
+                    z.object({
+                        thumbnailBadgeViewModel: z
+                            .object({
+                                badgeStyle: z.string().nullish(),
+                            })
+                            .nullish(),
+                    }),
+                )
+                .nullish(),
+        })
+        .nullish(),
+});
+
+const ytLockupViewModelSchema = z.object({
+    contentId: z.string().nullish(),
+    contentType: z.string().nullish(),
+    contentImage: z
+        .object({
+            thumbnailViewModel: z
+                .object({
+                    overlays: z.array(ytLockupOverlaySchema).nullish(),
+                })
+                .nullish(),
+        })
+        .nullish(),
+    rendererContext: z
+        .object({
+            commandContext: z
+                .object({
+                    onTap: z
+                        .object({
+                            innertubeCommand: z
+                                .object({
+                                    watchEndpoint: z
+                                        .object({
+                                            videoId: z.string().nullish(),
+                                            playlistId: z.string().nullish(),
+                                        })
+                                        .nullish(),
+                                })
+                                .nullish(),
+                        })
+                        .nullish(),
+                })
+                .nullish(),
+        })
+        .nullish(),
+});
+
 const ytPlaylistEntrySchema = z.object({
     playlistVideoRenderer: ytPlaylistVideoRendererSchema.nullish(),
     playlistPanelVideoRenderer: ytPlaylistVideoRendererSchema.nullish(),
+    lockupViewModel: ytLockupViewModelSchema.nullish(),
     continuationItemRenderer: ytContinuationItemRendererSchema.nullish(),
+    continuationItemViewModel: ytContinuationItemViewModelSchema.nullish(),
 });
 
 const ytCfgSchema = z.object({
@@ -150,14 +231,19 @@ function parsePositiveIntegerFromText(value: string | undefined): number | undef
     return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function parsePlaylistEntries(rawContents: unknown): {
+function parsePlaylistEntries(
+    rawContents: unknown,
+    expectedPlaylistId?: string,
+): {
     items: CachedPlaylistManifestItem[];
     continuationToken?: string;
+    playlistIdMismatch?: boolean;
 } {
     if (!Array.isArray(rawContents)) return { items: [] };
 
     const items: CachedPlaylistManifestItem[] = [];
     let continuationToken: string | undefined;
+    let playlistIdMismatch = false;
 
     for (const rawEntry of rawContents) {
         const entry = ytPlaylistEntrySchema.safeParse(rawEntry);
@@ -190,14 +276,95 @@ function parsePlaylistEntries(rawContents: unknown): {
             continue;
         }
 
+        const lockup = entry.data.lockupViewModel;
+        if (lockup) {
+            const watchEndpoint =
+                lockup.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint;
+            if (
+                expectedPlaylistId &&
+                watchEndpoint?.playlistId &&
+                watchEndpoint.playlistId !== expectedPlaylistId
+            ) {
+                playlistIdMismatch = true;
+                continue;
+            }
+
+            const videoId = lockup.contentId ?? watchEndpoint?.videoId ?? undefined;
+            const isVideoLockup =
+                lockup.contentType === undefined ||
+                lockup.contentType === null ||
+                lockup.contentType === "LOCKUP_CONTENT_TYPE_VIDEO";
+
+            if (isVideoLockup && videoId && YOUTUBE_VIDEO_ID_REGEX.test(videoId)) {
+                let watchedOnYoutube = false;
+                let isLive = false;
+
+                for (const overlay of lockup.contentImage?.thumbnailViewModel?.overlays ?? []) {
+                    const bottom = overlay.thumbnailBottomOverlayViewModel;
+                    const startPercent =
+                        bottom?.progressBar?.thumbnailOverlayProgressBarViewModel?.startPercent;
+                    if (
+                        typeof startPercent === "number" &&
+                        startPercent >= WATCHED_PERCENT_THRESHOLD
+                    ) {
+                        watchedOnYoutube = true;
+                    }
+                    for (const badge of bottom?.badges ?? []) {
+                        const style = badge.thumbnailBadgeViewModel?.badgeStyle ?? "";
+                        if (style.includes("LIVE") || style.includes("UPCOMING")) {
+                            isLive = true;
+                        }
+                    }
+                }
+
+                items.push({
+                    videoId,
+                    ...(watchedOnYoutube && { watchedOnYoutube: true }),
+                    ...(isLive && { isLive: true }),
+                });
+                continue;
+            }
+        }
+
         const token =
-            entry.data.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+            entry.data.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token ??
+            entry.data.continuationItemViewModel?.continuationCommand?.innertubeCommand
+                ?.continuationCommand?.token;
         if (token && !continuationToken) {
             continuationToken = token;
         }
     }
 
-    return { items, continuationToken };
+    return {
+        items,
+        ...(continuationToken !== undefined && { continuationToken }),
+        ...(playlistIdMismatch && { playlistIdMismatch: true }),
+    };
+}
+
+function findItemSectionContents(root: Record<string, unknown>): unknown[] {
+    const contents = isRecord(root.contents) ? root.contents : undefined;
+    const browse = isRecord(contents?.twoColumnBrowseResultsRenderer)
+        ? contents.twoColumnBrowseResultsRenderer
+        : undefined;
+    const tabs = Array.isArray(browse?.tabs) ? browse.tabs : [];
+
+    const candidates: unknown[] = [];
+    for (const tab of tabs) {
+        if (!isRecord(tab) || !isRecord(tab.tabRenderer)) continue;
+        const tabContent = isRecord(tab.tabRenderer.content) ? tab.tabRenderer.content : undefined;
+        const sectionList = isRecord(tabContent?.sectionListRenderer)
+            ? tabContent.sectionListRenderer
+            : undefined;
+        const sectionContents = Array.isArray(sectionList?.contents) ? sectionList.contents : [];
+        for (const section of sectionContents) {
+            if (!isRecord(section) || !isRecord(section.itemSectionRenderer)) continue;
+            if (Array.isArray(section.itemSectionRenderer.contents)) {
+                candidates.push(section.itemSectionRenderer.contents);
+            }
+        }
+    }
+    return candidates;
 }
 
 function findNestedObjectByKey(
@@ -282,6 +449,16 @@ function extractPlaylistMetadata(root: Record<string, unknown>): {
     if (!channelName) {
         const ownerRenderer = findNestedObjectByKey(root.sidebar, "videoOwnerRenderer", 8);
         channelName = extractText(ownerRenderer?.title);
+    }
+    if (!channelName && pageHeader) {
+        const avatarStack = findNestedObjectByKey(pageHeader, "avatarStackViewModel", 12);
+        const textObj = isRecord(avatarStack?.text) ? avatarStack.text : undefined;
+        if (typeof textObj?.content === "string") {
+            channelName = textObj.content.trim() || undefined;
+        }
+    }
+    if (channelName) {
+        channelName = channelName.replace(/^by\s+/i, "").trim() || undefined;
     }
 
     let declaredTotal = parsePositiveIntegerFromText(extractText(playlistHeader?.numVideosText));
@@ -429,6 +606,25 @@ export function parseYoutubePlaylistHtml(html: string, playlistId: string): Play
                     items,
                     ...(continuationToken !== undefined && { continuationToken }),
                 };
+            }
+
+            for (const sectionItems of findItemSectionContents(parsed)) {
+                const { items, continuationToken, playlistIdMismatch } = parsePlaylistEntries(
+                    sectionItems,
+                    playlistId,
+                );
+                if (items.length > 0) {
+                    const metadata = extractPlaylistMetadata(parsed);
+                    return {
+                        ...metadata,
+                        ...ytcfg,
+                        items,
+                        ...(continuationToken !== undefined && { continuationToken }),
+                    };
+                }
+                if (playlistIdMismatch) {
+                    lastError = new Error("Playlist ID mismatch in ytInitialData");
+                }
             }
 
             const classifiedAlert = classifyPlaylistAlerts(parsed);
@@ -728,8 +924,18 @@ export function createLiveYoutubePlaylistSource(): YoutubePlaylistSourcePort {
                 );
             }
 
-            const json = await readResponseJson(res.response, "YouTube playlist continuation");
-            return parseYoutubePlaylistContinuation(json);
+            try {
+                const json = await readResponseJson(res.response, "YouTube playlist continuation");
+                return parseYoutubePlaylistContinuation(json);
+            } catch (err) {
+                if (err instanceof MediaEstimateError) throw err;
+                const detail = err instanceof Error ? err.message : String(err);
+                throw new MediaEstimateError(
+                    "network_error",
+                    `YouTube playlist continuation: ${detail}`,
+                    { cause: err },
+                );
+            }
         },
 
         estimateVideo(mediaId, { av1Supported }) {
