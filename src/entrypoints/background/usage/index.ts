@@ -1,20 +1,14 @@
 import type { Origin, VideoKey } from "@app-types/types";
-import { isFirefox } from "@lib/browser";
 import {
     type OptionalPermissionsApi,
     type PermissionGate,
     gateByOptionalPermission,
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
-import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
+import { watchTrackingEnabled } from "@lib/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
-import {
-    type DownloadCheckpoint,
-    type DownloadCommitBatch,
-    MAX_SAFE_BYTES,
-    clearDownloadCheckpoints,
-} from "@/db";
+import { type DownloadCheckpoint, type DownloadCommitBatch, clearDownloadCheckpoints } from "@/db";
 
 import {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
@@ -22,9 +16,13 @@ import {
     type DownloadApi,
     type DownloadTracker,
     createDownloadTracker,
-    isAttachmentNavigation,
 } from "./downloadTracker";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from "./ingestion";
+import {
+    type CompletedRequestDetails,
+    type GetFrameFn,
+    startWebRequestTracking,
+} from "./webRequest";
 
 export {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
@@ -32,21 +30,7 @@ export {
     USAGE_FLUSH_INTERVAL_MS,
     isExtensionUrl,
 };
-export type { DownloadApi };
-
-const CONTENT_LENGTH_HEADER = "content-length";
-const NO_TAB_ID = -1;
-
-// Chrome reports `initiator` (already an origin); Firefox has no `initiator`
-// and reports `originUrl`/`documentUrl` (full URLs) instead.
-export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & {
-    originUrl?: string;
-    documentUrl?: string;
-};
-
-type GetFrameFn = (
-    details: chrome.webNavigation.GetFrameDetails,
-) => Promise<chrome.webNavigation.GetFrameResultDetails | null>;
+export type { CompletedRequestDetails, DownloadApi };
 
 export interface UsageTrackerDeps {
     writeSiteUsage?: (siteUsage: Record<Origin, number>) => Promise<void>;
@@ -69,50 +53,6 @@ export interface UsageTracker {
     whenDownloadsIdle(): Promise<void>;
 }
 
-function isCountableRequest(details: CompletedRequestDetails): boolean {
-    return !(
-        details.tabId === NO_TAB_ID ||
-        isExtensionUrl(details.url) ||
-        isExtensionUrl(details.initiator) ||
-        isExtensionUrl(details.originUrl) ||
-        isExtensionUrl(details.documentUrl) ||
-        details.fromCache ||
-        details.method === "HEAD" ||
-        isAttachmentNavigation(details)
-    );
-}
-
-function toWireBytes(value: string | undefined): number | undefined {
-    if (!value) return undefined;
-
-    const bytes = Number(value);
-    return Number.isFinite(bytes) && bytes > 0 && bytes <= MAX_SAFE_BYTES ? bytes : undefined;
-}
-
-function getContentLength(details: chrome.webRequest.OnCompletedDetails): number | undefined {
-    const header = details.responseHeaders?.find(
-        (candidate) => candidate.name.toLowerCase() === CONTENT_LENGTH_HEADER,
-    );
-    return toWireBytes(header?.value);
-}
-
-async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<string | undefined> {
-    if (details.type === "main_frame") {
-        return isExtensionUrl(details.url) ? undefined : details.url;
-    }
-
-    let tab: chrome.tabs.Tab | undefined;
-    try {
-        tab = await chrome.tabs.get(details.tabId);
-    } catch {
-        return undefined;
-    }
-
-    const tabUrl = tab?.url;
-    if (!tabUrl || isExtensionUrl(tabUrl)) return undefined;
-    return tabUrl;
-}
-
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const ingestion = createUsageIngestion({
@@ -126,59 +66,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     let activeDownloadTracker: DownloadTracker | undefined;
     let permissionGate: PermissionGate | undefined;
     let stopTracking: (() => void) | undefined;
-
-    async function resolveRequestFrameUrl(
-        details: CompletedRequestDetails,
-    ): Promise<string | undefined> {
-        if (details.frameId <= 0) return undefined;
-        if (details.type === "sub_frame") return details.url;
-        if (details.documentUrl) return details.documentUrl;
-        if (deps.getFrame === null) return undefined;
-
-        const getFrame: GetFrameFn | undefined =
-            deps.getFrame ??
-            (chrome.webNavigation?.getFrame
-                ? (query) => chrome.webNavigation.getFrame(query)
-                : undefined);
-        if (!getFrame) return undefined;
-
-        try {
-            const frame = await getFrame(
-                details.documentId
-                    ? { documentId: details.documentId }
-                    : { tabId: details.tabId, frameId: details.frameId },
-            );
-            return frame?.url || undefined;
-        } catch {
-            return undefined;
-        }
-    }
-
-    async function trackRequest(details: CompletedRequestDetails) {
-        try {
-            if (!isCountableRequest(details)) return;
-            const bytes = getContentLength(details);
-            if (bytes === undefined) return;
-
-            if (!(await getTrackingEnabled())) return;
-
-            const [tabUrl, frameUrl] = await Promise.all([
-                resolveRequestTabUrl(details),
-                resolveRequestFrameUrl(details),
-            ]);
-            if (!tabUrl) return;
-
-            if (activeDownloadTracker?.isDownloadRequest(details)) return;
-
-            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
-        } catch (err) {
-            console.error("Failed to track request usage:", err);
-        }
-    }
-
-    const onRequestCompleted = (details: CompletedRequestDetails) => {
-        void trackRequest(details);
-    };
 
     function start(): () => void {
         if (stopTracking) return stopTracking;
@@ -203,12 +90,14 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             });
         };
 
-        // `extraHeaders` is Chromium-only; Firefox rejects it.
-        chrome.webRequest.onCompleted.addListener(
-            onRequestCompleted,
-            { urls: ["<all_urls>"] },
-            isFirefox() ? ["responseHeaders"] : ["responseHeaders", "extraHeaders"],
-        );
+        const stopWebRequest = startWebRequestTracking({
+            getFrame: deps.getFrame,
+            isDownloadRequest: (details) =>
+                activeDownloadTracker?.isDownloadRequest(details) ?? false,
+            onUsage: (tabUrl, bytes, frameUrl) => {
+                ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
+            },
+        });
         chrome.tabs.onRemoved.addListener(onTabRemoved);
 
         const stopAutoFlush = ingestion.startAutoFlush();
@@ -251,7 +140,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
 
         stopTracking = () => {
             stopTracking = undefined;
-            chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
+            stopWebRequest();
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
             permissionGate?.dispose();
