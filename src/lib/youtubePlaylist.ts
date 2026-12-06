@@ -518,7 +518,10 @@ export function createLiveYoutubePlaylistSource(
             if (html) {
                 try {
                     const parsed = parseYoutubePlaylistHtml(html, playlistId);
-                    if (parsed.items.length > 0) return parsed;
+                    const hasContinuationAuth =
+                        !parsed.continuationToken ||
+                        Boolean(parsed.innertubeKey && parsed.clientVersion);
+                    if (parsed.items.length > 0 && hasContinuationAuth) return parsed;
                 } catch {
                     // Fall back to fetching the canonical playlist URL.
                 }

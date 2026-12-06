@@ -127,10 +127,6 @@ export async function observePlaylistEstimate(
     let firstCall = true;
     let lastSnapshot: PlaylistEstimateSnapshot | undefined;
 
-    const sendCancel = () => {
-        void requestPlaylistEstimate(url, { intent: "cancel", transport }).catch(() => undefined);
-    };
-
     while (!signal.aborted) {
         // eslint-disable-next-line no-await-in-loop -- progressive playlist snapshots are polled sequentially
         const snapshot = await requestPlaylistEstimate(url, {
@@ -141,9 +137,6 @@ export async function observePlaylistEstimate(
         firstCall = false;
 
         if (signal.aborted) {
-            if (options.intent !== "peek" || lastSnapshot?.status === "running") {
-                sendCancel();
-            }
             return lastSnapshot;
         }
 
@@ -157,7 +150,6 @@ export async function observePlaylistEstimate(
         // eslint-disable-next-line no-await-in-loop -- wait for server-paced poll interval
         const shouldContinue = await waitForPoll(snapshot.nextPollMs, signal);
         if (!shouldContinue) {
-            sendCancel();
             return lastSnapshot;
         }
     }

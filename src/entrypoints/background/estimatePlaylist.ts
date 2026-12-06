@@ -29,8 +29,9 @@ import { sendTabMessage } from "@/messaging";
 
 const DEFAULT_CONCURRENCY = 3;
 const DEFAULT_POLL_INTERVAL_MS = 600;
-const DEFAULT_IDLE_LEASE_MS = 10_000;
+const DEFAULT_IDLE_LEASE_MS = 4_000;
 const DEFAULT_COMPLETED_TTL_MS = CONFIG.PLAYLIST_CACHE_TTL * 1000;
+const MAX_CACHED_JOBS = 20;
 
 export type PlaylistEstimatorOptions = {
     source?: YoutubePlaylistSourcePort;
@@ -428,6 +429,28 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         };
     };
 
+    const pruneExpiredJobs = () => {
+        const now = Date.now();
+        for (const [k, existing] of jobs) {
+            if (
+                existing.status === "complete" &&
+                existing.completedAt !== undefined &&
+                now - existing.completedAt > completedTtlMs
+            ) {
+                jobs.delete(k);
+            }
+        }
+        if (jobs.size > MAX_CACHED_JOBS) {
+            for (const [k, existing] of jobs) {
+                if (jobs.size <= MAX_CACHED_JOBS) break;
+                if (existing.status !== "running") {
+                    stopWorkers(existing);
+                    jobs.delete(k);
+                }
+            }
+        }
+    };
+
     const handlePeek = async (
         playlistId: string,
         key: string,
@@ -436,9 +459,14 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
     ): Promise<PlaylistEstimateSnapshot> => {
         if (existingJob) {
             if (existingJob.status === "running" && existingJob.inFlight) renewLease(existingJob);
-            return existingJob.manifest
-                ? buildSnapshot(existingJob, existingJob.manifest).snapshot
-                : buildIdleSnapshot(playlistId);
+            if (existingJob.manifest) {
+                return buildSnapshot(existingJob, existingJob.manifest).snapshot;
+            }
+            return {
+                ...buildIdleSnapshot(playlistId),
+                status: "running",
+                nextPollMs: pollIntervalMs,
+            };
         }
 
         const cachedManifest = await getPlaylistManifestCache(playlistId);
@@ -476,19 +504,10 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
             throw new MediaEstimateError("unsupported_url", "Unsupported or non-playlist URL");
         }
 
+        pruneExpiredJobs();
         const key = `${playlistId}:${message.av1Supported ? "av1" : "default"}`;
         const intent = message.intent ?? "poll";
         let job = jobs.get(key);
-
-        if (
-            job &&
-            job.status === "complete" &&
-            job.completedAt !== undefined &&
-            Date.now() - job.completedAt > completedTtlMs
-        ) {
-            jobs.delete(key);
-            job = undefined;
-        }
 
         if (intent === "peek") {
             return handlePeek(playlistId, key, message.av1Supported, job);

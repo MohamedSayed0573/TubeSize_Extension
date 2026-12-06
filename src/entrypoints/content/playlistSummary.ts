@@ -21,6 +21,7 @@ import playlistSummaryCss from "@styles/playlistSummary.css?inline";
 
 const HOST_ID = "TubeSize-Playlist-Host";
 const YT_INITIAL_DATA_REGEX = /\bytInitialData\s*=\s*\{/;
+const YTCFG_SET_REGEX = /ytcfg\.set\s*\(\s*\{/;
 const ACTION_ROW_SELECTORS = [
     "yt-page-header-view-model yt-flexible-actions-view-model",
     "ytd-playlist-header-renderer .play-menu",
@@ -33,8 +34,13 @@ export type PlaylistSummaryController = {
 
 function scrapeYoutubeInitialData(isInitialLoad: boolean): string | undefined {
     if (!isInitialLoad) return undefined;
-    return [...document.scripts].find((script) => YT_INITIAL_DATA_REGEX.test(script.textContent))
-        ?.textContent;
+    const scripts = [...document.scripts];
+    const dataScript = scripts.find((s) => YT_INITIAL_DATA_REGEX.test(s.textContent))?.textContent;
+    if (!dataScript) return undefined;
+    const cfgScript = scripts.find(
+        (s) => s.textContent !== dataScript && YTCFG_SET_REGEX.test(s.textContent),
+    )?.textContent;
+    return cfgScript ? `${cfgScript}\n${dataScript}` : dataScript;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
