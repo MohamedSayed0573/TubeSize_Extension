@@ -8,6 +8,7 @@ import {
 } from "@lib/mediaEstimateError";
 import { parsePlatformUrl } from "@lib/platformUrl";
 import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
+import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
@@ -17,19 +18,7 @@ import playlistSummaryCss from "@styles/playlistSummary.css?inline";
 const HOST_ID = "TubeSize-Playlist-Host";
 const ANCHOR_SEL =
     "yt-page-header-view-model yt-flexible-actions-view-model, ytd-playlist-header-renderer .play-menu";
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined) n.textContent = text;
-    return n;
-}
-
-function box(cls: string, ...children: Node[]) {
-    const d = el("div", cls);
-    d.append(...children);
-    return d;
-}
+const { button, div, p, section, span, style } = van.tags;
 
 const isVisible = (e: Element) =>
     e.isConnected &&
@@ -124,67 +113,83 @@ export function createYoutubePlaylistSummaryController() {
         }
     };
 
-    const btn = (cls: string, text: string) =>
-        Object.assign(el("button", cls, text), {
-            type: "button",
-            onclick: () => void run("start"),
-        });
+    const actionButton = (cls: string, text: string) =>
+        button({ class: cls, type: "button", onclick: () => void run("start") }, text);
 
     const render = () => {
         const anchor = activeUrl ? findAnchor() : null;
         if (!anchor) return;
-        const host =
-            document.querySelector<HTMLDivElement>(`#${HOST_ID}`) ??
-            Object.assign(el("div"), { id: HOST_ID });
+        const host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`) ?? div({ id: HOST_ID });
         if (host.previousElementSibling !== anchor) anchor.insertAdjacentElement("afterend", host);
 
         const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-        const style = root.querySelector("style") ?? el("style");
-        style.textContent = playlistSummaryCss;
+        const styleEl = root.querySelector("style") ?? style(playlistSummaryCss);
+        if (styleEl.textContent !== playlistSummaryCss) styleEl.textContent = playlistSummaryCss;
 
         const lang = getLanguage();
-        const card = Object.assign(el("section", "card"), {
-            lang,
-            dir: lang === "ar" ? "rtl" : "ltr",
-        });
-        card.dataset.theme = isLightHeader(anchor) ? "light" : "dark";
-        card.setAttribute("aria-label", t("playlist_summaryTitle"));
+        let body: HTMLElement | HTMLElement[];
 
         if (errorCode) {
-            const msg = el("span", undefined, t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[errorCode]));
-            const banner = box("banner", msg, btn("small-btn", t("common_retry")));
-            banner.setAttribute("role", "alert");
-            card.append(banner);
+            body = div(
+                { class: "banner", role: "alert" },
+                span(t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[errorCode])),
+                actionButton("small-btn", t("common_retry")),
+            );
         } else if (isLoading) {
-            const sp = el("span", "spinner");
-            sp.setAttribute("aria-hidden", "true");
-            card.append(box("loading", sp, el("span", "hint", t("hoverPreview_estimating"))));
+            body = div(
+                { class: "loading" },
+                span({ class: "spinner", "aria-hidden": "true" }),
+                span({ class: "hint" }, t("hoverPreview_estimating")),
+            );
         } else if (!estimate) {
-            const b = btn("primary-btn", t("playlist_estimateButton"));
-            card.append(box("cta", b, el("p", "hint", t("playlist_estimateHint"))));
+            body = div(
+                { class: "cta" },
+                actionButton("primary-btn", t("playlist_estimateButton")),
+                p({ class: "hint" }, t("playlist_estimateHint")),
+            );
         } else {
             const est = estimate;
-            const rows = projectPlaylistFormats(est.formats, { includeAudio: true }).map((f) => {
-                const label = f.resolution > 0 ? `${f.resolution}p` : t("common_video");
-                const res = Object.assign(el("span", "res", label), { dir: "ltr" });
-                const start = box("tier-start", res);
-                if (est.counts.estimated > 0 && f.videoCount < est.counts.estimated) {
-                    const text = t("playlist_partialTier", [f.videoCount, est.counts.estimated]);
-                    start.append(Object.assign(el("span", "partial", text), { dir: "auto" }));
-                }
-                const sz = Object.assign(el("span", "size", formatDisplaySizes(f).primary), {
-                    dir: "ltr",
-                });
-                return box("tier", start, sz);
-            });
-            card.append(el("div", "heading", t("playlist_summaryTitle")), box("tiers", ...rows));
+            const rows = projectPlaylistFormats(est.formats, { includeAudio: true }).map((f) =>
+                div(
+                    { class: "tier" },
+                    div(
+                        { class: "tier-start" },
+                        span(
+                            { class: "res", dir: "ltr" },
+                            f.resolution > 0 ? `${f.resolution}p` : t("common_video"),
+                        ),
+                        est.counts.estimated > 0 && f.videoCount < est.counts.estimated
+                            ? span(
+                                  { class: "partial", dir: "auto" },
+                                  t("playlist_partialTier", [f.videoCount, est.counts.estimated]),
+                              )
+                            : null,
+                    ),
+                    span({ class: "size", dir: "ltr" }, formatDisplaySizes(f).primary),
+                ),
+            );
             const notes = [
                 est.counts.skipped > 0 && t("playlist_skippedNote", [est.counts.skipped]),
                 est.counts.truncated && t("playlist_truncatedNote", [est.counts.discovered]),
             ].filter(Boolean);
-            if (notes.length > 0) card.append(el("p", "note", notes.join(" · ")));
+            body = [
+                div({ class: "heading" }, t("playlist_summaryTitle")),
+                div({ class: "tiers" }, rows),
+                ...(notes.length > 0 ? [p({ class: "note" }, notes.join(" · "))] : []),
+            ];
         }
-        root.replaceChildren(style, card);
+
+        const card = section(
+            {
+                class: "card",
+                lang,
+                dir: lang === "ar" ? "rtl" : "ltr",
+                "data-theme": isLightHeader(anchor) ? "light" : "dark",
+                "aria-label": t("playlist_summaryTitle"),
+            },
+            body,
+        );
+        root.replaceChildren(styleEl, card);
     };
 
     return {

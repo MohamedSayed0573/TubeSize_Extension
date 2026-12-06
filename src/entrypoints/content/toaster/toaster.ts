@@ -1,12 +1,14 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { megabytesPerHour } from "@lib/format";
 import { getSettings, saveSettings } from "@lib/settings";
+import van from "vanjs-core";
 
 import { createToast } from "./toast";
 
 import toastCss from "@styles/toast.css?inline";
 
 const HOST_ID = "TubeSize-Toast-Host";
+const { div, style } = van.tags;
 
 export function unmountToast() {
     document.querySelector(`#${HOST_ID}`)?.remove();
@@ -23,20 +25,15 @@ function mountToast(
 ) {
     let host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`);
     if (!host) {
-        host = document.createElement("div");
-        host.id = HOST_ID;
+        host = div({ id: HOST_ID });
         document.body.append(host);
     }
 
     const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-    let style = shadowRoot.querySelector("style");
-    if (!style) {
-        style = document.createElement("style");
-        style.textContent = toastCss;
-    }
+    const styleEl = shadowRoot.querySelector("style") ?? style(toastCss);
 
     shadowRoot.replaceChildren(
-        style,
+        styleEl,
         createToast({
             ...options,
             okOnClick: dismiss,

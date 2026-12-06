@@ -1,3 +1,5 @@
+import van from "vanjs-core";
+
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
@@ -14,6 +16,7 @@ export type HoverStripView =
     | { kind: "note"; text: string };
 
 const HOST_ID = "TubeSize-Hover-Host";
+const { div, span, style } = van.tags;
 const STRIP_GAP_PX = 6;
 const VIEWPORT_MARGIN_PX = 8;
 export const YOUTUBE_HEADER_CLEARANCE_PX = 64;
@@ -62,58 +65,36 @@ export function computeHoverStripPosition(
 
 function createStripElement(view: HoverStripView): HTMLDivElement {
     const language = getLanguage();
-    const strip = document.createElement("div");
-    strip.className = "strip";
-    strip.lang = language;
-    strip.dir = language === "ar" ? "rtl" : "ltr";
-    strip.setAttribute("role", "status");
+    const stripProps = {
+        class: "strip",
+        lang: language,
+        dir: language === "ar" ? "rtl" : "ltr",
+        role: "status",
+    };
 
     if (view.kind === "loading") {
-        const spinner = document.createElement("span");
-        spinner.className = "spinner";
-        spinner.setAttribute("aria-hidden", "true");
-
-        const label = document.createElement("span");
-        label.className = "loading-text";
-        label.textContent = t("hoverPreview_estimating");
-
-        strip.append(spinner, label);
-        return strip;
+        return div(
+            stripProps,
+            span({ class: "spinner", "aria-hidden": "true" }),
+            span({ class: "loading-text" }, t("hoverPreview_estimating")),
+        );
     }
 
     if (view.kind === "note") {
-        const note = document.createElement("span");
-        note.className = "note";
-        note.textContent = view.text;
-        strip.append(note);
-        return strip;
+        return div(stripProps, span({ class: "note" }, view.text));
     }
 
-    if (view.isLive) {
-        const liveDot = document.createElement("span");
-        liveDot.className = "live-dot";
-        liveDot.setAttribute("aria-hidden", "true");
-        strip.append(liveDot);
-    }
-
-    for (const tier of view.tiers) {
-        const item = document.createElement("span");
-        item.className = "tier";
-
-        const label = document.createElement("span");
-        label.className = "tier-label";
-        label.textContent = tier.label;
-
-        const value = document.createElement("span");
-        value.className = "tier-value";
-        value.dir = "ltr";
-        value.textContent = tier.value;
-
-        item.append(label, value);
-        strip.append(item);
-    }
-
-    return strip;
+    return div(
+        stripProps,
+        view.isLive ? span({ class: "live-dot", "aria-hidden": "true" }) : null,
+        view.tiers.map((tier) =>
+            span(
+                { class: "tier" },
+                span({ class: "tier-label" }, tier.label),
+                span({ class: "tier-value", dir: "ltr" }, tier.value),
+            ),
+        ),
+    );
 }
 
 export function renderHoverStrip(view: HoverStripView, anchorRect: DOMRect): void {
@@ -121,23 +102,18 @@ export function renderHoverStrip(view: HoverStripView, anchorRect: DOMRect): voi
 
     let host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`);
     if (!host) {
-        host = document.createElement("div");
-        host.id = HOST_ID;
-        host.style.position = "fixed";
-        host.style.pointerEvents = "none";
-        host.style.zIndex = "2147483647";
+        host = div({
+            id: HOST_ID,
+            style: "position:fixed;pointer-events:none;z-index:2147483647",
+        });
         document.body.append(host);
     }
 
     const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-    let style = shadowRoot.querySelector("style");
-    if (!style) {
-        style = document.createElement("style");
-        style.textContent = hoverStripCss;
-    }
+    const styleEl = shadowRoot.querySelector("style") ?? style(hoverStripCss);
 
     const strip = createStripElement(view);
-    shadowRoot.replaceChildren(style, strip);
+    shadowRoot.replaceChildren(styleEl, strip);
 
     const measured = strip.getBoundingClientRect();
     const stripSize = {

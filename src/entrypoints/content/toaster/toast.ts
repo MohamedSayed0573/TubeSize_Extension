@@ -1,8 +1,11 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { formatBytes, formatRate } from "@lib/format";
+import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
+
+const { button, div, span } = van.tags;
 
 export type ToastOptions = {
     currentQuality: number;
@@ -12,17 +15,6 @@ export type ToastOptions = {
     disableOnClick: () => void;
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    text?: string,
-): HTMLElementTagNameMap[K] {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
-
 export function createToast({
     currentQuality,
     thresholdMbph,
@@ -31,41 +23,29 @@ export function createToast({
     disableOnClick,
 }: ToastOptions): HTMLElement {
     const language = getLanguage();
-    const isArabic = language === "ar";
-    const container = el("div", "container");
-    container.lang = language;
-    container.dir = isArabic ? "rtl" : "ltr";
 
-    const row = el("div");
-    row.append(el("span", "current-quality", t("toast_currentQuality", [currentQuality])));
-
-    const inner = el("div", "toast-inner");
-    if (format.kind === "vod") {
-        inner.append(el("span", undefined, t("toast_totalUsage", [formatBytes(format.sizeBytes)])));
-    }
-    inner.append(
-        el(
-            "span",
-            undefined,
-            t("toast_perHourUsage", [formatRate(format.sizePerSecondBytes, "hour")]),
+    return div(
+        { class: "container", lang: language, dir: language === "ar" ? "rtl" : "ltr" },
+        div({ class: "title" }, t("toast_title")),
+        div(
+            { class: "toast" },
+            t("toast_body", [currentQuality, thresholdMbph]),
+            div(
+                span({ class: "current-quality" }, t("toast_currentQuality", [currentQuality])),
+                div(
+                    { class: "toast-inner" },
+                    format.kind === "vod"
+                        ? span(t("toast_totalUsage", [formatBytes(format.sizeBytes)]))
+                        : null,
+                    span(t("toast_perHourUsage", [formatRate(format.sizePerSecondBytes, "hour")])),
+                ),
+            ),
+            span({ class: "settings-hint" }, t("toast_settingsHint")),
+        ),
+        div(
+            { class: "actions" },
+            button({ class: "firstBtn", onclick: okOnClick }, t("toast_ok")),
+            button({ onclick: disableOnClick }, t("toast_disableAlerts")),
         ),
     );
-    row.append(inner);
-
-    const okBtn = el("button", "firstBtn", t("toast_ok"));
-    okBtn.addEventListener("click", okOnClick);
-
-    const disableBtn = el("button", undefined, t("toast_disableAlerts"));
-    disableBtn.addEventListener("click", disableOnClick);
-
-    const toast = el("div", "toast", t("toast_body", [currentQuality, thresholdMbph]));
-    toast.append(row);
-    toast.append(el("span", "settings-hint", t("toast_settingsHint")));
-
-    const actions = el("div", "actions");
-    actions.append(okBtn, disableBtn);
-
-    container.append(el("div", "title", t("toast_title")), toast, actions);
-
-    return container;
 }
