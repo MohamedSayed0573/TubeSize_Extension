@@ -59,7 +59,9 @@ type ActivePlaylistJob = {
     liveVideoIds: Set<string>;
     pendingIds: string[];
     inFlight: boolean;
+    resumeRequested?: boolean;
     abortController?: AbortController;
+    discoveryAbortController?: AbortController;
     leaseTimer?: ReturnType<typeof setTimeout>;
     completedAt?: number;
 };
@@ -145,6 +147,9 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
 
     const stopWorkers = (job: ActivePlaylistJob) => {
         clearLease(job);
+        job.resumeRequested = false;
+        job.discoveryAbortController?.abort();
+        job.discoveryAbortController = undefined;
         job.abortController?.abort();
         job.abortController = undefined;
         job.inFlight = false;
@@ -171,6 +176,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         if (cached) return cached;
 
         const controller = new AbortController();
+        job.discoveryAbortController = controller;
         const firstPage = await source.fetchFirstPage(job.playlistId, {
             html,
             signal: controller.signal,
@@ -183,6 +189,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         let continuationToken = firstPage.continuationToken;
         const { innertubeKey, clientVersion, visitorData } = firstPage;
         const seenTokens = new Set<string>();
+        let paginationFailed = false;
 
         if (innertubeKey && clientVersion) {
             while (!truncated && continuationToken && !seenTokens.has(continuationToken)) {
@@ -193,7 +200,16 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                         { token: continuationToken, innertubeKey, clientVersion, visitorData },
                         { signal: controller.signal, tabId },
                     );
-                    if (nextPage.items.length === 0) break;
+                    if (nextPage.items.length === 0) {
+                        if (
+                            nextPage.continuationToken &&
+                            !seenTokens.has(nextPage.continuationToken)
+                        ) {
+                            continuationToken = nextPage.continuationToken;
+                            continue;
+                        }
+                        break;
+                    }
                     for (const item of nextPage.items) {
                         if (items.length >= maxItems) {
                             truncated = true;
@@ -205,6 +221,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                 } catch {
                     if (items.length > 0) {
                         truncated = true;
+                        paginationFailed = true;
                         break;
                     }
                     throw new MediaEstimateError(
@@ -213,10 +230,13 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                     );
                 }
             }
+        } else if (continuationToken) {
+            paginationFailed = true;
         }
 
-        if (!truncated && continuationToken && items.length >= maxItems) {
+        if (!truncated && continuationToken) {
             truncated = true;
+            if (items.length < maxItems) paginationFailed = true;
         }
         if (items.length === 0) {
             throw new MediaEstimateError("no_formats", "Playlist contains no videos");
@@ -228,13 +248,23 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
             truncated,
             items,
         };
-        await savePlaylistManifestCache(job.playlistId, manifest);
+        if (!paginationFailed) {
+            await savePlaylistManifestCache(job.playlistId, manifest);
+        }
         return manifest;
     };
 
     const startWorkers = (job: ActivePlaylistJob) => {
-        if (job.inFlight || job.pendingIds.length === 0) {
-            if (job.pendingIds.length === 0 && job.status === "running") {
+        if (job.inFlight) {
+            if (job.status === "paused_rate_limited" && job.pendingIds.length > 0) {
+                job.resumeRequested = true;
+                job.status = "running";
+                renewLease(job);
+            }
+            return;
+        }
+        if (job.pendingIds.length === 0) {
+            if (job.status === "running") {
                 job.status = "complete";
                 job.completedAt = Date.now();
                 clearLease(job);
@@ -298,6 +328,11 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                 job.abortController = undefined;
                 job.inFlight = false;
             }
+            if (job.resumeRequested && jobs.get(job.key) === job && job.pendingIds.length > 0) {
+                job.resumeRequested = false;
+                startWorkers(job);
+                return;
+            }
             if (rateLimited) {
                 clearLease(job);
                 return;
@@ -357,23 +392,25 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
     ): Promise<CachedPlaylistManifest> => {
         if (job.manifest) return Promise.resolve(job.manifest);
         if (!job.discoveryPromise) {
-            job.discoveryPromise = discoverManifest(job, html, tabId).then(
-                async (manifest) => {
+            job.discoveryPromise = discoverManifest(job, html, tabId)
+                .then(async (manifest) => {
+                    if (jobs.get(job.key) !== job) return manifest;
+                    const pendingIds = await hydrateJobFromCache(job, manifest);
+                    if (jobs.get(job.key) !== job) return manifest;
                     job.manifest = manifest;
-                    job.pendingIds = await hydrateJobFromCache(job, manifest);
-                    if (job.pendingIds.length === 0) {
+                    job.pendingIds = pendingIds;
+                    if (pendingIds.length === 0) {
                         job.status = "complete";
                         job.completedAt = Date.now();
                     } else {
                         startWorkers(job);
                     }
                     return manifest;
-                },
-                (err) => {
-                    jobs.delete(job.key);
+                })
+                .catch((err: unknown) => {
+                    if (jobs.get(job.key) === job) jobs.delete(job.key);
                     throw err;
-                },
-            );
+                });
         }
         return job.discoveryPromise;
     };
@@ -540,6 +577,9 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         }
 
         const manifest = await initializeJob(job, message.html, tabId);
+        if (jobs.get(key) !== job) {
+            return buildSnapshot(job, manifest).snapshot;
+        }
 
         if (intent === "resume" && job.status === "paused_rate_limited") {
             startWorkers(job);
