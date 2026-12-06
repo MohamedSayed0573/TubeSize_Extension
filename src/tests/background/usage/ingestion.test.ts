@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -271,5 +272,13 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         expect((await getAllWatchHistory())[0]?.videos[toVideoKey("youtube", "dQw4w9WgXcQ")]).toBe(
             Number.MAX_SAFE_INTEGER,
         );
+    });
+
+    test("skips recording tab usage when tracking is paused", async () => {
+        await setTrackingEnabled(false);
+        const tracker = createUsageTracker({ downloads: null });
+
+        expect(await tracker.recordTabUsage("https://example.com/page", 4_000)).toBe(false);
+        expect(await getAllSiteUsage()).toEqual([]);
     });
 });

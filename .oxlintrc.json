@@ -602,7 +602,12 @@
             }
         },
         {
-            "files": ["src/lib/settings.ts", "src/lib/mediaCache.ts", "src/lib/codecSupport.ts"],
+            "files": [
+                "src/lib/settings.ts",
+                "src/lib/trackingPolicy.ts",
+                "src/lib/mediaCache.ts",
+                "src/lib/codecSupport.ts"
+            ],
             "rules": {
                 "no-restricted-imports": [
                     "error",

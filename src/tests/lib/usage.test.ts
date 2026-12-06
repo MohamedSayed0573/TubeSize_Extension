@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
 import { toDateKey } from "@lib/dateUtils";
 import { getSiteKey, toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import {
     aggregateSitesUsage,
     clearAllUsage,
@@ -19,7 +20,12 @@ import {
 } from "@lib/usage";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { refreshUsageBadge } from "@/badge";
+import {
+    ACTIVE_BADGE_COLOR,
+    PAUSED_BADGE_COLOR,
+    PAUSED_BADGE_TEXT,
+    refreshUsageBadge,
+} from "@/badge";
 import {
     addSiteUsage,
     addVideoMetadata,
@@ -422,5 +428,31 @@ describe("clearAllUsage and refreshUsageBadge", () => {
         expect(await getAllWatchHistory()).toEqual([]);
         expect(await getVideoMetadataByVideoKey(videoKey)).toBeUndefined();
         expect(await fakeBrowser.action.getBadgeText({})).toBe("");
+    });
+
+    test("shows OFF badge on amber when paused and restores active usage badge on resume", async () => {
+        setSystemTime(new Date("2026-05-20T12:00:00"));
+        await addSiteUsage({ [origin("https://www.youtube.com")]: 2_500_000 });
+        const badgeColorSpy = spyOn(chrome.action, "setBadgeBackgroundColor");
+
+        try {
+            await setTrackingEnabled(false);
+            await refreshUsageBadge();
+            expect(await fakeBrowser.action.getBadgeText({})).toBe(PAUSED_BADGE_TEXT);
+            expect(badgeColorSpy).toHaveBeenLastCalledWith({
+                tabId: undefined,
+                color: PAUSED_BADGE_COLOR,
+            });
+
+            await setTrackingEnabled(true);
+            await refreshUsageBadge();
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
+            expect(badgeColorSpy).toHaveBeenLastCalledWith({
+                tabId: undefined,
+                color: ACTIVE_BADGE_COLOR,
+            });
+        } finally {
+            badgeColorSpy.mockRestore();
+        }
     });
 });

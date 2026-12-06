@@ -6,6 +6,7 @@ import {
     parsePlatformUrl,
     toVideoKey,
 } from "@lib/platformUrl";
+import { getTrackingEnabled } from "@lib/trackingPolicy";
 import { typedEntries } from "@lib/utils";
 import { recordVideoMetadata } from "@lib/videoMetadata";
 
@@ -166,6 +167,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         bytes: number,
         frameUrl?: string,
     ): Promise<boolean> {
+        if (!(await getTrackingEnabled())) return false;
         if (!bufferTabUsage(tabUrl, bytes, frameUrl)) return false;
         await flush();
         return true;

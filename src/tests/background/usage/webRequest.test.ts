@@ -1,6 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -368,5 +369,28 @@ describe("webRequest filtering and attribution", () => {
         });
         expect(recordMetadata).toHaveBeenCalledTimes(3);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test("skips tabs.get and usage buffering when tracking is paused", async () => {
+        await setTrackingEnabled(false);
+        const tracker = createUsageTracker({ downloads: null });
+        cleanups.push(tracker.start());
+
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
+        const tabsGetSpy = spyOn(chrome.tabs, "get");
+        cleanups.push(() => tabsGetSpy.mockRestore());
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId: tab.id,
+                type: "script",
+                url: "https://cdn.example.com/app.js",
+                responseHeaders: [{ name: "Content-Length", value: "12000" }],
+            }),
+        );
+        await flushMacrotask();
+
+        expect(tabsGetSpy).not.toHaveBeenCalled();
+        expect(tracker.hasPendingUsage).toBe(false);
     });
 });

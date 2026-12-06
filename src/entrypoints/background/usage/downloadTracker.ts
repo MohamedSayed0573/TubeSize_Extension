@@ -1,5 +1,6 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
+import { getTrackingEnabled } from "@lib/trackingPolicy";
 
 import {
     type DownloadCheckpoint,
@@ -277,6 +278,8 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
     ) {
+        const trackingEnabled = await getTrackingEnabled();
+
         const batch: DownloadCommitBatch = { usage: {}, upserts: [], deletes: [] };
         const postCommit: Array<() => void> = [];
 
@@ -299,7 +302,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
                   ? 0
                   : received;
             const delta = computeDelta(received, prior);
-            if (delta > 0) {
+            if (delta > 0 && trackingEnabled) {
                 batch.usage[origin] = addSafeBytes(batch.usage[origin] ?? 0, delta);
             }
 

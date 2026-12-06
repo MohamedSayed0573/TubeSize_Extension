@@ -210,7 +210,7 @@ export function flushMacrotask(): Promise<void> {
     });
 }
 
-export async function flushMicrotasks(ticks = 6): Promise<void> {
+export async function flushMicrotasks(ticks = 12): Promise<void> {
     for (let i = 0; i < ticks; i += 1) {
         await Promise.resolve();
     }

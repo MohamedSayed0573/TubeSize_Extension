@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
@@ -313,5 +314,35 @@ describe("download origin resolution and lifecycle", () => {
         await tracker.whenDownloadsIdle();
 
         expect(await getDownloadCheckpoints()).toEqual([]);
+    });
+
+    test("advances download checkpoints while paused so resuming only records new bytes", async () => {
+        await setTrackingEnabled(false);
+        const { controller, tracker } = startDownloadTracker(cleanups);
+        await tracker.whenDownloadsIdle();
+
+        controller.emitCreated(
+            makeDownloadItem({
+                id: 80,
+                url: "https://files.example.com/archive.tar.gz",
+                finalUrl: "https://files.example.com/archive.tar.gz",
+                bytesReceived: 20_000,
+                state: "in_progress",
+            }),
+        );
+        await tracker.whenDownloadsIdle();
+        expect(await getAllSiteUsage()).toEqual([]);
+        expect(await getDownloadCheckpoints()).toEqual([
+            { id: 80, startTime: DEFAULT_TIME_ISO, bytesReceived: 20_000 },
+        ]);
+
+        await setTrackingEnabled(true);
+        controller.updateItem(80, { bytesReceived: 35_000, state: "complete" });
+        controller.emitChanged({ id: 80, state: { previous: "in_progress", current: "complete" } });
+        await tracker.whenDownloadsIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://files.example.com")]: 15_000,
+        });
     });
 });
