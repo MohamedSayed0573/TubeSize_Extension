@@ -6,6 +6,7 @@ import {
     parsePlatformUrl,
     toVideoKey,
 } from "@lib/platformUrl";
+import { getTrackingEnabled } from "@lib/trackingPolicy";
 import { typedEntries } from "@lib/utils";
 import { recordVideoMetadata } from "@lib/videoMetadata";
 
@@ -18,8 +19,6 @@ import {
     addWatchHistory,
     commitDownloadProgress,
 } from "@/db";
-
-import type { BackgroundTrackingPolicy } from "./trackingPolicy";
 
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
 
@@ -34,7 +33,6 @@ export interface UsageIngestionDeps {
     refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isEnabled">;
 }
 
 export interface UsageIngestion {
@@ -82,7 +80,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
     const commitDownload = deps.commitDownloadProgress ?? commitDownloadProgress;
-    const trackingPolicy = deps.trackingPolicy;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -148,7 +145,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         const origin = toOrigin(tabUrl);
         if (!origin) return false;
-        if (trackingPolicy && !trackingPolicy.isEnabled()) return false;
 
         origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
 
@@ -171,7 +167,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         bytes: number,
         frameUrl?: string,
     ): Promise<boolean> {
-        await trackingPolicy?.ensureLoaded();
+        if (!(await getTrackingEnabled())) return false;
         if (!bufferTabUsage(tabUrl, bytes, frameUrl)) return false;
         await flush();
         return true;

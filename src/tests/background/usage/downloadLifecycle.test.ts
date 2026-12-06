@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
@@ -316,15 +317,8 @@ describe("download origin resolution and lifecycle", () => {
     });
 
     test("advances download checkpoints while paused so resuming only records new bytes", async () => {
-        let enabled = false;
-        const { controller, tracker } = startDownloadTracker(cleanups, {
-            deps: {
-                trackingPolicy: {
-                    ensureLoaded: async () => enabled,
-                    isEnabled: () => enabled,
-                },
-            },
-        });
+        await setTrackingEnabled(false);
+        const { controller, tracker } = startDownloadTracker(cleanups);
         await tracker.whenDownloadsIdle();
 
         controller.emitCreated(
@@ -342,7 +336,7 @@ describe("download origin resolution and lifecycle", () => {
             { id: 80, startTime: DEFAULT_TIME_ISO, bytesReceived: 20_000 },
         ]);
 
-        enabled = true;
+        await setTrackingEnabled(true);
         controller.updateItem(80, { bytesReceived: 35_000, state: "complete" });
         controller.emitChanged({ id: 80, state: { previous: "in_progress", current: "complete" } });
         await tracker.whenDownloadsIdle();

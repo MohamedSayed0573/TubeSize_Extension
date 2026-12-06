@@ -1,5 +1,6 @@
 import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
+import { getTrackingEnabled } from "@lib/trackingPolicy";
 
 import {
     type DownloadCheckpoint,
@@ -10,7 +11,6 @@ import {
 } from "@/db";
 
 import { isExtensionUrl } from "./ingestion";
-import type { BackgroundTrackingPolicy } from "./trackingPolicy";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
 export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
@@ -42,7 +42,6 @@ export interface DownloadTrackerDeps {
         batch: DownloadCommitBatch,
         shouldRefreshBadge?: () => boolean,
     ) => Promise<boolean>;
-    trackingPolicy?: Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isEnabled">;
 }
 
 export interface DownloadTracker {
@@ -112,7 +111,6 @@ export function isAttachmentNavigation(
 export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
-    const trackingPolicy = deps.trackingPolicy;
 
     const tracked = new Map<number, TrackedDownload>();
     const recentlyFinished = new Map<string, number>();
@@ -280,7 +278,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
     ) {
-        await trackingPolicy?.ensureLoaded();
+        const trackingEnabled = await getTrackingEnabled();
 
         const batch: DownloadCommitBatch = { usage: {}, upserts: [], deletes: [] };
         const postCommit: Array<() => void> = [];
@@ -304,7 +302,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
                   ? 0
                   : received;
             const delta = computeDelta(received, prior);
-            if (delta > 0 && (!trackingPolicy || trackingPolicy.isEnabled())) {
+            if (delta > 0 && trackingEnabled) {
                 batch.usage[origin] = addSafeBytes(batch.usage[origin] ?? 0, delta);
             }
 

@@ -1,6 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
+import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -371,13 +372,8 @@ describe("webRequest filtering and attribution", () => {
     });
 
     test("skips tabs.get and usage buffering when tracking is paused", async () => {
-        const tracker = createUsageTracker({
-            downloads: null,
-            trackingPolicy: {
-                ensureLoaded: async () => false,
-                isEnabled: () => false,
-            },
-        });
+        await setTrackingEnabled(false);
+        const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
 
         const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });

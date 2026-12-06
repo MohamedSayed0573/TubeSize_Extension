@@ -6,7 +6,9 @@ import {
     gateByOptionalPermission,
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
+import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
 
+import { refreshUsageBadge } from "@/badge";
 import {
     type DownloadCheckpoint,
     type DownloadCommitBatch,
@@ -23,7 +25,6 @@ import {
     isAttachmentNavigation,
 } from "./downloadTracker";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from "./ingestion";
-import { type BackgroundTrackingPolicy, createBackgroundTrackingPolicy } from "./trackingPolicy";
 
 export {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
@@ -58,8 +59,6 @@ export interface UsageTrackerDeps {
     loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
     commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
     clearDownloadCheckpoints?: () => Promise<void>;
-    trackingPolicy?: Partial<Pick<BackgroundTrackingPolicy, "start">> &
-        Pick<BackgroundTrackingPolicy, "ensureLoaded" | "isEnabled">;
 }
 
 export interface UsageTracker {
@@ -115,20 +114,13 @@ async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<s
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
-    const trackingPolicy =
-        deps.trackingPolicy ??
-        createBackgroundTrackingPolicy({
-            onPause: () => ingestion.flush(),
-            refreshBadge: deps.refreshBadge,
-        });
-
+    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const ingestion = createUsageIngestion({
         writeSiteUsage: deps.writeSiteUsage,
         writeWatchHistory: deps.writeWatchHistory,
-        refreshBadge: deps.refreshBadge,
+        refreshBadge,
         recordMetadata: deps.recordMetadata,
         commitDownloadProgress: deps.commitDownloadProgress,
-        trackingPolicy,
     });
 
     let activeDownloadTracker: DownloadTracker | undefined;
@@ -168,7 +160,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             const bytes = getContentLength(details);
             if (bytes === undefined) return;
 
-            if (!(await trackingPolicy.ensureLoaded())) return;
+            if (!(await getTrackingEnabled())) return;
 
             const [tabUrl, frameUrl] = await Promise.all([
                 resolveRequestTabUrl(details),
@@ -191,7 +183,18 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     function start(): () => void {
         if (stopTracking) return stopTracking;
 
-        const stopPolicy = trackingPolicy.start?.();
+        const stopTrackingWatch = watchTrackingEnabled((enabled) => {
+            void (async () => {
+                if (!enabled && ingestion.hasPendingUsage) {
+                    await ingestion.flush().catch((err) => {
+                        console.error("Failed to flush usage before pause:", err);
+                    });
+                }
+                await refreshBadge().catch((err) => {
+                    console.error("Failed to refresh usage badge:", err);
+                });
+            })();
+        });
 
         const onTabRemoved = () => {
             if (!ingestion.hasPendingUsage) return;
@@ -227,7 +230,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                             loadCheckpoints: deps.loadCheckpoints,
                             commitBatch: (batch, shouldRefreshBadge) =>
                                 ingestion.commitDownloadBatch(batch, shouldRefreshBadge),
-                            trackingPolicy,
                         });
                         activeDownloadTracker = tracker;
                         return () => {
@@ -255,7 +257,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             permissionGate?.dispose();
             permissionGate = undefined;
             activeDownloadTracker = undefined;
-            stopPolicy?.();
+            stopTrackingWatch();
         };
 
         return stopTracking;
