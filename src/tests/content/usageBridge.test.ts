@@ -22,7 +22,7 @@ function usageEvent(detail: unknown): Event {
 }
 
 describe("parseUsageBytes", () => {
-    test("rejects non-number, non-positive, non-finite, and over-cap details", () => {
+    test("rejects non-number, non-positive, and non-finite details", () => {
         for (const detail of [
             null,
             undefined,
@@ -35,15 +35,12 @@ describe("parseUsageBytes", () => {
             -5,
             Number.NaN,
             Infinity,
-            1e308,
-            Number.MAX_SAFE_INTEGER,
-            1_000_000_000_001,
         ]) {
             expect(parseUsageBytes(detail)).toBeUndefined();
         }
     });
 
-    test("accepts positive byte counts up to the per-report byte cap", () => {
+    test("accepts positive finite byte counts", () => {
         expect(parseUsageBytes(2048)).toBe(2048);
         expect(parseUsageBytes(1_000_000_000_000)).toBe(1_000_000_000_000);
     });
@@ -57,7 +54,7 @@ describe("relayUsageEvent", () => {
         expect(() => relayUsageEvent(new Event(SITE_USAGE_EVENT))).not.toThrow();
         expect(() => relayUsageEvent(usageEvent(null))).not.toThrow();
         expect(() => relayUsageEvent(usageEvent("hello"))).not.toThrow();
-        expect(() => relayUsageEvent(usageEvent(1e308))).not.toThrow();
+        expect(() => relayUsageEvent(usageEvent(Infinity))).not.toThrow();
         expect(() =>
             relayUsageEvent(usageEvent({ type: "TUBESIZE_SITE_USAGE", bytes: 1024 })),
         ).not.toThrow();

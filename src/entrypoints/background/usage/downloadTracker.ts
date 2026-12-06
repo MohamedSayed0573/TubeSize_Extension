@@ -13,7 +13,6 @@ import { isExtensionUrl } from "./ingestion";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
 export const DOWNLOAD_DEDUP_FINISHED_TTL_MS = 2_000;
-const MAX_RECENT_FINISHED = 256;
 const CONTENT_DISPOSITION_HEADER = "content-disposition";
 const ATTACHMENT_DISPOSITION_RE = /^\s*attachment(?:\s*;|\s*$)/i;
 
@@ -174,13 +173,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         pruneFinished(currentTime);
         const expiresAt = currentTime + DOWNLOAD_DEDUP_FINISHED_TTL_MS;
         for (const url of allUrls) {
-            recentlyFinished.delete(url);
             recentlyFinished.set(url, expiresAt);
-        }
-        while (recentlyFinished.size > MAX_RECENT_FINISHED) {
-            const oldest = recentlyFinished.keys().next().value;
-            if (oldest === undefined) break;
-            recentlyFinished.delete(oldest);
         }
     }
 

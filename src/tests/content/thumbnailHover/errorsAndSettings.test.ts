@@ -6,7 +6,6 @@ import { waitFor } from "@testing-library/dom";
 
 import {
     HOVER_DELAY_MS,
-    NEGATIVE_CACHE_MAX_ENTRIES,
     NEGATIVE_CACHE_TTL_MS,
     RATE_LIMIT_COOLDOWN_MS,
 } from "@/entrypoints/content/hoverPreview/thumbnailHover";
@@ -24,7 +23,7 @@ import {
 const { mountController } = setupThumbnailHoverHarness();
 
 describe("createThumbnailHoverController errors and settings", () => {
-    test("shows muted note for restriction errors, reuses 5-minute negative cache, and bounds cache to 100 entries", async () => {
+    test("shows muted note for restriction errors and reuses 5-minute negative cache until TTL expiry", async () => {
         const fetchedIds: string[] = [];
 
         const controller = mountController({
@@ -60,34 +59,13 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedIds).toEqual(["vid00000000"]);
 
-        // Filling 100 more unique failing entries evicts vid00000000 from the bounded cache
-        for (let i = 1; i <= NEGATIVE_CACHE_MAX_ENTRIES; i++) {
-            const id = `vid${String(i).padStart(8, "0")}`;
-            const nextCard = createVideoCard(id);
-            controller.dismiss();
-            dispatchPointer("pointerover", nextCard.img, { clientX: 200, clientY: 250 });
-            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
-            await waitFor(() => {
-                expect(fetchedIds).toHaveLength(i + 1);
-            });
-            nextCard.card.remove();
-        }
-
-        // First video was evicted so re-hovering triggers a fresh fetch
-        controller.dismiss();
-        dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
-        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
-        await waitFor(() => {
-            expect(fetchedIds).toHaveLength(NEGATIVE_CACHE_MAX_ENTRIES + 2);
-        });
-
         // After 5-minute TTL expires, re-hovering fetches again
         controller.dismiss();
         await jest.advanceTimersByTimeAsync(NEGATIVE_CACHE_TTL_MS + 1);
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(fetchedIds).toHaveLength(NEGATIVE_CACHE_MAX_ENTRIES + 3);
+            expect(fetchedIds).toEqual(["vid00000000", "vid00000000"]);
         });
     });
 

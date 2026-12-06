@@ -4,15 +4,8 @@ import { sendBackgroundMessage } from "@/messaging";
 
 import { SITE_USAGE_EVENT } from "./genericObserver.content/observer";
 
-const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
-
 export function parseUsageBytes(detail: unknown): number | undefined {
-    if (
-        typeof detail !== "number" ||
-        !Number.isFinite(detail) ||
-        detail <= 0 ||
-        detail > MAX_USAGE_REPORT_BYTES
-    ) {
+    if (typeof detail !== "number" || !Number.isFinite(detail) || detail <= 0) {
         return undefined;
     }
     return detail;

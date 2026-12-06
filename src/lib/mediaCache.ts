@@ -17,10 +17,6 @@ function mediaCacheItem(target: PlatformId, id: string) {
     return storage.defineItem<CachedMediaEntry>(`${mediaCachePrefix(target)}${id}`);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
-}
-
 function isFresh(entry: { expiry?: unknown } | null): boolean {
     return entry !== null && typeof entry.expiry === "number" && entry.expiry > Date.now();
 }
@@ -29,38 +25,15 @@ function isPositiveFinite(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-function isValidFormat(format: unknown, contentType: "vod" | "live"): boolean {
-    if (!isRecord(format)) return false;
-    if (format.kind !== contentType) return false;
-    if (!isPositiveFinite(format.resolution) || !isPositiveFinite(format.sizePerSecondBytes)) {
-        return false;
-    }
-    return contentType === "vod" ? isPositiveFinite(format.sizeBytes) : true;
-}
-
-function isValidAudio(audio: unknown): boolean {
-    if (audio === undefined) return true;
-    if (!isRecord(audio)) return false;
-    return (
-        typeof audio.formatId === "number" &&
-        typeof audio.sizeBytes === "number" &&
-        Number.isFinite(audio.sizeBytes) &&
-        typeof audio.bytesPerSecond === "number" &&
-        Number.isFinite(audio.bytesPerSecond) &&
-        Array.isArray(audio.itags)
-    );
-}
-
-function isValidCachedEstimate(target: PlatformId, data: unknown): data is MediaEstimate {
-    if (!isRecord(data)) return false;
-    if (data.platform !== target) return false;
-    if (data.contentType !== "vod" && data.contentType !== "live") return false;
-    if (!Array.isArray(data.formats) || data.formats.length === 0) return false;
+function hasValidWritePayload(target: PlatformId, data: MediaEstimate): boolean {
+    if (data.platform !== target || data.formats.length === 0) return false;
     if (data.contentType === "vod" && !isPositiveFinite(data.durationSeconds)) return false;
-    if (!isValidAudio(data.audio)) return false;
 
-    const { contentType } = data;
-    return data.formats.every((format) => isValidFormat(format, contentType));
+    return data.formats.every(
+        (format) =>
+            isPositiveFinite(format.sizePerSecondBytes) &&
+            (format.kind !== "vod" || isPositiveFinite(format.sizeBytes)),
+    );
 }
 
 export async function getMediaCache(target: PlatformId, id: string): Promise<MediaEstimate | null> {
@@ -69,7 +42,12 @@ export async function getMediaCache(target: PlatformId, id: string): Promise<Med
 
     if (!cached) return null;
 
-    if (!isFresh(cached) || !isValidCachedEstimate(target, cached.data)) {
+    if (
+        !isFresh(cached) ||
+        cached.data?.platform !== target ||
+        !Array.isArray(cached.data.formats) ||
+        cached.data.formats.length === 0
+    ) {
         await item.removeValue();
         return null;
     }
@@ -83,7 +61,7 @@ export async function saveMediaCache(
     data: MediaEstimate,
     ttlSeconds?: number,
 ): Promise<void> {
-    if (!isValidCachedEstimate(target, data)) return;
+    if (!hasValidWritePayload(target, data)) return;
 
     const ttl = ttlSeconds ?? (await getSettings()).cacheTTL;
     if (!isPositiveFinite(ttl)) return;
