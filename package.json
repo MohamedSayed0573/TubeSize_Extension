@@ -41,6 +41,7 @@
         "filesize": "^11.0.35",
         "lucide-react": "^1.84.0",
         "m3u8-parser": "^7.2.1",
+        "p-limit": "^7.3.3",
         "pretty-ms": "^10.0.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
