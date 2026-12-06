@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
+import { formatSiBytes } from "../../cli/shared";
 import { applySeed, inspectDb } from "../../seed";
-import { formatSiBytes } from "../shared";
 import { InconclusiveError, type LiveCheck, type LiveCheckContext } from "../types";
 
 const VDO_NINJA_ORIGIN = "https://vdo.ninja";
