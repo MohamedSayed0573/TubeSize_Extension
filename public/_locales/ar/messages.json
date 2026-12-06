@@ -760,12 +760,12 @@
         }
     },
     "playlist_truncatedNote": {
-        "message": "أول $1 فيديو",
-        "description": "Summary note when a very long playlist was capped at the maximum item limit",
+        "message": "يتم احتساب أول $1 فيديو فقط",
+        "description": "Summary note when a playlist has more videos than the maximum item limit",
         "placeholders": {
             "count": {
                 "content": "$1",
-                "example": "200"
+                "example": "100"
             }
         }
     },

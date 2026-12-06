@@ -30,20 +30,10 @@ export type EstimateMediaMessage = {
     generic?: GenericEstimateRequest;
 };
 
-export type PlaylistEstimateIntent = "peek" | "start";
-
 export type EstimatePlaylistMessage = {
     url: string;
-    html?: string;
     av1Supported?: boolean;
-    intent?: PlaylistEstimateIntent;
-};
-
-export type YoutubeContinuationRequest = {
-    token: string;
-    innertubeKey: string;
-    clientVersion: string;
-    visitorData?: string;
+    intent?: "peek" | "start";
 };
 
 export type PlatformId = (typeof CONFIG.PLATFORMS)[number];

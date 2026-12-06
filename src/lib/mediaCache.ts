@@ -14,17 +14,11 @@ export type CachedPlaylistManifestItem = {
     isPlayable?: boolean;
     isLive?: boolean;
 };
-
 export type CachedPlaylistManifest = {
     playlistId: string;
     title?: string;
     truncated: boolean;
     items: CachedPlaylistManifestItem[];
-};
-
-type CachedPlaylistManifestEntry = {
-    data: CachedPlaylistManifest;
-    expiry: number;
 };
 
 function mediaCachePrefix(target: PlatformId) {
@@ -35,11 +29,10 @@ function mediaCacheItem(target: PlatformId, id: string) {
     return storage.defineItem<CachedMediaEntry>(`${mediaCachePrefix(target)}${id}`);
 }
 
-function playlistManifestCacheItem(playlistId: string) {
-    return storage.defineItem<CachedPlaylistManifestEntry>(
+const playlistManifestItem = (playlistId: string) =>
+    storage.defineItem<{ data: CachedPlaylistManifest; expiry: number }>(
         `${mediaCachePrefix("youtube")}playlist:${playlistId}`,
     );
-}
 
 function isFresh(entry: { expiry?: unknown } | null): boolean {
     return entry !== null && typeof entry.expiry === "number" && entry.expiry > Date.now();
@@ -96,45 +89,27 @@ export async function saveMediaCache(
     });
 }
 
-function hasValidPlaylistManifest(
-    playlistId: string,
-    data: CachedPlaylistManifest | undefined,
-): boolean {
-    return Boolean(
-        data &&
-        data.playlistId === playlistId &&
-        Array.isArray(data.items) &&
-        data.items.length > 0,
-    );
-}
+const isValidManifest = (id: string, d?: CachedPlaylistManifest) =>
+    Boolean(d && d.playlistId === id && Array.isArray(d.items) && d.items.length > 0);
 
-export async function getPlaylistManifestCache(
-    playlistId: string,
-): Promise<CachedPlaylistManifest | null> {
-    const item = playlistManifestCacheItem(playlistId);
+export async function getPlaylistManifestCache(id: string): Promise<CachedPlaylistManifest | null> {
+    const item = playlistManifestItem(id);
     const cached = await item.getValue();
-
     if (!cached) return null;
-
-    if (!isFresh(cached) || !hasValidPlaylistManifest(playlistId, cached.data)) {
+    if (!isFresh(cached) || !isValidManifest(id, cached.data)) {
         await item.removeValue();
         return null;
     }
-
     return cached.data;
 }
 
 export async function savePlaylistManifestCache(
-    playlistId: string,
+    id: string,
     data: CachedPlaylistManifest,
     ttlSeconds: number = CONFIG.PLAYLIST_CACHE_TTL,
 ): Promise<void> {
-    if (!hasValidPlaylistManifest(playlistId, data) || !isPositiveFinite(ttlSeconds)) return;
-
-    await playlistManifestCacheItem(playlistId).setValue({
-        data,
-        expiry: Date.now() + ttlSeconds * 1000,
-    });
+    if (!isValidManifest(id, data) || !isPositiveFinite(ttlSeconds)) return;
+    await playlistManifestItem(id).setValue({ data, expiry: Date.now() + ttlSeconds * 1000 });
 }
 
 export async function clearMediaCache(): Promise<void> {

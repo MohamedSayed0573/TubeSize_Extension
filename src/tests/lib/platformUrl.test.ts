@@ -85,7 +85,6 @@ describe("parsePlatformUrl", () => {
             platform: "youtube",
             playlistId: "PL1234567890abcdef",
         });
-
         expect(
             parsePlatformUrl(
                 "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PL1234567890abcdef&index=4",
@@ -96,28 +95,20 @@ describe("parsePlatformUrl", () => {
             mediaId: "yaodD79Q4iE",
             isShorts: false,
         });
-
         expect(parsePlatformUrl("https://www.youtube.com/playlist?list=RDMM123456")).toEqual({
             kind: "page",
             platform: "youtube",
         });
-
         expect(extractYoutubePlaylistId("https://www.youtube.com/playlist?list=PLcourse01")).toBe(
             "PLcourse01",
         );
-
-        expect(
-            extractYoutubePlaylistId(
-                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PLcourse01&index=3",
-            ),
-        ).toBeUndefined();
-
-        expect(
-            extractYoutubePlaylistId("https://www.youtube.com/playlist?list=RDyaodD79Q4iE"),
-        ).toBeUndefined();
-        expect(
-            extractYoutubePlaylistId("https://www.youtube.com/watch?v=yaodD79Q4iE"),
-        ).toBeUndefined();
+        for (const ignored of [
+            "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PLcourse01&index=3",
+            "https://www.youtube.com/playlist?list=RDyaodD79Q4iE",
+            "https://www.youtube.com/watch?v=yaodD79Q4iE",
+        ]) {
+            expect(extractYoutubePlaylistId(ignored)).toBeUndefined();
+        }
     });
 
     test("parses Twitch live, VOD, and non-media pages across twitch.tv and twitch.com", () => {

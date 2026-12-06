@@ -19,7 +19,6 @@ export type ContentPlatformHooks = {
     mount?: (context: {
         isTopFrame: boolean;
         url: string;
-        isInitialLoad: boolean;
     }) => PlatformSessionController | undefined;
     getLoadOptions?: (context: { isInitialLoad: boolean }) => Pick<EstimateMediaOptions, "html">;
     onFormatsLoaded?: (formats: readonly DisplayFormat[], signal: AbortSignal) => void;
@@ -42,15 +41,15 @@ function scrapeYoutubeInitialHtml(isInitialLoad: boolean): string | undefined {
 
 export const CONTENT_PLATFORM_HOOKS: Partial<Record<PlatformId, ContentPlatformHooks>> = {
     youtube: {
-        mount: ({ isTopFrame, url, isInitialLoad }) => {
+        mount: ({ isTopFrame, url }) => {
             if (!isTopFrame) return undefined;
             const thumbnailHover = createThumbnailHoverController();
             const playlistSummary = createYoutubePlaylistSummaryController();
-            playlistSummary.onNavigate(url, isInitialLoad);
+            playlistSummary.onNavigate(url);
             return {
                 onNavigate: (nextUrl) => {
                     thumbnailHover.dismiss();
-                    playlistSummary.onNavigate(nextUrl, false);
+                    playlistSummary.onNavigate(nextUrl);
                 },
                 dispose: () => {
                     thumbnailHover.dispose();

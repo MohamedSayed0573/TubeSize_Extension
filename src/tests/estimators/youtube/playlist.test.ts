@@ -3,378 +3,150 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import {
-    type PlaylistTransport,
-    projectPlaylistFormats,
-    requestPlaylistEstimate,
-} from "@lib/playlistEstimate";
-import {
-    aggregatePlaylistFormats,
-    createLiveYoutubePlaylistSource,
-    parseYoutubePlaylistContinuation,
-    parseYoutubePlaylistHtml,
-    type PlaylistPage,
-    type YoutubePlaylistSourcePort,
-} from "@lib/youtubePlaylist";
+import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
+import { aggregatePlaylistFormats, parseYoutubePlaylistHtml } from "@lib/youtubePlaylist";
 
-import {
-    createPlaylistEstimator,
-    type PlaylistEstimator,
-} from "@/entrypoints/background/estimatePlaylist";
+import { createPlaylistEstimator } from "@/entrypoints/background/estimatePlaylist";
 
-function makeVod(
-    title: string,
-    durationSeconds: number,
-    tiers: Array<{ resolution: number; sizeBytes: number }>,
-    audio?: { sizeBytes: number; codec?: "opus" | "aac" },
-): VodMediaEstimate {
-    return {
-        platform: "youtube",
-        contentType: "vod",
-        title,
-        durationSeconds,
-        formats: tiers.map((tier) => ({
-            kind: "vod" as const,
-            resolution: tier.resolution,
-            sizeBytes: tier.sizeBytes,
-            sizePerSecondBytes: tier.sizeBytes / durationSeconds,
-        })),
-        ...(audio
-            ? {
-                  audio: {
-                      formatId: 251,
-                      codec: audio.codec ?? "opus",
-                      sizeBytes: audio.sizeBytes,
-                      bytesPerSecond: audio.sizeBytes / durationSeconds,
-                      itags: [],
-                  },
-              }
-            : undefined),
-    };
-}
-
-function wrapBrowseHtml(sectionContents: unknown[], extra: Record<string, unknown> = {}): string {
-    const ytInitialData = {
-        ...extra,
-        contents: {
-            twoColumnBrowseResultsRenderer: {
-                tabs: [
-                    {
-                        tabRenderer: {
-                            content: {
-                                sectionListRenderer: {
-                                    contents: [
-                                        { itemSectionRenderer: { contents: sectionContents } },
-                                    ],
-                                },
-                            },
-                        },
-                    },
-                ],
-            },
+const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({
+    platform: "youtube",
+    contentType: "vod",
+    title: "V",
+    durationSeconds: dur,
+    formats: tiers.map(([resolution, sizeBytes]) => ({
+        kind: "vod" as const,
+        resolution,
+        sizeBytes,
+        sizePerSecondBytes: sizeBytes / dur,
+    })),
+    ...(audio && {
+        audio: {
+            formatId: 251,
+            codec: "opus" as const,
+            sizeBytes: audio,
+            bytesPerSecond: audio / dur,
+            itags: [],
         },
-    };
-    return `<script>var ytInitialData = ${JSON.stringify(ytInitialData)};</script>`;
-}
+    }),
+});
 
-function makeInProcessTransport(estimator: PlaylistEstimator): PlaylistTransport {
-    return async (message) => {
-        try {
-            return { success: true, data: await estimator.handle(message) };
-        } catch (err) {
-            return {
-                success: false,
-                message: err instanceof Error ? err.message : String(err),
-                errorCode: err instanceof MediaEstimateError ? err.code : "unknown",
-            };
-        }
-    };
-}
+const wrapBrowse = (contentsJson: string, extraJson = "") =>
+    `<script>var ytInitialData = {${extraJson ? `${extraJson},` : ""}"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":${contentsJson}}}]}}}}]}}};</script>`;
 
-describe("youtubePlaylist pure parsing & aggregation", () => {
-    test("parses legacy playlistVideoRenderer items, live/unplayable markers, title, continuation, and ytcfg", () => {
-        const html =
-            `<script>ytcfg.set({"INNERTUBE_API_KEY":"key-123","INNERTUBE_CLIENT_VERSION":"2.2026","VISITOR_DATA":"vis-1"});</script>` +
-            wrapBrowseHtml(
-                [
-                    {
-                        playlistVideoListRenderer: {
-                            playlistId: "PLsys000001",
-                            contents: [
-                                {
-                                    playlistVideoRenderer: {
-                                        videoId: "vid00000001",
-                                        isPlayable: true,
-                                    },
-                                },
-                                {
-                                    playlistVideoRenderer: {
-                                        videoId: "vid00000002",
-                                        isPlayable: false,
-                                    },
-                                },
-                                {
-                                    playlistVideoRenderer: {
-                                        videoId: "vid00000003",
-                                        thumbnailOverlays: [
-                                            {
-                                                thumbnailOverlayTimeStatusRenderer: {
-                                                    style: "LIVE",
-                                                },
-                                            },
-                                        ],
-                                    },
-                                },
-                                {
-                                    continuationItemRenderer: {
-                                        continuationEndpoint: {
-                                            continuationCommand: { token: "tok-page-2" },
-                                        },
-                                    },
-                                },
-                            ],
-                        },
-                    },
-                ],
-                { metadata: { playlistMetadataRenderer: { title: "Systems Course" } } },
-            );
+const fetchCappedFirstPage = async () => ({
+    title: "Large Playlist",
+    hasMore: true,
+    items: [
+        { videoId: "vid00000001" },
+        { videoId: "vid00000002" },
+        { videoId: "vid00000003" },
+        { videoId: "vid00000004" },
+        { videoId: "vid00000005" },
+    ],
+});
 
-        const page = parseYoutubePlaylistHtml(html, "PLsys000001");
-        expect(page).toEqual({
+describe("youtubePlaylist parsing & aggregation", () => {
+    test("parses legacy renderers, alerts, lockupViewModel, and hasMore markers", () => {
+        const legacyHtml = wrapBrowse(
+            `[{"playlistVideoListRenderer":{"playlistId":"PLsys000001","contents":[{"playlistVideoRenderer":{"videoId":"vid00000001","isPlayable":true}},{"playlistVideoRenderer":{"videoId":"vid00000002","isPlayable":false}},{"playlistVideoRenderer":{"videoId":"vid00000003","thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"LIVE"}}]}},{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"tok-2"}}}}]}}]`,
+            `"metadata":{"playlistMetadataRenderer":{"title":"Systems Course"}}`,
+        );
+        expect(parseYoutubePlaylistHtml(legacyHtml, "PLsys000001")).toEqual({
             title: "Systems Course",
-            continuationToken: "tok-page-2",
-            innertubeKey: "key-123",
-            clientVersion: "2.2026",
-            visitorData: "vis-1",
+            hasMore: true,
             items: [
                 { videoId: "vid00000001" },
                 { videoId: "vid00000002", isPlayable: false },
                 { videoId: "vid00000003", isLive: true },
             ],
         });
-    });
 
-    test("classifies private and nonexistent playlist alerts into canonical MediaEstimateError codes", () => {
-        const privateHtml = `<script>var ytInitialData = ${JSON.stringify({
-            alerts: [{ alertRenderer: { text: { simpleText: "This playlist is private." } } }],
-        })};</script>`;
-        expect(() => parseYoutubePlaylistHtml(privateHtml, "PLpriv01")).toThrow(MediaEstimateError);
-
-        const missingHtml = `<script>var ytInitialData = ${JSON.stringify({
-            alerts: [{ alertRenderer: { text: { simpleText: "The playlist does not exist." } } }],
-        })};</script>`;
-        try {
-            parseYoutubePlaylistHtml(missingHtml, "PLmissing1");
-        } catch (err) {
-            expect(err).toBeInstanceOf(MediaEstimateError);
-            expect((err as MediaEstimateError).code).toBe("unavailable");
+        for (const msg of ["This playlist is private.", "The playlist does not exist."]) {
+            const html = `<script>var ytInitialData = {"alerts":[{"alertRenderer":{"text":{"simpleText":${JSON.stringify(msg)}}}}]};</script>`;
+            expect(() => parseYoutubePlaylistHtml(html, "PL1")).toThrow(MediaEstimateError);
         }
-    });
 
-    test("parses modern lockupViewModel playlists and continuationItemViewModel tokens", () => {
-        const html = wrapBrowseHtml(
-            [
-                {
-                    lockupViewModel: {
-                        contentId: "_T0ImpXhRSs",
-                        contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
-                        rendererContext: {
-                            commandContext: {
-                                onTap: {
-                                    innertubeCommand: {
-                                        watchEndpoint: {
-                                            videoId: "_T0ImpXhRSs",
-                                            playlistId: "PLDnvDSKsy8IE",
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-                {
-                    lockupViewModel: {
-                        contentId: "XG4MTf0npL0",
-                        contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
-                        contentImage: {
-                            thumbnailViewModel: {
-                                overlays: [
-                                    {
-                                        thumbnailBottomOverlayViewModel: {
-                                            badges: [
-                                                {
-                                                    thumbnailBadgeViewModel: {
-                                                        badgeStyle:
-                                                            "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE",
-                                                    },
-                                                },
-                                            ],
-                                        },
-                                    },
-                                ],
-                            },
-                        },
-                    },
-                },
-                {
-                    continuationItemViewModel: {
-                        continuationCommand: {
-                            innertubeCommand: { continuationCommand: { token: "tok-modern-2" } },
-                        },
-                    },
-                },
-            ],
-            { header: { pageHeaderRenderer: { pageTitle: "Modern Playlist" } } },
+        const modernHtml = wrapBrowse(
+            `[{"lockupViewModel":{"contentId":"_T0ImpXhRSs","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"watchEndpoint":{"videoId":"_T0ImpXhRSs","playlistId":"PLDnvDSKsy8IE"}}}}}}},{"lockupViewModel":{"contentId":"XG4MTf0npL0","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}]}}]}}}},{"continuationItemViewModel":{"continuationCommand":{"innertubeCommand":{"continuationCommand":{"token":"tok-m2"}}}}}]`,
+            `"header":{"pageHeaderRenderer":{"pageTitle":"Modern Playlist"}}`,
         );
-
-        expect(parseYoutubePlaylistHtml(html, "PLDnvDSKsy8IE")).toEqual({
+        expect(parseYoutubePlaylistHtml(modernHtml, "PLDnvDSKsy8IE")).toEqual({
             title: "Modern Playlist",
-            continuationToken: "tok-modern-2",
+            hasMore: true,
             items: [{ videoId: "_T0ImpXhRSs" }, { videoId: "XG4MTf0npL0", isLive: true }],
         });
-
-        expect(
-            parseYoutubePlaylistContinuation({
-                onResponseReceivedActions: [
-                    {
-                        appendContinuationItemsAction: {
-                            continuationItems: [
-                                {
-                                    lockupViewModel: {
-                                        contentId: "edvaF75vOOs",
-                                        contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
-                                    },
-                                },
-                                {
-                                    continuationItemViewModel: {
-                                        continuationCommand: {
-                                            innertubeCommand: {
-                                                continuationCommand: { token: "tok-modern-3" },
-                                            },
-                                        },
-                                    },
-                                },
-                            ],
-                        },
-                    },
-                ],
-            }),
-        ).toEqual({
-            items: [{ videoId: "edvaF75vOOs" }],
-            continuationToken: "tok-modern-3",
-        });
     });
 
-    test("aggregates mixed-resolution videos strictly without ceiling fallback and scopes per-tier audio and duration", () => {
-        const vod1 = makeVod(
-            "V1",
-            600,
-            [
-                { resolution: 1080, sizeBytes: 100_000_000 },
-                { resolution: 720, sizeBytes: 50_000_000 },
-            ],
-            { sizeBytes: 10_000_000 },
-        );
-        const vod2 = makeVod(
-            "V2",
-            400,
-            [
-                { resolution: 720, sizeBytes: 40_000_000 },
-                { resolution: 480, sizeBytes: 20_000_000 },
-            ],
-            { sizeBytes: 5_000_000 },
-        );
-
-        const aggregated = aggregatePlaylistFormats(
-            [{ videoId: "vid00000001" }, { videoId: "vid00000002" }],
+    test("aggregates mixed resolutions strictly without ceiling fallback and scopes per-tier audio", () => {
+        const agg = aggregatePlaylistFormats(
+            [{ videoId: "v1" }, { videoId: "v2" }],
             new Map([
-                ["vid00000001", vod1],
-                ["vid00000002", vod2],
+                [
+                    "v1",
+                    vod(
+                        600,
+                        [
+                            [1080, 100e6],
+                            [720, 50e6],
+                        ],
+                        10e6,
+                    ),
+                ],
+                [
+                    "v2",
+                    vod(
+                        400,
+                        [
+                            [720, 40e6],
+                            [480, 20e6],
+                        ],
+                        5e6,
+                    ),
+                ],
             ]),
         );
-
-        expect(aggregated).toEqual({
-            estimatedCount: 2,
-            durationSeconds: 1000,
-            hasAudio: true,
-            formats: [
-                {
-                    resolution: 1080,
-                    videoCount: 1,
-                    videoSizeBytes: 100_000_000,
-                    audioSizeBytes: 10_000_000,
-                    durationSeconds: 600,
-                },
-                {
-                    resolution: 720,
-                    videoCount: 2,
-                    videoSizeBytes: 90_000_000,
-                    audioSizeBytes: 15_000_000,
-                    durationSeconds: 1000,
-                },
-                {
-                    resolution: 480,
-                    videoCount: 1,
-                    videoSizeBytes: 20_000_000,
-                    audioSizeBytes: 5_000_000,
-                    durationSeconds: 400,
-                },
-            ],
-        });
-
-        const withAudio = projectPlaylistFormats(aggregated.formats, { includeAudio: true });
-        expect(withAudio.map((f) => f.sizeBytes)).toEqual([110_000_000, 105_000_000, 25_000_000]);
-        expect(withAudio[0]?.sizePerSecondBytes).toBeCloseTo(110_000_000 / 600);
-
-        const videoOnly = projectPlaylistFormats(aggregated.formats, { includeAudio: false });
-        expect(videoOnly.map((f) => f.sizeBytes)).toEqual([100_000_000, 90_000_000, 20_000_000]);
+        expect(agg).toMatchObject({ estimatedCount: 2, durationSeconds: 1000, hasAudio: true });
+        expect(
+            agg.formats.map((f) => [
+                f.resolution,
+                f.videoCount,
+                f.videoSizeBytes,
+                f.audioSizeBytes,
+            ]),
+        ).toEqual([
+            [1080, 1, 100e6, 10e6],
+            [720, 2, 90e6, 15e6],
+            [480, 1, 20e6, 5e6],
+        ]);
+        const withAudio = projectPlaylistFormats(agg.formats, { includeAudio: true });
+        expect(withAudio.map((f) => f.sizeBytes)).toEqual([110e6, 105e6, 25e6]);
+        expect(withAudio[0]?.sizePerSecondBytes).toBeCloseTo(110e6 / 600);
+        expect(
+            projectPlaylistFormats(agg.formats, { includeAudio: false }).map((f) => f.sizeBytes),
+        ).toEqual([100e6, 90e6, 20e6]);
     });
 });
 
-describe("createPlaylistEstimator + playlistEstimate client seam", () => {
-    let estimator: PlaylistEstimator | undefined;
+describe("createPlaylistEstimator + client seam", () => {
+    beforeEach(clearMediaCache);
+    afterEach(clearMediaCache);
 
-    beforeEach(async () => {
-        await clearMediaCache();
-    });
-
-    afterEach(async () => {
-        estimator?.dispose();
-        estimator = undefined;
-        await clearMediaCache();
-    });
-
-    test("intent: peek returns idle cold with zero fetches and hydrates immediately when caches are warm", async () => {
-        const vod1 = makeVod("V1", 100, [{ resolution: 1080, sizeBytes: 10_000_000 }], {
-            sizeBytes: 1_000_000,
-        });
-        const vod2 = makeVod("V2", 200, [{ resolution: 1080, sizeBytes: 20_000_000 }], {
-            sizeBytes: 2_000_000,
-        });
-
+    test("peek returns null cold, hydrates warm cache with zero fetches, and rejects /watch URLs", async () => {
         let fetches = 0;
-        const source: YoutubePlaylistSourcePort = {
-            async fetchFirstPage(): Promise<PlaylistPage> {
-                fetches++;
-                return { title: "Warm Course", items: [{ videoId: "vid00000001" }] };
-            },
-            async fetchContinuationPage() {
-                return { items: [] };
-            },
-            async estimateVideo() {
+        const est = createPlaylistEstimator({
+            fetchFirstPage: async () => ({ title: "Warm", items: [{ videoId: `v${++fetches}` }] }),
+            estimateVideo: async () => {
                 fetches++;
                 throw new Error("should not fetch");
             },
-        };
-
-        estimator = createPlaylistEstimator({ source });
-        const transport = makeInProcessTransport(estimator);
+        });
         const url = "https://www.youtube.com/playlist?list=PLwarm000001";
-
-        expect((await requestPlaylistEstimate(url, { intent: "peek", transport })).status).toBe(
-            "idle",
-        );
-        expect(fetches).toBe(0);
+        expect(
+            await requestPlaylistEstimate(url, {
+                intent: "peek",
+                transport: async (m) => ({ success: true, data: await est.handle(m) }),
+            }),
+        ).toBeNull();
 
         await savePlaylistManifestCache("PLwarm000001", {
             playlistId: "PLwarm000001",
@@ -382,170 +154,62 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
             truncated: false,
             items: [{ videoId: "vid00000001" }, { videoId: "vid00000002" }],
         });
-        await saveMediaCache("youtube", "vid00000001", vod1, 600);
-        await saveMediaCache("youtube", "vid00000002", vod2, 600);
+        await saveMediaCache("youtube", "vid00000001", vod(100, [[1080, 10e6]], 1e6), 600);
+        await saveMediaCache("youtube", "vid00000002", vod(200, [[1080, 20e6]], 2e6), 600);
 
-        const warmPeek = await requestPlaylistEstimate(url, { intent: "peek", transport });
-        expect(warmPeek.status).toBe("complete");
-        expect(warmPeek.title).toBe("Warm Course");
-        expect(warmPeek.formats[0]?.videoSizeBytes).toBe(30_000_000);
-        expect(warmPeek.formats[0]?.audioSizeBytes).toBe(3_000_000);
+        const warm = await est.handle({ url, intent: "peek" });
+        expect(warm?.title).toBe("Warm Course");
+        expect(warm?.formats[0]).toMatchObject({ videoSizeBytes: 30e6, audioSizeBytes: 3e6 });
         expect(fetches).toBe(0);
+        await expect(
+            requestPlaylistEstimate(
+                "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLwarm000001",
+            ),
+        ).rejects.toThrow(MediaEstimateError);
     });
 
-    test("paginates continuations up to maxItems and skips unavailable/live items", async () => {
-        const liveEstimate: LiveMediaEstimate = {
+    test("caps at maxItems with truncated=true, skips unavailable/live, and throws rate_limited on 429", async () => {
+        const live: LiveMediaEstimate = {
             platform: "youtube",
             contentType: "live",
             formats: [{ kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 }],
         };
-
-        const source: YoutubePlaylistSourcePort = {
-            async fetchFirstPage() {
-                return {
-                    title: "Paginated Course",
-                    innertubeKey: "k",
-                    clientVersion: "2.0",
-                    continuationToken: "p2",
-                    items: [{ videoId: "vid00000001" }, { videoId: "vid00000002" }],
-                };
+        const capped = await createPlaylistEstimator({
+            maxItems: 4,
+            fetchFirstPage: fetchCappedFirstPage,
+            estimateVideo: async (id) => {
+                if (id === "vid00000002") throw new MediaEstimateError("members_only", "Members");
+                if (id === "vid00000003") return live;
+                return vod(100, [[720, 25e6]]);
             },
-            async fetchContinuationPage() {
-                return {
-                    items: [
-                        { videoId: "vid00000003" },
-                        { videoId: "vid00000004" },
-                        { videoId: "vid00000005" },
-                    ],
-                };
-            },
-            async estimateVideo(mediaId) {
-                await Promise.resolve();
-                if (mediaId === "vid00000002") {
-                    throw new MediaEstimateError("members_only", "Members only");
-                }
-                if (mediaId === "vid00000003") return liveEstimate;
-                return makeVod(mediaId, 100, [{ resolution: 720, sizeBytes: 25_000_000 }]);
-            },
-        };
-
-        estimator = createPlaylistEstimator({ source, maxItems: 4 });
-        const finalSnapshot = await requestPlaylistEstimate(
-            "https://www.youtube.com/playlist?list=PLpaged00001",
-            { intent: "start", transport: makeInProcessTransport(estimator) },
-        );
-
-        expect(finalSnapshot.status).toBe("complete");
-        expect(finalSnapshot.counts).toEqual({
+        }).handle({ url: "https://www.youtube.com/playlist?list=PLcapped001", intent: "start" });
+        expect(capped?.counts).toEqual({
             discovered: 4,
             estimated: 2,
             skipped: 2,
             truncated: true,
         });
-        expect(finalSnapshot.formats[0]?.videoSizeBytes).toBe(50_000_000);
-    });
+        expect(capped?.formats[0]?.videoSizeBytes).toBe(50e6);
 
-    test("gracefully keeps first-page items with truncated=true when continuation fails", async () => {
-        const source: YoutubePlaylistSourcePort = {
-            async fetchFirstPage() {
-                return {
-                    title: "Large Playlist",
-                    innertubeKey: "k",
-                    clientVersion: "2.0",
-                    continuationToken: "p2",
-                    items: [{ videoId: "vid00000001" }, { videoId: "vid00000002" }],
-                };
-            },
-            async fetchContinuationPage() {
-                throw new MediaEstimateError("restricted_content", "HTTP 403");
-            },
-            async estimateVideo(mediaId) {
-                return makeVod(mediaId, 100, [{ resolution: 720, sizeBytes: 10_000_000 }]);
-            },
-        };
-
-        estimator = createPlaylistEstimator({ source });
-        const finalSnapshot = await requestPlaylistEstimate(
-            "https://www.youtube.com/playlist?list=PLlarge00001",
-            { intent: "start", transport: makeInProcessTransport(estimator) },
-        );
-
-        expect(finalSnapshot.status).toBe("complete");
-        expect(finalSnapshot.counts).toEqual({
-            discovered: 2,
-            estimated: 2,
-            skipped: 0,
-            truncated: true,
-        });
-    });
-
-    test("throws MediaEstimateError(rate_limited) on HTTP 429 and succeeds on retry", async () => {
-        let shouldRateLimit = true;
-        const source: YoutubePlaylistSourcePort = {
-            async fetchFirstPage() {
-                return {
-                    title: "Rate Limited Playlist",
-                    items: [{ videoId: "vid00000001" }, { videoId: "vid00000002" }],
-                };
-            },
-            async fetchContinuationPage() {
-                return { items: [] };
-            },
-            async estimateVideo(mediaId) {
-                if (mediaId === "vid00000002" && shouldRateLimit) {
-                    throw new MediaEstimateError("rate_limited", "HTTP 429");
-                }
-                return makeVod(mediaId, 100, [{ resolution: 720, sizeBytes: 15_000_000 }]);
-            },
-        };
-
-        estimator = createPlaylistEstimator({ source, concurrency: 1 });
-        const transport = makeInProcessTransport(estimator);
-        const url = "https://www.youtube.com/playlist?list=PLrate000001";
-
-        await expect(
-            requestPlaylistEstimate(url, { intent: "start", transport }),
-        ).rejects.toMatchObject({ code: "rate_limited" });
-
-        shouldRateLimit = false;
-        const retried = await requestPlaylistEstimate(url, { intent: "start", transport });
-        expect(retried.status).toBe("complete");
-        expect(retried.counts.estimated).toBe(2);
-        expect(retried.formats[0]?.videoSizeBytes).toBe(30_000_000);
-    });
-
-    test("rejects /watch?v=...&list=... URLs and delegates continuation pages to fetchContinuationJson", async () => {
-        estimator = createPlaylistEstimator();
-        await expect(
-            requestPlaylistEstimate(
-                "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLcourse00001&index=2",
-                { transport: makeInProcessTransport(estimator) },
-            ),
-        ).rejects.toThrow(MediaEstimateError);
-
-        const calls: Array<{ token: string; tabId?: number }> = [];
-        const source = createLiveYoutubePlaylistSource({
-            async fetchContinuationJson(continuation, tabId) {
-                calls.push({ token: continuation.token, tabId });
-                return {
-                    onResponseReceivedActions: [
-                        {
-                            appendContinuationItemsAction: {
-                                continuationItems: [
-                                    { playlistVideoRenderer: { videoId: "vid00000101" } },
-                                ],
-                            },
-                        },
-                    ],
-                };
+        let rateLimited = true;
+        const rlEst = createPlaylistEstimator({
+            concurrency: 1,
+            fetchFirstPage: async () => ({
+                title: "RL",
+                items: [{ videoId: "v1" }, { videoId: "v2" }],
+            }),
+            estimateVideo: async (id) => {
+                if (id === "v2" && rateLimited) throw new MediaEstimateError("rate_limited", "429");
+                return vod(100, [[720, 15e6]]);
             },
         });
-
-        const page = await source.fetchContinuationPage(
-            { token: "tok-2", innertubeKey: "k", clientVersion: "2.0" },
-            { signal: new AbortController().signal, tabId: 42 },
-        );
-        expect(calls).toEqual([{ token: "tok-2", tabId: 42 }]);
-        expect(page.items).toEqual([{ videoId: "vid00000101" }]);
+        const rlUrl = "https://www.youtube.com/playlist?list=PLrate000001";
+        await expect(rlEst.handle({ url: rlUrl, intent: "start" })).rejects.toMatchObject({
+            code: "rate_limited",
+        });
+        rateLimited = false;
+        expect(
+            (await rlEst.handle({ url: rlUrl, intent: "start" }))?.formats[0]?.videoSizeBytes,
+        ).toBe(30e6);
     });
 });

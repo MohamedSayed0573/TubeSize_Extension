@@ -88,18 +88,9 @@ const KICK_NON_STREAM_PATHS = new Set([
 ]);
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
-const YOUTUBE_PLAYLIST_ID_REGEX = /^[a-zA-Z0-9_-]{2,}$/;
-const YOUTUBE_RADIO_MIX_PREFIX_REGEX = /^RD/i;
+const YOUTUBE_PLAYLIST_ID_REGEX = /^(?!RD)[a-zA-Z0-9_-]{2,}$/i;
 const TWITCH_VOD_ID_REGEX = /^[0-9]+$/;
 const KICK_VIDEO_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isEstimableYoutubePlaylistId(value: string | null | undefined): value is string {
-    return (
-        typeof value === "string" &&
-        YOUTUBE_PLAYLIST_ID_REGEX.test(value) &&
-        !YOUTUBE_RADIO_MIX_PREFIX_REGEX.test(value)
-    );
-}
 
 export function isPlatformId(value: unknown): value is PlatformId {
     return typeof value === "string" && PLATFORM_IDS.has(value);
@@ -114,10 +105,9 @@ function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPla
 
     if (segments.length === 1 && first === "playlist") {
         const list = parsedUrl.searchParams.get("list");
-        if (isEstimableYoutubePlaylistId(list)) {
-            return { kind: "playlist", platform: "youtube", playlistId: list };
-        }
-        return { kind: "page", platform: "youtube" };
+        return list && YOUTUBE_PLAYLIST_ID_REGEX.test(list)
+            ? { kind: "playlist", platform: "youtube", playlistId: list }
+            : { kind: "page", platform: "youtube" };
     }
 
     let mediaId: string | null | undefined;
@@ -133,12 +123,7 @@ function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPla
     }
 
     if (mediaId && YOUTUBE_VIDEO_ID_REGEX.test(mediaId)) {
-        return {
-            kind: "media",
-            platform: "youtube",
-            mediaId,
-            isShorts,
-        };
+        return { kind: "media", platform: "youtube", mediaId, isShorts };
     }
 
     return { kind: "page", platform: "youtube" };
@@ -148,12 +133,7 @@ function parseTwitchUrl(segments: readonly string[]): ParsedPlatformUrl {
     const [first, second] = segments;
 
     if (segments.length === 2 && first === "videos" && second && TWITCH_VOD_ID_REGEX.test(second)) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "vod",
-            mediaId: second,
-        };
+        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: second };
     }
 
     if (segments.length === 1 && first && !TWITCH_NON_STREAM_PATHS.has(first.toLowerCase())) {
@@ -230,9 +210,7 @@ function buildKickVideoUrl(
         : `https://kick.com/${mediaId}`;
 }
 
-const PLATFORM_DESCRIPTORS: {
-    readonly [P in PlatformId]: PlatformDescriptor<P>;
-} = {
+const PLATFORM_DESCRIPTORS: { readonly [P in PlatformId]: PlatformDescriptor<P> } = {
     youtube: {
         id: "youtube",
         displayName: "YouTube",
@@ -348,12 +326,7 @@ function parseEmbeddedTwitch(url: URL): ParsedPlatformMedia | undefined {
 
     const video = url.searchParams.get("video")?.replace(/^v/i, "");
     if (video && TWITCH_VOD_ID_REGEX.test(video)) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "vod",
-            mediaId: video,
-        };
+        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: video };
     }
 
     const channel = url.searchParams.get("channel")?.trim();
@@ -443,10 +416,7 @@ export function toVideoKey(platform: PlatformId, mediaId: string): VideoKey {
     return key;
 }
 
-export function parseVideoKey(videoKey: VideoKey): {
-    platform: PlatformId;
-    mediaId: string;
-} {
+export function parseVideoKey(videoKey: VideoKey): { platform: PlatformId; mediaId: string } {
     const sep = videoKey.indexOf(":");
     const platform = videoKey.slice(0, sep);
     const mediaId = videoKey.slice(sep + 1);

@@ -74,8 +74,6 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
 
-type PlaylistEstimateStatus = "idle" | "complete";
-
 export type PlaylistFormatTier = {
     resolution: number;
     videoCount: number;
@@ -84,25 +82,11 @@ export type PlaylistFormatTier = {
     durationSeconds: number;
 };
 
-export type PlaylistDisplayFormat = VodMediaFormat & {
-    key: number;
-    videoCount: number;
-    hideRate?: boolean;
-};
-
-type PlaylistCounts = {
-    discovered: number;
-    estimated: number;
-    skipped: number;
-    truncated: boolean;
-};
-
-export type PlaylistEstimateSnapshot = {
+export type PlaylistEstimate = {
     playlistId: string;
-    status: PlaylistEstimateStatus;
     title?: string;
     durationSeconds: number;
     hasAudio: boolean;
-    counts: PlaylistCounts;
+    counts: { discovered: number; estimated: number; skipped: number; truncated: boolean };
     formats: PlaylistFormatTier[];
 };

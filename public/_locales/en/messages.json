@@ -718,12 +718,12 @@
         }
     },
     "playlist_truncatedNote": {
-        "message": "First $1 videos",
-        "description": "Summary note when a very long playlist was capped at the maximum item limit",
+        "message": "Counting only the first $1 videos",
+        "description": "Summary note when a playlist has more videos than the maximum item limit",
         "placeholders": {
             "count": {
                 "content": "$1",
-                "example": "200"
+                "example": "100"
             }
         }
     },
