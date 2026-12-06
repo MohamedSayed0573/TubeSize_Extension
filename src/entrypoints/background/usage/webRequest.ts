@@ -1,0 +1,137 @@
+import { isFirefox } from "@lib/browser";
+import { getTrackingEnabled } from "@lib/trackingPolicy";
+
+import { MAX_SAFE_BYTES } from "@/db";
+
+import { isAttachmentNavigation } from "./downloadTracker";
+import { isExtensionUrl } from "./ingestion";
+
+const CONTENT_LENGTH_HEADER = "content-length";
+const NO_TAB_ID = -1;
+
+// Chrome reports `initiator` (already an origin); Firefox has no `initiator`
+// and reports `originUrl`/`documentUrl` (full URLs) instead.
+export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & {
+    originUrl?: string;
+    documentUrl?: string;
+};
+
+export type GetFrameFn = (
+    details: chrome.webNavigation.GetFrameDetails,
+) => Promise<chrome.webNavigation.GetFrameResultDetails | null>;
+
+export interface WebRequestTrackerDeps {
+    getFrame?: GetFrameFn | null;
+    isDownloadRequest: (details: CompletedRequestDetails) => boolean;
+    onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
+}
+
+function isCountableRequest(details: CompletedRequestDetails): boolean {
+    return !(
+        details.tabId === NO_TAB_ID ||
+        isExtensionUrl(details.url) ||
+        isExtensionUrl(details.initiator) ||
+        isExtensionUrl(details.originUrl) ||
+        isExtensionUrl(details.documentUrl) ||
+        details.fromCache ||
+        details.method === "HEAD" ||
+        isAttachmentNavigation(details)
+    );
+}
+
+function toWireBytes(value: string | undefined): number | undefined {
+    if (!value) return undefined;
+
+    const bytes = Number(value);
+    return Number.isFinite(bytes) && bytes > 0 && bytes <= MAX_SAFE_BYTES ? bytes : undefined;
+}
+
+function getContentLength(details: chrome.webRequest.OnCompletedDetails): number | undefined {
+    const header = details.responseHeaders?.find(
+        (candidate) => candidate.name.toLowerCase() === CONTENT_LENGTH_HEADER,
+    );
+    return toWireBytes(header?.value);
+}
+
+async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<string | undefined> {
+    if (details.type === "main_frame") {
+        return isExtensionUrl(details.url) ? undefined : details.url;
+    }
+
+    let tab: chrome.tabs.Tab | undefined;
+    try {
+        tab = await chrome.tabs.get(details.tabId);
+    } catch {
+        return undefined;
+    }
+
+    const tabUrl = tab?.url;
+    if (!tabUrl || isExtensionUrl(tabUrl)) return undefined;
+    return tabUrl;
+}
+
+export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void {
+    async function resolveRequestFrameUrl(
+        details: CompletedRequestDetails,
+    ): Promise<string | undefined> {
+        if (details.frameId <= 0) return undefined;
+        if (details.type === "sub_frame") return details.url;
+        if (details.documentUrl) return details.documentUrl;
+        if (deps.getFrame === null) return undefined;
+
+        const getFrame: GetFrameFn | undefined =
+            deps.getFrame ??
+            (chrome.webNavigation?.getFrame
+                ? (query) => chrome.webNavigation.getFrame(query)
+                : undefined);
+        if (!getFrame) return undefined;
+
+        try {
+            const frame = await getFrame(
+                details.documentId
+                    ? { documentId: details.documentId }
+                    : { tabId: details.tabId, frameId: details.frameId },
+            );
+            return frame?.url || undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    async function trackRequest(details: CompletedRequestDetails) {
+        try {
+            if (!isCountableRequest(details)) return;
+            const bytes = getContentLength(details);
+            if (bytes === undefined) return;
+
+            if (!(await getTrackingEnabled())) return;
+
+            const [tabUrl, frameUrl] = await Promise.all([
+                resolveRequestTabUrl(details),
+                resolveRequestFrameUrl(details),
+            ]);
+            if (!tabUrl) return;
+
+            if (deps.isDownloadRequest(details)) return;
+
+            deps.onUsage(tabUrl, bytes, frameUrl);
+        } catch (err) {
+            console.error("Failed to track request usage:", err);
+        }
+    }
+
+    const onRequestCompleted = (details: CompletedRequestDetails) => {
+        void trackRequest(details);
+    };
+
+    // `extraHeaders` is Chromium-only; Firefox rejects it.
+    chrome.webRequest.onCompleted.addListener(
+        onRequestCompleted,
+        { urls: ["<all_urls>"] },
+        isFirefox() ? ["responseHeaders"] : ["responseHeaders", "extraHeaders"],
+    );
+
+    return () => {
+        chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
+    };
+}
