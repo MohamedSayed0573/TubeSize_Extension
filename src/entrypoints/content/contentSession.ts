@@ -40,11 +40,7 @@ export function createContentSession(): ContentSession {
         unmountToast();
     };
 
-    const syncPlatformController = (
-        platform: PlatformId | undefined,
-        url: string,
-        isInitialLoad: boolean,
-    ) => {
+    const syncPlatformController = (platform: PlatformId | undefined, url: string) => {
         if (platform && platform === mountedPlatform) {
             platformController?.onNavigate?.(url);
             return;
@@ -55,8 +51,6 @@ export function createContentSession(): ContentSession {
         if (platform) {
             platformController = CONTENT_PLATFORM_HOOKS[platform]?.mount?.({
                 isTopFrame: window === window.top,
-                url,
-                isInitialLoad,
             });
         }
     };
@@ -80,7 +74,7 @@ export function createContentSession(): ContentSession {
 
         try {
             const parsed = parsePlatformUrl(url);
-            syncPlatformController(parsed?.platform, url, isInitialLoad);
+            syncPlatformController(parsed?.platform, url);
             if (parsed?.kind !== "media") return;
 
             const hooks = CONTENT_PLATFORM_HOOKS[parsed.platform];

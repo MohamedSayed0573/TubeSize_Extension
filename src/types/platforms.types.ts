@@ -73,37 +73,3 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 };
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
-
-export type PlaylistEstimateStatus = "idle" | "running" | "complete" | "paused_rate_limited";
-
-export type PlaylistFormatTier = {
-    resolution: number;
-    videoCount: number;
-    videoSizeBytes: number;
-    audioSizeBytes: number;
-    durationSeconds: number;
-};
-
-export type PlaylistDisplayFormat = VodMediaFormat & {
-    key: number;
-    videoCount: number;
-    hideRate?: boolean;
-};
-
-type PlaylistCounts = {
-    discovered: number;
-    estimated: number;
-    skipped: number;
-    truncated: boolean;
-};
-
-export type PlaylistEstimateSnapshot = {
-    playlistId: string;
-    status: PlaylistEstimateStatus;
-    title?: string;
-    durationSeconds: number;
-    hasAudio: boolean;
-    nextPollMs?: number;
-    counts: PlaylistCounts;
-    formats: PlaylistFormatTier[];
-};
