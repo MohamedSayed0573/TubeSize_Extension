@@ -174,7 +174,7 @@ describe("createToaster", () => {
         expect(getToastHost()).toBeInTheDocument();
     });
 
-    test("Disable alerts button persists toasterEnabled=false, shows Settings re-enable hint, and blocks further toasts until re-enabled", async () => {
+    test("Disable alerts button dismisses immediately, persists toasterEnabled=false, shows Settings re-enable hint, and blocks further toasts", async () => {
         const user = userEvent.setup();
         const toaster = createToaster();
 
@@ -185,16 +185,21 @@ describe("createToaster", () => {
         const disableBtn = ui.getByRole("button", { name: "Disable alerts" });
 
         await user.click(disableBtn);
-        await waitFor(() => {
-            expect(getToastHost()).not.toBeInTheDocument();
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        await waitFor(async () => {
+            expect((await getSettings()).toasterEnabled).toBe(false);
         });
 
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).not.toBeInTheDocument();
-        expect((await getSettings()).toasterEnabled).toBe(false);
 
         await saveSettings({ toasterEnabled: true });
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        const nextToaster = createToaster();
+        await nextToaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).toBeInTheDocument();
     });
 
@@ -290,7 +295,7 @@ describe("createToaster", () => {
         }
     });
 
-    test("failed Disable alerts save keeps the toast visible for retry without unhandled rejection", async () => {
+    test("Disable alerts dismisses immediately and logs error without unhandled rejection when saveSettings fails", async () => {
         const user = userEvent.setup();
         const toaster = createToaster();
         await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
@@ -306,20 +311,15 @@ describe("createToaster", () => {
             });
 
             await user.click(disableBtn);
+            expect(getToastHost()).not.toBeInTheDocument();
+
             await waitFor(() => {
                 expect(consoleErrorSpy).toHaveBeenCalled();
             });
 
-            // Failed save must not falsely dismiss the toast.
-            expect(getToastHost()).toBeInTheDocument();
-            expect((await getSettings()).toasterEnabled).toBe(true);
-
-            // Retrying succeeds and dismisses the toast.
-            await user.click(disableBtn);
-            await waitFor(() => {
-                expect(getToastHost()).not.toBeInTheDocument();
-            });
-            expect((await getSettings()).toasterEnabled).toBe(false);
+            // Further show() calls on this instance remain suppressed.
+            await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+            expect(getToastHost()).not.toBeInTheDocument();
         } finally {
             setSpy.mockRestore();
             consoleErrorSpy.mockRestore();

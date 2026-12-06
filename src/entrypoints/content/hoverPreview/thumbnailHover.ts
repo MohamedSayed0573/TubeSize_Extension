@@ -28,7 +28,6 @@ import {
 
 export const HOVER_DELAY_MS = 800;
 export const NEGATIVE_CACHE_TTL_MS = 5 * 60_000;
-export const NEGATIVE_CACHE_MAX_ENTRIES = 100;
 export const RATE_LIMIT_COOLDOWN_MS = 5 * 60_000;
 
 export type ThumbnailHoverController = {
@@ -156,16 +155,10 @@ export function createThumbnailHoverController(
     };
 
     const writeNegativeCache = (mediaId: string, code: MediaEstimateErrorCode) => {
-        negativeCache.delete(mediaId);
         negativeCache.set(mediaId, {
             code,
             expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS,
         });
-        while (negativeCache.size > NEGATIVE_CACHE_MAX_ENTRIES) {
-            const oldestKey = negativeCache.keys().next().value;
-            if (oldestKey === undefined) break;
-            negativeCache.delete(oldestKey);
-        }
     };
 
     const showErrorNote = (
