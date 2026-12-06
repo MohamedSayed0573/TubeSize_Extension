@@ -185,43 +185,13 @@ export async function getVideoMetadataByVideoKey(videoKey: VideoKey | VideoKey[]
 }
 
 export async function getDownloadCheckpoints(): Promise<DownloadCheckpoint[]> {
-    const stored = await database.downloadCheckpoints.toArray();
-    const valid: DownloadCheckpoint[] = [];
-    for (const checkpoint of stored) {
-        if (
-            Number.isSafeInteger(checkpoint.id) &&
-            checkpoint.id >= 0 &&
-            typeof checkpoint.startTime === "string" &&
-            typeof checkpoint.bytesReceived === "number" &&
-            Number.isFinite(checkpoint.bytesReceived) &&
-            checkpoint.bytesReceived >= 0
-        ) {
-            valid.push({
-                id: checkpoint.id,
-                startTime: checkpoint.startTime,
-                bytesReceived: Math.min(Math.floor(checkpoint.bytesReceived), MAX_SAFE_BYTES),
-            });
-        }
-    }
-    return valid;
+    return await database.downloadCheckpoints.toArray();
 }
 
 export async function commitDownloadProgress(batch: DownloadCommitBatch) {
     const validUsage = collectValidSiteUsageEntries(batch.usage);
 
-    const validUpserts: DownloadCheckpoint[] = [];
-    for (const checkpoint of batch.upserts) {
-        if (!Number.isSafeInteger(checkpoint.id) || checkpoint.id < 0) continue;
-        validUpserts.push({
-            id: checkpoint.id,
-            startTime: checkpoint.startTime,
-            bytesReceived: addSafeBytes(0, Math.floor(checkpoint.bytesReceived)),
-        });
-    }
-
-    const validDeletes = batch.deletes.filter((id) => Number.isSafeInteger(id) && id >= 0);
-
-    if (validUsage.length === 0 && validUpserts.length === 0 && validDeletes.length === 0) {
+    if (validUsage.length === 0 && batch.upserts.length === 0 && batch.deletes.length === 0) {
         return;
     }
 
@@ -235,12 +205,12 @@ export async function commitDownloadProgress(batch: DownloadCommitBatch) {
                 await mergeSiteUsageInTx(day, validUsage);
             }
 
-            if (validUpserts.length > 0) {
-                await database.downloadCheckpoints.bulkPut(validUpserts);
+            if (batch.upserts.length > 0) {
+                await database.downloadCheckpoints.bulkPut(batch.upserts);
             }
 
-            if (validDeletes.length > 0) {
-                await database.downloadCheckpoints.bulkDelete(validDeletes);
+            if (batch.deletes.length > 0) {
+                await database.downloadCheckpoints.bulkDelete(batch.deletes);
             }
         },
     );

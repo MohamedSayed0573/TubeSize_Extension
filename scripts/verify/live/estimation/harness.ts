@@ -1,4 +1,4 @@
-import type { Page, Response as PlaywrightResponse } from "playwright-core";
+import { expect, type Page, type Response as PlaywrightResponse } from "@playwright/test";
 
 import { readMediaCacheKeys } from "../../browser";
 import {
@@ -78,15 +78,26 @@ export async function waitForEmbedFrame(
     pattern: RegExp,
     timeoutMs: number,
 ): Promise<string> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        const matched = page.frames().find((frame) => pattern.test(frame.url()));
-        if (matched) return matched.url();
-        await Bun.sleep(150);
+    let matchedUrl: string | undefined;
+    try {
+        await expect
+            .poll(
+                () => {
+                    matchedUrl = page
+                        .frames()
+                        .find((frame) => pattern.test(frame.url()))
+                        ?.url();
+                    return matchedUrl;
+                },
+                { timeout: timeoutMs },
+            )
+            .toBeDefined();
+        return matchedUrl!;
+    } catch {
+        throw new InconclusiveError(
+            `Timed out waiting for embedded player frame matching ${pattern} on ${page.url()}`,
+        );
     }
-    throw new InconclusiveError(
-        `Timed out waiting for embedded player frame matching ${pattern} on ${page.url()}`,
-    );
 }
 
 export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {

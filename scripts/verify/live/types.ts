@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Worker } from "playwright-core";
+import type { BrowserContext, Page, Worker } from "@playwright/test";
 
 import type { RuntimeIssue } from "../browser";
 

@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
     type Browser,
@@ -11,7 +13,8 @@ import {
     chromium,
     type Page,
     type Worker,
-} from "playwright-core";
+    type WorkerInfo,
+} from "@playwright/test";
 
 import CONFIG from "../../src/lib/constants";
 
@@ -64,30 +67,18 @@ function computeExtensionId(extDir: string): string {
 }
 
 export function findChromiumExecutable(): string | null {
-    if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH))
+    if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
         return process.env.CHROME_PATH;
-    for (const cache of [
-        join(homedir(), ".cache", "ms-playwright"),
-        join(homedir(), "Library", "Caches", "ms-playwright"),
-    ]) {
-        if (!existsSync(cache)) continue;
-        const dirs = readdirSync(cache)
-            .filter((n) => /^chromium-\d+$/.test(n))
-            .toSorted((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
-        for (const d of dirs) {
-            for (const rel of [
-                "chrome-linux64/chrome",
-                "chrome-linux/chrome",
-                "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
-            ]) {
-                const full = join(cache, d, rel);
-                if (existsSync(full)) return full;
-            }
-        }
     }
+    const playwrightDefault = chromium.executablePath();
+    if (playwrightDefault && existsSync(playwrightDefault)) {
+        return playwrightDefault;
+    }
+    const lookupCmd = process.platform === "win32" ? "where" : "which";
     for (const bin of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"]) {
-        const found = Bun.which(bin);
-        if (found) return found;
+        const res = spawnSync(lookupCmd, [bin], { encoding: "utf8" });
+        const found = res.status === 0 ? res.stdout.trim().split(/\r?\n/)[0] : "";
+        if (found && existsSync(found)) return found;
     }
     return null;
 }
@@ -733,7 +724,7 @@ export async function openToolbarPopup(opts: {
     const popupUrlPrefix = `chrome-extension://${opts.extId}/popup.html`;
     const deadline = Date.now() + (opts.timeoutMs ?? 5000);
     while (Date.now() < deadline) {
-        await Bun.sleep(50);
+        await delay(50);
         const candidate = await chromium.connectOverCDP(cdpUrl);
         for (const page of candidate.contexts().flatMap((c) => c.pages())) {
             if (!page.url().startsWith(popupUrlPrefix)) continue;
@@ -790,12 +781,13 @@ async function readPageTargetId(page: Page): Promise<string> {
     }
 }
 
-export async function launchExtension(
-    ctl: ManagedSessionContext,
-    extDir: string,
-    timeoutMs = 30_000,
-    options?: { enableCdp?: boolean; extraArgs?: string[] },
-): Promise<{
+export type ManagedLifecycle = ManagedSessionContext | WorkerInfo;
+
+export function isManagedSessionContext(ctl: ManagedLifecycle): ctl is ManagedSessionContext {
+    return MANAGED_SESSION_BRAND in ctl;
+}
+
+export interface ChromiumExtensionSession {
     extId: string;
     profileDir: string;
     context: BrowserContext;
@@ -804,24 +796,23 @@ export async function launchExtension(
     cdpPort?: number;
     issues: RuntimeIssue[];
     close: () => Promise<void>;
-}> {
-    return await ctl.trackLaunch(launchExtensionImpl(extDir, timeoutMs, options));
+}
+
+export async function launchExtension(
+    ctl: ManagedLifecycle,
+    extDir: string,
+    timeoutMs = 30_000,
+    options?: { enableCdp?: boolean; extraArgs?: string[] },
+): Promise<ChromiumExtensionSession> {
+    const promise = launchExtensionImpl(extDir, timeoutMs, options);
+    return isManagedSessionContext(ctl) ? await ctl.trackLaunch(promise) : await promise;
 }
 
 async function launchExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
     options?: { enableCdp?: boolean; extraArgs?: string[] },
-): Promise<{
-    extId: string;
-    profileDir: string;
-    context: BrowserContext;
-    page: Page;
-    serviceWorker: Worker;
-    cdpPort?: number;
-    issues: RuntimeIssue[];
-    close: () => Promise<void>;
-}> {
+): Promise<ChromiumExtensionSession> {
     const absExt = resolve(extDir);
     const chromePath = findChromiumExecutable();
     if (!chromePath)
@@ -864,11 +855,13 @@ async function launchExtensionImpl(
         mkdirSync(downloadsDir, { recursive: true });
         const cdpPort = options?.enableCdp ? await getFreePort() : undefined;
 
+        const usePlaywrightChromium = chromePath === chromium.executablePath();
         const launchedContext = await chromium.launchPersistentContext(profileDir, {
-            executablePath: chromePath,
-            headless: false,
+            ...(usePlaywrightChromium
+                ? { channel: "chromium", headless: true }
+                : { executablePath: chromePath, headless: false }),
             args: [
-                "--headless=new",
+                ...(usePlaywrightChromium ? [] : ["--headless=new"]),
                 ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`] : []),
                 `--disable-extensions-except=${absExt}`,
                 `--load-extension=${absExt}`,

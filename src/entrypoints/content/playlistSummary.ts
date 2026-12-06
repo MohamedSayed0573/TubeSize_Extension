@@ -68,7 +68,7 @@ function findPlaylistActionAnchor(): Element | null {
     const scope: ParentNode =
         browses.find(isVisible) ?? browses.find((b) => !hasHiddenAncestor(b)) ?? document;
 
-    const candidates = ACTION_ROW_SELECTORS.flatMap((sel) => [...scope.querySelectorAll(sel)]);
+    const candidates = [...scope.querySelectorAll(ACTION_ROW_SELECTORS.join(", "))];
     if (candidates.length === 0) return null;
 
     const visible = candidates.find(isVisible);

@@ -1,13 +1,14 @@
 import type { AddUsageMessage } from "@app-types/types";
+import { toOrigin } from "@lib/domain";
 import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
 import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
-import { scanTabVideos } from "./scanTabVideos";
-import { createTabMediaRegistry, type TabMediaRegistry } from "./tabMediaRegistry";
-import { createUsageIngestion, isExtensionUrl, type UsageIngestion } from "./usageIngestion";
+import { createManifestObserver, type ManifestObserver } from "./pageVideos/manifestObserver";
+import { scanTabVideos } from "./pageVideos/scanTabVideos";
+import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
@@ -38,7 +39,7 @@ async function toBackgroundResponse<T>(
 }
 
 async function recordUsageFromTab(
-    ingestion: UsageIngestion,
+    usageTracker: Pick<UsageTracker, "recordTabUsage">,
     message: AddUsageMessage,
     sender: chrome.runtime.MessageSender,
 ): Promise<null> {
@@ -52,14 +53,15 @@ async function recordUsageFromTab(
     const { bytes } = message;
     if (!isValidUsageBytes(bytes)) throw new Error("Invalid usage bytes");
 
-    const recorded = await ingestion.recordTabUsage(originUrl, bytes, frameUrl);
-    if (!recorded) throw new Error("Invalid origin in handleAddUsage");
+    if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
+
+    await usageTracker.recordTabUsage(originUrl, bytes, frameUrl);
     return null;
 }
 
 export function attachMessageHandler(
-    ingestion: UsageIngestion = createUsageIngestion(),
-    tabMediaRegistry: TabMediaRegistry = createTabMediaRegistry(),
+    usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
+    manifestObserver: ManifestObserver = createManifestObserver(),
     playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
     const unsubscribers = [
@@ -72,12 +74,12 @@ export function attachMessageHandler(
             }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => recordUsageFromTab(ingestion, data, sender), {
+            toBackgroundResponse(() => recordUsageFromTab(usageTracker, data, sender), {
                 logError: true,
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => scanTabVideos(data.tabId, tabMediaRegistry)),
+            toBackgroundResponse(() => scanTabVideos(data.tabId, manifestObserver)),
         ),
     ];
 

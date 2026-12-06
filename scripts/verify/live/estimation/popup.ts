@@ -1,7 +1,8 @@
-import type { Page } from "playwright-core";
+import type { Page } from "@playwright/test";
 
 import { readPageSummary } from "../../browser";
-import { formatSiBytes, RELATIVE_TOLERANCE, toSiBytes } from "../shared";
+import { formatSiBytes } from "../../cli/shared";
+import { RELATIVE_TOLERANCE, toSiBytes } from "../shared";
 import { InconclusiveError } from "../types";
 
 export interface PopupFormatRow {

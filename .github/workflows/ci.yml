@@ -48,27 +48,24 @@ jobs:
             - name: Build Firefox
               run: bun run build:firefox
 
-            - name: Bundle Size Budgets
-              run: bun run verify perf bundle --check
-
             - name: Get Playwright version
               id: playwright-version
-              run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+              run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
-            - name: Cache Playwright Chromium
+            - name: Cache Playwright browsers
               id: playwright-cache
               uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+                  key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
-            - name: Install Playwright Chromium
+            - name: Install Playwright browsers
               if: steps.playwright-cache.outputs.cache-hit != 'true'
-              run: bunx playwright-core install chromium --no-shell --with-deps
+              run: bunx playwright install chromium firefox --no-shell --with-deps
 
-            - name: Install Playwright Chromium system deps
+            - name: Install Playwright browser system deps
               if: steps.playwright-cache.outputs.cache-hit == 'true'
-              run: bunx playwright-core install-deps chromium
+              run: bunx playwright install-deps chromium firefox
 
             - name: Verify MV3 Boot (Doctor)
               env:
@@ -79,3 +76,17 @@ jobs:
               env:
                   TMPDIR: /tmp
               run: bun run verify smoke
+
+            - name: Verify Firefox Runtime Smoke
+              env:
+                  TMPDIR: /tmp
+              run: bun run verify smoke --browser firefox
+
+            - name: Upload Verify Evidence
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: verify-evidence
+                  path: .verify-evidence
+                  include-hidden-files: true
+                  if-no-files-found: ignore

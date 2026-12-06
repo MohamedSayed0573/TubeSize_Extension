@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { type Locator, type Page } from "playwright-core";
+import { type Locator, type Page } from "@playwright/test";
 
 import {
     launchExtension,
@@ -23,31 +23,44 @@ import {
     upgradeFixtureWebSocket,
 } from "./fixtures";
 import { measureDashboardPerf, measureMemoryPerf, measurePopupPerf } from "./perf";
+import {
+    DownloadRequestSchema,
+    FillRequestSchema,
+    GotoRequestSchema,
+    LangSchema,
+    type LocatorQuery,
+    LocatorQuerySchema,
+    PerfDashboardRequestSchema,
+    PerfPopupRequestSchema,
+    PopupRequestSchema,
+    PressRequestSchema,
+    ScreenshotRequestSchema,
+    SeedModeSchema,
+    SeedRequestSchema,
+    SessionStateSchema,
+    SnapshotRequestSchema,
+    UploadRequestSchema,
+    WaitRequestSchema,
+} from "./protocol";
 import { applySeed, inspectDb, type SeedMode } from "./seed";
 
-function locate(page: Page, q: Record<string, unknown>): Locator {
-    const exact = q.exact === true;
-    const nth = typeof q.nth === "number" && Number.isInteger(q.nth) && q.nth >= 0 ? q.nth : 0;
+function locate(page: Page, q: LocatorQuery): Locator {
+    const { exact, nth } = q;
     let base: Locator;
-    if (typeof q.selector === "string" && q.selector) base = page.locator(q.selector);
-    else if (typeof q.role === "string" && q.role)
+    if (q.selector) base = page.locator(q.selector);
+    else if (q.role)
         base = page.getByRole(
             q.role as Parameters<Page["getByRole"]>[0],
-            typeof q.name === "string" ? { name: q.name, exact } : undefined,
+            q.name !== undefined ? { name: q.name, exact } : undefined,
         );
-    else if (typeof q.label === "string" && q.label) base = page.getByLabel(q.label, { exact });
-    else if (typeof q.text === "string" && q.text) base = page.getByText(q.text, { exact });
+    else if (q.label) base = page.getByLabel(q.label, { exact });
+    else if (q.text) base = page.getByText(q.text, { exact });
     else throw new Error("Specify --role [--name], --label, --text, or --selector.");
     return base.nth(nth);
 }
 
-function hasLocatorArg(q: Record<string, unknown>): boolean {
-    return Boolean(
-        (typeof q.selector === "string" && q.selector) ||
-        (typeof q.role === "string" && q.role) ||
-        (typeof q.label === "string" && q.label) ||
-        (typeof q.text === "string" && q.text),
-    );
+function hasLocatorArg(q: LocatorQuery): boolean {
+    return Boolean(q.selector || q.role || q.label || q.text);
 }
 
 async function main() {
@@ -69,9 +82,8 @@ async function main() {
     const stateFile = values["state-file"];
     if (!extDir || !stateFile) throw new Error("Missing --ext-dir or --state-file.");
 
-    const seed: SeedMode =
-        values.seed === "empty" ? "empty" : values.seed === "heavy" ? "heavy" : "full";
-    const lang: "en" | "ar" = values.lang === "ar" ? "ar" : "en";
+    const seed: SeedMode = SeedModeSchema.catch("full").parse(values.seed);
+    const lang = LangSchema.catch("en").parse(values.lang);
     const prevVersion = values["prev-version"];
     const parsedTimeout = values.timeout ? Number(values.timeout) : NaN;
     const launchTimeoutMs =
@@ -80,10 +92,12 @@ async function main() {
         ctl.registerCleanup(() => {
             try {
                 if (existsSync(stateFile)) {
-                    const owner = JSON.parse(readFileSync(stateFile, "utf8")) as {
-                        pid?: number;
-                    };
-                    if (owner.pid === process.pid) rmSync(stateFile, { force: true });
+                    const owner = SessionStateSchema.safeParse(
+                        JSON.parse(readFileSync(stateFile, "utf8")),
+                    );
+                    if (owner.success && owner.data.pid === process.pid) {
+                        rmSync(stateFile, { force: true });
+                    }
                 }
             } catch {
                 // Best-effort state file cleanup.
@@ -194,8 +208,9 @@ async function main() {
                     }
                     if (path === "/goto") {
                         const before = issues.length;
+                        const { target } = GotoRequestSchema.parse(body);
                         await closePopup();
-                        const next = await resolveTarget(String(body.target), serverPort);
+                        const next = await resolveTarget(target, serverPort);
                         if (next.viewport) await mainPage.setViewportSize(next.viewport);
                         await mainPage.goto(next.url, { waitUntil: "domcontentloaded" });
                         const ready = await waitForSettle(mainPage);
@@ -208,7 +223,7 @@ async function main() {
                         });
                     }
                     if (path === "/popup") {
-                        const action = body.action === "close" ? "close" : "open";
+                        const { action } = PopupRequestSchema.parse(body);
                         if (action === "close") {
                             await closePopup();
                             return Response.json({
@@ -260,10 +275,10 @@ async function main() {
                     }
                     if (path === "/snapshot") {
                         const page = activePage();
-                        const target =
-                            typeof body.selector === "string" && body.selector
-                                ? page.locator(body.selector).first()
-                                : page.locator("body");
+                        const { selector } = SnapshotRequestSchema.parse(body);
+                        const target = selector
+                            ? page.locator(selector).first()
+                            : page.locator("body");
                         return Response.json({
                             ok: true,
                             surface: popupState ? "popup" : "tab",
@@ -275,8 +290,9 @@ async function main() {
                     if (path === "/click") {
                         const before = issues.length;
                         const page = activePage();
+                        const query = LocatorQuerySchema.parse(body);
                         const ready = await withNewTab(
-                            () => locate(page, body).click({ timeout: 5000 }),
+                            () => locate(page, query).click({ timeout: 5000 }),
                             3000,
                         );
                         return Response.json({
@@ -290,7 +306,8 @@ async function main() {
                     if (path === "/hover") {
                         const before = issues.length;
                         const page = activePage();
-                        await locate(page, body).hover({ timeout: 5000 });
+                        const query = LocatorQuerySchema.parse(body);
+                        await locate(page, query).hover({ timeout: 5000 });
                         await page.waitForTimeout(350);
                         const ready = await waitForSettle(page, 2000);
                         return Response.json({
@@ -304,12 +321,10 @@ async function main() {
                     if (path === "/fill") {
                         const before = issues.length;
                         const page = activePage();
-                        await locate(page, body).fill(
-                            typeof body.value === "string" ? body.value : "",
-                            {
-                                timeout: 5000,
-                            },
-                        );
+                        const query = FillRequestSchema.parse(body);
+                        await locate(page, query).fill(query.value, {
+                            timeout: 5000,
+                        });
                         const ready = await waitForSettle(page, 2000);
                         return Response.json({
                             ok: true,
@@ -322,13 +337,7 @@ async function main() {
                     if (path === "/press") {
                         const before = issues.length;
                         const page = activePage();
-                        const repeat =
-                            typeof body.repeat === "number" &&
-                            Number.isInteger(body.repeat) &&
-                            body.repeat > 0
-                                ? body.repeat
-                                : 1;
-                        const key = String(body.key);
+                        const { key, repeat } = PressRequestSchema.parse(body);
                         const ready = await withNewTab(async () => {
                             for (let i = 0; i < repeat; i++) await page.keyboard.press(key);
                         }, 2000);
@@ -343,19 +352,13 @@ async function main() {
                     if (path === "/wait") {
                         const before = issues.length;
                         const page = activePage();
-                        const ms =
-                            typeof body.ms === "number" && Number.isFinite(body.ms) && body.ms > 0
-                                ? Math.min(body.ms, 15_000)
-                                : 0;
+                        const query = WaitRequestSchema.parse(body);
+                        const ms = query.ms ? Math.min(query.ms, 15_000) : 0;
                         if (ms > 0) await Bun.sleep(ms);
-                        if (hasLocatorArg(body)) {
-                            const waitTimeout =
-                                typeof body.timeoutMs === "number" && body.timeoutMs > 0
-                                    ? body.timeoutMs
-                                    : 10_000;
-                            await locate(page, body).waitFor({
-                                state: body.gone === true ? "hidden" : "visible",
-                                timeout: waitTimeout,
+                        if (hasLocatorArg(query)) {
+                            await locate(page, query).waitFor({
+                                state: query.gone ? "hidden" : "visible",
+                                timeout: query.timeoutMs,
                             });
                         }
                         const ready = await waitForSettle(page, 2000);
@@ -370,11 +373,12 @@ async function main() {
                     if (path === "/upload") {
                         const before = issues.length;
                         const page = activePage();
-                        const filePath = resolve(typeof body.file === "string" ? body.file : "");
+                        const query = UploadRequestSchema.parse(body);
+                        const filePath = resolve(query.file);
                         if (!existsSync(filePath)) throw new Error(`File not found: ${filePath}`);
                         const [chooser] = await Promise.all([
                             page.waitForEvent("filechooser", { timeout: 5000 }),
-                            locate(page, body).click({ timeout: 5000 }),
+                            locate(page, query).click({ timeout: 5000 }),
                         ]);
                         await chooser.setFiles(filePath);
                         await page.waitForTimeout(250);
@@ -391,18 +395,15 @@ async function main() {
                     if (path === "/download") {
                         const before = issues.length;
                         const page = activePage();
+                        const query = DownloadRequestSchema.parse(body);
                         const [dl] = await Promise.all([
                             page.waitForEvent("download", { timeout: 5000 }),
-                            locate(page, body).click({ timeout: 5000 }),
+                            locate(page, query).click({ timeout: 5000 }),
                         ]);
                         const suggestedFilename = dl.suggestedFilename();
-                        const dest =
-                            typeof body.path === "string" && body.path
-                                ? resolve(body.path)
-                                : join(
-                                      resolve(typeof body.outDir === "string" ? body.outDir : "."),
-                                      suggestedFilename,
-                                  );
+                        const dest = query.path
+                            ? resolve(query.path)
+                            : join(resolve(query.outDir), suggestedFilename);
                         mkdirSync(dirname(dest), { recursive: true });
                         await dl.saveAs(dest);
                         const bytes = statSync(dest).size;
@@ -420,7 +421,8 @@ async function main() {
                     }
                     if (path === "/screenshot") {
                         const page = activePage();
-                        const dest = resolve(String(body.path));
+                        const { path: targetPath } = ScreenshotRequestSchema.parse(body);
+                        const dest = resolve(targetPath);
                         mkdirSync(dirname(dest), { recursive: true });
                         await page.screenshot({ path: dest });
                         return Response.json({
@@ -431,18 +433,13 @@ async function main() {
                         });
                     }
                     if (path === "/seed") {
-                        if (body.lang === "en" || body.lang === "ar") {
+                        const { mode, lang: nextLang } = SeedRequestSchema.parse(body);
+                        if (nextLang) {
                             await serviceWorker.evaluate(
                                 async (l: string) => await chrome.storage.sync.set({ language: l }),
-                                body.lang,
+                                nextLang,
                             );
                         }
-                        const mode: SeedMode =
-                            body.mode === "empty"
-                                ? "empty"
-                                : body.mode === "heavy"
-                                  ? "heavy"
-                                  : "full";
                         const db = await applySeed(serviceWorker, mode);
                         const before = issues.length;
                         const page = activePage();
@@ -462,22 +459,17 @@ async function main() {
                     if (path === "/perf/popup") {
                         const before = issues.length;
                         await closePopup();
-                        const rawTarget =
-                            typeof body.target === "string" && body.target
-                                ? body.target
-                                : "fixture:youtube-vod";
-                        const runs =
-                            typeof body.runs === "number" &&
-                            Number.isInteger(body.runs) &&
-                            body.runs > 0
-                                ? Math.min(body.runs, 20)
-                                : 3;
+                        const {
+                            target: rawTarget,
+                            runs,
+                            cached,
+                        } = PerfPopupRequestSchema.parse(body);
                         const resolved = await resolveTarget(rawTarget, serverPort);
                         const report = await measurePopupPerf({
                             target: rawTarget,
                             url: resolved.url,
                             viewport: resolved.viewport,
-                            cached: body.cached === true,
+                            cached,
                             runs,
                             mainPage,
                             serviceWorker,
@@ -494,22 +486,12 @@ async function main() {
                     if (path === "/perf/dashboard") {
                         const before = issues.length;
                         await closePopup();
-                        const rawTarget =
-                            typeof body.target === "string" && body.target ? body.target : "daily";
-                        const runs =
-                            typeof body.runs === "number" &&
-                            Number.isInteger(body.runs) &&
-                            body.runs > 0
-                                ? Math.min(body.runs, 20)
-                                : 3;
-                        const seedMode: SeedMode | null =
-                            body.seed === "empty"
-                                ? "empty"
-                                : body.seed === "heavy"
-                                  ? "heavy"
-                                  : body.seed === "full"
-                                    ? "full"
-                                    : null;
+                        const {
+                            target: rawTarget,
+                            runs,
+                            seed: nextSeed,
+                        } = PerfDashboardRequestSchema.parse(body);
+                        const seedMode: SeedMode | null = nextSeed ?? null;
                         if (seedMode) await applySeed(serviceWorker, seedMode);
                         const resolved = await resolveTarget(rawTarget, serverPort);
                         const report = await measureDashboardPerf({

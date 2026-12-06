@@ -9,45 +9,23 @@ export type LiveQueryResult<T> =
     | { data: undefined; isPending: true }
     | { data: T; isPending: false };
 
-function msUntilNextMidnight(now = new Date()): number {
-    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    return Math.max(1000, nextMidnight.getTime() - now.getTime() + 1000);
-}
-
 /**
- * Returns today's local `DateKey` and updates when local midnight passes or
- * when a backgrounded tab becomes visible on a new calendar day.
+ * Returns today's local `DateKey` and updates when a backgrounded tab becomes
+ * visible on a new calendar day.
  */
 export function useCurrentDateKey(): DateKey {
     const [today, setToday] = useState<DateKey>(() => getDateKey());
 
     useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-
-        const syncToday = () => {
-            const next = getDateKey();
-            setToday((prev) => (prev === next ? prev : next));
-        };
-
-        const scheduleNextMidnight = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                syncToday();
-                scheduleNextMidnight();
-            }, msUntilNextMidnight());
-        };
-
         const onVisibilityChange = () => {
             if (document.visibilityState === "visible") {
-                syncToday();
-                scheduleNextMidnight();
+                const next = getDateKey();
+                setToday((prev) => (prev === next ? prev : next));
             }
         };
 
-        scheduleNextMidnight();
         document.addEventListener("visibilitychange", onVisibilityChange);
         return () => {
-            clearTimeout(timer);
             document.removeEventListener("visibilitychange", onVisibilityChange);
         };
     }, []);

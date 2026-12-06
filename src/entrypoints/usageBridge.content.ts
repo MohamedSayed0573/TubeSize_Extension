@@ -1,17 +1,11 @@
-import { SITE_USAGE_EVENT } from "@lib/pageUsageObserver";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { sendBackgroundMessage } from "@/messaging";
 
-const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
+import { SITE_USAGE_EVENT } from "./genericObserver.content/observer";
 
 export function parseUsageBytes(detail: unknown): number | undefined {
-    if (
-        typeof detail !== "number" ||
-        !Number.isFinite(detail) ||
-        detail <= 0 ||
-        detail > MAX_USAGE_REPORT_BYTES
-    ) {
+    if (typeof detail !== "number" || !Number.isFinite(detail) || detail <= 0) {
         return undefined;
     }
     return detail;

@@ -1,3 +1,5 @@
+import { formatSiBytes } from "../cli/shared";
+
 export const RELATIVE_TOLERANCE = 0.03; // Tight enough to catch SI-vs-IEC (7.4%+) or missing audio, allows 2-decimal SI rounding.
 const ABSOLUTE_FLOOR_BYTES = 50_000;
 
@@ -15,13 +17,6 @@ export function toSiBytes(value: number, unit: string): number {
     return value * (SI_MULTIPLIERS[unit] ?? 1);
 }
 
-export function formatSiBytes(bytes: number): string {
-    if (bytes < 1_000) return `${Math.round(bytes)} B`;
-    if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(2)} KB`;
-    if (bytes < 1_000_000_000) return `${(bytes / 1_000_000).toFixed(2)} MB`;
-    return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
-}
-
 export function assertWithinTolerance(opts: {
     label: string;
     actualBytes: number;
@@ -37,35 +32,4 @@ export function assertWithinTolerance(opts: {
         );
     }
     return relError;
-}
-
-export async function probeDirectHttpSize(url: string): Promise<number | undefined> {
-    try {
-        const head = await fetch(url, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        });
-        if (head.ok) {
-            const len = Number(head.headers.get("content-length"));
-            if (Number.isFinite(len) && len > 0) return len;
-        }
-    } catch {
-        // Fall through to Range probe.
-    }
-    try {
-        const range = await fetch(url, {
-            headers: { Range: "bytes=0-0" },
-            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        });
-        await range.body?.cancel();
-        if (range.status === 206) {
-            const total = Number(range.headers.get("content-range")?.split("/", 2)[1]);
-            if (Number.isFinite(total) && total > 0) return total;
-        }
-        const len = Number(range.headers.get("content-length"));
-        if (Number.isFinite(len) && len > 0) return len;
-    } catch {
-        // Independent probe failed.
-    }
-    return undefined;
 }

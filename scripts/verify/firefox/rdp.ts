@@ -1,4 +1,5 @@
 import { connect, type Socket } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { RuntimeIssue } from "../browser";
 
@@ -95,7 +96,7 @@ export class FirefoxRdpClient {
             } catch (err) {
                 const code = (err as { code?: string } | null)?.code;
                 if (code === "ECONNREFUSED" || code === "ECONNRESET") {
-                    await Bun.sleep(150);
+                    await delay(150);
                     continue;
                 }
                 throw err;

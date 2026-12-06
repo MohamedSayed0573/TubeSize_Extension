@@ -1,5 +1,3 @@
-import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
-
 import type { PlatformId } from "./types";
 
 export type VideoCodec = "av01" | "vp9" | "avc";

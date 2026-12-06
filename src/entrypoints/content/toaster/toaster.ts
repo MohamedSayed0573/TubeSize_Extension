@@ -57,37 +57,28 @@ type Toaster = {
 };
 
 export function createToaster(signal?: AbortSignal): Toaster {
-    let pendingController: AbortController | undefined;
-    let pendingDisable: Promise<void> | undefined;
+    let showId = 0;
+    let disabled = false;
 
     const dismiss = () => {
-        pendingController?.abort();
-        pendingController = undefined;
+        showId += 1;
         unmountToast();
     };
 
     const disable = () => {
-        if (pendingDisable) return;
-        pendingDisable = (async () => {
-            try {
-                await saveSettings({ toasterEnabled: false });
-                dismiss();
-            } catch (err) {
-                console.error("Failed to disable usage alerts:", err);
-            } finally {
-                pendingDisable = undefined;
-            }
-        })();
+        disabled = true;
+        dismiss();
+        void saveSettings({ toasterEnabled: false }).catch((err: unknown) => {
+            console.error("Failed to disable usage alerts:", err);
+        });
     };
 
     signal?.addEventListener("abort", dismiss, { once: true });
 
     const show = async ({ formats, currentQuality, thresholdMbph }: ShowToastOptions) => {
-        if (signal?.aborted) return;
+        if (disabled || signal?.aborted) return;
 
-        pendingController?.abort();
-        const requestController = new AbortController();
-        pendingController = requestController;
+        const currentShowId = ++showId;
 
         try {
             const format = formats.find((candidate) => candidate.resolution === currentQuality);
@@ -96,12 +87,8 @@ export function createToaster(signal?: AbortSignal): Toaster {
                 return;
             }
 
-            if (pendingDisable) {
-                await pendingDisable;
-                if (signal?.aborted || requestController.signal.aborted) return;
-            }
             const { toasterEnabled } = await getSettings();
-            if (signal?.aborted || requestController.signal.aborted) return;
+            if (disabled || signal?.aborted || currentShowId !== showId) return;
             if (!toasterEnabled) {
                 unmountToast();
                 return;
@@ -109,12 +96,8 @@ export function createToaster(signal?: AbortSignal): Toaster {
 
             mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
         } catch (err) {
-            if (signal?.aborted || requestController.signal.aborted) return;
+            if (signal?.aborted || currentShowId !== showId) return;
             console.error("Failed to show usage alert toast:", err);
-        } finally {
-            if (pendingController === requestController) {
-                pendingController = undefined;
-            }
         }
     };
 
