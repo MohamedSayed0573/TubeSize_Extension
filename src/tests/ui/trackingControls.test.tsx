@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { getTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled, setTrackingEnabled } from "@lib/trackingPolicy";
 import { TrackingStatusBar } from "@pages/popup/trackingStatusBar";
 import TrackingSettings from "@pages/settings/trackingSettings";
 
@@ -45,6 +45,18 @@ describe("tracking UI controls", () => {
         await user.click(screen.getByText(t("settings_tracking_enable")));
         await waitFor(async () => {
             expect(await getTrackingEnabled()).toBe(false);
+            expect(trackingSwitch).toHaveAttribute("aria-checked", "false");
+        });
+    });
+
+    test("TrackingSettings updates when trackingEnabled changes externally", async () => {
+        renderApp(<TrackingSettings />, { providers: "query", retry: false });
+
+        const trackingSwitch = await screen.findByRole("switch");
+        expect(trackingSwitch).toHaveAttribute("aria-checked", "true");
+
+        await setTrackingEnabled(false);
+        await waitFor(() => {
             expect(trackingSwitch).toHaveAttribute("aria-checked", "false");
         });
     });

@@ -1,5 +1,6 @@
-import { getTrackingEnabled, setTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled, setTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { refreshUsageBadge } from "@/badge";
 
@@ -9,6 +10,12 @@ export default function useTrackingPolicy() {
         queryKey: ["trackingEnabled"],
         queryFn: getTrackingEnabled,
     });
+
+    useEffect(() => {
+        return watchTrackingEnabled((enabled) => {
+            queryClient.setQueryData(["trackingEnabled"], enabled);
+        });
+    }, [queryClient]);
 
     const updateMutation = useMutation({
         mutationFn: setTrackingEnabled,

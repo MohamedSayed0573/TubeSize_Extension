@@ -14,6 +14,10 @@ export async function refreshUsageBadge() {
     }
 
     const siteUsage = await getSiteUsage();
+    if (!(await getTrackingEnabled())) {
+        return;
+    }
+
     let totalBytes = 0;
     if (siteUsage) {
         for (const bytes of Object.values(siteUsage.usage)) {
