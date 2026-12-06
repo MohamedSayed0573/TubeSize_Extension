@@ -26,7 +26,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: async () => {
                 fetchCount++;
@@ -55,7 +54,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async (_platform, id) => (id === "dQw4w9WgXcQ" ? SAMPLE_VOD : null),
             requestMediaEstimate: async () => {
                 fetchCount++;
@@ -85,7 +83,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         const controller = mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: (url, opts) => {
                 calls.push({ url, isFromPopup: opts?.isFromPopup });
@@ -141,7 +138,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     test("ytd-video-preview handoff keeps timer and strip alive until real exit, while moving to channel name dismisses", async () => {
         mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
         });
 
@@ -200,7 +196,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {
         const controller = mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
         });
 
@@ -237,7 +232,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: async () => {
                 fetchCount++;
@@ -290,7 +284,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         const controller = mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => SAMPLE_VOD,
             renderStrip: (_view, anchorRect) => {
                 anchoredRects.push(anchorRect);

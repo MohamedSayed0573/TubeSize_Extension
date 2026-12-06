@@ -26,14 +26,6 @@ const hoverPreviewEnabledItem = storage.defineItem<boolean>("sync:hoverPreviewEn
     fallback: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
 });
 
-const SETTINGS_ITEMS = [
-    toasterEnabledItem,
-    toasterThresholdItem,
-    cacheTTLItem,
-    advancedViewItem,
-    hoverPreviewEnabledItem,
-] as const;
-
 export async function getSettings(): Promise<SettingsMap> {
     const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
         await Promise.all([
@@ -81,32 +73,4 @@ export async function getPopupIncludeAudio(): Promise<boolean> {
 
 export async function setPopupIncludeAudio(includeAudio: boolean): Promise<void> {
     await popupIncludeAudioItem.setValue(includeAudio);
-}
-
-export function watchSettings(onChange: (settings: SettingsMap) => void): () => void {
-    let active = true;
-    let version = 0;
-
-    const notify = () => {
-        if (!active) return;
-        const currentVersion = ++version;
-        void (async () => {
-            try {
-                const settings = await getSettings();
-                if (!active || currentVersion !== version) return;
-                onChange(settings);
-            } catch (err) {
-                console.error("Failed to read updated settings", err);
-            }
-        })();
-    };
-
-    const unwatchers = SETTINGS_ITEMS.map((item) => item.watch(notify));
-
-    return () => {
-        active = false;
-        for (const unwatch of unwatchers) {
-            unwatch();
-        }
-    };
 }

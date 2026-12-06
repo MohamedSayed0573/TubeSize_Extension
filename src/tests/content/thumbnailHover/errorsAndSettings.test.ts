@@ -1,6 +1,5 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import type { SettingsMap } from "@app-types/types";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { waitFor } from "@testing-library/dom";
 
@@ -29,7 +28,6 @@ describe("createThumbnailHoverController errors and settings", () => {
 
         const controller = mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: async (url) => {
                 const id = new URL(url).searchParams.get("v") ?? "";
@@ -96,7 +94,6 @@ describe("createThumbnailHoverController errors and settings", () => {
 
         mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async () => null,
             requestMediaEstimate: async () => {
                 fetchCount++;
@@ -131,7 +128,6 @@ describe("createThumbnailHoverController errors and settings", () => {
 
         const controller = mountController({
             getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: () => () => {},
             getMediaCache: async (_platform, id) => (id === "cached12345" ? SAMPLE_VOD : null),
             requestMediaEstimate: async (url) => {
                 fetchedUrls.push(url);
@@ -181,16 +177,21 @@ describe("createThumbnailHoverController errors and settings", () => {
         expect(fetchedUrls).toHaveLength(2);
     });
 
-    test("watchSettings disabling hoverPreviewEnabled immediately hides strip and blocks future hovers", async () => {
-        let onSettingsChange: ((settings: SettingsMap) => void) | undefined;
+    test("reads hoverPreviewEnabled dynamically on each hover and skips fetches while disabled", async () => {
+        let hoverPreviewEnabled = true;
+        let cacheReadCount = 0;
+        let fetchCount = 0;
 
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            watchSettings: (cb) => {
-                onSettingsChange = cb;
-                return () => {};
+        const controller = mountController({
+            getSettings: async () => ({ ...DEFAULT_SETTINGS, hoverPreviewEnabled }),
+            getMediaCache: async () => {
+                cacheReadCount++;
+                return null;
             },
-            getMediaCache: async () => SAMPLE_VOD,
+            requestMediaEstimate: async () => {
+                fetchCount++;
+                return SAMPLE_VOD;
+            },
         });
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
@@ -199,22 +200,69 @@ describe("createThumbnailHoverController errors and settings", () => {
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
+        expect(cacheReadCount).toBe(1);
+        expect(fetchCount).toBe(1);
 
-        // Toggling off immediately hides the strip
-        onSettingsChange?.({ ...DEFAULT_SETTINGS, hoverPreviewEnabled: false });
-        expect(getStripShadow()).toBeNull();
-
-        // Future hovers are ignored while disabled
+        // Disabling hoverPreviewEnabled blocks subsequent hovers without reading cache or fetching
+        controller.dismiss();
+        hoverPreviewEnabled = false;
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+        await Promise.resolve();
         expect(getStripShadow()).toBeNull();
+        expect(cacheReadCount).toBe(1);
+        expect(fetchCount).toBe(1);
 
-        // Toggling back on restores hover preview
-        onSettingsChange?.({ ...DEFAULT_SETTINGS, hoverPreviewEnabled: true });
+        // Re-enabling restores hover preview on the next hover
+        hoverPreviewEnabled = true;
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
+        expect(cacheReadCount).toBe(2);
+        expect(fetchCount).toBe(2);
+    });
+
+    test("bails safely without rendering or fetching when getSettings rejects", async () => {
+        let shouldReject = true;
+        let fetchCount = 0;
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+        try {
+            mountController({
+                getSettings: async () => {
+                    if (shouldReject) {
+                        throw new Error("storage unavailable");
+                    }
+                    return DEFAULT_SETTINGS;
+                },
+                getMediaCache: async () => null,
+                requestMediaEstimate: async () => {
+                    fetchCount++;
+                    return SAMPLE_VOD;
+                },
+            });
+
+            const { img } = createVideoCard("dQw4w9WgXcQ");
+            dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+            await waitFor(() => {
+                expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+            });
+            expect(getStripShadow()).toBeNull();
+            expect(fetchCount).toBe(0);
+
+            // Recovers cleanly once getSettings resolves again
+            shouldReject = false;
+            dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+            await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+            await waitFor(() => {
+                expect(getStripShadow()).not.toBeNull();
+            });
+            expect(fetchCount).toBe(1);
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
     });
 });

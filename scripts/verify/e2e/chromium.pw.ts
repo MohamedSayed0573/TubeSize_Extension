@@ -355,10 +355,14 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
             expect(clampedOk, "Narrow sidebar hover strip overflowed viewport bounds.").toBe(true);
 
-            // Live watchSettings: turning hoverPreviewEnabled off dismisses open strip without reload.
+            // Turning hoverPreviewEnabled off blocks subsequent hovers without reload.
+            await mainPage.mouse.move(10, 10);
+            await expect(hoverHost).toHaveCount(0);
             await serviceWorker.evaluate(async () => {
                 await chrome.storage.sync.set({ hoverPreviewEnabled: false });
             });
+            await sidebarThumb.hover();
+            await delay(950);
             await expect(hoverHost).toHaveCount(0);
         } finally {
             await serviceWorker.evaluate(async () => {
