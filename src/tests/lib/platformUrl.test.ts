@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { VideoKey } from "@app-types/types";
 import {
     buildPlatformVideoUrl,
+    extractYoutubePlaylistId,
     getPlatformDisplayName,
     isKickVideoUuid,
     isPlatformId,
@@ -74,6 +75,49 @@ describe("parsePlatformUrl", () => {
                 platform: "youtube",
             });
         }
+    });
+
+    test("parses standalone YouTube /playlist pages while ignoring radio mixes and /watch?list= URLs", () => {
+        expect(
+            parsePlatformUrl("https://www.youtube.com/playlist?list=PL1234567890abcdef"),
+        ).toEqual({
+            kind: "playlist",
+            platform: "youtube",
+            playlistId: "PL1234567890abcdef",
+        });
+
+        expect(
+            parsePlatformUrl(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PL1234567890abcdef&index=4",
+            ),
+        ).toEqual({
+            kind: "media",
+            platform: "youtube",
+            mediaId: "yaodD79Q4iE",
+            isShorts: false,
+        });
+
+        expect(parsePlatformUrl("https://www.youtube.com/playlist?list=RDMM123456")).toEqual({
+            kind: "page",
+            platform: "youtube",
+        });
+
+        expect(extractYoutubePlaylistId("https://www.youtube.com/playlist?list=PLcourse01")).toBe(
+            "PLcourse01",
+        );
+
+        expect(
+            extractYoutubePlaylistId(
+                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PLcourse01&index=3",
+            ),
+        ).toBeUndefined();
+
+        expect(
+            extractYoutubePlaylistId("https://www.youtube.com/playlist?list=RDyaodD79Q4iE"),
+        ).toBeUndefined();
+        expect(
+            extractYoutubePlaylistId("https://www.youtube.com/watch?v=yaodD79Q4iE"),
+        ).toBeUndefined();
     });
 
     test("parses Twitch live, VOD, and non-media pages across twitch.tv and twitch.com", () => {

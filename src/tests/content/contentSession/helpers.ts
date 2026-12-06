@@ -5,6 +5,7 @@ import { saveSettings } from "@lib/settings";
 
 import { type ContentSession, createContentSession } from "@/entrypoints/content/contentSession";
 import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
+import { unmountPlaylistSummary } from "@/entrypoints/content/playlistSummary";
 import { setLanguage } from "@/i18n/language";
 
 export function createVideo(height: number): HTMLVideoElement {
@@ -130,6 +131,7 @@ export function setupContentSessionHarness() {
         session?.dispose();
         session = undefined;
         unmountHoverStrip();
+        unmountPlaylistSummary();
     });
 
     return {

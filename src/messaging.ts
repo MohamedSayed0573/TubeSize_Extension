@@ -1,5 +1,11 @@
-import type { MediaEstimate } from "@app-types/platforms.types";
-import type { AddUsageMessage, EstimateMediaMessage, PageVideo } from "@app-types/types";
+import type { MediaEstimate, PlaylistEstimateSnapshot } from "@app-types/platforms.types";
+import type {
+    AddUsageMessage,
+    EstimateMediaMessage,
+    EstimatePlaylistMessage,
+    PageVideo,
+    YoutubeContinuationRequest,
+} from "@app-types/types";
 import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 import {
     defineExtensionMessaging,
@@ -18,12 +24,14 @@ export type BackgroundResponse<T> =
 
 interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
+    estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimateSnapshot>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
 }
 
 interface TabProtocolMap {
     getCurrentResolution(data: undefined): number | undefined;
+    fetchYoutubeContinuation(data: YoutubeContinuationRequest): BackgroundResponse<unknown>;
 }
 
 type ProtocolMap = BackgroundProtocolMap & TabProtocolMap;

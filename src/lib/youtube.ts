@@ -385,7 +385,7 @@ function classifyYoutubePlayability(
     return new MediaEstimateError("unavailable", detail || `Video unavailable (${status})`);
 }
 
-function extractJsonObject(source: string, openBraceIndex: number): string | undefined {
+export function extractJsonObject(source: string, openBraceIndex: number): string | undefined {
     let depth = 0;
     let inString = false;
     let escaped = false;
