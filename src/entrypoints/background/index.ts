@@ -3,17 +3,17 @@ import { defineBackground } from "wxt/utils/define-background";
 import { setupBadgeRollover } from "./badgeRollover";
 import { setupInstallCleanup } from "./installCleanup";
 import { attachMessageHandler } from "./messageHandler";
-import { createPageVideoDetector } from "./pageVideos";
+import { createManifestObserver } from "./pageVideos/manifestObserver";
 import { createUsageTracker } from "./usage";
 
 export default defineBackground(() => {
     const usageTracker = createUsageTracker();
-    const pageVideoDetector = createPageVideoDetector();
+    const manifestObserver = createManifestObserver();
 
-    attachMessageHandler(usageTracker, pageVideoDetector);
+    attachMessageHandler(usageTracker, manifestObserver);
 
     usageTracker.start();
-    pageVideoDetector.start();
+    manifestObserver.start();
 
     setupInstallCleanup();
 

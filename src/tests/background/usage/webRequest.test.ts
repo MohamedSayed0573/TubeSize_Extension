@@ -1,7 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
-import { setTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled, setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -9,7 +9,7 @@ import { addVideoMetadata, getAllSiteUsage, getAllWatchHistory } from "@/db";
 import { createUsageTracker, isExtensionUrl } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
-import { flushMacrotask, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -164,7 +164,6 @@ describe("webRequest filtering and attribution", () => {
             fakeWebRequest.onCompleted.trigger(details);
         }
 
-        await flushMacrotask();
         expect(tracker.hasPendingUsage).toBe(false);
 
         fakeWebRequest.onCompleted.trigger(
@@ -190,15 +189,12 @@ describe("webRequest filtering and attribution", () => {
             }),
         );
 
-        await waitFor(() => {
-            expect(tracker.hasPendingUsage).toBe(true);
-        });
-        await flushMacrotask();
-        await tracker.flush();
-
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://example.com")]: 2_500,
-            [origin("https://inline.example.com")]: 3_500,
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+                [origin("https://example.com")]: 2_500,
+                [origin("https://inline.example.com")]: 3_500,
+            });
         });
         expect(await getAllWatchHistory()).toEqual([]);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -214,6 +210,15 @@ describe("webRequest filtering and attribution", () => {
         const emptyTab = await fakeBrowser.tabs.create({ url: "" });
         const validTab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
 
+        const originalTabsGet = chrome.tabs.get.bind(chrome.tabs);
+        const tabsGetSpy = spyOn(chrome.tabs, "get").mockImplementation((tabId: number) => {
+            if (tabId === 888_888) {
+                return Promise.reject(new Error("No tab with id: 888888."));
+            }
+            return originalTabsGet(tabId);
+        });
+        cleanups.push(() => tabsGetSpy.mockRestore());
+
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
                 tabId: 999_999,
@@ -223,10 +228,6 @@ describe("webRequest filtering and attribution", () => {
             }),
         );
 
-        const rejectedGetSpy = spyOn(chrome.tabs, "get").mockImplementationOnce(async () => {
-            throw new Error("No tab with id: 888888.");
-        });
-        cleanups.push(() => rejectedGetSpy.mockRestore());
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
                 tabId: 888_888,
@@ -262,7 +263,9 @@ describe("webRequest filtering and attribution", () => {
             );
         }
 
-        await flushMacrotask();
+        await waitFor(() => {
+            expect(tabsGetSpy).toHaveBeenCalledTimes(3);
+        });
         await tracker.flush();
 
         expect(tracker.hasPendingUsage).toBe(false);
@@ -311,17 +314,15 @@ describe("webRequest filtering and attribution", () => {
             }),
         );
 
-        await waitFor(() => {
-            expect(tracker.hasPendingUsage).toBe(true);
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+                [origin("https://www.youtube.com")]: 12_000,
+                [origin("https://destination.example")]: 8_000,
+            });
         });
-        await flushMacrotask();
-        await tracker.flush();
 
         expect(tabsGetSpy).not.toHaveBeenCalled();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://www.youtube.com")]: 12_000,
-            [origin("https://destination.example")]: 8_000,
-        });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("youtube", "dQw4w9WgXcQ")]: 12_000,
         });
@@ -356,16 +357,13 @@ describe("webRequest filtering and attribution", () => {
             );
         }
 
-        await waitFor(() => {
-            expect(tracker.hasPendingUsage).toBe(true);
-        });
-        await flushMacrotask();
-        await tracker.flush();
-
-        expect((await getAllWatchHistory())[0]?.videos).toEqual({
-            [toVideoKey("youtube", "dQw4w9WgXcQ")]: 1_000,
-            [toVideoKey("twitch", "shroud")]: 1_000,
-            [toVideoKey("kick", "vod-123")]: 1_000,
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllWatchHistory())[0]?.videos).toEqual({
+                [toVideoKey("youtube", "dQw4w9WgXcQ")]: 1_000,
+                [toVideoKey("twitch", "shroud")]: 1_000,
+                [toVideoKey("kick", "vod-123")]: 1_000,
+            });
         });
         expect(recordMetadata).toHaveBeenCalledTimes(3);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -388,7 +386,8 @@ describe("webRequest filtering and attribution", () => {
                 responseHeaders: [{ name: "Content-Length", value: "12000" }],
             }),
         );
-        await flushMacrotask();
+        await getTrackingEnabled();
+        await tracker.flush();
 
         expect(tabsGetSpy).not.toHaveBeenCalled();
         expect(tracker.hasPendingUsage).toBe(false);

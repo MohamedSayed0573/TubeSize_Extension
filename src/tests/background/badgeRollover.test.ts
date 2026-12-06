@@ -27,11 +27,6 @@ afterEach(async () => {
     await clearDatabaseData();
 });
 
-async function flushMicrotasks() {
-    await Promise.resolve();
-    await Promise.resolve();
-}
-
 describe("scheduleMidnightBadgeRollover", () => {
     test("creates the midnight alarm targeting the next local calendar day", async () => {
         const now = new Date(2026, 5, 10, 16, 45, 0);
@@ -101,7 +96,6 @@ describe("setupBadgeRollover", () => {
             scheduledTime: Date.now(),
             persistAcrossSessions: true,
         });
-        await flushMicrotasks();
         expect(await fakeBrowser.action.getBadgeText({})).toBe("500K");
 
         const rolloverInstant = new Date(firstAlarm!.scheduledTime);
@@ -160,7 +154,6 @@ describe("setupBadgeRollover", () => {
             scheduledTime: currentNow.getTime(),
             persistAcrossSessions: true,
         });
-        await flushMicrotasks();
 
         expect(refreshBadge).toHaveBeenCalledTimes(1);
     });

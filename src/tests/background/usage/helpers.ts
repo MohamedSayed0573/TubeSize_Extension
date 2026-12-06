@@ -204,18 +204,6 @@ export function setupUsageHarness(options: { fakeTimers?: boolean } = {}) {
     return { cleanups };
 }
 
-export function flushMacrotask(): Promise<void> {
-    return new Promise((resolve) => {
-        setTimeout(resolve, 0);
-    });
-}
-
-export async function flushMicrotasks(ticks = 12): Promise<void> {
-    for (let i = 0; i < ticks; i += 1) {
-        await Promise.resolve();
-    }
-}
-
 export function startDownloadTracker(
     cleanups: Array<() => void>,
     options: {

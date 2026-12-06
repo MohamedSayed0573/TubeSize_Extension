@@ -5,7 +5,8 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
-import { createPageVideoDetector, type PageVideoDetector } from "./pageVideos";
+import { createManifestObserver, type ManifestObserver } from "./pageVideos/manifestObserver";
+import { scanTabVideos } from "./pageVideos/scanTabVideos";
 import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
@@ -59,7 +60,7 @@ async function recordUsageFromTab(
 
 export function attachMessageHandler(
     usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
-    pageVideos: Pick<PageVideoDetector, "scanTab"> = createPageVideoDetector(),
+    manifestObserver: ManifestObserver = createManifestObserver(),
 ): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
@@ -71,7 +72,7 @@ export function attachMessageHandler(
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => pageVideos.scanTab(data.tabId)),
+            toBackgroundResponse(() => scanTabVideos(data.tabId, manifestObserver)),
         ),
     ];
 

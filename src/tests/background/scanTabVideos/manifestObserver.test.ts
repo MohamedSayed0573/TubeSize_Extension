@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { createPageVideoDetector } from "@/entrypoints/background/pageVideos";
 import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
+import { scanTabVideos } from "@/entrypoints/background/pageVideos/scanTabVideos";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
-import { createMemoryStorage, makeRequest } from "./helpers";
+import { makeRequest } from "./helpers";
 
 const cleanups: Array<() => void> = [];
 
@@ -63,7 +63,7 @@ afterEach(() => {
 
 describe("createManifestObserver", () => {
     test("observes HLS and DASH manifests while ignoring direct video, errors, extension URLs, and tabless requests", async () => {
-        const registry = createManifestObserver({ storage: null });
+        const registry = createManifestObserver();
 
         registry.observeRequest(makeRequest({ url: "https://cdn.example.com/live/master.m3u8" }));
         registry.observeRequest(
@@ -104,7 +104,6 @@ describe("createManifestObserver", () => {
     test("deduplicates URLs, enforces per-tab bounds, and clears on clearTab", async () => {
         const registry = createManifestObserver({
             maxEntriesPerTab: 2,
-            storage: null,
         });
 
         registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/a.m3u8" }));
@@ -122,9 +121,7 @@ describe("createManifestObserver", () => {
     });
 
     test("persists observations across worker restarts and honors pre-hydration clearTab", async () => {
-        const storage = createMemoryStorage();
-
-        const firstWorker = createManifestObserver({ storage });
+        const firstWorker = createManifestObserver();
         firstWorker.observeRequest(
             makeRequest({ tabId: 7, url: "https://cdn.example.com/a/master.m3u8" }),
         );
@@ -133,19 +130,19 @@ describe("createManifestObserver", () => {
         );
         await firstWorker.getManifests(7);
 
-        const secondWorker = createManifestObserver({ storage });
+        const secondWorker = createManifestObserver();
         expect(await secondWorker.getManifests(7)).toMatchObject([
             { kind: "hls", url: "https://cdn.example.com/a/master.m3u8", frameId: 0 },
         ]);
 
-        const thirdWorker = createManifestObserver({ storage });
+        const thirdWorker = createManifestObserver();
         thirdWorker.clearTab(7);
         expect(await thirdWorker.getManifests(7)).toEqual([]);
         expect(await thirdWorker.getManifests(8)).toHaveLength(1);
     });
 
     test("start() registers filtered webRequest + tabs listeners, handles frame/tab clears, and detaches on teardown", async () => {
-        const registry = createManifestObserver({ storage: null });
+        const registry = createManifestObserver();
         const stop = registry.start();
         cleanups.push(stop);
 
@@ -265,7 +262,7 @@ describe("createManifestObserver", () => {
     });
 
     test("start() clears manifests on SPA URL changes while preserving them across initial commit and hash jumps", async () => {
-        const registry = createManifestObserver({ storage: null });
+        const registry = createManifestObserver();
         cleanups.push(registry.start());
 
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
@@ -313,12 +310,10 @@ describe("createManifestObserver", () => {
     });
 
     test("start() clears hydrated manifests on the first SPA URL change after a worker restart", async () => {
-        const storage = createMemoryStorage();
-
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
         const tabId = tab.id!;
 
-        const registry1 = createManifestObserver({ storage });
+        const registry1 = createManifestObserver();
         const stop1 = registry1.start();
         fakeWebRequest.onBeforeRequest.trigger(
             makeBeforeRequestDetails({
@@ -338,7 +333,7 @@ describe("createManifestObserver", () => {
         expect(await registry1.getManifests(tabId)).toHaveLength(1);
         stop1();
 
-        const registry2 = createManifestObserver({ storage });
+        const registry2 = createManifestObserver();
         cleanups.push(registry2.start());
 
         await fakeBrowser.tabs.onUpdated.trigger(
@@ -349,9 +344,9 @@ describe("createManifestObserver", () => {
         expect(await registry2.getManifests(tabId)).toEqual([]);
     });
 
-    test("createPageVideoDetector starts manifest observation and scans tabs via pageVideos boundary", async () => {
-        const detector = createPageVideoDetector({ storage: null });
-        const stop = detector.start();
+    test("createManifestObserver and scanTabVideos observe requests and scan tabs together", async () => {
+        const observer = createManifestObserver();
+        const stop = observer.start();
         cleanups.push(stop);
 
         const tab = await fakeBrowser.tabs.create({ url: "https://example.com/watch" });
@@ -396,7 +391,7 @@ describe("createManifestObserver", () => {
             });
         });
 
-        expect(await detector.scanTab(tabId)).toMatchObject([
+        expect(await scanTabVideos(tabId, observer)).toMatchObject([
             {
                 title: "Detected Stream",
                 isPlaying: true,
