@@ -3,7 +3,6 @@ import type { PlatformId } from "@app-types/types";
 import type { EstimateMediaOptions } from "@lib/mediaEstimate";
 
 import { createThumbnailHoverController } from "./hoverPreview/thumbnailHover";
-import { createYoutubePlaylistSummaryController } from "./playlistSummary";
 import { clearQualityMenu, injectQualityMenu } from "./qualityMenuInjector";
 
 export type PlatformSessionController = {
@@ -16,11 +15,7 @@ export type ContentPlatformHooks = {
      * Mount a tab-scoped platform controller that lives across SPA navigations,
      * including non-media pages (e.g. YouTube home/search feeds).
      */
-    mount?: (context: {
-        isTopFrame: boolean;
-        url: string;
-        isInitialLoad: boolean;
-    }) => PlatformSessionController | undefined;
+    mount?: (context: { isTopFrame: boolean }) => PlatformSessionController | undefined;
     getLoadOptions?: (context: { isInitialLoad: boolean }) => Pick<EstimateMediaOptions, "html">;
     onFormatsLoaded?: (formats: readonly DisplayFormat[], signal: AbortSignal) => void;
     onDispose?: () => void;
@@ -42,20 +37,12 @@ function scrapeYoutubeInitialHtml(isInitialLoad: boolean): string | undefined {
 
 export const CONTENT_PLATFORM_HOOKS: Partial<Record<PlatformId, ContentPlatformHooks>> = {
     youtube: {
-        mount: ({ isTopFrame, url, isInitialLoad }) => {
+        mount: ({ isTopFrame }) => {
             if (!isTopFrame) return undefined;
             const thumbnailHover = createThumbnailHoverController();
-            const playlistSummary = createYoutubePlaylistSummaryController();
-            playlistSummary.onNavigate(url, isInitialLoad);
             return {
-                onNavigate: (nextUrl) => {
-                    thumbnailHover.dismiss();
-                    playlistSummary.onNavigate(nextUrl, false);
-                },
-                dispose: () => {
-                    thumbnailHover.dispose();
-                    playlistSummary.dispose();
-                },
+                onNavigate: () => thumbnailHover.dismiss(),
+                dispose: () => thumbnailHover.dispose(),
             };
         },
         getLoadOptions: ({ isInitialLoad }) => ({

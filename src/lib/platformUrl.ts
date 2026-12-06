@@ -8,12 +8,6 @@ export type ParsedYoutubeMedia = {
     isShorts: boolean;
 };
 
-type ParsedYoutubePlaylist = {
-    kind: "playlist";
-    platform: "youtube";
-    playlistId: string;
-};
-
 export type ParsedTwitchMedia =
     | { kind: "media"; platform: "twitch"; contentType: "vod"; mediaId: string }
     | {
@@ -42,10 +36,7 @@ export type ParsedKickMedia =
 
 export type ParsedPlatformMedia = ParsedYoutubeMedia | ParsedTwitchMedia | ParsedKickMedia;
 
-export type ParsedPlatformUrl =
-    | { kind: "page"; platform: PlatformId }
-    | ParsedPlatformMedia
-    | ParsedYoutubePlaylist;
+export type ParsedPlatformUrl = { kind: "page"; platform: PlatformId } | ParsedPlatformMedia;
 
 type PlatformDescriptor<P extends PlatformId = PlatformId> = {
     readonly id: P;
@@ -88,18 +79,8 @@ const KICK_NON_STREAM_PATHS = new Set([
 ]);
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
-const YOUTUBE_PLAYLIST_ID_REGEX = /^[a-zA-Z0-9_-]{2,}$/;
-const YOUTUBE_RADIO_MIX_PREFIX_REGEX = /^RD/i;
 const TWITCH_VOD_ID_REGEX = /^[0-9]+$/;
 const KICK_VIDEO_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isEstimableYoutubePlaylistId(value: string | null | undefined): value is string {
-    return (
-        typeof value === "string" &&
-        YOUTUBE_PLAYLIST_ID_REGEX.test(value) &&
-        !YOUTUBE_RADIO_MIX_PREFIX_REGEX.test(value)
-    );
-}
 
 export function isPlatformId(value: unknown): value is PlatformId {
     return typeof value === "string" && PLATFORM_IDS.has(value);
@@ -111,15 +92,6 @@ export function isKickVideoUuid(value: string): boolean {
 
 function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPlatformUrl {
     const [first, second] = segments;
-
-    if (segments.length === 1 && first === "playlist") {
-        const list = parsedUrl.searchParams.get("list");
-        if (isEstimableYoutubePlaylistId(list)) {
-            return { kind: "playlist", platform: "youtube", playlistId: list };
-        }
-        return { kind: "page", platform: "youtube" };
-    }
-
     let mediaId: string | null | undefined;
     let isShorts = false;
 
@@ -133,12 +105,7 @@ function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPla
     }
 
     if (mediaId && YOUTUBE_VIDEO_ID_REGEX.test(mediaId)) {
-        return {
-            kind: "media",
-            platform: "youtube",
-            mediaId,
-            isShorts,
-        };
+        return { kind: "media", platform: "youtube", mediaId, isShorts };
     }
 
     return { kind: "page", platform: "youtube" };
@@ -148,12 +115,7 @@ function parseTwitchUrl(segments: readonly string[]): ParsedPlatformUrl {
     const [first, second] = segments;
 
     if (segments.length === 2 && first === "videos" && second && TWITCH_VOD_ID_REGEX.test(second)) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "vod",
-            mediaId: second,
-        };
+        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: second };
     }
 
     if (segments.length === 1 && first && !TWITCH_NON_STREAM_PATHS.has(first.toLowerCase())) {
@@ -230,9 +192,7 @@ function buildKickVideoUrl(
         : `https://kick.com/${mediaId}`;
 }
 
-const PLATFORM_DESCRIPTORS: {
-    readonly [P in PlatformId]: PlatformDescriptor<P>;
-} = {
+const PLATFORM_DESCRIPTORS: { readonly [P in PlatformId]: PlatformDescriptor<P> } = {
     youtube: {
         id: "youtube",
         displayName: "YouTube",
@@ -292,11 +252,6 @@ export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
     return descriptor.parseUrl(parsedUrl, segments);
 }
 
-export function extractYoutubePlaylistId(url: string): string | undefined {
-    const parsed = parsePlatformUrl(url);
-    return parsed?.kind === "playlist" ? parsed.playlistId : undefined;
-}
-
 function toHttpUrl(url: string): URL | undefined {
     let parsedUrl: URL;
     try {
@@ -348,12 +303,7 @@ function parseEmbeddedTwitch(url: URL): ParsedPlatformMedia | undefined {
 
     const video = url.searchParams.get("video")?.replace(/^v/i, "");
     if (video && TWITCH_VOD_ID_REGEX.test(video)) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "vod",
-            mediaId: video,
-        };
+        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: video };
     }
 
     const channel = url.searchParams.get("channel")?.trim();
@@ -443,10 +393,7 @@ export function toVideoKey(platform: PlatformId, mediaId: string): VideoKey {
     return key;
 }
 
-export function parseVideoKey(videoKey: VideoKey): {
-    platform: PlatformId;
-    mediaId: string;
-} {
+export function parseVideoKey(videoKey: VideoKey): { platform: PlatformId; mediaId: string } {
     const sep = videoKey.indexOf(":");
     const platform = videoKey.slice(0, sep);
     const mediaId = videoKey.slice(sep + 1);

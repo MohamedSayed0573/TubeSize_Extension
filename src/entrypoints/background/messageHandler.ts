@@ -5,7 +5,6 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
-import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
 import { createManifestObserver, type ManifestObserver } from "./pageVideos/manifestObserver";
 import { scanTabVideos } from "./pageVideos/scanTabVideos";
 import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
@@ -62,16 +61,10 @@ async function recordUsageFromTab(
 export function attachMessageHandler(
     usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
     manifestObserver: ManifestObserver = createManifestObserver(),
-    playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
-        ),
-        onBackgroundMessage("estimatePlaylist", ({ data, sender }) =>
-            toBackgroundResponse(() => playlistEstimator.handle(data, sender.tab?.id), {
-                defaultErrorCode: "unknown",
-            }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
             toBackgroundResponse(() => recordUsageFromTab(usageTracker, data, sender), {
