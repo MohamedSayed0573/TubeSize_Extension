@@ -162,6 +162,14 @@ export function createPlaylistEstimator(deps?: {
         if (estimate.counts.estimated === 0) {
             throw new MediaEstimateError(dominantFailureCode, "No estimable videos");
         }
+        if (s.liveIds.size > 0 || s.failed.size > 0) {
+            const items = manifest.items.map((item) => {
+                if (s.liveIds.has(item.videoId)) return { ...item, isLive: true };
+                const failed = s.failed.get(item.videoId);
+                return failed && failed !== "network_error" ? { ...item, isPlayable: false } : item;
+            });
+            await savePlaylistManifestCache(playlistId, { ...manifest, items });
+        }
         return estimate;
     };
 

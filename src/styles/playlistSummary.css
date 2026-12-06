@@ -24,7 +24,8 @@
     border: 1px solid var(--bd);
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
-    font: 13px/1.35 inherit;
+    font-size: 13px;
+    line-height: 1.35;
 }
 .card[data-theme="light"] {
     --bd: rgba(0, 0, 0, 0.1);
@@ -42,7 +43,8 @@
     border-radius: 18px;
     background: var(--bt);
     color: inherit;
-    font: 500 13px inherit;
+    font: inherit;
+    font-weight: 500;
     cursor: pointer;
     padding: 4px 10px;
 }
