@@ -1,8 +1,8 @@
 import type { Origin, VideoKey } from "@app-types/types";
 import {
     type OptionalPermissionsApi,
-    type PermissionGate,
-    gateByOptionalPermission,
+    hasOptionalPermission,
+    watchOptionalPermission,
 } from "@lib/optionalPermissions";
 import type { ParsedPlatformMedia } from "@lib/platformUrl";
 import { watchTrackingEnabled } from "@lib/trackingPolicy";
@@ -64,7 +64,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     });
 
     let activeDownloadTracker: DownloadTracker | undefined;
-    let permissionGate: PermissionGate | undefined;
+    let downloadsReadyPromise: Promise<void> | undefined;
     let stopTracking: (() => void) | undefined;
 
     function start(): () => void {
@@ -102,49 +102,65 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
 
         const stopAutoFlush = ingestion.startAutoFlush();
 
+        let isStopped = false;
+        let unwatchDownloadsPermission: (() => void) | undefined;
+
         if (deps.downloads !== null) {
             const getDownloadsApi = (): DownloadApi | undefined =>
                 deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
             const clearCheckpoints = deps.clearDownloadCheckpoints ?? clearDownloadCheckpoints;
 
-            permissionGate = gateByOptionalPermission(
+            const syncDownloads = (granted: boolean) => {
+                if (isStopped) return;
+                if (granted) {
+                    if (activeDownloadTracker) return;
+                    const api = getDownloadsApi();
+                    if (!api) return;
+                    activeDownloadTracker = createDownloadTracker({
+                        downloads: api,
+                        loadCheckpoints: deps.loadCheckpoints,
+                        commitBatch: (batch, shouldRefreshBadge) =>
+                            ingestion.commitDownloadBatch(batch, shouldRefreshBadge),
+                    });
+                    return;
+                }
+                activeDownloadTracker?.dispose();
+                activeDownloadTracker = undefined;
+                void clearCheckpoints().catch((err: unknown) => {
+                    console.error("Failed to clear download checkpoints:", err);
+                });
+            };
+
+            // Attach listeners synchronously so MV3 wakeups don't miss download events.
+            if (getDownloadsApi()) {
+                syncDownloads(true);
+            }
+            unwatchDownloadsPermission = watchOptionalPermission(
                 "downloads",
-                {
-                    initialGranted: Boolean(getDownloadsApi()),
-                    mount: () => {
-                        const api = getDownloadsApi();
-                        if (!api) return undefined;
-                        const tracker = createDownloadTracker({
-                            downloads: api,
-                            loadCheckpoints: deps.loadCheckpoints,
-                            commitBatch: (batch, shouldRefreshBadge) =>
-                                ingestion.commitDownloadBatch(batch, shouldRefreshBadge),
-                        });
-                        activeDownloadTracker = tracker;
-                        return () => {
-                            tracker.dispose();
-                            if (activeDownloadTracker === tracker) {
-                                activeDownloadTracker = undefined;
-                            }
-                        };
-                    },
-                    onPermissionAbsent: () => {
-                        void clearCheckpoints().catch((err: unknown) => {
-                            console.error("Failed to clear download checkpoints:", err);
-                        });
-                    },
-                },
+                syncDownloads,
                 deps.permissions,
             );
+            downloadsReadyPromise = (async () => {
+                let granted = false;
+                try {
+                    granted = await hasOptionalPermission("downloads", deps.permissions);
+                } catch (err) {
+                    console.error('Failed to check optional "downloads" permission:', err);
+                }
+                syncDownloads(granted);
+            })();
         }
 
         stopTracking = () => {
+            isStopped = true;
             stopTracking = undefined;
             stopWebRequest();
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
-            permissionGate?.dispose();
-            permissionGate = undefined;
+            unwatchDownloadsPermission?.();
+            unwatchDownloadsPermission = undefined;
+            downloadsReadyPromise = undefined;
+            activeDownloadTracker?.dispose();
             activeDownloadTracker = undefined;
             stopTrackingWatch();
         };
@@ -164,7 +180,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.flush();
         },
         async whenDownloadsIdle() {
-            await permissionGate?.whenReady();
+            await downloadsReadyPromise;
             await activeDownloadTracker?.whenIdle();
         },
     };
