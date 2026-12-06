@@ -19,6 +19,7 @@ import {
     fetchYoutubePlaylistPage,
     type PlaylistPage,
 } from "@lib/youtubePlaylist";
+import pLimit from "p-limit";
 
 export type PlaylistEstimator = {
     handle(message: EstimatePlaylistMessage): Promise<PlaylistEstimate | null>;
@@ -104,7 +105,7 @@ export function createPlaylistEstimator(deps?: {
                 { kind: "media", platform: "youtube", mediaId, isShorts: false },
                 { av1Supported },
             ));
-    const concurrency = Math.max(1, deps?.concurrency ?? 3);
+    const concurrency = Math.max(1, Math.trunc(deps?.concurrency ?? 3));
     const maxItems = Math.max(1, deps?.maxItems ?? DEFAULT_MAX_PLAYLIST_ITEMS);
     const inFlight = new Map<string, Promise<PlaylistEstimate>>();
 
@@ -128,14 +129,14 @@ export function createPlaylistEstimator(deps?: {
     const runEstimation = async (playlistId: string, av1?: boolean) => {
         const manifest = await discoverManifest(playlistId);
         const s = emptyState();
-        const queue = await hydrateFromCache(manifest, s);
+        const uncachedIds = await hydrateFromCache(manifest, s);
         let rateLimitErr: MediaEstimateError | undefined;
 
-        const worker = async () => {
-            while (queue.length > 0 && !rateLimitErr) {
-                const id = queue.shift()!;
+        if (uncachedIds.length > 0) {
+            const limit = pLimit(concurrency);
+            await limit.map(uncachedIds, async (id) => {
+                if (rateLimitErr) return;
                 try {
-                    // eslint-disable-next-line no-await-in-loop -- one video per worker at a time
                     const est = await estimateVideo(id, av1);
                     if (!rateLimitErr) recordEstimate(id, est, s);
                 } catch (err) {
@@ -150,11 +151,7 @@ export function createPlaylistEstimator(deps?: {
                     }
                     s.failed.set(id, code);
                 }
-            }
-        };
-
-        if (queue.length > 0) {
-            await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+            });
         }
         if (rateLimitErr) throw rateLimitErr;
 
