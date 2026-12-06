@@ -1,6 +1,7 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { waitForElement } from "@lib/dom";
 import { formatDisplaySizes } from "@lib/format";
+import van from "vanjs-core";
 
 const SETTINGS_MENU_SELECTOR = ".ytp-settings-menu";
 const PANEL_MENU_SELECTOR = ".ytp-panel-menu";
@@ -8,6 +9,7 @@ const QUALITY_MENU_BTN_SELECTOR = ".ytp-panel.ytp-quality-menu";
 const MENU_ITEM_LABEL_SELECTOR = ".ytp-menuitem-label";
 const TUBESIZE_QUALITY_MENU_CLASS = "tubesize-quality-menu-panel";
 const SETTINGS_WAIT_TIMEOUT = 5_000;
+const { div } = van.tags;
 
 export function clearQualityMenu() {
     for (const badge of document.querySelectorAll(`.${TUBESIZE_QUALITY_MENU_CLASS}`)) {
@@ -82,12 +84,15 @@ function injectBadges(qualityMenu: HTMLElement, lookup: Map<number, string>) {
             continue;
         }
 
-        const badge = document.createElement("div");
-        badge.textContent = size;
-        badge.className = TUBESIZE_QUALITY_MENU_CLASS;
-        badge.style.cssText =
-            "font-size:13px;color:#38bdf8;font-weight:500;margin-left:6px;opacity:.9";
-        innerDiv.append(badge);
+        innerDiv.append(
+            div(
+                {
+                    class: TUBESIZE_QUALITY_MENU_CLASS,
+                    style: "font-size:13px;color:#38bdf8;font-weight:500;margin-left:6px;opacity:.9",
+                },
+                size,
+            ),
+        );
     }
 }
 
