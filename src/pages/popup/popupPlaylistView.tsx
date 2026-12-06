@@ -17,16 +17,10 @@ type Props = {
 };
 
 export function PopupPlaylistView({ target }: Props) {
-    const { query, startMutation, resumeMutation } = usePlaylistEstimate(target.tabUrl);
+    const { query, startMutation } = usePlaylistEstimate(target.tabUrl);
 
     const { isPending, isError, isFetching, data: snapshot, error } = query;
-    const activeError = startMutation.isError
-        ? startMutation.error
-        : resumeMutation.isError
-          ? resumeMutation.error
-          : isError
-            ? error
-            : null;
+    const activeError = startMutation.isError ? startMutation.error : isError ? error : null;
     const isRetrying = startMutation.isPending || isFetching;
 
     const fallbackTitle = snapshot?.title || t("playlist_label");
@@ -40,23 +34,14 @@ export function PopupPlaylistView({ target }: Props) {
                 isRetrying={isRetrying}
                 onRetry={() => {
                     startMutation.reset();
-                    resumeMutation.reset();
                     startMutation.mutate();
                 }}
             />
         );
-    } else if (isPending || !snapshot) {
+    } else if (isPending || !snapshot || startMutation.isPending) {
         content = <Spinner />;
     } else {
-        content = (
-            <PlaylistView
-                snapshot={snapshot}
-                onStart={() => startMutation.mutate()}
-                isStarting={startMutation.isPending}
-                onResume={() => resumeMutation.mutate()}
-                isResuming={resumeMutation.isPending}
-            />
-        );
+        content = <PlaylistView snapshot={snapshot} onStart={() => startMutation.mutate()} />;
     }
 
     return (

@@ -7,11 +7,7 @@ import {
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
 import { parsePlatformUrl } from "@lib/platformUrl";
-import {
-    observePlaylistEstimate,
-    projectPlaylistFormats,
-    requestPlaylistEstimate,
-} from "@lib/playlistEstimate";
+import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
@@ -238,7 +234,9 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
             banner.setAttribute("role", "alert");
             const retryBtn = el("button", "small-btn", t("common_retry"));
             retryBtn.type = "button";
-            retryBtn.addEventListener("click", () => startObserve("poll"));
+            retryBtn.addEventListener("click", () => {
+                void startEstimate();
+            });
             banner.append(
                 el("span", undefined, t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[errorCode])),
                 retryBtn,
@@ -248,17 +246,24 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
             return;
         }
 
+        if (isStarting) {
+            const loading = el("div", "loading");
+            const spinner = el("span", "spinner");
+            spinner.setAttribute("aria-hidden", "true");
+            loading.append(spinner, el("span", "hint", t("hoverPreview_estimating")));
+            card.append(loading);
+            root.replaceChildren(style, card);
+            return;
+        }
+
         const snapshot = latestSnapshot;
         if (!snapshot || snapshot.status === "idle") {
             const cta = el("div", "cta");
-            const btn = el(
-                "button",
-                "primary-btn",
-                isStarting ? t("hoverPreview_estimating") : t("playlist_estimateButton"),
-            );
+            const btn = el("button", "primary-btn", t("playlist_estimateButton"));
             btn.type = "button";
-            btn.disabled = isStarting;
-            btn.addEventListener("click", () => startObserve("poll"));
+            btn.addEventListener("click", () => {
+                void startEstimate();
+            });
             cta.append(btn, el("p", "hint", t("playlist_estimateHint")));
             card.append(cta);
             root.replaceChildren(style, card);
@@ -267,38 +272,7 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
 
         const header = el("div", "header");
         header.append(el("span", "heading", t("playlist_summaryTitle")));
-        const doneCount = Math.min(
-            snapshot.counts.discovered,
-            snapshot.counts.estimated + snapshot.counts.skipped,
-        );
-        if (snapshot.status === "running") {
-            header.append(
-                el(
-                    "span",
-                    "status-text",
-                    t("playlist_estimating", [doneCount, snapshot.counts.discovered]),
-                ),
-            );
-        }
         card.append(header);
-
-        if (snapshot.status === "running") {
-            const track = el("div", "progress-track");
-            const fill = el("div", "progress-fill");
-            fill.style.width = `${snapshot.counts.discovered > 0 ? Math.round((doneCount / snapshot.counts.discovered) * 100) : 0}%`;
-            track.append(fill);
-            card.append(track);
-        }
-
-        if (snapshot.status === "paused_rate_limited") {
-            const banner = el("div", "banner");
-            banner.setAttribute("role", "alert");
-            const resumeBtn = el("button", "small-btn", t("playlist_resume"));
-            resumeBtn.type = "button";
-            resumeBtn.addEventListener("click", () => startObserve("resume"));
-            banner.append(el("span", undefined, t("playlist_rateLimited")), resumeBtn);
-            card.append(banner);
-        }
 
         const formats = projectPlaylistFormats(snapshot.formats, { includeAudio: true });
         if (formats.length > 0) {
@@ -370,7 +344,7 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
         window.addEventListener("resize", resizeListener, { passive: true });
     };
 
-    const startObserve = (intent: "poll" | "resume") => {
+    const startEstimate = async () => {
         if (!activeUrl) return;
         activeAbort?.abort();
         const controller = new AbortController();
@@ -383,16 +357,13 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
         const html = initialHtml;
         initialHtml = undefined;
 
-        void observePlaylistEstimate(
-            activeUrl,
-            (snapshot) => {
-                if (controller.signal.aborted) return;
-                isStarting = false;
-                latestSnapshot = snapshot;
-                render();
-            },
-            { signal: controller.signal, html, intent },
-        ).catch((err) => {
+        try {
+            const snapshot = await requestPlaylistEstimate(activeUrl, { html, intent: "start" });
+            if (controller.signal.aborted) return;
+            isStarting = false;
+            latestSnapshot = snapshot;
+            render();
+        } catch (err) {
             if (controller.signal.aborted) return;
             isStarting = false;
             errorCode = getMediaEstimateErrorCode(err);
@@ -400,10 +371,10 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
             if (!isExpectedMediaEstimateError(err)) {
                 console.error("[content] Playlist estimate failed", err);
             }
-        });
+        }
     };
 
-    const peekCachedOrRunning = async (url: string) => {
+    const peekCached = async (url: string) => {
         activeAbort?.abort();
         const controller = new AbortController();
         activeAbort = controller;
@@ -413,7 +384,6 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
             if (controller.signal.aborted) return;
             latestSnapshot = snapshot;
             render();
-            if (snapshot.status === "running") startObserve("poll");
         } catch (err) {
             if (controller.signal.aborted || isExpectedMediaEstimateError(err)) return;
             console.error("[content] Playlist cache peek failed", err);
@@ -430,7 +400,7 @@ export function createYoutubePlaylistSummaryController(): PlaylistSummaryControl
             initialHtml = scrapeYoutubeInitialData(isInitialLoad);
             startWatchers();
             render();
-            void peekCachedOrRunning(url);
+            void peekCached(url);
         },
         dispose: () => {
             stop();

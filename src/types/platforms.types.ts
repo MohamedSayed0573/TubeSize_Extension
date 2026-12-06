@@ -74,7 +74,7 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
 
-export type PlaylistEstimateStatus = "idle" | "running" | "complete" | "paused_rate_limited";
+type PlaylistEstimateStatus = "idle" | "complete";
 
 export type PlaylistFormatTier = {
     resolution: number;
@@ -103,7 +103,6 @@ export type PlaylistEstimateSnapshot = {
     title?: string;
     durationSeconds: number;
     hasAudio: boolean;
-    nextPollMs?: number;
     counts: PlaylistCounts;
     formats: PlaylistFormatTier[];
 };

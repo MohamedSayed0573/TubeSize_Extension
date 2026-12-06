@@ -102,7 +102,7 @@ describe("contentSession YouTube playlist summary", () => {
         });
 
         expect(playlistRequests).toHaveLength(2);
-        expect(playlistRequests[1]?.intent).toBe("poll");
+        expect(playlistRequests[1]?.intent).toBe("start");
         expect(playlistRequests[1]?.html).toContain("ytInitialData");
         expect(shadowRoot.textContent).toContain("1080p");
         expect(shadowRoot.textContent).toContain("1/2 videos");

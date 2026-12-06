@@ -693,20 +693,6 @@
         "message": "This may take a moment",
         "description": "Brief helper note shown beneath the Estimate playlist button"
     },
-    "playlist_estimating": {
-        "message": "Estimating $1/$2…",
-        "description": "Progress label while estimating videos in a playlist",
-        "placeholders": {
-            "done": {
-                "content": "$1",
-                "example": "8"
-            },
-            "total": {
-                "content": "$2",
-                "example": "24"
-            }
-        }
-    },
     "playlist_partialTier": {
         "message": "$1/$2 videos",
         "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
@@ -720,14 +706,6 @@
                 "example": "12"
             }
         }
-    },
-    "playlist_resume": {
-        "message": "Resume",
-        "description": "Button label to resume playlist estimation after rate limiting"
-    },
-    "playlist_rateLimited": {
-        "message": "Paused due to rate limits. Showing partial totals.",
-        "description": "Banner message when YouTube rate-limits mid-playlist estimation"
     },
     "playlist_skippedNote": {
         "message": "$1 unavailable skipped",

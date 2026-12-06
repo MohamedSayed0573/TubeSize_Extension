@@ -142,7 +142,7 @@ describe("popup playlist estimation UI", () => {
         expect(screen.getByText("6 MB/min")).toBeInTheDocument(); // 180M / 30 min
         expect(screen.queryByText("2/2 videos")).not.toBeInTheDocument();
         expect(screen.getByText(/1 unavailable skipped/)).toBeInTheDocument();
-        expect(intents).toEqual(["peek", "poll"]);
+        expect(intents).toEqual(["peek", "start"]);
 
         // Toggle Include audio off (always available in playlist popup, even with advancedView=false)
         const audioSwitch = screen.getByRole("switch", {
@@ -174,38 +174,36 @@ describe("popup playlist estimation UI", () => {
         expect(intents).toEqual(["peek"]);
     });
 
-    test("shows rate-limited banner with working Resume button", async () => {
+    test("shows standard rate-limit error card with Retry when rate limited", async () => {
         stubActiveTab(PLAYLIST_URL);
-        const intents: Array<string | undefined> = [];
+        let attempts = 0;
 
         cleanups.push(
             onBackgroundMessage("estimatePlaylist", ({ data }) => {
-                intents.push(data.intent);
-                if (data.intent === "resume") {
+                if (data.intent === "peek") {
+                    return { success: true, data: makeIdleSnapshot() };
+                }
+                attempts++;
+                if (attempts === 1) {
                     return {
-                        success: true,
-                        data: makeCompleteSnapshot({ status: "complete" }),
+                        success: false,
+                        message: "HTTP 429",
+                        errorCode: "rate_limited",
                     };
                 }
-                return {
-                    success: true,
-                    data: makeCompleteSnapshot({ status: "paused_rate_limited" }),
-                };
+                return { success: true, data: makeCompleteSnapshot() };
             }),
         );
 
         const user = userEvent.setup();
         renderApp(<Popup />);
 
-        expect(await screen.findByRole("alert")).toHaveTextContent(
-            "Paused due to rate limits. Showing partial totals.",
-        );
-        await user.click(screen.getByRole("button", { name: "Resume" }));
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        expect(await screen.findByText("Too many requests")).toBeInTheDocument();
 
-        await waitFor(() => {
-            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-        });
-        expect(intents).toEqual(["peek", "resume"]);
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
+        expect(attempts).toBe(2);
     });
 
     test("treats /watch?v=...&list=... strictly as a normal video with no playlist tabs or playlist RPCs", async () => {

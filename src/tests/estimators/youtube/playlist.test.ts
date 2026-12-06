@@ -4,7 +4,6 @@ import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.t
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import {
-    observePlaylistEstimate,
     type PlaylistTransport,
     projectPlaylistFormats,
     requestPlaylistEstimate,
@@ -394,7 +393,7 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
         expect(fetches).toBe(0);
     });
 
-    test("paginates continuations up to maxItems, skips unavailable/live items, and progresses via observePlaylistEstimate", async () => {
+    test("paginates continuations up to maxItems and skips unavailable/live items", async () => {
         const liveEstimate: LiveMediaEstimate = {
             platform: "youtube",
             contentType: "live",
@@ -430,23 +429,20 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
             },
         };
 
-        estimator = createPlaylistEstimator({ source, maxItems: 4, pollIntervalMs: 50 });
-        const snapshots: number[] = [];
-        const finalSnapshot = await observePlaylistEstimate(
+        estimator = createPlaylistEstimator({ source, maxItems: 4 });
+        const finalSnapshot = await requestPlaylistEstimate(
             "https://www.youtube.com/playlist?list=PLpaged00001",
-            (snap) => snapshots.push(snap.counts.estimated),
-            { signal: new AbortController().signal, transport: makeInProcessTransport(estimator) },
+            { intent: "start", transport: makeInProcessTransport(estimator) },
         );
 
-        expect(snapshots.length).toBeGreaterThanOrEqual(1);
-        expect(finalSnapshot?.status).toBe("complete");
-        expect(finalSnapshot?.counts).toEqual({
+        expect(finalSnapshot.status).toBe("complete");
+        expect(finalSnapshot.counts).toEqual({
             discovered: 4,
             estimated: 2,
             skipped: 2,
             truncated: true,
         });
-        expect(finalSnapshot?.formats[0]?.videoSizeBytes).toBe(50_000_000);
+        expect(finalSnapshot.formats[0]?.videoSizeBytes).toBe(50_000_000);
     });
 
     test("gracefully keeps first-page items with truncated=true when continuation fails", async () => {
@@ -468,15 +464,14 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
             },
         };
 
-        estimator = createPlaylistEstimator({ source, pollIntervalMs: 50 });
-        const finalSnapshot = await observePlaylistEstimate(
+        estimator = createPlaylistEstimator({ source });
+        const finalSnapshot = await requestPlaylistEstimate(
             "https://www.youtube.com/playlist?list=PLlarge00001",
-            () => {},
-            { signal: new AbortController().signal, transport: makeInProcessTransport(estimator) },
+            { intent: "start", transport: makeInProcessTransport(estimator) },
         );
 
-        expect(finalSnapshot?.status).toBe("complete");
-        expect(finalSnapshot?.counts).toEqual({
+        expect(finalSnapshot.status).toBe("complete");
+        expect(finalSnapshot.counts).toEqual({
             discovered: 2,
             estimated: 2,
             skipped: 0,
@@ -484,7 +479,7 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
         });
     });
 
-    test("pauses on HTTP 429 rate_limited preserving partial totals and completes after intent: resume", async () => {
+    test("throws MediaEstimateError(rate_limited) on HTTP 429 and succeeds on retry", async () => {
         let shouldRateLimit = true;
         const source: YoutubePlaylistSourcePort = {
             async fetchFirstPage() {
@@ -504,27 +499,19 @@ describe("createPlaylistEstimator + playlistEstimate client seam", () => {
             },
         };
 
-        estimator = createPlaylistEstimator({ source, concurrency: 1, pollIntervalMs: 50 });
+        estimator = createPlaylistEstimator({ source, concurrency: 1 });
         const transport = makeInProcessTransport(estimator);
         const url = "https://www.youtube.com/playlist?list=PLrate000001";
 
-        const paused = await observePlaylistEstimate(url, () => {}, {
-            signal: new AbortController().signal,
-            transport,
-        });
-        expect(paused?.status).toBe("paused_rate_limited");
-        expect(paused?.counts.estimated).toBe(1);
-        expect(paused?.formats[0]?.videoSizeBytes).toBe(15_000_000);
+        await expect(
+            requestPlaylistEstimate(url, { intent: "start", transport }),
+        ).rejects.toMatchObject({ code: "rate_limited" });
 
         shouldRateLimit = false;
-        const resumed = await observePlaylistEstimate(url, () => {}, {
-            signal: new AbortController().signal,
-            intent: "resume",
-            transport,
-        });
-        expect(resumed?.status).toBe("complete");
-        expect(resumed?.counts.estimated).toBe(2);
-        expect(resumed?.formats[0]?.videoSizeBytes).toBe(30_000_000);
+        const retried = await requestPlaylistEstimate(url, { intent: "start", transport });
+        expect(retried.status).toBe("complete");
+        expect(retried.counts.estimated).toBe(2);
+        expect(retried.formats[0]?.videoSizeBytes).toBe(30_000_000);
     });
 
     test("rejects /watch?v=...&list=... URLs and delegates continuation pages to fetchContinuationJson", async () => {

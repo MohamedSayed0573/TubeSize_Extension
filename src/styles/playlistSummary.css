@@ -116,30 +116,38 @@
     color: var(--mt);
 }
 
-.status-text,
 .partial,
 .size {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-.status-text,
 .partial {
     font-size: 11px;
     color: var(--mt);
 }
 
-.progress-track {
-    height: 3px;
-    border-radius: 999px;
-    background: var(--bd);
-    overflow: hidden;
+.loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 0;
 }
 
-.progress-fill {
-    height: 100%;
-    background: var(--tx);
-    transition: width 220ms ease;
+.spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--bd);
+    border-top-color: var(--tx);
+    animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .tiers {

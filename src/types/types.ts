@@ -30,7 +30,7 @@ export type EstimateMediaMessage = {
     generic?: GenericEstimateRequest;
 };
 
-export type PlaylistEstimateIntent = "peek" | "poll" | "resume" | "cancel";
+export type PlaylistEstimateIntent = "peek" | "start";
 
 export type EstimatePlaylistMessage = {
     url: string;

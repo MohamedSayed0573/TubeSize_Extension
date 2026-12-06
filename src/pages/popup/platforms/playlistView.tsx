@@ -2,7 +2,7 @@ import type { PlaylistEstimateSnapshot } from "@app-types/platforms.types";
 import Spinner from "@components/spinner";
 import { formatDisplaySizes } from "@lib/format";
 import { projectPlaylistFormats } from "@lib/playlistEstimate";
-import { AlertTriangle, ListVideo, Loader2 } from "lucide-react";
+import { ListVideo } from "lucide-react";
 
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
@@ -14,18 +14,9 @@ import SizeColumn from "./sizeColumn";
 type Props = {
     snapshot: PlaylistEstimateSnapshot;
     onStart: () => void;
-    isStarting: boolean;
-    onResume: () => void;
-    isResuming: boolean;
 };
 
-export default function PlaylistView({
-    snapshot,
-    onStart,
-    isStarting,
-    onResume,
-    isResuming,
-}: Props) {
+export default function PlaylistView({ snapshot, onStart }: Props) {
     const { query: includeAudioQuery, updateMutation: updateIncludeAudioMutation } =
         usePopupIncludeAudio();
     const { mutate: updateIncludeAudio, isPending: isUpdatingAudio } = updateIncludeAudioMutation;
@@ -40,14 +31,10 @@ export default function PlaylistView({
                 <ListVideo className="size-5 text-teal-400" aria-hidden="true" />
                 <button
                     type="button"
-                    disabled={isStarting}
                     onClick={onStart}
-                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-65"
+                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-600"
                 >
-                    {isStarting && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-                    <span>
-                        {isStarting ? t("hoverPreview_estimating") : t("playlist_estimateButton")}
-                    </span>
+                    <span>{t("playlist_estimateButton")}</span>
                 </button>
                 <p className="text-[11px] text-zinc-400">{t("playlist_estimateHint")}</p>
             </div>
@@ -62,14 +49,6 @@ export default function PlaylistView({
     const includeAudio = includeAudioQuery.data ?? true;
     const formats = projectPlaylistFormats(snapshot.formats, { includeAudio });
     const estimatedTotal = snapshot.counts.estimated;
-    const doneCount = Math.min(
-        snapshot.counts.discovered,
-        snapshot.counts.estimated + snapshot.counts.skipped,
-    );
-    const progressPercent =
-        snapshot.counts.discovered > 0
-            ? Math.round((doneCount / snapshot.counts.discovered) * 100)
-            : 0;
 
     const notes: string[] = [];
     if (snapshot.counts.skipped > 0) {
@@ -81,45 +60,6 @@ export default function PlaylistView({
 
     return (
         <div data-popup-playlist="" className="flex flex-col gap-1.5">
-            {snapshot.status === "running" && (
-                <output className="flex flex-col gap-1 rounded-lg border border-teal-950 bg-stone-800/80 px-2.5 py-2">
-                    <div className="flex items-center justify-between text-[11px] text-zinc-300">
-                        <span>
-                            {t("playlist_estimating", [doneCount, snapshot.counts.discovered])}
-                        </span>
-                        <span dir="ltr" className="tabular-nums">
-                            {progressPercent}%
-                        </span>
-                    </div>
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-                        <div
-                            className="h-full rounded-full bg-teal-400 transition-all duration-300"
-                            style={{ width: `${progressPercent}%` }}
-                        />
-                    </div>
-                </output>
-            )}
-
-            {snapshot.status === "paused_rate_limited" && (
-                <div
-                    role="alert"
-                    className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2.5 py-2 text-[11px] text-amber-200"
-                >
-                    <span className="flex items-center gap-1.5">
-                        <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>{t("playlist_rateLimited")}</span>
-                    </span>
-                    <button
-                        type="button"
-                        disabled={isResuming}
-                        onClick={onResume}
-                        className="shrink-0 cursor-pointer rounded-md border border-amber-400/40 bg-amber-500/20 px-2 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {t("playlist_resume")}
-                    </button>
-                </div>
-            )}
-
             {snapshot.hasAudio && (
                 <FieldGroup className="rounded-lg border border-teal-950 bg-stone-800 px-3 py-1.5">
                     <Field orientation="horizontal">
