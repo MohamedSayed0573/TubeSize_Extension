@@ -3,7 +3,8 @@ import type {
     PlaylistEstimateStatus,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import type { EstimatePlaylistMessage, VideoKey } from "@app-types/types";
+import type { EstimatePlaylistMessage, YoutubeContinuationRequest } from "@app-types/types";
+import CONFIG from "@lib/constants";
 import {
     type CachedPlaylistManifest,
     getMediaCache,
@@ -16,22 +17,20 @@ import {
     MediaEstimateError,
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
-import { extractYoutubePlaylistTarget, type YoutubePlaylistTarget } from "@lib/platformUrl";
-import { typedEntries } from "@lib/utils";
+import { extractYoutubePlaylistId } from "@lib/platformUrl";
 import {
-    aggregatePlaylistBucket,
+    aggregatePlaylistFormats,
     createLiveYoutubePlaylistSource,
     DEFAULT_MAX_PLAYLIST_ITEMS,
-    partitionRemainingItems,
     type YoutubePlaylistSourcePort,
 } from "@lib/youtubePlaylist";
 
-import { getAllWatchHistory } from "@/db";
+import { sendTabMessage } from "@/messaging";
 
 const DEFAULT_CONCURRENCY = 3;
 const DEFAULT_POLL_INTERVAL_MS = 600;
 const DEFAULT_IDLE_LEASE_MS = 10_000;
-const DEFAULT_COMPLETED_TTL_MS = 5 * 60_000;
+const DEFAULT_COMPLETED_TTL_MS = CONFIG.PLAYLIST_CACHE_TTL * 1000;
 
 export type PlaylistEstimatorOptions = {
     source?: YoutubePlaylistSourcePort;
@@ -43,7 +42,7 @@ export type PlaylistEstimatorOptions = {
 };
 
 export type PlaylistEstimator = {
-    handle(message: EstimatePlaylistMessage): Promise<PlaylistEstimateSnapshot>;
+    handle(message: EstimatePlaylistMessage, tabId?: number): Promise<PlaylistEstimateSnapshot>;
     dispose(): void;
 };
 
@@ -51,7 +50,7 @@ type ActivePlaylistJob = {
     key: string;
     playlistId: string;
     av1Supported?: boolean;
-    status: PlaylistEstimateStatus;
+    status: Exclude<PlaylistEstimateStatus, "idle">;
     manifest?: CachedPlaylistManifest;
     discoveryPromise?: Promise<CachedPlaylistManifest>;
     vodEstimates: Map<string, VodMediaEstimate>;
@@ -64,44 +63,70 @@ type ActivePlaylistJob = {
     completedAt?: number;
 };
 
-async function readWatchedYoutubeVideoKeys(): Promise<Set<VideoKey>> {
-    const history = await getAllWatchHistory();
-    const watched = new Set<VideoKey>();
-    for (const day of history) {
-        for (const [videoKey, bytes] of typedEntries(day.videos)) {
-            if (bytes > 0 && videoKey.startsWith("youtube:")) {
-                watched.add(videoKey);
+function buildIdleSnapshot(
+    playlistId: string,
+    manifest?: CachedPlaylistManifest,
+): PlaylistEstimateSnapshot {
+    return {
+        playlistId,
+        status: "idle",
+        ...(manifest?.title !== undefined && { title: manifest.title }),
+        durationSeconds: 0,
+        hasAudio: false,
+        counts: {
+            discovered: manifest?.items.length ?? 0,
+            estimated: 0,
+            skipped: 0,
+            truncated: manifest?.truncated ?? false,
+        },
+        formats: [],
+    };
+}
+
+async function fetchYoutubeContinuationViaTab(
+    continuation: YoutubeContinuationRequest,
+    preferredTabId?: number,
+): Promise<unknown> {
+    const tabIds: number[] = preferredTabId !== undefined ? [preferredTabId] : [];
+    if (typeof chrome !== "undefined" && chrome.tabs?.query) {
+        try {
+            const tabs = await chrome.tabs.query({
+                url: ["*://www.youtube.com/*", "*://youtube.com/*"],
+            });
+            for (const tab of [...tabs].toSorted((a, b) => Number(b.active) - Number(a.active))) {
+                if (tab.id !== undefined && !tabIds.includes(tab.id)) tabIds.push(tab.id);
             }
-        }
-    }
-    return watched;
-}
-
-function pickDominantFailureCode(
-    skipReasons: Partial<Record<MediaEstimateErrorCode, number>>,
-): MediaEstimateErrorCode {
-    let bestCode: MediaEstimateErrorCode = "no_formats";
-    let bestCount = 0;
-
-    for (const [code, count] of Object.entries(skipReasons)) {
-        if (isMediaEstimateErrorCode(code) && count !== undefined && count > bestCount) {
-            bestCount = count;
-            bestCode = code;
+        } catch {
+            // Fall back to preferredTabId only.
         }
     }
 
-    return bestCode;
-}
+    for (const tabId of tabIds) {
+        try {
+            // eslint-disable-next-line no-await-in-loop -- try candidate YouTube tabs sequentially
+            const response = await sendTabMessage("fetchYoutubeContinuation", continuation, {
+                tabId,
+                frameId: 0,
+            });
+            if (response.success) return response.data;
+            const code = isMediaEstimateErrorCode(response.errorCode)
+                ? response.errorCode
+                : "network_error";
+            throw new MediaEstimateError(code, response.message);
+        } catch (err) {
+            if (err instanceof MediaEstimateError) throw err;
+        }
+    }
 
-function recordSkipReason(
-    reasons: Partial<Record<MediaEstimateErrorCode, number>>,
-    code: MediaEstimateErrorCode,
-): void {
-    reasons[code] = (reasons[code] ?? 0) + 1;
+    return undefined;
 }
 
 export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}): PlaylistEstimator {
-    const source = options.source ?? createLiveYoutubePlaylistSource();
+    const source =
+        options.source ??
+        createLiveYoutubePlaylistSource({
+            fetchContinuationJson: fetchYoutubeContinuationViaTab,
+        });
     const concurrency = Math.max(1, options.concurrency ?? DEFAULT_CONCURRENCY);
     const maxItems = Math.max(1, options.maxItems ?? DEFAULT_MAX_PLAYLIST_ITEMS);
     const pollIntervalMs = Math.max(50, options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
@@ -131,6 +156,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
             job.leaseTimer = undefined;
             if (job.status === "running") {
                 stopWorkers(job);
+                if (job.pendingIds.length > 0) jobs.delete(job.key);
             }
         }, idleLeaseMs);
     };
@@ -138,11 +164,10 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
     const discoverManifest = async (
         job: ActivePlaylistJob,
         html: string | undefined,
+        tabId: number | undefined,
     ): Promise<CachedPlaylistManifest> => {
         const cached = await getPlaylistManifestCache(job.playlistId);
-        if (cached) {
-            return cached;
-        }
+        if (cached) return cached;
 
         const controller = new AbortController();
         const firstPage = await source.fetchFirstPage(job.playlistId, {
@@ -152,9 +177,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
 
         const items = [...firstPage.items];
         let truncated = items.length > maxItems;
-        if (truncated) {
-            items.length = maxItems;
-        }
+        if (truncated) items.length = maxItems;
 
         let continuationToken = firstPage.continuationToken;
         const { innertubeKey, clientVersion, visitorData } = firstPage;
@@ -163,29 +186,37 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         if (innertubeKey && clientVersion) {
             while (!truncated && continuationToken && !seenTokens.has(continuationToken)) {
                 seenTokens.add(continuationToken);
-                // eslint-disable-next-line no-await-in-loop -- YouTube playlist continuations are strictly sequential cursor tokens
-                const nextPage = await source.fetchContinuationPage(
-                    { token: continuationToken, innertubeKey, clientVersion, visitorData },
-                    controller.signal,
-                );
-
-                if (nextPage.items.length === 0) break;
-                for (const item of nextPage.items) {
-                    if (items.length >= maxItems) {
+                try {
+                    // eslint-disable-next-line no-await-in-loop -- continuation tokens are strictly sequential
+                    const nextPage = await source.fetchContinuationPage(
+                        { token: continuationToken, innertubeKey, clientVersion, visitorData },
+                        { signal: controller.signal, tabId },
+                    );
+                    if (nextPage.items.length === 0) break;
+                    for (const item of nextPage.items) {
+                        if (items.length >= maxItems) {
+                            truncated = true;
+                            break;
+                        }
+                        items.push(item);
+                    }
+                    continuationToken = nextPage.continuationToken;
+                } catch {
+                    if (items.length > 0) {
                         truncated = true;
                         break;
                     }
-                    items.push(item);
+                    throw new MediaEstimateError(
+                        "unavailable",
+                        "Could not fetch YouTube playlist items",
+                    );
                 }
-
-                continuationToken = nextPage.continuationToken;
             }
         }
 
         if (!truncated && continuationToken && items.length >= maxItems) {
             truncated = true;
         }
-
         if (items.length === 0) {
             throw new MediaEstimateError("no_formats", "Playlist contains no videos");
         }
@@ -193,15 +224,9 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         const manifest: CachedPlaylistManifest = {
             playlistId: job.playlistId,
             ...(firstPage.title !== undefined && { title: firstPage.title }),
-            ...(firstPage.channelName !== undefined && { channelName: firstPage.channelName }),
-            ...(firstPage.thumbnailUrl !== undefined && { thumbnailUrl: firstPage.thumbnailUrl }),
-            ...(firstPage.declaredTotal !== undefined && {
-                declaredTotal: firstPage.declaredTotal,
-            }),
             truncated,
             items,
         };
-
         await savePlaylistManifestCache(job.playlistId, manifest);
         return manifest;
     };
@@ -231,17 +256,15 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                 if (!videoId) break;
 
                 try {
-                    // eslint-disable-next-line no-await-in-loop -- each worker slot processes one video sequentially
+                    // eslint-disable-next-line no-await-in-loop -- each worker processes one video at a time
                     const estimate = await source.estimateVideo(videoId, {
                         av1Supported: job.av1Supported,
                         signal: controller.signal,
                     });
-
                     if (controller.signal.aborted) {
                         queue.unshift(videoId);
                         return;
                     }
-
                     if (estimate.contentType === "live") {
                         job.liveVideoIds.add(videoId);
                     } else if (estimate.formats.length > 0) {
@@ -255,7 +278,6 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                         queue.unshift(videoId);
                         return;
                     }
-
                     const code = getMediaEstimateErrorCode(err);
                     if (code === "rate_limited") {
                         rateLimited = true;
@@ -263,7 +285,6 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                         controller.abort();
                         return;
                     }
-
                     job.failedByVideoId.set(videoId, code);
                     job.pendingIds = job.pendingIds.filter((id) => id !== videoId);
                 }
@@ -288,57 +309,63 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
         });
     };
 
-    const initializeJob = async (
+    const hydrateJobFromCache = async (
+        job: ActivePlaylistJob,
+        manifest: CachedPlaylistManifest,
+    ): Promise<string[]> => {
+        const candidateIds: string[] = [];
+        const seen = new Set<string>();
+        for (const item of manifest.items) {
+            if (item.isPlayable === false) continue;
+            if (item.isLive) {
+                job.liveVideoIds.add(item.videoId);
+                continue;
+            }
+            if (!seen.has(item.videoId)) {
+                seen.add(item.videoId);
+                candidateIds.push(item.videoId);
+            }
+        }
+
+        const cachedEntries = await Promise.all(
+            candidateIds.map(async (videoId) => ({
+                videoId,
+                estimate: await getMediaCache("youtube", videoId),
+            })),
+        );
+
+        const uncachedIds: string[] = [];
+        for (const { videoId, estimate } of cachedEntries) {
+            if (!estimate) {
+                uncachedIds.push(videoId);
+            } else if (estimate.contentType === "live") {
+                job.liveVideoIds.add(videoId);
+            } else if (estimate.formats.length > 0) {
+                job.vodEstimates.set(videoId, estimate);
+            } else {
+                job.failedByVideoId.set(videoId, "no_formats");
+            }
+        }
+        return uncachedIds;
+    };
+
+    const initializeJob = (
         job: ActivePlaylistJob,
         html: string | undefined,
+        tabId: number | undefined,
     ): Promise<CachedPlaylistManifest> => {
-        if (job.manifest) return job.manifest;
+        if (job.manifest) return Promise.resolve(job.manifest);
         if (!job.discoveryPromise) {
-            job.discoveryPromise = discoverManifest(job, html).then(
+            job.discoveryPromise = discoverManifest(job, html, tabId).then(
                 async (manifest) => {
                     job.manifest = manifest;
-
-                    const uniqueCandidateIds: string[] = [];
-                    const seen = new Set<string>();
-                    for (const item of manifest.items) {
-                        if (item.isPlayable === false) continue;
-                        if (item.isLive) {
-                            job.liveVideoIds.add(item.videoId);
-                            continue;
-                        }
-                        if (seen.has(item.videoId)) continue;
-                        seen.add(item.videoId);
-                        uniqueCandidateIds.push(item.videoId);
-                    }
-
-                    const cachedEntries = await Promise.all(
-                        uniqueCandidateIds.map(async (videoId) => ({
-                            videoId,
-                            estimate: await getMediaCache("youtube", videoId),
-                        })),
-                    );
-
-                    const uncachedIds: string[] = [];
-                    for (const { videoId, estimate } of cachedEntries) {
-                        if (!estimate) {
-                            uncachedIds.push(videoId);
-                        } else if (estimate.contentType === "live") {
-                            job.liveVideoIds.add(videoId);
-                        } else if (estimate.formats.length > 0) {
-                            job.vodEstimates.set(videoId, estimate);
-                        } else {
-                            job.failedByVideoId.set(videoId, "no_formats");
-                        }
-                    }
-
-                    job.pendingIds = uncachedIds;
-                    if (uncachedIds.length === 0) {
+                    job.pendingIds = await hydrateJobFromCache(job, manifest);
+                    if (job.pendingIds.length === 0) {
                         job.status = "complete";
                         job.completedAt = Date.now();
                     } else {
                         startWorkers(job);
                     }
-
                     return manifest;
                 },
                 (err) => {
@@ -347,88 +374,109 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                 },
             );
         }
-
         return job.discoveryPromise;
     };
 
     const buildSnapshot = (
         job: ActivePlaylistJob,
         manifest: CachedPlaylistManifest,
-        watchedKeys: ReadonlySet<VideoKey>,
-        target: YoutubePlaylistTarget,
-    ): PlaylistEstimateSnapshot => {
-        const header = {
-            title: manifest.title,
-            channelName: manifest.channelName,
-            thumbnailUrl: manifest.thumbnailUrl,
+    ): { snapshot: PlaylistEstimateSnapshot; dominantFailureCode: MediaEstimateErrorCode } => {
+        const aggregated = aggregatePlaylistFormats(manifest.items, job.vodEstimates);
+        let skipped = 0;
+        const reasonCounts = new Map<MediaEstimateErrorCode, number>();
+        const recordReason = (code: MediaEstimateErrorCode) => {
+            skipped++;
+            reasonCounts.set(code, (reasonCounts.get(code) ?? 0) + 1);
         };
 
-        const allBucket = aggregatePlaylistBucket(manifest.items, job.vodEstimates, header);
-        const { remainingItems, watchedCount } = partitionRemainingItems(
-            manifest.items,
-            watchedKeys,
-            {
-                currentVideoId: target.currentVideoId,
-                currentIndex: target.currentIndex,
-            },
-        );
-        const remainingBucket = aggregatePlaylistBucket(remainingItems, job.vodEstimates, header);
-
-        let skipped = 0;
-        const skipReasons: Partial<Record<MediaEstimateErrorCode, number>> = {};
-
         for (const item of manifest.items) {
-            if (item.isPlayable === false) {
-                skipped++;
-                recordSkipReason(skipReasons, "unavailable");
-                continue;
+            if (item.isPlayable === false) recordReason("unavailable");
+            else if (item.isLive || job.liveVideoIds.has(item.videoId)) {
+                recordReason("stream_offline");
+            } else {
+                const failedCode = job.failedByVideoId.get(item.videoId);
+                if (failedCode) recordReason(failedCode);
             }
-            if (item.isLive || job.liveVideoIds.has(item.videoId)) {
-                skipped++;
-                recordSkipReason(skipReasons, "stream_offline");
-                continue;
-            }
-            const failedCode = job.failedByVideoId.get(item.videoId);
-            if (failedCode) {
-                skipped++;
-                recordSkipReason(skipReasons, failedCode);
+        }
+
+        let dominantFailureCode: MediaEstimateErrorCode = "no_formats";
+        let bestCount = 0;
+        for (const [code, count] of reasonCounts) {
+            if (count > bestCount) {
+                bestCount = count;
+                dominantFailureCode = code;
             }
         }
 
         return {
-            playlistId: manifest.playlistId,
-            status: job.status,
-            ...(manifest.title !== undefined && { title: manifest.title }),
-            ...(manifest.channelName !== undefined && { channelName: manifest.channelName }),
-            ...(manifest.thumbnailUrl !== undefined && { thumbnailUrl: manifest.thumbnailUrl }),
-            ...(target.currentVideoId !== undefined && { currentVideoId: target.currentVideoId }),
-            ...(target.currentIndex !== undefined && { currentIndex: target.currentIndex }),
-            ...(job.status === "running" && job.inFlight && { nextPollMs: pollIntervalMs }),
-            counts: {
-                discovered: manifest.items.length,
-                ...(manifest.declaredTotal !== undefined && {
-                    declaredTotal: manifest.declaredTotal,
-                }),
-                estimated: allBucket.estimatedCount,
-                watched: watchedCount,
-                skipped,
-                skipReasons,
-                truncated: manifest.truncated,
-            },
-            buckets: {
-                all: allBucket,
-                remaining: remainingBucket,
+            dominantFailureCode,
+            snapshot: {
+                playlistId: manifest.playlistId,
+                status: job.status,
+                ...(manifest.title !== undefined && { title: manifest.title }),
+                durationSeconds: aggregated.durationSeconds,
+                hasAudio: aggregated.hasAudio,
+                ...(job.status === "running" && job.inFlight && { nextPollMs: pollIntervalMs }),
+                counts: {
+                    discovered: manifest.items.length,
+                    estimated: aggregated.estimatedCount,
+                    skipped,
+                    truncated: manifest.truncated,
+                },
+                formats: aggregated.formats,
             },
         };
     };
 
-    const handle = async (message: EstimatePlaylistMessage): Promise<PlaylistEstimateSnapshot> => {
-        const target = extractYoutubePlaylistTarget(message.url);
-        if (!target) {
+    const handlePeek = async (
+        playlistId: string,
+        key: string,
+        av1Supported: boolean | undefined,
+        existingJob: ActivePlaylistJob | undefined,
+    ): Promise<PlaylistEstimateSnapshot> => {
+        if (existingJob) {
+            if (existingJob.status === "running" && existingJob.inFlight) renewLease(existingJob);
+            return existingJob.manifest
+                ? buildSnapshot(existingJob, existingJob.manifest).snapshot
+                : buildIdleSnapshot(playlistId);
+        }
+
+        const cachedManifest = await getPlaylistManifestCache(playlistId);
+        if (!cachedManifest) return buildIdleSnapshot(playlistId);
+
+        const hydratedJob: ActivePlaylistJob = {
+            key,
+            playlistId,
+            av1Supported,
+            status: "complete",
+            manifest: cachedManifest,
+            vodEstimates: new Map(),
+            failedByVideoId: new Map(),
+            liveVideoIds: new Set(),
+            pendingIds: [],
+            inFlight: false,
+            completedAt: Date.now(),
+        };
+
+        const uncachedIds = await hydrateJobFromCache(hydratedJob, cachedManifest);
+        if (uncachedIds.length > 0 || hydratedJob.vodEstimates.size === 0) {
+            return buildIdleSnapshot(playlistId, cachedManifest);
+        }
+
+        jobs.set(key, hydratedJob);
+        return buildSnapshot(hydratedJob, cachedManifest).snapshot;
+    };
+
+    const handle = async (
+        message: EstimatePlaylistMessage,
+        tabId?: number,
+    ): Promise<PlaylistEstimateSnapshot> => {
+        const playlistId = extractYoutubePlaylistId(message.url);
+        if (!playlistId) {
             throw new MediaEstimateError("unsupported_url", "Unsupported or non-playlist URL");
         }
 
-        const key = `${target.playlistId}:${message.av1Supported ? "av1" : "default"}`;
+        const key = `${playlistId}:${message.av1Supported ? "av1" : "default"}`;
         const intent = message.intent ?? "poll";
         let job = jobs.get(key);
 
@@ -442,41 +490,25 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
             job = undefined;
         }
 
+        if (intent === "peek") {
+            return handlePeek(playlistId, key, message.av1Supported, job);
+        }
+
         if (intent === "cancel") {
-            if (job) {
-                stopWorkers(job);
-                if (job.manifest) {
-                    const watchedKeys = await readWatchedYoutubeVideoKeys();
-                    return buildSnapshot(job, job.manifest, watchedKeys, target);
-                }
-                jobs.delete(key);
-            }
-            return {
-                playlistId: target.playlistId,
-                status: "complete",
-                ...(target.currentVideoId !== undefined && {
-                    currentVideoId: target.currentVideoId,
-                }),
-                ...(target.currentIndex !== undefined && { currentIndex: target.currentIndex }),
-                counts: {
-                    discovered: 0,
-                    estimated: 0,
-                    watched: 0,
-                    skipped: 0,
-                    skipReasons: {},
-                    truncated: false,
-                },
-                buckets: {
-                    all: { itemCount: 0, estimatedCount: 0, fallbackCounts: {} },
-                    remaining: { itemCount: 0, estimatedCount: 0, fallbackCounts: {} },
-                },
-            };
+            if (!job) return buildIdleSnapshot(playlistId);
+            const wasRunning = job.status === "running";
+            stopWorkers(job);
+            const snapshot = job.manifest
+                ? buildSnapshot(job, job.manifest).snapshot
+                : buildIdleSnapshot(playlistId);
+            if (wasRunning || !job.manifest) jobs.delete(key);
+            return snapshot;
         }
 
         if (!job) {
             job = {
                 key,
-                playlistId: target.playlistId,
+                playlistId,
                 av1Supported: message.av1Supported,
                 status: "running",
                 vodEstimates: new Map(),
@@ -488,25 +520,20 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
             jobs.set(key, job);
         }
 
-        const manifest = await initializeJob(job, message.html);
+        const manifest = await initializeJob(job, message.html, tabId);
 
         if (intent === "resume" && job.status === "paused_rate_limited") {
             startWorkers(job);
         } else if (job.status === "running") {
-            if (!job.inFlight && job.pendingIds.length > 0) {
-                startWorkers(job);
-            } else {
-                renewLease(job);
-            }
+            if (!job.inFlight && job.pendingIds.length > 0) startWorkers(job);
+            else renewLease(job);
         }
 
-        const watchedKeys = await readWatchedYoutubeVideoKeys();
-        const snapshot = buildSnapshot(job, manifest, watchedKeys, target);
-
+        const { snapshot, dominantFailureCode } = buildSnapshot(job, manifest);
         if (snapshot.status === "complete" && snapshot.counts.estimated === 0) {
-            const dominantCode = pickDominantFailureCode(snapshot.counts.skipReasons);
+            jobs.delete(key);
             throw new MediaEstimateError(
-                dominantCode,
+                dominantFailureCode,
                 "No estimable videos found in this playlist",
             );
         }
@@ -515,9 +542,7 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
     };
 
     const dispose = () => {
-        for (const job of jobs.values()) {
-            stopWorkers(job);
-        }
+        for (const job of jobs.values()) stopWorkers(job);
         jobs.clear();
     };
 

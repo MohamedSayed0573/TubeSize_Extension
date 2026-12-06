@@ -1,8 +1,7 @@
-import type { PlaylistScope } from "@app-types/platforms.types";
 import Spinner from "@components/spinner";
 import { usePlaylistEstimate } from "@hooks/usePlaylistEstimate";
 import type { PopupTarget } from "@hooks/usePopupTarget";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { t } from "@/i18n/t";
 
@@ -18,36 +17,31 @@ type Props = {
 };
 
 export function PopupPlaylistView({ target }: Props) {
-    const [scope, setScope] = useState<PlaylistScope>("all");
-    const { query, resumeMutation } = usePlaylistEstimate(target.tabUrl);
-    const [retryingError, setRetryingError] = useState<{
-        key: string;
-        error: unknown;
-    } | null>(null);
+    const { query, startMutation, resumeMutation } = usePlaylistEstimate(target.tabUrl);
 
-    const { isPending, isError, isFetching, data: snapshot, error, refetch } = query;
-    const retryKey = target.tabUrl;
-    const activeError = isError
-        ? error
-        : isFetching && retryingError?.key === retryKey
-          ? retryingError.error
-          : null;
+    const { isPending, isError, isFetching, data: snapshot, error } = query;
+    const activeError = startMutation.isError
+        ? startMutation.error
+        : resumeMutation.isError
+          ? resumeMutation.error
+          : isError
+            ? error
+            : null;
+    const isRetrying = startMutation.isPending || isFetching;
 
-    const bucket = snapshot?.buckets[scope];
-    const headerEstimate = activeError === null ? bucket?.estimate : undefined;
     const fallbackTitle = snapshot?.title || t("playlist_label");
+    const durationSeconds = activeError === null ? snapshot?.durationSeconds : undefined;
 
     let content: ReactNode;
     if (activeError !== null) {
         content = (
             <MediaEstimateErrorCard
                 error={activeError}
-                isRetrying={isFetching}
+                isRetrying={isRetrying}
                 onRetry={() => {
-                    setRetryingError({ key: retryKey, error: activeError });
-                    void refetch().finally(() => {
-                        setRetryingError((current) => (current?.key === retryKey ? null : current));
-                    });
+                    startMutation.reset();
+                    resumeMutation.reset();
+                    startMutation.mutate();
                 }}
             />
         );
@@ -57,8 +51,8 @@ export function PopupPlaylistView({ target }: Props) {
         content = (
             <PlaylistView
                 snapshot={snapshot}
-                scope={scope}
-                onScopeChange={setScope}
+                onStart={() => startMutation.mutate()}
+                isStarting={startMutation.isPending}
                 onResume={() => resumeMutation.mutate()}
                 isResuming={resumeMutation.isPending}
             />
@@ -67,7 +61,7 @@ export function PopupPlaylistView({ target }: Props) {
 
     return (
         <>
-            <Header estimate={headerEstimate} fallbackTitle={fallbackTitle} />
+            <Header fallbackTitle={fallbackTitle} durationSeconds={durationSeconds} />
             <PopupViewContainer tabUrl={target.tabUrl}>{content}</PopupViewContainer>
         </>
     );

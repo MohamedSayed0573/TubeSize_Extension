@@ -1,8 +1,12 @@
-import type { PlaylistEstimateSnapshot } from "@app-types/platforms.types";
+import type {
+    PlaylistDisplayFormat,
+    PlaylistEstimateSnapshot,
+    PlaylistFormatTier,
+} from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage, PlaylistEstimateIntent } from "@app-types/types";
 import { getAv1Support } from "@lib/codecSupport";
 import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimateError";
-import { extractYoutubePlaylistTarget } from "@lib/platformUrl";
+import { extractYoutubePlaylistId } from "@lib/platformUrl";
 
 import { type BackgroundResponse, sendBackgroundMessage } from "@/messaging";
 
@@ -25,6 +29,14 @@ export type ObservePlaylistEstimateOptions = {
 
 const defaultPlaylistTransport: PlaylistTransport = (message) =>
     sendBackgroundMessage("estimatePlaylist", message);
+
+function addSaturatingBytes(current: number, delta: number): number {
+    const base =
+        Number.isFinite(current) && current > 0 ? Math.min(current, Number.MAX_SAFE_INTEGER) : 0;
+    if (!Number.isFinite(delta) || delta <= 0) return base;
+    const remaining = Number.MAX_SAFE_INTEGER - base;
+    return delta >= remaining ? Number.MAX_SAFE_INTEGER : base + delta;
+}
 
 function unwrapPlaylistResponse(
     response: BackgroundResponse<PlaylistEstimateSnapshot>,
@@ -60,11 +72,35 @@ function waitForPoll(ms: number, signal: AbortSignal): Promise<boolean> {
     });
 }
 
+export function projectPlaylistFormats(
+    tiers: readonly PlaylistFormatTier[],
+    options?: { includeAudio?: boolean },
+): PlaylistDisplayFormat[] {
+    const includeAudio = options?.includeAudio ?? true;
+
+    return tiers.map((tier) => {
+        const audioBytes = includeAudio ? tier.audioSizeBytes : 0;
+        const sizeBytes = addSaturatingBytes(tier.videoSizeBytes, audioBytes);
+        const sizePerSecondBytes = tier.durationSeconds > 0 ? sizeBytes / tier.durationSeconds : 0;
+        const hideRate = sizePerSecondBytes <= 0;
+
+        return {
+            kind: "vod",
+            key: tier.resolution,
+            resolution: tier.resolution,
+            videoCount: tier.videoCount,
+            sizeBytes,
+            sizePerSecondBytes,
+            ...(hideRate && { hideRate: true }),
+        };
+    });
+}
+
 export async function requestPlaylistEstimate(
     url: string,
     options?: RequestPlaylistEstimateOptions,
 ): Promise<PlaylistEstimateSnapshot> {
-    if (!extractYoutubePlaylistTarget(url)) {
+    if (!extractYoutubePlaylistId(url)) {
         throw new MediaEstimateError("unsupported_url", "Unsupported or non-playlist URL");
     }
 
@@ -105,7 +141,9 @@ export async function observePlaylistEstimate(
         firstCall = false;
 
         if (signal.aborted) {
-            sendCancel();
+            if (options.intent !== "peek" || lastSnapshot?.status === "running") {
+                sendCancel();
+            }
             return lastSnapshot;
         }
 

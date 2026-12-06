@@ -19,7 +19,6 @@ const FIXTURE_TARGETS = [
     "fixture:youtube-live",
     "fixture:youtube-home",
     "fixture:youtube-playlist",
-    "fixture:youtube-watch-playlist",
     "fixture:twitch-live",
     "fixture:twitch-live-ads",
     "fixture:twitch-vod",
@@ -69,11 +68,6 @@ export function resolveFixtureTarget(
         case "fixture:youtube-playlist":
             return {
                 url: "https://www.youtube.com/playlist?list=PLTubeSizeDemo1",
-                viewport,
-            };
-        case "fixture:youtube-watch-playlist":
-            return {
-                url: "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLTubeSizeDemo1&index=2",
                 viewport,
             };
         case "fixture:twitch-live":
@@ -1373,7 +1367,9 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
         if (url.pathname === "/playlist") {
             const playlistId = url.searchParams.get("list") ?? "PLTubeSizeDemo1";
             const playlistData = {
-                metadata: { playlistMetadataRenderer: { title: "TubeSize Demo Course" } },
+                metadata: {
+                    playlistMetadataRenderer: { title: "TubeSize Demo Course" },
+                },
                 header: {
                     playlistHeaderRenderer: {
                         title: { simpleText: "TubeSize Demo Course" },
@@ -1401,14 +1397,6 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                                                                                 videoId:
                                                                                     "I82j7AzMU80",
                                                                                 isPlayable: true,
-                                                                                thumbnailOverlays: [
-                                                                                    {
-                                                                                        thumbnailOverlayResumePlaybackRenderer:
-                                                                                            {
-                                                                                                percentDurationWatched: 100,
-                                                                                            },
-                                                                                    },
-                                                                                ],
                                                                             },
                                                                         },
                                                                         {
@@ -1446,16 +1434,61 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 contentType: "text/html; charset=utf-8",
                 headers: { "cache-control": "no-store" },
                 body: `<!doctype html>
-<html lang="en">
+<html lang="en" dark>
 <head>
   <meta charset="utf-8" />
   <link rel="icon" href="data:," />
   <title>TubeSize Demo Course - YouTube</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0f0f0f; color: #f1f1f1; font-family: Roboto, system-ui, sans-serif; }
+    ytd-browse { display: flex; gap: 24px; max-width: 1280px; margin: 0 auto; padding: 24px; align-items: flex-start; }
+    .narrow-header { display: none; }
+    .desktop-header { display: block; width: 360px; flex-shrink: 0; }
+    yt-page-header-view-model { display: block; padding: 24px; border-radius: 16px; background: linear-gradient(180deg, #274f41, #16211e); color: #fff; }
+    .yt-thumb { width: 100%; aspect-ratio: 16/9; border-radius: 12px; background: #134e4a; display: grid; place-items: center; font-weight: 700; margin-bottom: 16px; }
+    h1 { margin: 0 0 8px; font-size: 24px; color: #fff; }
+    .yt-meta { margin: 0 0 14px; font-size: 13px; color: rgba(255,255,255,.72); }
+    yt-flexible-actions-view-model { display: block; }
+    .ytFlexibleActionsViewModelActionRow { display: flex; gap: 8px; }
+    .yt-play-btn { flex: 1; height: 36px; border: 0; border-radius: 18px; background: #fff; color: #0f0f0f; font-weight: 600; }
+    .yt-list { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .yt-row { padding: 12px; border-radius: 10px; background: rgba(255,255,255,.05); }
+    @media (max-width: 1080px) {
+      ytd-browse { flex-direction: column; }
+      .desktop-header { display: none; }
+      .narrow-header { display: block; width: 100%; }
+      .narrow-header yt-page-header-view-model { display: flex; gap: 20px; align-items: flex-start; }
+      .narrow-header .yt-thumb { width: 260px; flex-shrink: 0; margin-bottom: 0; }
+      .narrow-header .ytPageHeaderViewModelHeadlineInfo { flex: 1; }
+    }
+  </style>
   <script>var ytInitialData = ${JSON.stringify(playlistData)};</script>
 </head>
 <body>
-  <h1>TubeSize Demo Course</h1>
-  <p>YouTube Playlist Fixture (${playlistId})</p>
+  <ytd-browse page-subtype="playlist">
+    <div id="header" class="narrow-header">
+      <yt-page-header-renderer><yt-page-header-view-model>
+        <div class="yt-thumb">TubeSize Demo Course</div>
+        <div class="ytPageHeaderViewModelHeadlineInfo">
+          <h1>TubeSize Demo Course</h1><p class="yt-meta">TubeSize Academy · 3 videos</p>
+          <yt-flexible-actions-view-model><div class="ytFlexibleActionsViewModelActionRow"><button type="button" class="yt-play-btn">▶ Play all</button></div></yt-flexible-actions-view-model>
+        </div>
+      </yt-page-header-view-model></yt-page-header-renderer>
+    </div>
+    <yt-page-header-renderer class="desktop-header"><yt-page-header-view-model>
+      <div class="yt-thumb">TubeSize Demo Course</div>
+      <div class="ytPageHeaderViewModelHeadlineInfo">
+        <h1>TubeSize Demo Course</h1><p class="yt-meta">TubeSize Academy · 3 videos</p>
+        <yt-flexible-actions-view-model><div class="ytFlexibleActionsViewModelActionRow"><button type="button" class="yt-play-btn">▶ Play all</button></div></yt-flexible-actions-view-model>
+      </div>
+    </yt-page-header-view-model></yt-page-header-renderer>
+    <div class="yt-list">
+      <div class="yt-row">Lecture 1: Fixture Architecture (1080p / 720p / 480p / 360p)</div>
+      <div class="yt-row">Lecture 2: Deep Modules (720p / 480p)</div>
+      <div class="yt-row">Lecture 3: Members-Only Bonus</div>
+    </div>
+  </ytd-browse>
 </body>
 </html>`,
             });

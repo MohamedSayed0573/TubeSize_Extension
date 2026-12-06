@@ -66,8 +66,8 @@ export function attachMessageHandler(
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
         ),
-        onBackgroundMessage("estimatePlaylist", ({ data }) =>
-            toBackgroundResponse(() => playlistEstimator.handle(data), {
+        onBackgroundMessage("estimatePlaylist", ({ data, sender }) =>
+            toBackgroundResponse(() => playlistEstimator.handle(data, sender.tab?.id), {
                 defaultErrorCode: "unknown",
             }),
         ),

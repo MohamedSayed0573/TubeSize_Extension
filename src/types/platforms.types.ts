@@ -76,23 +76,26 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
 
-export type PlaylistScope = "all" | "remaining";
-export type PlaylistEstimateStatus = "running" | "complete" | "paused_rate_limited";
+export type PlaylistEstimateStatus = "idle" | "running" | "complete" | "paused_rate_limited";
 
-export type PlaylistBucket = {
-    itemCount: number;
-    estimatedCount: number;
-    estimate?: VodMediaEstimate;
-    fallbackCounts: Record<number, number>;
+export type PlaylistFormatTier = {
+    resolution: number;
+    videoCount: number;
+    videoSizeBytes: number;
+    audioSizeBytes: number;
+    durationSeconds: number;
+};
+
+export type PlaylistDisplayFormat = VodMediaFormat & {
+    key: number;
+    videoCount: number;
+    hideRate?: boolean;
 };
 
 type PlaylistCounts = {
     discovered: number;
-    declaredTotal?: number;
     estimated: number;
-    watched: number;
     skipped: number;
-    skipReasons: Partial<Record<MediaEstimateErrorCode, number>>;
     truncated: boolean;
 };
 
@@ -100,11 +103,9 @@ export type PlaylistEstimateSnapshot = {
     playlistId: string;
     status: PlaylistEstimateStatus;
     title?: string;
-    channelName?: string;
-    thumbnailUrl?: string;
-    currentVideoId?: string;
-    currentIndex?: number;
+    durationSeconds: number;
+    hasAudio: boolean;
     nextPollMs?: number;
     counts: PlaylistCounts;
-    buckets: Record<PlaylistScope, PlaylistBucket>;
+    formats: PlaylistFormatTier[];
 };

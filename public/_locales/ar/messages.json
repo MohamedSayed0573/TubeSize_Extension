@@ -691,25 +691,17 @@
         "message": "قائمة التشغيل",
         "description": "Label and fallback title for a YouTube playlist estimate"
     },
-    "playlist_all": {
-        "message": "الكل ($1)",
-        "description": "Toggle label for estimating all videos in a playlist",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "24"
-            }
-        }
+    "playlist_summaryTitle": {
+        "message": "حجم القائمة",
+        "description": "Compact section title shown inside the inline YouTube playlist sidebar card"
     },
-    "playlist_remaining": {
-        "message": "المتبقي ($1)",
-        "description": "Toggle label for estimating remaining unwatched videos in a playlist",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "12"
-            }
-        }
+    "playlist_estimateButton": {
+        "message": "تقدير حجم القائمة",
+        "description": "Button label to start estimating total download size for a YouTube playlist"
+    },
+    "playlist_estimateHint": {
+        "message": "قد يستغرق هذا بضع لحظات",
+        "description": "Brief helper note shown beneath the Estimate playlist button"
     },
     "playlist_estimating": {
         "message": "جارٍ التقدير $1/$2…",
@@ -725,6 +717,20 @@
             }
         }
     },
+    "playlist_partialTier": {
+        "message": "$1/$2 فيديو",
+        "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "4"
+            },
+            "total": {
+                "content": "$2",
+                "example": "12"
+            }
+        }
+    },
     "playlist_resume": {
         "message": "استئناف",
         "description": "Button label to resume playlist estimation after rate limiting"
@@ -732,14 +738,6 @@
     "playlist_rateLimited": {
         "message": "توقف مؤقتاً بسبب حدود الطلبات. يتم عرض الإجمالي الجزئي.",
         "description": "Banner message when YouTube rate-limits mid-playlist estimation"
-    },
-    "playlist_allWatched": {
-        "message": "تمت مشاهدة جميع فيديوهات القائمة.",
-        "description": "Empty state shown when no remaining unwatched videos exist in the playlist"
-    },
-    "playlist_showAll": {
-        "message": "عرض الكل",
-        "description": "Button label to switch from Remaining to All playlist videos"
     },
     "playlist_skippedNote": {
         "message": "تم تخطي $1 غير متاح",
@@ -760,10 +758,6 @@
                 "example": "200"
             }
         }
-    },
-    "playlist_fallbackNote": {
-        "message": "جودات مختلطة: يُستخدم أقرب دقة أقل",
-        "description": "Summary note explaining that some playlist videos fell back to a lower available quality tier"
     },
     "extName": {
         "message": "TubeSize: تتبع استهلاك باقة الإنترنت",

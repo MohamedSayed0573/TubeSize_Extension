@@ -4,6 +4,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    YoutubeContinuationRequest,
 } from "@app-types/types";
 import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 import {
@@ -30,6 +31,7 @@ interface BackgroundProtocolMap {
 
 interface TabProtocolMap {
     getCurrentResolution(data: undefined): number | undefined;
+    fetchYoutubeContinuation(data: YoutubeContinuationRequest): BackgroundResponse<unknown>;
 }
 
 type ProtocolMap = BackgroundProtocolMap & TabProtocolMap;

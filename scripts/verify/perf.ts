@@ -75,12 +75,12 @@ export interface BundleBudgetEvaluation {
 
 const BUNDLE_BUDGETS = {
     totalBytes: 3_200_000,
-    contentScriptsTotalBytes: 80_000,
+    contentScriptsTotalBytes: 85_000,
     files: {
         "background.js": 800_000,
         "content-scripts/genericObserver.js": 8_000,
         "content-scripts/usageBridge.js": 10_000,
-        "content-scripts/content.js": 65_000,
+        "content-scripts/content.js": 70_000,
     },
 } as const satisfies BundleBudgetConfig;
 

@@ -22,7 +22,7 @@ import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview/thumbnailHove
 import contentScript from "@/entrypoints/content/index";
 import { unmountPlaylistSummary } from "@/entrypoints/content/playlistSummary";
 import { setLanguage } from "@/i18n/language";
-import { onBackgroundMessage } from "@/messaging";
+import { onBackgroundMessage, sendTabMessage } from "@/messaging";
 
 let session: ContentSession | undefined;
 const messageCleanups: Array<() => void> = [];
@@ -263,7 +263,10 @@ describe("createContentSession", () => {
         expect(requestCount).toBe(1);
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
-        Object.defineProperty(video, "videoHeight", { value: 2160, configurable: true });
+        Object.defineProperty(video, "videoHeight", {
+            value: 2160,
+            configurable: true,
+        });
         video.dispatchEvent(new Event("resize"));
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(document.querySelector("#TubeSize-Toast-Host")).toBeNull();
@@ -445,7 +448,10 @@ function createFakeContentScriptContext() {
             handler: EventListenerOrEventListenerObject,
             options?: AddEventListenerOptions,
         ) {
-            target.addEventListener(type, handler, { ...options, signal: controller.signal });
+            target.addEventListener(type, handler, {
+                ...options,
+                signal: controller.signal,
+            });
         },
     } as unknown as ContentScriptContext;
 
@@ -615,83 +621,77 @@ describe("content script entrypoint", () => {
         }
     });
 
-    test("mounts, toggles scope, and unmounts the in-page YouTube playlist summary card on /playlist pages", async () => {
+    test("mounts inline inside the YouTube playlist sidebar with Estimate playlist button, renders exact audio-inclusive tiers without MB/min, and unmounts on navigation", async () => {
         const playlistRequests: EstimatePlaylistMessage[] = [];
-        const snapshot: PlaylistEstimateSnapshot = {
+        const idleSnapshot: PlaylistEstimateSnapshot = {
+            playlistId: "PLcontent001",
+            status: "idle",
+            durationSeconds: 0,
+            hasAudio: false,
+            counts: {
+                discovered: 0,
+                estimated: 0,
+                skipped: 0,
+                truncated: false,
+            },
+            formats: [],
+        };
+        const completeSnapshot: PlaylistEstimateSnapshot = {
             playlistId: "PLcontent001",
             status: "complete",
             title: "In-Page Course",
+            durationSeconds: 1200,
+            hasAudio: true,
             counts: {
                 discovered: 2,
                 estimated: 2,
-                watched: 1,
                 skipped: 0,
-                skipReasons: {},
                 truncated: false,
             },
-            buckets: {
-                all: {
-                    itemCount: 2,
-                    estimatedCount: 2,
-                    fallbackCounts: {},
-                    estimate: {
-                        platform: "youtube",
-                        contentType: "vod",
-                        title: "In-Page Course",
-                        durationSeconds: 1200,
-                        formats: [
-                            {
-                                kind: "vod",
-                                resolution: 1080,
-                                sizeBytes: 200_000_000,
-                                sizePerSecondBytes: 166_666,
-                            },
-                        ],
-                        audio: {
-                            formatId: 0,
-                            codec: "opus",
-                            sizeBytes: 20_000_000,
-                            bytesPerSecond: 16_666,
-                            itags: [],
-                        },
-                    },
+            formats: [
+                {
+                    resolution: 1080,
+                    videoCount: 1,
+                    videoSizeBytes: 100_000_000,
+                    audioSizeBytes: 10_000_000,
+                    durationSeconds: 600,
                 },
-                remaining: {
-                    itemCount: 1,
-                    estimatedCount: 1,
-                    fallbackCounts: {},
-                    estimate: {
-                        platform: "youtube",
-                        contentType: "vod",
-                        title: "In-Page Course",
-                        durationSeconds: 600,
-                        formats: [
-                            {
-                                kind: "vod",
-                                resolution: 1080,
-                                sizeBytes: 100_000_000,
-                                sizePerSecondBytes: 166_666,
-                            },
-                        ],
-                        audio: {
-                            formatId: 0,
-                            codec: "opus",
-                            sizeBytes: 10_000_000,
-                            bytesPerSecond: 16_666,
-                            itags: [],
-                        },
-                    },
+                {
+                    resolution: 720,
+                    videoCount: 2,
+                    videoSizeBytes: 120_000_000,
+                    audioSizeBytes: 20_000_000,
+                    durationSeconds: 1200,
                 },
-            },
+            ],
         };
 
         messageCleanups.push(
             onBackgroundMessage("estimatePlaylist", ({ data }) => {
                 playlistRequests.push(data);
-                return { success: true, data: snapshot };
+                if (data.intent === "peek") {
+                    return { success: true, data: idleSnapshot };
+                }
+                return { success: true, data: completeSnapshot };
             }),
         );
 
+        document.body.innerHTML = `
+            <ytd-browse page-subtype="playlist">
+                <yt-page-header-renderer>
+                    <yt-page-header-view-model>
+                        <div class="ytPageHeaderViewModelHeadlineInfo">
+                            <h1 style="color: rgb(255, 255, 255)">In-Page Course</h1>
+                            <yt-flexible-actions-view-model>
+                                <div class="ytFlexibleActionsViewModelActionRow">
+                                    <button>Play all</button>
+                                </div>
+                            </yt-flexible-actions-view-model>
+                        </div>
+                    </yt-page-header-view-model>
+                </yt-page-header-renderer>
+            </ytd-browse>
+        `;
         const initialScript = document.createElement("script");
         initialScript.textContent = "var ytInitialData = { metadata: {} };";
         document.body.append(initialScript);
@@ -702,23 +702,113 @@ describe("content script entrypoint", () => {
             expect(document.querySelector("#TubeSize-Playlist-Host")).not.toBeNull();
         });
 
+        const host = document.querySelector("#TubeSize-Playlist-Host")!;
+        const anchor = document.querySelector("yt-flexible-actions-view-model")!;
+        expect(host.previousElementSibling).toBe(anchor);
         expect(playlistRequests).toHaveLength(1);
-        expect(playlistRequests[0]?.html).toContain("ytInitialData");
+        expect(playlistRequests[0]?.intent).toBe("peek");
 
-        const shadowRoot = document.querySelector("#TubeSize-Playlist-Host")!.shadowRoot!;
-        // In-page view always includes audio: 200 MB + 20 MB = 220 MB
-        expect(shadowRoot.textContent).toContain("In-Page Course");
-        expect(shadowRoot.textContent).toContain("220 MB");
+        const shadowRoot = host.shadowRoot!;
+        expect(shadowRoot.textContent).toContain("Estimate playlist");
+        expect(shadowRoot.textContent).toContain("This may take a moment");
 
-        const remainingBtn = [...shadowRoot.querySelectorAll("button")].find((btn) =>
-            btn.textContent?.includes("Remaining (1)"),
+        const estimateBtn = [...shadowRoot.querySelectorAll("button")].find((btn) =>
+            btn.textContent?.includes("Estimate playlist"),
         );
-        remainingBtn!.click();
-        expect(shadowRoot.textContent).toContain("110 MB");
-        expect(playlistRequests).toHaveLength(1);
+        estimateBtn!.click();
+
+        await waitFor(() => {
+            expect(shadowRoot.textContent).toContain("110 MB");
+        });
+
+        expect(playlistRequests).toHaveLength(2);
+        expect(playlistRequests[1]?.intent).toBe("poll");
+        expect(playlistRequests[1]?.html).toContain("ytInitialData");
+        expect(shadowRoot.textContent).toContain("1080p");
+        expect(shadowRoot.textContent).toContain("1/2 videos");
+        expect(shadowRoot.textContent).toContain("720p");
+        expect(shadowRoot.textContent).toContain("140 MB");
+        expect(shadowRoot.textContent).not.toContain("/min");
+        expect(shadowRoot.querySelector("button[aria-label='Dismiss']")).toBeNull();
 
         // Navigating away from /playlist unmounts the card
         await session!.navigate("https://www.youtube.com/");
         expect(document.querySelector("#TubeSize-Playlist-Host")).toBeNull();
+    });
+
+    test("proxies fetchYoutubeContinuation same-origin from mounted YouTube tabs", async () => {
+        const originalFetch = globalThis.fetch;
+        const originalTabSend = chrome.tabs.sendMessage;
+        const fetchedUrls: string[] = [];
+
+        messageCleanups.push(
+            onBackgroundMessage("estimatePlaylist", () => ({
+                success: true,
+                data: {
+                    playlistId: "PLproxy001",
+                    status: "idle",
+                    durationSeconds: 0,
+                    hasAudio: false,
+                    counts: {
+                        discovered: 0,
+                        estimated: 0,
+                        skipped: 0,
+                        truncated: false,
+                    },
+                    formats: [],
+                },
+            })),
+        );
+
+        chrome.tabs.sendMessage = ((
+            _tabId: number,
+            message: unknown,
+            _options: unknown,
+            callback?: (response: unknown) => void,
+        ) => {
+            chrome.runtime.sendMessage(message, (res) => callback?.(res));
+        }) as typeof chrome.tabs.sendMessage;
+
+        globalThis.fetch = (async (input: string | URL | Request) => {
+            fetchedUrls.push(
+                typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+            );
+            return new Response(
+                JSON.stringify({
+                    onResponseReceivedActions: [
+                        {
+                            appendContinuationItemsAction: {
+                                continuationItems: [
+                                    { playlistVideoRenderer: { videoId: "vid00000101" } },
+                                ],
+                            },
+                        },
+                    ],
+                }),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+        }) as unknown as typeof fetch;
+
+        try {
+            window.history.replaceState({}, "", "https://www.youtube.com/playlist?list=PLproxy001");
+            await session!.navigate("https://www.youtube.com/playlist?list=PLproxy001");
+
+            const response = await sendTabMessage(
+                "fetchYoutubeContinuation",
+                {
+                    token: "tok-proxy-1",
+                    innertubeKey: "AIzaTestKey",
+                    clientVersion: "2.2026",
+                    visitorData: "vis-1",
+                },
+                1,
+            );
+
+            expect(response.success).toBe(true);
+            expect(fetchedUrls).toEqual(["/youtubei/v1/browse?key=AIzaTestKey"]);
+        } finally {
+            globalThis.fetch = originalFetch;
+            chrome.tabs.sendMessage = originalTabSend;
+        }
     });
 });

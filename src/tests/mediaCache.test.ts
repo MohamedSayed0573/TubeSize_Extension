@@ -111,7 +111,10 @@ describe("mediaCache", () => {
             ...validKickVod,
             formats: [{ ...validKickVod.formats[0]!, sizePerSecondBytes: 0 }],
         };
-        const zeroDurationVod: VodMediaEstimate = { ...validYoutubeVod, durationSeconds: 0 };
+        const zeroDurationVod: VodMediaEstimate = {
+            ...validYoutubeVod,
+            durationSeconds: 0,
+        };
 
         await saveMediaCache("youtube", "nan12345678", nanYoutube, 60);
         await saveMediaCache("youtube", "inf12345678", infYoutube, 60);
@@ -144,7 +147,10 @@ describe("mediaCache", () => {
         await saveMediaCache("youtube", "ytClear0001", validYoutubeVod, 60);
         await saveMediaCache("twitch", "2748008198", validTwitchVod, 60);
         await saveMediaCache("kick", "12345678-1234-1234-1234-123456789abc", validKickVod, 60);
-        await storage.setItem("local:codecSupport", { av1: true, expiry: Date.now() + 60_000 });
+        await storage.setItem("local:codecSupport", {
+            av1: true,
+            expiry: Date.now() + 60_000,
+        });
         await storage.setItem("local:lastSeenVersion", "3.0.4");
 
         await clearMediaCache();
@@ -214,10 +220,8 @@ describe("mediaCache", () => {
         const manifest: CachedPlaylistManifest = {
             playlistId: "PLcacheTest01",
             title: "Course Playlist",
-            channelName: "Instructor",
-            declaredTotal: 2,
             truncated: false,
-            items: [{ videoId: "vid00000001" }, { videoId: "vid00000002", watchedOnYoutube: true }],
+            items: [{ videoId: "vid00000001" }, { videoId: "vid00000002", isPlayable: true }],
         };
 
         await savePlaylistManifestCache("PLcacheTest01", manifest, 60);

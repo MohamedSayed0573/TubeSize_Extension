@@ -1,8 +1,6 @@
-import type { MediaEstimate, PlaylistScope } from "@app-types/platforms.types";
-import { usePlaylistEstimate } from "@hooks/usePlaylistEstimate";
+import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { requestMediaEstimate, requestPageVideoEstimate } from "@lib/mediaEstimate";
-import { cn } from "@lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -14,7 +12,6 @@ import { t } from "@/i18n/t";
 import Header from "./header";
 import FormatView from "./platforms/formatView";
 import MediaEstimateErrorCard from "./platforms/mediaEstimateErrorCard";
-import PlaylistView from "./platforms/playlistView";
 import { PopupViewContainer } from "./popupViewContainer";
 
 type EstimableTarget = Extract<PopupTarget, { kind: "platform-video" | "page-videos" }>;
@@ -58,54 +55,23 @@ export function PopupEstimateView({ target }: Props) {
         refetchOnReconnect: true,
     });
 
-    const hasYoutubePlaylist =
-        target.kind === "platform-video" &&
-        target.parsed.platform === "youtube" &&
-        Boolean(target.parsed.playlistId);
-    const playlistIndex =
-        target.kind === "platform-video" && target.parsed.platform === "youtube"
-            ? target.parsed.playlistIndex
-            : undefined;
-
-    const [viewMode, setViewMode] = useState<"video" | "playlist">("video");
-    const activeViewMode = hasYoutubePlaylist ? viewMode : "video";
-    const [playlistScope, setPlaylistScope] = useState<PlaylistScope>(
-        playlistIndex !== undefined && playlistIndex > 1 ? "remaining" : "all",
-    );
-
-    const playlistState = usePlaylistEstimate(
-        target.tabUrl ?? "",
-        hasYoutubePlaylist && activeViewMode === "playlist",
-    );
-
     const { currentQuality: tabQuality } = useCurrentQuality(
         target.kind === "platform-video" ? target.tabId : undefined,
     );
     const currentQuality =
         target.kind === "platform-video" ? tabQuality?.quality : activeVideo?.currentResolution;
 
-    const retryKey =
-        activeViewMode === "playlist"
-            ? `playlist:${target.tabUrl ?? ""}`
-            : target.kind === "platform-video"
-              ? target.tabUrl
-              : activeVideo!.id;
+    const retryKey = target.kind === "platform-video" ? target.tabUrl : activeVideo!.id;
     const [retryingError, setRetryingError] = useState<{
         key: string;
         error: unknown;
     } | null>(null);
 
     const { isPending, isError, isFetching, data: estimate, error, refetch } = query;
-    const playlistQuery = playlistState.query;
 
-    const activeQueryError = activeViewMode === "playlist" ? playlistQuery.error : error;
-    const activeIsError = activeViewMode === "playlist" ? playlistQuery.isError : isError;
-    const activeIsFetching = activeViewMode === "playlist" ? playlistQuery.isFetching : isFetching;
-    const activeRefetch = activeViewMode === "playlist" ? playlistQuery.refetch : refetch;
-
-    const activeError = activeIsError
-        ? activeQueryError
-        : activeIsFetching && retryingError?.key === retryKey
+    const activeError = isError
+        ? error
+        : isFetching && retryingError?.key === retryKey
           ? retryingError.error
           : null;
 
@@ -119,40 +85,21 @@ export function PopupEstimateView({ target }: Props) {
     };
 
     let headerEstimate: MediaEstimate | undefined;
-    let fallbackTitle = activeVideo?.title;
     let content: ReactNode;
 
     if (activeError !== null) {
         content = (
             <MediaEstimateErrorCard
                 error={activeError}
-                isRetrying={activeIsFetching}
+                isRetrying={isFetching}
                 onRetry={() => {
                     setRetryingError({ key: retryKey, error: activeError });
-                    void activeRefetch().finally(() => {
+                    void refetch().finally(() => {
                         setRetryingError((current) => (current?.key === retryKey ? null : current));
                     });
                 }}
             />
         );
-    } else if (activeViewMode === "playlist") {
-        const snapshot = playlistQuery.data;
-        fallbackTitle = snapshot?.title || t("playlist_label");
-        if (playlistQuery.isPending || !snapshot) {
-            content = <Spinner />;
-        } else {
-            headerEstimate = snapshot.buckets[playlistScope].estimate;
-            content = (
-                <PlaylistView
-                    snapshot={snapshot}
-                    scope={playlistScope}
-                    onScopeChange={setPlaylistScope}
-                    onResume={() => playlistState.resumeMutation.mutate()}
-                    isResuming={playlistState.resumeMutation.isPending}
-                    currentQuality={currentQuality}
-                />
-            );
-        }
     } else if (isPending || !estimate) {
         content = <Spinner />;
     } else {
@@ -162,44 +109,8 @@ export function PopupEstimateView({ target }: Props) {
 
     return (
         <>
-            <Header estimate={headerEstimate} fallbackTitle={fallbackTitle} />
+            <Header estimate={headerEstimate} fallbackTitle={activeVideo?.title} />
             <PopupViewContainer tabUrl={target.tabUrl}>
-                {hasYoutubePlaylist && (
-                    <div
-                        role="tablist"
-                        data-popup-playlist-tabs=""
-                        className="grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-white/5 p-1"
-                    >
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={activeViewMode === "video"}
-                            onClick={() => setViewMode("video")}
-                            className={cn(
-                                "cursor-pointer rounded-md px-2 py-1 text-xs font-semibold transition-colors",
-                                activeViewMode === "video"
-                                    ? "bg-white/15 text-white"
-                                    : "text-zinc-400 hover:bg-white/10 hover:text-neutral-100",
-                            )}
-                        >
-                            {t("common_video")}
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={activeViewMode === "playlist"}
-                            onClick={() => setViewMode("playlist")}
-                            className={cn(
-                                "cursor-pointer rounded-md px-2 py-1 text-xs font-semibold transition-colors",
-                                activeViewMode === "playlist"
-                                    ? "bg-white/15 text-white"
-                                    : "text-zinc-400 hover:bg-white/10 hover:text-neutral-100",
-                            )}
-                        >
-                            {t("playlist_label")}
-                        </button>
-                    </div>
-                )}
                 {videoCount > 1 && (
                     <nav
                         aria-label={t("popup_videoSwitcher_label")}

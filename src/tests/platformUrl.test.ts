@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { VideoKey } from "@app-types/types";
 import {
     buildPlatformVideoUrl,
-    extractYoutubePlaylistTarget,
+    extractYoutubePlaylistId,
     getPlatformDisplayName,
     isKickVideoUuid,
     isPlatformId,
@@ -77,7 +77,7 @@ describe("parsePlatformUrl", () => {
         }
     });
 
-    test("parses YouTube playlist pages and watch-in-playlist URLs while ignoring radio mixes", () => {
+    test("parses standalone YouTube /playlist pages while ignoring radio mixes and /watch?list= URLs", () => {
         expect(
             parsePlatformUrl("https://www.youtube.com/playlist?list=PL1234567890abcdef"),
         ).toEqual({
@@ -95,8 +95,6 @@ describe("parsePlatformUrl", () => {
             platform: "youtube",
             mediaId: "yaodD79Q4iE",
             isShorts: false,
-            playlistId: "PL1234567890abcdef",
-            playlistIndex: 4,
         });
 
         expect(parsePlatformUrl("https://www.youtube.com/playlist?list=RDMM123456")).toEqual({
@@ -104,27 +102,21 @@ describe("parsePlatformUrl", () => {
             platform: "youtube",
         });
 
-        expect(
-            extractYoutubePlaylistTarget("https://www.youtube.com/playlist?list=PLcourse01"),
-        ).toEqual({ playlistId: "PLcourse01" });
+        expect(extractYoutubePlaylistId("https://www.youtube.com/playlist?list=PLcourse01")).toBe(
+            "PLcourse01",
+        );
 
         expect(
-            extractYoutubePlaylistTarget(
+            extractYoutubePlaylistId(
                 "https://www.youtube.com/watch?v=yaodD79Q4iE&list=PLcourse01&index=3",
             ),
-        ).toEqual({
-            playlistId: "PLcourse01",
-            currentVideoId: "yaodD79Q4iE",
-            currentIndex: 3,
-        });
+        ).toBeUndefined();
 
         expect(
-            extractYoutubePlaylistTarget(
-                "https://www.youtube.com/watch?v=yaodD79Q4iE&list=RDyaodD79Q4iE",
-            ),
+            extractYoutubePlaylistId("https://www.youtube.com/playlist?list=RDyaodD79Q4iE"),
         ).toBeUndefined();
         expect(
-            extractYoutubePlaylistTarget("https://www.youtube.com/watch?v=yaodD79Q4iE"),
+            extractYoutubePlaylistId("https://www.youtube.com/watch?v=yaodD79Q4iE"),
         ).toBeUndefined();
     });
 

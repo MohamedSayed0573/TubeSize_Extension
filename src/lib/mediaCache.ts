@@ -11,7 +11,6 @@ type CachedMediaEntry = {
 
 export type CachedPlaylistManifestItem = {
     videoId: string;
-    watchedOnYoutube?: boolean;
     isPlayable?: boolean;
     isLive?: boolean;
 };
@@ -19,9 +18,6 @@ export type CachedPlaylistManifestItem = {
 export type CachedPlaylistManifest = {
     playlistId: string;
     title?: string;
-    channelName?: string;
-    thumbnailUrl?: string;
-    declaredTotal?: number;
     truncated: boolean;
     items: CachedPlaylistManifestItem[];
 };
@@ -125,9 +121,6 @@ export async function saveMediaCache(
 function isValidPlaylistManifestItem(item: unknown): item is CachedPlaylistManifestItem {
     if (!isRecord(item)) return false;
     if (typeof item.videoId !== "string" || item.videoId.length === 0) return false;
-    if (item.watchedOnYoutube !== undefined && typeof item.watchedOnYoutube !== "boolean") {
-        return false;
-    }
     if (item.isPlayable !== undefined && typeof item.isPlayable !== "boolean") return false;
     if (item.isLive !== undefined && typeof item.isLive !== "boolean") return false;
     return true;
