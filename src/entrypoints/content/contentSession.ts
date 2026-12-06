@@ -51,6 +51,7 @@ export function createContentSession(): ContentSession {
         if (platform) {
             platformController = CONTENT_PLATFORM_HOOKS[platform]?.mount?.({
                 isTopFrame: window === window.top,
+                url,
             });
         }
     };

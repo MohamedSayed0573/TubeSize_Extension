@@ -9,6 +9,18 @@ type CachedMediaEntry = {
     expiry: number;
 };
 
+export type CachedPlaylistManifestItem = {
+    videoId: string;
+    isPlayable?: boolean;
+    isLive?: boolean;
+};
+export type CachedPlaylistManifest = {
+    playlistId: string;
+    title?: string;
+    truncated: boolean;
+    items: CachedPlaylistManifestItem[];
+};
+
 function mediaCachePrefix(target: PlatformId) {
     return `local:${target}:` as const;
 }
@@ -16,6 +28,11 @@ function mediaCachePrefix(target: PlatformId) {
 function mediaCacheItem(target: PlatformId, id: string) {
     return storage.defineItem<CachedMediaEntry>(`${mediaCachePrefix(target)}${id}`);
 }
+
+const playlistManifestItem = (playlistId: string) =>
+    storage.defineItem<{ data: CachedPlaylistManifest; expiry: number }>(
+        `${mediaCachePrefix("youtube")}playlist:${playlistId}`,
+    );
 
 function isFresh(entry: { expiry?: unknown } | null): boolean {
     return entry !== null && typeof entry.expiry === "number" && entry.expiry > Date.now();
@@ -70,6 +87,29 @@ export async function saveMediaCache(
         data,
         expiry: Date.now() + ttl * 1000,
     });
+}
+
+const isValidManifest = (id: string, d?: CachedPlaylistManifest) =>
+    Boolean(d && d.playlistId === id && Array.isArray(d.items) && d.items.length > 0);
+
+export async function getPlaylistManifestCache(id: string): Promise<CachedPlaylistManifest | null> {
+    const item = playlistManifestItem(id);
+    const cached = await item.getValue();
+    if (!cached) return null;
+    if (!isFresh(cached) || !isValidManifest(id, cached.data)) {
+        await item.removeValue();
+        return null;
+    }
+    return cached.data;
+}
+
+export async function savePlaylistManifestCache(
+    id: string,
+    data: CachedPlaylistManifest,
+    ttlSeconds: number = CONFIG.PLAYLIST_CACHE_TTL,
+): Promise<void> {
+    if (!isValidManifest(id, data) || !isPositiveFinite(ttlSeconds)) return;
+    await playlistManifestItem(id).setValue({ data, expiry: Date.now() + ttlSeconds * 1000 });
 }
 
 export async function clearMediaCache(): Promise<void> {

@@ -73,3 +73,20 @@ export type LiveMediaEstimate = MediaEstimateBase & {
 };
 
 export type MediaEstimate = VodMediaEstimate | LiveMediaEstimate;
+
+export type PlaylistFormatTier = {
+    resolution: number;
+    videoCount: number;
+    videoSizeBytes: number;
+    audioSizeBytes: number;
+    durationSeconds: number;
+};
+
+export type PlaylistEstimate = {
+    playlistId: string;
+    title?: string;
+    durationSeconds: number;
+    hasAudio: boolean;
+    counts: { discovered: number; estimated: number; skipped: number; truncated: boolean };
+    formats: PlaylistFormatTier[];
+};

@@ -30,6 +30,12 @@ export type EstimateMediaMessage = {
     generic?: GenericEstimateRequest;
 };
 
+export type EstimatePlaylistMessage = {
+    url: string;
+    av1Supported?: boolean;
+    intent?: "peek" | "start";
+};
+
 export type PlatformId = (typeof CONFIG.PLATFORMS)[number];
 
 type PageVideoSource =

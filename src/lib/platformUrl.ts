@@ -8,6 +8,12 @@ export type ParsedYoutubeMedia = {
     isShorts: boolean;
 };
 
+type ParsedYoutubePlaylist = {
+    kind: "playlist";
+    platform: "youtube";
+    playlistId: string;
+};
+
 export type ParsedTwitchMedia =
     | { kind: "media"; platform: "twitch"; contentType: "vod"; mediaId: string }
     | {
@@ -36,7 +42,10 @@ export type ParsedKickMedia =
 
 export type ParsedPlatformMedia = ParsedYoutubeMedia | ParsedTwitchMedia | ParsedKickMedia;
 
-export type ParsedPlatformUrl = { kind: "page"; platform: PlatformId } | ParsedPlatformMedia;
+export type ParsedPlatformUrl =
+    | { kind: "page"; platform: PlatformId }
+    | ParsedPlatformMedia
+    | ParsedYoutubePlaylist;
 
 type PlatformDescriptor<P extends PlatformId = PlatformId> = {
     readonly id: P;
@@ -79,6 +88,7 @@ const KICK_NON_STREAM_PATHS = new Set([
 ]);
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+const YOUTUBE_PLAYLIST_ID_REGEX = /^(?!RD)[a-zA-Z0-9_-]{2,}$/i;
 const TWITCH_VOD_ID_REGEX = /^[0-9]+$/;
 const KICK_VIDEO_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -92,6 +102,14 @@ export function isKickVideoUuid(value: string): boolean {
 
 function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPlatformUrl {
     const [first, second] = segments;
+
+    if (segments.length === 1 && first === "playlist") {
+        const list = parsedUrl.searchParams.get("list");
+        return list && YOUTUBE_PLAYLIST_ID_REGEX.test(list)
+            ? { kind: "playlist", platform: "youtube", playlistId: list }
+            : { kind: "page", platform: "youtube" };
+    }
+
     let mediaId: string | null | undefined;
     let isShorts = false;
 
@@ -250,6 +268,11 @@ export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
 
     const segments = parsedUrl.pathname.split("/").filter(Boolean);
     return descriptor.parseUrl(parsedUrl, segments);
+}
+
+export function extractYoutubePlaylistId(url: string): string | undefined {
+    const parsed = parsePlatformUrl(url);
+    return parsed?.kind === "playlist" ? parsed.playlistId : undefined;
 }
 
 function toHttpUrl(url: string): URL | undefined {

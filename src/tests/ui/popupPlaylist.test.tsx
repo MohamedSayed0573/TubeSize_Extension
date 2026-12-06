@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+
+import type { PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
+import { saveSettings, setPopupIncludeAudio } from "@lib/settings";
+import Popup from "@pages/popup/popup";
+import userEvent from "@testing-library/user-event";
+
+import { clearDatabaseData } from "@/db";
+import { setLanguage } from "@/i18n/language";
+import { onBackgroundMessage } from "@/messaging";
+
+import { renderApp, screen, waitFor } from "../render";
+
+const PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLcourse00001";
+const WATCH_URL = "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLcourse00001&index=2";
+const SAMPLE_VIDEO: VodMediaEstimate = {
+    platform: "youtube",
+    contentType: "vod",
+    title: "Lecture 2: Seams",
+    durationSeconds: 600,
+    formats: [
+        {
+            kind: "vod",
+            formatId: 399,
+            resolution: 1080,
+            sizeBytes: 50e6,
+            sizePerSecondBytes: 83_333,
+        },
+    ],
+};
+const SAMPLE_ESTIMATE: PlaylistEstimate = JSON.parse(
+    `{"playlistId":"PLcourse00001","title":"Architecture Course","durationSeconds":1800,"hasAudio":true,"counts":{"discovered":3,"estimated":2,"skipped":1,"truncated":false},"formats":[{"resolution":1080,"videoCount":1,"videoSizeBytes":100000000,"audioSizeBytes":10000000,"durationSeconds":600},{"resolution":720,"videoCount":2,"videoSizeBytes":150000000,"audioSizeBytes":30000000,"durationSeconds":1800}]}`,
+) as PlaylistEstimate;
+
+const resetPopupState = async () => {
+    await setLanguage("en");
+    await saveSettings({ advancedView: false });
+    await setPopupIncludeAudio(true);
+    await clearDatabaseData();
+};
+
+describe("popup playlist estimation UI", () => {
+    const cleanups: Array<() => void> = [];
+    const stubTab = (url: string) => {
+        const spy = spyOn(globalThis.chrome.tabs, "query").mockImplementation((async () => [
+            { id: 1, url, active: true },
+        ]) as unknown as typeof chrome.tabs.query);
+        cleanups.push(() => spy.mockRestore());
+    };
+
+    beforeEach(resetPopupState);
+    afterEach(async () => {
+        while (cleanups.length > 0) cleanups.pop()?.();
+        await resetPopupState();
+    });
+
+    test("starts idle, displays exact per-tier totals, N/M labels, MB/min, and Include audio toggle", async () => {
+        stubTab(PLAYLIST_URL);
+        const intents: Array<string | undefined> = [];
+        cleanups.push(
+            onBackgroundMessage("estimatePlaylist", ({ data }) => {
+                intents.push(data.intent);
+                return { success: true, data: data.intent === "peek" ? null : SAMPLE_ESTIMATE };
+            }),
+        );
+
+        const user = userEvent.setup();
+        renderApp(<Popup />);
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
+        for (const text of ["1/2 videos", "110 MB", "11 MB/min", "180 MB", "6 MB/min"]) {
+            expect(screen.getByText(text)).toBeInTheDocument();
+        }
+        expect(screen.queryByText("2/2 videos")).not.toBeInTheDocument();
+        expect(screen.getByText(/1 unavailable skipped/)).toBeInTheDocument();
+        expect(intents).toEqual(["peek", "start"]);
+
+        await user.click(screen.getByRole("switch", { name: "Include audio in sizes" }));
+        await waitFor(() => {
+            expect(screen.getByText("100 MB")).toBeInTheDocument();
+            expect(screen.getByText("150 MB")).toBeInTheDocument();
+        });
+    });
+
+    test("shows cached results immediately, retries on 429, and keeps /watch?list= as a normal video", async () => {
+        stubTab(PLAYLIST_URL);
+        let mode: "warm" | "429" | "ok" = "warm";
+        let playlistCalls = 0;
+        cleanups.push(
+            onBackgroundMessage("estimateMedia", () => ({ success: true, data: SAMPLE_VIDEO })),
+            onBackgroundMessage("estimatePlaylist", ({ data }) => {
+                playlistCalls++;
+                if (mode === "warm") return { success: true, data: SAMPLE_ESTIMATE };
+                if (data.intent === "peek") return { success: true, data: null };
+                if (mode === "429") {
+                    mode = "ok";
+                    return { success: false, message: "HTTP 429", errorCode: "rate_limited" };
+                }
+                return { success: true, data: SAMPLE_ESTIMATE };
+            }),
+        );
+
+        const { unmount } = renderApp(<Popup />);
+        expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Estimate playlist" })).not.toBeInTheDocument();
+        unmount();
+
+        mode = "429";
+        const user = userEvent.setup();
+        const view = renderApp(<Popup />);
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        expect(await screen.findByText("Too many requests")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
+        view.unmount();
+
+        playlistCalls = 0;
+        stubTab(WATCH_URL);
+        renderApp(<Popup />);
+        expect(await screen.findByText("Lecture 2: Seams")).toBeInTheDocument();
+        expect(screen.getByText("50 MB")).toBeInTheDocument();
+        expect(playlistCalls).toBe(0);
+    });
+});

@@ -1,0 +1,137 @@
+:host {
+    all: initial;
+    display: block !important;
+    width: 100% !important;
+    margin: 12px 0 !important;
+    font-family: "Roboto", system-ui, -apple-system, sans-serif !important;
+}
+* {
+    box-sizing: border-box;
+}
+.card,
+.cta,
+.tiers {
+    display: flex;
+    flex-direction: column;
+}
+.card {
+    --bd: rgba(255, 255, 255, 0.14);
+    --mt: rgba(255, 255, 255, 0.72);
+    --bt: rgba(255, 255, 255, 0.18);
+    gap: 8px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--bd);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.35;
+}
+.card[data-theme="light"] {
+    --bd: rgba(0, 0, 0, 0.1);
+    --mt: #606060;
+    --bt: rgba(0, 0, 0, 0.08);
+    background: rgba(0, 0, 0, 0.05);
+    color: #0f0f0f;
+}
+.cta {
+    gap: 6px;
+}
+.primary-btn,
+.small-btn {
+    border: 0;
+    border-radius: 18px;
+    background: var(--bt);
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 4px 10px;
+}
+.primary-btn {
+    min-height: 36px;
+    padding: 0 16px;
+}
+.small-btn {
+    flex-shrink: 0;
+    font-size: 12px;
+}
+.primary-btn:hover,
+.small-btn:hover {
+    filter: brightness(1.15);
+}
+.hint,
+.note,
+.heading,
+.partial {
+    margin: 0;
+    color: var(--mt);
+    font-size: 11px;
+}
+.hint,
+.heading,
+.banner {
+    font-size: 12px;
+}
+.hint {
+    text-align: center;
+}
+.heading,
+.res,
+.size {
+    font-weight: 600;
+}
+.loading,
+.tier,
+.banner,
+.tier-start {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.loading {
+    justify-content: center;
+    padding: 8px 0;
+}
+.spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--bd);
+    border-top-color: currentColor;
+    animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.tier,
+.banner {
+    justify-content: space-between;
+    padding: 6px 0;
+}
+.tier + .tier {
+    border-top: 1px solid var(--bd);
+}
+.tier-start {
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.res,
+.size,
+.partial {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.partial {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--bd);
+}
+.banner {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    background: rgba(245, 158, 11, 0.16);
+}

@@ -677,6 +677,56 @@
         "message": "Estimating…",
         "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
     },
+    "playlist_label": {
+        "message": "Playlist",
+        "description": "Label and fallback title for a YouTube playlist estimate"
+    },
+    "playlist_summaryTitle": {
+        "message": "Playlist size",
+        "description": "Compact section title shown inside the inline YouTube playlist sidebar card"
+    },
+    "playlist_estimateButton": {
+        "message": "Estimate playlist",
+        "description": "Button label to start estimating total download size for a YouTube playlist"
+    },
+    "playlist_estimateHint": {
+        "message": "This may take a moment",
+        "description": "Brief helper note shown beneath the Estimate playlist button"
+    },
+    "playlist_partialTier": {
+        "message": "$1/$2 videos",
+        "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "4"
+            },
+            "total": {
+                "content": "$2",
+                "example": "12"
+            }
+        }
+    },
+    "playlist_skippedNote": {
+        "message": "$1 unavailable skipped",
+        "description": "Summary note indicating how many unavailable or live playlist videos were skipped",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "2"
+            }
+        }
+    },
+    "playlist_truncatedNote": {
+        "message": "Counting only the first $1 videos",
+        "description": "Summary note when a playlist has more videos than the maximum item limit",
+        "placeholders": {
+            "count": {
+                "content": "$1",
+                "example": "100"
+            }
+        }
+    },
     "extName": {
         "message": "TubeSize: Internet Usage Tracker",
         "description": "Extension name shown in the browser and the store listing"

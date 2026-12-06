@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 
 import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import { clearMediaCache, getMediaCache, saveMediaCache } from "@lib/mediaCache";
+import {
+    type CachedPlaylistManifest,
+    clearMediaCache,
+    getMediaCache,
+    getPlaylistManifestCache,
+    saveMediaCache,
+    savePlaylistManifestCache,
+} from "@lib/mediaCache";
 import { saveSettings } from "@lib/settings";
 import { storage } from "@wxt-dev/storage";
 
@@ -147,5 +154,25 @@ describe("mediaCache", () => {
         expect(await getMediaCache("kick", "12345678-1234-1234-1234-123456789abc")).toBeNull();
         expect(await storage.getItem("local:codecSupport")).not.toBeNull();
         expect(await storage.getItem("local:lastSeenVersion")).toBe("3.0.4");
+    });
+    test("caches and evicts YouTube playlist manifests and sweeps them in clearMediaCache", async () => {
+        setSystemTime(new Date("2026-06-04T12:00:00Z"));
+        const manifest: CachedPlaylistManifest = {
+            playlistId: "PLcacheTest01",
+            title: "Course Playlist",
+            truncated: false,
+            items: [{ videoId: "vid00000001" }, { videoId: "vid00000002", isPlayable: true }],
+        };
+
+        await savePlaylistManifestCache("PLcacheTest01", manifest, 60);
+        expect(await getPlaylistManifestCache("PLcacheTest01")).toEqual(manifest);
+
+        await clearMediaCache();
+        expect(await getPlaylistManifestCache("PLcacheTest01")).toBeNull();
+
+        await savePlaylistManifestCache("PLcacheTest01", manifest, 30);
+        setSystemTime(new Date("2026-06-04T12:00:31Z"));
+        expect(await getPlaylistManifestCache("PLcacheTest01")).toBeNull();
+        expect(await storage.getItem("local:youtube:playlist:PLcacheTest01")).toBeNull();
     });
 });

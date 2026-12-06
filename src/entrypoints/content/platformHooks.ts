@@ -3,6 +3,7 @@ import type { PlatformId } from "@app-types/types";
 import type { EstimateMediaOptions } from "@lib/mediaEstimate";
 
 import { createThumbnailHoverController } from "./hoverPreview/thumbnailHover";
+import { createYoutubePlaylistSummaryController } from "./playlistSummary";
 import { clearQualityMenu, injectQualityMenu } from "./qualityMenuInjector";
 
 export type PlatformSessionController = {
@@ -15,7 +16,10 @@ export type ContentPlatformHooks = {
      * Mount a tab-scoped platform controller that lives across SPA navigations,
      * including non-media pages (e.g. YouTube home/search feeds).
      */
-    mount?: (context: { isTopFrame: boolean }) => PlatformSessionController | undefined;
+    mount?: (context: {
+        isTopFrame: boolean;
+        url: string;
+    }) => PlatformSessionController | undefined;
     getLoadOptions?: (context: { isInitialLoad: boolean }) => Pick<EstimateMediaOptions, "html">;
     onFormatsLoaded?: (formats: readonly DisplayFormat[], signal: AbortSignal) => void;
     onDispose?: () => void;
@@ -37,12 +41,20 @@ function scrapeYoutubeInitialHtml(isInitialLoad: boolean): string | undefined {
 
 export const CONTENT_PLATFORM_HOOKS: Partial<Record<PlatformId, ContentPlatformHooks>> = {
     youtube: {
-        mount: ({ isTopFrame }) => {
+        mount: ({ isTopFrame, url }) => {
             if (!isTopFrame) return undefined;
             const thumbnailHover = createThumbnailHoverController();
+            const playlistSummary = createYoutubePlaylistSummaryController();
+            playlistSummary.onNavigate(url);
             return {
-                onNavigate: () => thumbnailHover.dismiss(),
-                dispose: () => thumbnailHover.dispose(),
+                onNavigate: (nextUrl) => {
+                    thumbnailHover.dismiss();
+                    playlistSummary.onNavigate(nextUrl);
+                },
+                dispose: () => {
+                    thumbnailHover.dispose();
+                    playlistSummary.dispose();
+                },
             };
         },
         getLoadOptions: ({ isInitialLoad }) => ({
