@@ -1,23 +1,32 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import { chromeNavigate } from "@lib/browser";
+import { humanizeDuration } from "@lib/humanize";
 import { formatEstimateHeader, type HeaderViewData } from "@lib/mediaEstimate";
 import { POPUP_ROUTES } from "@lib/routes";
 import { ExternalLink, Settings as SettingsIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 
+import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
 type Props = {
     estimate?: MediaEstimate;
     fallbackTitle?: string;
+    durationSeconds?: number;
 };
 
-export default function Header({ estimate, fallbackTitle }: Props) {
+export default function Header({ estimate, fallbackTitle, durationSeconds }: Props) {
     const navigate = useNavigate();
     const isLive = estimate?.contentType === "live";
     const { title, duration }: HeaderViewData = estimate
         ? formatEstimateHeader(estimate)
-        : { title: fallbackTitle || "TubeSize" };
+        : {
+              title: fallbackTitle || "TubeSize",
+              duration:
+                  durationSeconds && durationSeconds > 0
+                      ? humanizeDuration(durationSeconds * 1000, getLanguage())
+                      : undefined,
+          };
 
     return (
         <div className="border-b-2 border-white/8 px-2.5 py-1.5">

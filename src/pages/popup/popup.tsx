@@ -5,6 +5,7 @@ import Header from "@pages/popup/header";
 
 import { NoVideoView } from "./noVideoView";
 import { PopupEstimateView } from "./popupEstimateView";
+import { PopupPlaylistView } from "./popupPlaylistView";
 
 export default function Popup() {
     useSettings();
@@ -21,6 +22,10 @@ export default function Popup() {
 
     if (state.target.kind === "no-video") {
         return <NoVideoView tabUrl={state.target.tabUrl} />;
+    }
+
+    if (state.target.kind === "youtube-playlist") {
+        return <PopupPlaylistView target={state.target} />;
     }
 
     return <PopupEstimateView target={state.target} />;

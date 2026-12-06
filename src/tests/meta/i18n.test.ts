@@ -145,4 +145,17 @@ describe("EN/AR locale parity", () => {
 
         expect(unusedKeys).toEqual([]);
     });
+
+    test("content scripts and shared libs never reference extension-page-only locale prefixes stripped from content.js", () => {
+        const contentRelevantFiles = [
+            ...collectSourceFiles(path.join(REPO_ROOT, "src/entrypoints/content")),
+            ...collectSourceFiles(path.join(REPO_ROOT, "src/lib")),
+        ];
+        const corpus = contentRelevantFiles.map((file) => readFileSync(file, "utf8")).join("\n");
+        const strippedKeyRegex =
+            /["'](?:dashboard_|settings_)[a-zA-Z0-9_]+["']|["'](?:extName|extDescription)["']/g;
+        const matches = corpus.match(strippedKeyRegex) ?? [];
+
+        expect(matches).toEqual([]);
+    });
 });

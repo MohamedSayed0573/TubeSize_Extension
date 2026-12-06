@@ -30,6 +30,22 @@ export type EstimateMediaMessage = {
     generic?: GenericEstimateRequest;
 };
 
+export type PlaylistEstimateIntent = "peek" | "poll" | "resume" | "cancel";
+
+export type EstimatePlaylistMessage = {
+    url: string;
+    html?: string;
+    av1Supported?: boolean;
+    intent?: PlaylistEstimateIntent;
+};
+
+export type YoutubeContinuationRequest = {
+    token: string;
+    innertubeKey: string;
+    clientVersion: string;
+    visitorData?: string;
+};
+
 export type PlatformId = (typeof CONFIG.PLATFORMS)[number];
 
 type PageVideoSource =
