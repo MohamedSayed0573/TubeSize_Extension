@@ -7,7 +7,6 @@ import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/d
 import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "@/entrypoints/background/usage";
 
 import {
-    flushMicrotasks,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -53,7 +52,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "xmlhttprequest",
             url: "https://cdn.example.com/final.zip",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
 
         controller.updateItem(20, { bytesReceived: 50_000, state: "complete" });
         controller.emitChanged({
@@ -67,7 +66,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "main_frame",
             url: "https://cdn.example.com/final.zip",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
 
         controller.emitCreated(
             makeDownloadItem({
@@ -86,7 +85,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "main_frame",
             url: "https://cdn.example.com/late.zip",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
 
         await jest.advanceTimersByTimeAsync(DOWNLOAD_DEDUP_FINISHED_TTL_MS + 1);
         triggerCompletedRequest("7000", {
@@ -94,7 +93,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "main_frame",
             url: "https://cdn.example.com/late.zip",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -133,7 +132,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "other",
             url: "https://rr1---sn-example.googlevideo.com/videoplayback?id=1",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
 
         expect(tracker.hasPendingUsage).toBe(true);
         await tracker.flush();
@@ -183,13 +182,13 @@ describe("webRequest deduplication and regressions", () => {
             type: "other",
             url: "https://cdn.example.com/media.mp4",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
         expect(tracker.hasPendingUsage).toBe(true);
 
         permissions.revoke();
 
         await tracker.flush();
-        await flushMicrotasks(12);
+        await jest.advanceTimersByTimeAsync(0);
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://files.example.com")]: 5_000,
@@ -207,7 +206,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "main_frame",
             url: "https://files.example.com/active.bin",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
         expect(tracker.hasPendingUsage).toBe(true);
         await tracker.flush();
 
@@ -235,7 +234,7 @@ describe("webRequest deduplication and regressions", () => {
             type: "main_frame",
             url: "https://example.com/tracked-again",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage[origin("https://example.com")]).toBe(6_000);

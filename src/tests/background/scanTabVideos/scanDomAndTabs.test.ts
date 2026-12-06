@@ -7,7 +7,7 @@ import { makeRequest, makeVideo } from "./helpers";
 
 describe("scanTabVideos and scanFrameDom", () => {
     test("scanTabVideos resolves playing tab stream and returns empty list on restricted pages", async () => {
-        const registry = createManifestObserver({ storage: null });
+        const registry = createManifestObserver();
         registry.observeRequest(
             makeRequest({ tabId: 42, url: "https://cdn.example.com/live/master.m3u8" }),
         );

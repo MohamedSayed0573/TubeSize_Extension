@@ -7,7 +7,6 @@ import {
     DEFAULT_TIME_ISO,
     FakeDownloadsController,
     FakePermissionsController,
-    flushMicrotasks,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -244,7 +243,7 @@ describe("download recovery, retries, and disposal", () => {
         });
 
         permissions.revoke();
-        await flushMicrotasks(12);
+        await jest.advanceTimersByTimeAsync(0);
         expect(await getDownloadCheckpoints()).toEqual([]);
 
         controller.updateItem(50, { bytesReceived: 55_000, state: "in_progress" });

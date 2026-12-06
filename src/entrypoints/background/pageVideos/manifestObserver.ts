@@ -16,11 +16,6 @@ type ObservedRequestDetails = Pick<
 
 type PersistedTabManifests = Array<[number, ObservedMedia[]]>;
 
-export type ManifestObserverStorage = {
-    get(): Promise<PersistedTabManifests | null | undefined>;
-    set(value: PersistedTabManifests): Promise<void>;
-};
-
 export type ManifestObserver = {
     start(): () => void;
     observeRequest(details: ObservedRequestDetails): void;
@@ -30,7 +25,6 @@ export type ManifestObserver = {
 
 export type ManifestObserverOptions = {
     maxEntriesPerTab?: number;
-    storage?: ManifestObserverStorage | null;
 };
 
 const NO_TAB_ID = -1;
@@ -40,11 +34,6 @@ const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
 const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
     "session:manifestObserver",
 );
-
-const defaultSessionStorage: ManifestObserverStorage = {
-    get: () => manifestObserverSessionItem.getValue(),
-    set: (value) => manifestObserverSessionItem.setValue(value),
-};
 
 function isExtensionUrl(url: string | undefined): boolean {
     return !!url && (url.startsWith("chrome-extension://") || url.startsWith("moz-extension://"));
@@ -73,21 +62,20 @@ export function classifyManifestUrl(
     return undefined;
 }
 
-function upsertEntry(entries: ObservedMedia[], entry: ObservedMedia, maxEntriesPerTab: number) {
-    const existingIndex = entries.findIndex(
-        (candidate) => candidate.frameId === entry.frameId && candidate.url === entry.url,
+function upsertEntry(
+    entries: readonly ObservedMedia[],
+    entry: ObservedMedia,
+    maxEntriesPerTab: number,
+): ObservedMedia[] {
+    const next = entries.filter(
+        (candidate) => candidate.frameId !== entry.frameId || candidate.url !== entry.url,
     );
-    if (existingIndex !== -1) {
-        entries.splice(existingIndex, 1);
-    }
-    entries.push({ ...entry });
-    while (entries.length > maxEntriesPerTab) entries.shift();
+    next.push(entry);
+    return next.slice(-maxEntriesPerTab);
 }
 
 export function createManifestObserver(options: ManifestObserverOptions = {}): ManifestObserver {
     const maxEntriesPerTab = options.maxEntriesPerTab ?? 20;
-    const storage =
-        options.storage === null ? undefined : (options.storage ?? defaultSessionStorage);
 
     const tabs = new Map<number, ObservedMedia[]>();
     const lastTabUrl = new Map<number, string>();
@@ -95,7 +83,7 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
     let stopListening: (() => void) | undefined;
 
     async function hydrate() {
-        const raw = await storage!.get().catch(() => undefined);
+        const raw = await manifestObserverSessionItem.getValue().catch(() => undefined);
         if (!Array.isArray(raw)) return;
         for (const [tabId, entries] of raw) {
             if (entries.length > 0) {
@@ -104,39 +92,24 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
         }
     }
 
-    function startQueue(): Promise<void> {
-        queue ??= storage ? hydrate() : Promise.resolve();
+    function ensureHydrated(): Promise<void> {
+        queue ??= hydrate();
         return queue;
     }
 
-    async function persist() {
-        if (!storage) return;
-        const snapshot: PersistedTabManifests = [...tabs.entries()].map(([tabId, entries]) => [
-            tabId,
-            entries.map((entry) => ({ ...entry })),
-        ]);
-        await storage.set(snapshot).catch(() => {});
-    }
-
     function mutate(fn: () => boolean | void) {
-        if (!storage) {
-            fn();
-            return;
-        }
-        const previous = startQueue();
+        const previous = ensureHydrated();
         queue = (async () => {
             await previous;
             if (fn() !== false) {
-                await persist();
+                await manifestObserverSessionItem.setValue([...tabs.entries()]).catch(() => {});
             }
         })();
     }
 
     function record(tabId: number, entry: ObservedMedia) {
         mutate(() => {
-            const entries = tabs.get(tabId) ?? [];
-            upsertEntry(entries, entry, maxEntriesPerTab);
-            tabs.set(tabId, entries);
+            tabs.set(tabId, upsertEntry(tabs.get(tabId) ?? [], entry, maxEntriesPerTab));
         });
     }
 
@@ -233,17 +206,13 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
             chrome.tabs.onUpdated.addListener(onTabUpdated);
             chrome.tabs.onRemoved.addListener(onTabRemoved);
 
-            let stopped = false;
             const stop = () => {
-                if (stopped) return;
-                stopped = true;
+                if (stopListening !== stop) return;
+                stopListening = undefined;
                 chrome.webRequest.onBeforeRequest.removeListener(onBeforeFrameRequest);
                 chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
                 chrome.tabs.onUpdated.removeListener(onTabUpdated);
                 chrome.tabs.onRemoved.removeListener(onTabRemoved);
-                if (stopListening === stop) {
-                    stopListening = undefined;
-                }
             };
 
             stopListening = stop;
@@ -251,7 +220,7 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
         },
         observeRequest,
         async getManifests(tabId) {
-            await startQueue();
+            await ensureHydrated();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },
         clearTab,

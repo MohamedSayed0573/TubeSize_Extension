@@ -8,7 +8,6 @@ import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
 
 import {
     DEFAULT_TIME_ISO,
-    flushMicrotasks,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -105,7 +104,7 @@ describe("download origin resolution and lifecycle", () => {
             type: "main_frame",
             url: "https://example.com/report.pdf",
         });
-        await flushMicrotasks();
+        await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage[origin("https://example.com")]).toBe(8_000);

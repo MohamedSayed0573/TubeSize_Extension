@@ -16,7 +16,7 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { stubFetch } from "../../fetchStub";
-import { flushMacrotask, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -46,7 +46,9 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
                             responseHeaders: [{ name: "Content-Length", value: "900" }],
                         }),
                     );
-                    await flushMacrotask();
+                    await waitFor(() => {
+                        expect(tracker.hasPendingUsage).toBe(true);
+                    });
                     throw new Error("siteUsage tx failed");
                 }
                 await addSiteUsage(batch);
@@ -71,7 +73,6 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         await waitFor(() => {
             expect(tracker.hasPendingUsage).toBe(true);
         });
-        await flushMacrotask();
 
         await expect(tracker.flush()).rejects.toThrow("siteUsage tx failed");
         expect(tracker.hasPendingUsage).toBe(true);
@@ -111,7 +112,9 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
                             responseHeaders: [{ name: "Content-Length", value: "1000" }],
                         }),
                     );
-                    await flushMacrotask();
+                    await waitFor(() => {
+                        expect(tracker.hasPendingUsage).toBe(true);
+                    });
                     throw new Error("watchHistory tx failed");
                 }
                 await addWatchHistory(batch);

@@ -8,7 +8,7 @@ import { addSiteUsage, getAllSiteUsage, getAllWatchHistory } from "@/db";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
-import { flushMacrotask, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -110,17 +110,15 @@ describe("embedded iframe Watch History attribution", () => {
             }),
         );
 
-        await waitFor(() => {
-            expect(tracker.hasPendingUsage).toBe(true);
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+                [origin("https://blog.example.com")]: 9_000,
+            });
         });
-        await flushMacrotask();
-        await tracker.flush();
 
         expect(getFrame).toHaveBeenNthCalledWith(1, { tabId: tab.id, frameId: 11 });
         expect(getFrame).toHaveBeenNthCalledWith(2, { tabId: tab.id, frameId: 12 });
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://blog.example.com")]: 9_000,
-        });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("twitch", "shroud")]: 5_000,
             [toVideoKey("kick", "xqc")]: 4_000,
@@ -162,16 +160,14 @@ describe("embedded iframe Watch History attribution", () => {
             }),
         );
 
-        await waitFor(() => {
-            expect(tracker.hasPendingUsage).toBe(true);
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+                [origin("https://developers.google.com")]: 18_000,
+            });
         });
-        await flushMacrotask();
-        await tracker.flush();
 
         expect(getFrame).not.toHaveBeenCalled();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://developers.google.com")]: 18_000,
-        });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("youtube", "bHQqvYy5KYo")]: 12_000,
             [toVideoKey("twitch", "shroud")]: 6_000,
@@ -235,11 +231,11 @@ describe("embedded iframe Watch History attribution", () => {
         await waitFor(() => {
             expect(getFrame).toHaveBeenCalledTimes(3);
         });
-        await flushMacrotask();
-        await tracker.flush();
-
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://example.com")]: 4_000,
+        await waitFor(async () => {
+            await tracker.flush();
+            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+                [origin("https://example.com")]: 4_000,
+            });
         });
         expect(await getAllWatchHistory()).toEqual([]);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -308,7 +304,6 @@ describe("tab close flush, auto-flush, and teardown", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        await flushMacrotask();
         expect(writeSiteUsage).not.toHaveBeenCalled();
 
         fakeWebRequest.onCompleted.trigger(
@@ -374,13 +369,11 @@ describe("tab close flush, auto-flush, and teardown", () => {
             groupId: -1,
             url: "https://late.example.com/page",
         });
-        await flushMacrotask();
 
         await fakeBrowser.tabs.onRemoved.trigger(2, {
             windowId: 1,
             isWindowClosing: false,
         });
-        await flushMacrotask();
         expect(writeSiteUsage).toHaveBeenCalledTimes(1);
         expect(await getAllSiteUsage()).toEqual([]);
     });

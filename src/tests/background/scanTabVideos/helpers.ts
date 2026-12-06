@@ -1,7 +1,4 @@
-import type {
-    ManifestObserverStorage,
-    ObservedMedia,
-} from "@/entrypoints/background/pageVideos/manifestObserver";
+import type { ObservedMedia } from "@/entrypoints/background/pageVideos/manifestObserver";
 import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabVideos";
 
 type ScannedVideo = FrameScanResult["videos"][number];
@@ -53,17 +50,5 @@ export function makeObserved(
         frameId: 0,
         observedAt: 1,
         ...overrides,
-    };
-}
-
-export function createMemoryStorage(): ManifestObserverStorage {
-    let saved: Awaited<ReturnType<ManifestObserverStorage["get"]>> = null;
-    return {
-        async get() {
-            return structuredClone(saved);
-        },
-        async set(value) {
-            saved = structuredClone(value);
-        },
     };
 }
