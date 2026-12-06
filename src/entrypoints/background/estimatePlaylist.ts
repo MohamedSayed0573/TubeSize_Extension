@@ -201,13 +201,8 @@ export function createPlaylistEstimator(options: PlaylistEstimatorOptions = {}):
                         { signal: controller.signal, tabId },
                     );
                     if (nextPage.items.length === 0) {
-                        if (
-                            nextPage.continuationToken &&
-                            !seenTokens.has(nextPage.continuationToken)
-                        ) {
-                            continuationToken = nextPage.continuationToken;
-                            continue;
-                        }
+                        continuationToken = nextPage.continuationToken;
+                        if (continuationToken && !seenTokens.has(continuationToken)) continue;
                         break;
                     }
                     for (const item of nextPage.items) {
