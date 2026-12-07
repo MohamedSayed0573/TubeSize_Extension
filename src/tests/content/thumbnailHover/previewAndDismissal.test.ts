@@ -282,9 +282,8 @@ describe("createThumbnailHoverController preview and dismissal", () => {
             expect(getStripShadow()?.querySelector(".strip")).not.toBeNull();
         });
         const host = document.querySelector<HTMLElement>("#TubeSize-Hover-Host");
-        const case1Top = Number.parseFloat(host?.style.top ?? "NaN");
-        expect(case1Top).toBeGreaterThanOrEqual(64);
-        expect(case1Top).toBeLessThan(460);
+        expect(host?.style.left).toBe("490px");
+        expect(host?.style.top).toBe("422px");
 
         // Case 2: thumbnail scrolled behind 64px header falls back to visible titleEl below header (flipped below top 60 + height 20 + gap 6 = 86px)
         controller.dismiss();
