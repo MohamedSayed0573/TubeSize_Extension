@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, jest } from "bun:test";
 
-import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import type { SettingsMap } from "@app-types/types";
+import type {
+    LiveMediaEstimate,
+    MediaEstimate,
+    VodMediaEstimate,
+} from "@app-types/platforms.types";
+import type { EstimateMediaMessage } from "@app-types/types";
 import { fireEvent } from "@testing-library/dom";
 
-import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
 import {
     createThumbnailHoverController,
     type ThumbnailHoverController,
-    type ThumbnailHoverDeps,
-} from "@/entrypoints/content/hoverPreview/thumbnailHover";
+} from "@/entrypoints/content/hoverPreview";
+import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";
 import { setLanguage } from "@/i18n/language";
+import { type BackgroundResponse, onBackgroundMessage } from "@/messaging";
 
 export function mockRect(
     el: Element,
@@ -71,14 +75,6 @@ export function dispatchPointer(
         fireEvent.pointerOut(target, init);
     }
 }
-
-export const DEFAULT_SETTINGS: SettingsMap = {
-    toasterEnabled: true,
-    toasterThreshold: 500,
-    cacheTTL: 259_200,
-    advancedView: false,
-    hoverPreviewEnabled: true,
-};
 
 export const SAMPLE_VOD: VodMediaEstimate = {
     platform: "youtube",
@@ -156,6 +152,7 @@ export function getTierTexts(): Array<{ label: string; value: string }> {
 
 export function setupThumbnailHoverHarness() {
     let controller: ThumbnailHoverController | undefined;
+    const cleanups: Array<() => void> = [];
 
     beforeEach(async () => {
         jest.useFakeTimers();
@@ -165,14 +162,25 @@ export function setupThumbnailHoverHarness() {
     afterEach(() => {
         controller?.dispose();
         controller = undefined;
+        while (cleanups.length > 0) {
+            cleanups.pop()?.();
+        }
         unmountHoverStrip();
     });
 
-    function mountController(deps: ThumbnailHoverDeps): ThumbnailHoverController {
+    function mountController(): ThumbnailHoverController {
         controller?.dispose();
-        controller = createThumbnailHoverController(deps);
+        controller = createThumbnailHoverController();
         return controller;
     }
 
-    return { mountController };
+    function stubEstimateMedia(
+        handler: (
+            data: EstimateMediaMessage,
+        ) => BackgroundResponse<MediaEstimate> | Promise<BackgroundResponse<MediaEstimate>>,
+    ) {
+        cleanups.push(onBackgroundMessage("estimateMedia", ({ data }) => handler(data)));
+    }
+
+    return { mountController, stubEstimateMedia };
 }
