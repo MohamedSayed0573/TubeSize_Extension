@@ -285,12 +285,13 @@ module.exports = {
         {
             name: "no-upstream-imports-in-lib",
             severity: "error",
-            comment: "src/lib/ cannot import from pages, layouts, hooks, or entrypoints.",
+            comment:
+                "src/lib/ cannot import from components, pages, layouts, hooks, or entrypoints.",
             from: {
                 path: "^src/lib/",
             },
             to: {
-                path: "^src/(?:pages|layouts|hooks|entrypoints)/",
+                path: "^src/(?:components|pages|layouts|hooks|entrypoints)/",
             },
         },
         {
@@ -386,6 +387,18 @@ module.exports = {
             },
         },
         {
+            name: "no-root-test-to-subfolder-imports",
+            severity: "error",
+            comment:
+                "Root-level test helpers and specs under src/tests/ must not import from feature test subfolders.",
+            from: {
+                path: "^src/tests/[^/]+$",
+            },
+            to: {
+                path: "^src/tests/[^/]+/",
+            },
+        },
+        {
             name: "no-playwright-core-in-scripts",
             severity: "error",
             comment: "Import from @playwright/test instead of playwright-core.",
@@ -403,12 +416,12 @@ module.exports = {
             name: "content-cannot-reach-heavy-deps-or-db",
             severity: "error",
             comment:
-                "Content scripts must never transitively reach React, UI libraries, heavy parsers, db.ts, or badge.ts.",
+                "Content scripts must never transitively reach React, UI libraries, heavy parsers, UI layers, db.ts, or badge.ts.",
             from: {
-                path: "^src/entrypoints/(?:content/|usageBridge\\.content\\.ts$)",
+                path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:db|badge)\\.ts$)",
+                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks)/|src/(?:db|badge)\\.ts$)",
                 reachable: true,
             },
         },
@@ -428,14 +441,39 @@ module.exports = {
         {
             name: "no-cross-entrypoint-imports",
             severity: "error",
-            comment:
-                "Entrypoints (background, content, dashboard, popup) must not import from each other.",
+            comment: "Entrypoint folders must not import from other entrypoints.",
             from: {
-                path: "^src/entrypoints/(background|content|dashboard|popup)/",
+                path: "^src/entrypoints/([^/]+)/",
             },
             to: {
                 path: "^src/entrypoints/",
                 pathNot: "^src/entrypoints/$1/",
+            },
+        },
+        {
+            name: "no-top-level-entrypoint-cross-imports",
+            severity: "error",
+            comment:
+                "Top-level entrypoint files must not import from other entrypoints (except usageBridge.content.ts importing genericObserver.content).",
+            from: {
+                path: "^src/entrypoints/[^/]+\\.ts$",
+                pathNot: "^src/entrypoints/usageBridge\\.content\\.ts$",
+            },
+            to: {
+                path: "^src/entrypoints/",
+            },
+        },
+        {
+            name: "no-usage-bridge-cross-entrypoint-imports",
+            severity: "error",
+            comment:
+                "usageBridge.content.ts may only import from genericObserver.content among entrypoints.",
+            from: {
+                path: "^src/entrypoints/usageBridge\\.content\\.ts$",
+            },
+            to: {
+                path: "^src/entrypoints/",
+                pathNot: "^src/entrypoints/genericObserver\\.content/",
             },
         },
         {
@@ -501,12 +539,12 @@ module.exports = {
             name: "no-cross-page-feature-imports",
             severity: "error",
             comment:
-                "Page feature folders (dashboard, popup, settings) must not import from each other; move shared UI to src/components/ or src/hooks/.",
+                "Page feature folders must not import from each other; move shared UI to src/components/ or src/hooks/.",
             from: {
-                path: "^src/pages/(dashboard|popup|settings)/",
+                path: "^src/pages/([^/]+)/",
             },
             to: {
-                path: "^src/pages/(?:dashboard|popup|settings)/",
+                path: "^src/pages/[^/]+/",
                 pathNot: "^src/pages/$1/",
             },
         },

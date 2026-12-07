@@ -39,6 +39,9 @@ jobs:
             - name: Knip
               run: bun run knip
 
+            - name: Dependency Cruiser
+              run: bun run depcruise
+
             - name: Run Tests
               run: bun run test
 
