@@ -1,14 +1,14 @@
 import { describe, expect, jest, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
+import { saveMediaCache } from "@lib/mediaCache";
 import { setPopupIncludeAudio } from "@lib/settings";
 import { fireEvent, waitFor } from "@testing-library/dom";
 
-import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview/thumbnailHover";
+import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
 
 import {
     createVideoCard,
-    DEFAULT_SETTINGS,
     dispatchPointer,
     getStripShadow,
     getTierTexts,
@@ -18,20 +18,17 @@ import {
     setupThumbnailHoverHarness,
 } from "./helpers";
 
-const { mountController } = setupThumbnailHoverHarness();
+const { mountController, stubEstimateMedia } = setupThumbnailHoverHarness();
 
 describe("createThumbnailHoverController preview and dismissal", () => {
     test("leaving before 800ms fires zero fetches and renders nothing", async () => {
         let fetchCount = 0;
-
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => null,
-            requestMediaEstimate: async () => {
-                fetchCount++;
-                return SAMPLE_VOD;
-            },
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: true, data: SAMPLE_VOD };
         });
+
+        mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -51,15 +48,13 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     test("cached hit at 800ms fires zero fetches and always includes audio regardless of popup includeAudio", async () => {
         let fetchCount = 0;
         await setPopupIncludeAudio(false);
-
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async (_platform, id) => (id === "dQw4w9WgXcQ" ? SAMPLE_VOD : null),
-            requestMediaEstimate: async () => {
-                fetchCount++;
-                return SAMPLE_VOD;
-            },
+        await saveMediaCache("youtube", "dQw4w9WgXcQ", SAMPLE_VOD, 600);
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: true, data: SAMPLE_VOD };
         });
+
+        mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -81,16 +76,14 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         let resolveEstimate: ((value: MediaEstimate) => void) | undefined;
         const calls: Array<{ url: string; isFromPopup?: boolean }> = [];
 
-        const controller = mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => null,
-            requestMediaEstimate: (url, opts) => {
-                calls.push({ url, isFromPopup: opts?.isFromPopup });
-                return new Promise((resolve) => {
-                    resolveEstimate = resolve;
-                });
-            },
+        stubEstimateMedia((data) => {
+            calls.push({ url: data.url, isFromPopup: data.isFromPopup });
+            return new Promise((resolve) => {
+                resolveEstimate = (estimate) => resolve({ success: true, data: estimate });
+            });
         });
+
+        const controller = mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -136,10 +129,8 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     });
 
     test("ytd-video-preview handoff keeps timer and strip alive until real exit, while moving to channel name dismisses", async () => {
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => SAMPLE_VOD,
-        });
+        await saveMediaCache("youtube", "dQw4w9WgXcQ", SAMPLE_VOD, 600);
+        mountController();
 
         const { img, channel } = createVideoCard("dQw4w9WgXcQ");
         const preview = document.createElement("ytd-video-preview");
@@ -194,10 +185,8 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     });
 
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {
-        const controller = mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => SAMPLE_VOD,
-        });
+        await saveMediaCache("youtube", "dQw4w9WgXcQ", SAMPLE_VOD, 600);
+        const controller = mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
 
@@ -229,15 +218,12 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
     test("dismisses on exact right/bottom boundary exit and when moving into an external overlapping element", async () => {
         let fetchCount = 0;
-
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => null,
-            requestMediaEstimate: async () => {
-                fetchCount++;
-                return SAMPLE_VOD;
-            },
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: true, data: SAMPLE_VOD };
         });
+
+        mountController();
 
         const { card, thumb, img } = createVideoCard("dQw4w9WgXcQ", 200);
         const overlayBtn = document.createElement("div");
@@ -280,29 +266,27 @@ describe("createThumbnailHoverController preview and dismissal", () => {
     });
 
     test("falls back to visible titleEl when thumbEl is hidden or scrolled behind the header, and skips zero-sized targets", async () => {
-        const anchoredRects: DOMRect[] = [];
+        await saveMediaCache("youtube", "hidden00001", SAMPLE_VOD, 600);
+        await saveMediaCache("youtube", "scroll00002", SAMPLE_VOD, 600);
+        await saveMediaCache("youtube", "zero0000003", SAMPLE_VOD, 600);
 
-        const controller = mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => SAMPLE_VOD,
-            renderStrip: (_view, anchorRect) => {
-                anchoredRects.push(anchorRect);
-            },
-        });
+        const controller = mountController();
 
-        // Case 1: hidden 0x0 thumbEl falls back to visible titleEl
+        // Case 1: hidden 0x0 thumbEl falls back to visible titleEl (rendered above titleEl at top 460)
         const hiddenThumbCard = createVideoCard("hidden00001");
         mockRect(hiddenThumbCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
         mockRect(hiddenThumbCard.title, { left: 500, top: 460, width: 220, height: 20 });
         dispatchPointer("pointerover", hiddenThumbCard.title, { clientX: 520, clientY: 470 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(anchoredRects).toHaveLength(1);
+            expect(getStripShadow()?.querySelector(".strip")).not.toBeNull();
         });
-        expect(anchoredRects[0]?.left).toBe(500);
-        expect(anchoredRects[0]?.top).toBe(460);
+        const host = document.querySelector<HTMLElement>("#TubeSize-Hover-Host");
+        const case1Top = Number.parseFloat(host?.style.top ?? "NaN");
+        expect(case1Top).toBeGreaterThanOrEqual(64);
+        expect(case1Top).toBeLessThan(460);
 
-        // Case 2: thumbnail scrolled behind 64px header falls back to visible titleEl below header
+        // Case 2: thumbnail scrolled behind 64px header falls back to visible titleEl below header (flipped below top 60 + height 20 + gap 6 = 86px)
         controller.dismiss();
         const scrolledCard = createVideoCard("scroll00002");
         mockRect(scrolledCard.thumb, { left: 400, top: -170, width: 320, height: 180 });
@@ -310,9 +294,9 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         dispatchPointer("pointerover", scrolledCard.title, { clientX: 450, clientY: 70 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
-            expect(anchoredRects).toHaveLength(2);
+            expect(getStripShadow()?.querySelector(".strip")).not.toBeNull();
         });
-        expect(anchoredRects[1]?.top).toBe(60);
+        expect(document.querySelector<HTMLElement>("#TubeSize-Hover-Host")?.style.top).toBe("86px");
 
         // Case 3: both thumbEl and titleEl zero-sized -> skips rendering
         controller.dismiss();
@@ -322,6 +306,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         dispatchPointer("pointerover", zeroCard.title, { clientX: 0, clientY: 0 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await Promise.resolve();
-        expect(anchoredRects).toHaveLength(2);
+        expect(getStripShadow()).toBeNull();
     });
 });
