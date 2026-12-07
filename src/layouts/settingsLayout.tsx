@@ -1,7 +1,6 @@
+import SettingsHeader from "@components/settingsHeader";
 import { useLayoutEffect } from "react";
 import { Outlet } from "react-router";
-
-import SettingsHeader from "@/pages/settings/settingsHeader";
 
 export default function SettingsLayout() {
     useLayoutEffect(() => {

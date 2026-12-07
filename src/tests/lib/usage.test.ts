@@ -399,6 +399,17 @@ describe("exportSiteUsageJson and importSiteUsageJson", () => {
 
         expect(await getAllSiteUsage()).toEqual(initial);
     });
+
+    test("refreshes the toolbar usage badge after importing usage data", async () => {
+        setSystemTime(new Date("2026-05-20T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+        const payload: SiteUsage[] = [{ day: dateKey("2026-05-20"), usage: { [yt]: 2_500_000 } }];
+
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
+
+        await importSiteUsageJson(JSON.stringify(payload));
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
+    });
 });
 
 describe("clearAllUsage and refreshUsageBadge", () => {

@@ -3,7 +3,6 @@ import { Button } from "@components/ui/button";
 import { useSiteUsage } from "@hooks/useUsage";
 import { importSiteUsageJson } from "@lib/usage";
 
-import { refreshUsageBadge } from "@/badge";
 import { t } from "@/i18n/t";
 
 function toError(err: unknown): Error {
@@ -24,7 +23,6 @@ function importJson(): Promise<void> {
             file.text()
                 .then(async (textFile) => {
                     await importSiteUsageJson(textFile);
-                    await refreshUsageBadge();
                     return resolve();
                 })
                 .catch((err: unknown) => {
