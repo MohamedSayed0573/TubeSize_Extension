@@ -3,7 +3,7 @@ module.exports = {
     forbidden: [
         {
             name: "no-circular",
-            severity: "warn",
+            severity: "error",
             comment:
                 "This dependency is part of a circular relationship. You might want to revise " +
                 "your solution (i.e. use dependency inversion, make sure the modules have a single responsibility) ",
@@ -175,6 +175,225 @@ module.exports = {
             from: {},
             to: {
                 dependencyTypes: ["npm-peer"],
+            },
+        },
+
+        // Project architectural & boundary rules:
+
+        {
+            name: "no-node-builtins-in-src",
+            severity: "error",
+            comment: "Node built-in modules cannot be imported in browser extension code.",
+            from: {
+                path: "^src/",
+                pathNot: "^src/tests/",
+            },
+            to: {
+                dependencyTypes: ["core"],
+            },
+        },
+        {
+            name: "no-bun-builtins-in-src",
+            severity: "error",
+            comment: "Bun built-in modules cannot be imported in browser extension code.",
+            from: {
+                path: "^src/",
+                pathNot: "^src/tests/",
+            },
+            to: {
+                path: "^bun(?::|$)",
+            },
+        },
+        {
+            name: "no-direct-webext-core-messaging",
+            severity: "error",
+            comment:
+                "Do not import @webext-core/messaging directly; use the typed context-scoped helpers from @/messaging.",
+            from: {
+                path: "^src/",
+                pathNot: ["^src/messaging\\.ts$", "^src/tests/"],
+            },
+            to: {
+                path: "^node_modules/@webext-core/messaging/",
+            },
+        },
+        {
+            name: "no-direct-wxt-storage",
+            severity: "error",
+            comment: "Only dedicated storage-owning modules may import @wxt-dev/storage.",
+            from: {
+                path: "^src/",
+                pathNot: [
+                    "^src/tests/",
+                    "^src/i18n/language\\.ts$",
+                    "^src/entrypoints/background/migrations\\.ts$",
+                    "^src/entrypoints/background/pageVideos/manifestObserver\\.ts$",
+                    "^src/lib/settings\\.ts$",
+                    "^src/lib/trackingPolicy\\.ts$",
+                    "^src/lib/mediaCache\\.ts$",
+                    "^src/lib/codecSupport\\.ts$",
+                    "^src/hooks/useChangelogNotice\\.ts$",
+                ],
+            },
+            to: {
+                path: "^node_modules/@wxt-dev/storage/",
+            },
+        },
+        {
+            name: "no-heavy-deps-in-content-scripts",
+            severity: "error",
+            comment:
+                "Content scripts must stay lightweight and vanilla DOM; do not import React, UI libraries, or heavy dependencies (offload heavy work to background via @/messaging).",
+            from: {
+                path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
+            },
+            to: {
+                path: "^node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/",
+            },
+        },
+        {
+            name: "no-ui-or-db-in-content-scripts",
+            severity: "error",
+            comment:
+                "Content scripts must stay vanilla DOM and cannot import React components, pages, layouts, hooks, or db directly.",
+            from: {
+                path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
+            },
+            to: {
+                path: "^src/(?:components|pages|layouts|hooks)/|^src/db\\.ts$",
+            },
+        },
+        {
+            name: "thin-content-index-bootstrap",
+            severity: "error",
+            comment:
+                "Keep src/entrypoints/content/index.ts a thin platform-agnostic bootstrap; wire platform features through src/entrypoints/content/platformHooks.ts (CONTENT_PLATFORM_HOOKS) and src/entrypoints/content/contentSession.ts.",
+            from: {
+                path: "^src/entrypoints/content/index\\.ts$",
+            },
+            to: {
+                pathNot: [
+                    "^src/lib/platformUrl\\.ts$",
+                    "^node_modules/wxt/dist/utils/define-content-script",
+                    "^src/i18n/language\\.ts$",
+                    "^src/messaging\\.ts$",
+                    "^src/entrypoints/content/contentSession\\.ts$",
+                    "^src/entrypoints/content/resolution\\.ts$",
+                ],
+            },
+        },
+        {
+            name: "no-upstream-imports-in-lib",
+            severity: "error",
+            comment: "src/lib/ cannot import from pages, layouts, hooks, or entrypoints.",
+            from: {
+                path: "^src/lib/",
+            },
+            to: {
+                path: "^src/(?:pages|layouts|hooks|entrypoints)/",
+            },
+        },
+        {
+            name: "isolated-main-world-generic-observer",
+            severity: "error",
+            comment:
+                "MAIN-world genericObserver.content modules may only import sibling ./ modules or @app-types/*.",
+            from: {
+                path: "^src/entrypoints/genericObserver\\.content/",
+                pathNot: "^src/entrypoints/genericObserver\\.content/index\\.ts$",
+            },
+            to: {
+                pathNot: ["^src/entrypoints/genericObserver\\.content/", "^src/types/"],
+            },
+        },
+        {
+            name: "isolated-main-world-generic-observer-index",
+            severity: "error",
+            comment:
+                "MAIN-world genericObserver.content/index.ts may only import sibling ./ modules, @app-types/*, or wxt/utils/define-content-script.",
+            from: {
+                path: "^src/entrypoints/genericObserver\\.content/index\\.ts$",
+            },
+            to: {
+                pathNot: [
+                    "^src/entrypoints/genericObserver\\.content/",
+                    "^src/types/",
+                    "^node_modules/wxt/dist/utils/define-content-script",
+                ],
+            },
+        },
+        {
+            name: "no-messaging-in-ui",
+            severity: "error",
+            comment:
+                "UI layouts, pages, and components must not import directly from @/messaging; go through @hooks/* or @lib/*.",
+            from: {
+                path: "^src/(?:layouts|pages|components)/",
+            },
+            to: {
+                path: "^src/messaging\\.ts$",
+            },
+        },
+        {
+            name: "no-runtime-db-in-ui",
+            severity: "error",
+            comment:
+                "UI code must not import values directly from db; go through @hooks/* or @lib/*.",
+            from: {
+                path: "^src/(?:pages|components)/",
+            },
+            to: {
+                path: "^src/db\\.ts$",
+                dependencyTypesNot: ["type-only"],
+            },
+        },
+        {
+            name: "no-react-dom-client-in-tests",
+            severity: "error",
+            comment:
+                "Do not hand-roll React DOM roots in tests; use renderApp / renderAppHook from ./render (backed by @testing-library/react).",
+            from: {
+                path: "^src/tests/",
+            },
+            to: {
+                path: "^node_modules/react-dom/client",
+            },
+        },
+        {
+            name: "no-happy-dom-in-tests",
+            severity: "error",
+            comment:
+                "DOM globals are registered once by src/tests/happyDom.ts via @happy-dom/global-registrator; do not import happy-dom or re-register in tests.",
+            from: {
+                path: "^src/tests/",
+                pathNot: ["^src/tests/happyDom\\.ts$", "^src/tests/setup\\.ts$"],
+            },
+            to: {
+                path: "^node_modules/(?:happy-dom|@happy-dom/global-registrator)/",
+            },
+        },
+        {
+            name: "no-cross-folder-test-imports",
+            severity: "error",
+            comment:
+                "Test suites must not cross-import from other test folders; import shared test utilities from src/tests/ root (render, fetchStub, fakeWebRequest) or your own sibling ./helpers.",
+            from: {
+                path: "^src/tests/([^/]+)/",
+            },
+            to: {
+                path: "^src/tests/[^/]+/",
+                pathNot: "^src/tests/$1/",
+            },
+        },
+        {
+            name: "no-playwright-core-in-scripts",
+            severity: "error",
+            comment: "Import from @playwright/test instead of playwright-core.",
+            from: {
+                path: "^(?:scripts/|wxt\\.config\\.ts$|playwright\\.config\\.ts$)",
+            },
+            to: {
+                path: "^node_modules/playwright-core/",
             },
         },
     ],
