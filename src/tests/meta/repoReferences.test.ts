@@ -187,18 +187,24 @@ describe("repo file references", () => {
             return;
         }
 
+        const ciScriptAliases: Record<string, string> = {
+            "prettier:write": "prettier:check",
+        };
         const expected = extractAllScriptInvocations(allCommand!);
         expect(expected.length).toBeGreaterThan(0);
 
         const missing = expected
             .filter(({ scriptName, invocation }) => {
-                const expanded = scripts[scriptName]?.trim();
+                const ciScriptName = ciScriptAliases[scriptName] ?? scriptName;
+                const ciInvocation = `bun run ${ciScriptName}`;
+                const expanded = scripts[ciScriptName]?.trim();
                 const scriptRe = new RegExp(
-                    `\\bbun\\s+run\\s+${scriptName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`,
+                    `\\bbun\\s+run\\s+${ciScriptName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`,
                 );
                 return !ciRunCommands.some(
                     (cmd) =>
                         cmd === invocation ||
+                        cmd === ciInvocation ||
                         scriptRe.test(cmd) ||
                         (expanded !== undefined && cmd === expanded),
                 );

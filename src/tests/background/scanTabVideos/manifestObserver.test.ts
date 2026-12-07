@@ -2,53 +2,16 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
-import { scanTabVideos } from "@/entrypoints/background/pageVideos/scanTabVideos";
+import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
-import { makeRequest } from "./helpers";
+import {
+    makeBeforeRequestDetails,
+    makeCompletedDetails,
+    stubScriptingExecuteScript,
+} from "./helpers";
 
 const cleanups: Array<() => void> = [];
-
-function makeBeforeRequestDetails(
-    overrides: Partial<chrome.webRequest.OnBeforeRequestDetails> = {},
-): chrome.webRequest.OnBeforeRequestDetails {
-    return {
-        documentLifecycle: "active",
-        frameId: 0,
-        frameType: "outermost_frame",
-        method: "GET",
-        parentFrameId: -1,
-        requestId: "req-1",
-        tabId: 1,
-        timeStamp: 1_700_000_000_000,
-        type: "main_frame",
-        url: "https://example.com/page",
-        ...overrides,
-    };
-}
-
-function makeCompletedDetails(
-    overrides: Partial<chrome.webRequest.OnCompletedDetails> = {},
-): chrome.webRequest.OnCompletedDetails {
-    return {
-        documentLifecycle: "active",
-        frameId: 0,
-        frameType: "outermost_frame",
-        method: "GET",
-        parentFrameId: -1,
-        requestId: "req-1",
-        tabId: 1,
-        timeStamp: 1_700_000_000_000,
-        type: "xmlhttprequest",
-        url: "https://cdn.example.com/master.m3u8",
-        fromCache: false,
-        statusCode: 200,
-        statusLine: "HTTP/1.1 200 OK",
-        responseHeaders: [],
-        ...overrides,
-    };
-}
 
 beforeEach(() => {
     fakeBrowser.reset();
@@ -61,92 +24,123 @@ afterEach(() => {
     }
 });
 
-describe("createManifestObserver", () => {
+describe("createPageVideoDiscovery", () => {
     test("observes HLS and DASH manifests while ignoring direct video, errors, extension URLs, and tabless requests", async () => {
-        const registry = createManifestObserver();
+        const discovery = createPageVideoDiscovery();
+        cleanups.push(discovery.start());
 
-        registry.observeRequest(makeRequest({ url: "https://cdn.example.com/live/master.m3u8" }));
-        registry.observeRequest(
-            makeRequest({
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ url: "https://cdn.example.com/live/master.m3u8" }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
                 url: "https://cdn.example.com/stream/playlist",
                 responseHeaders: [
                     { name: "Content-Type", value: "application/vnd.apple.mpegurl; charset=utf-8" },
                 ],
             }),
         );
-        registry.observeRequest(makeRequest({ url: "https://cdn.example.com/dash/manifest.mpd" }));
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ url: "https://cdn.example.com/dash/manifest.mpd" }),
+        );
 
-        registry.observeRequest(
-            makeRequest({
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
                 type: "media",
                 url: "https://cdn.example.com/video/clip.mp4",
                 responseHeaders: [{ name: "Content-Type", value: "video/mp4" }],
             }),
         );
-        registry.observeRequest(
-            makeRequest({ url: "https://cdn.example.com/fail.m3u8", statusCode: 404 }),
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ url: "https://cdn.example.com/fail.m3u8", statusCode: 404 }),
         );
-        registry.observeRequest(
-            makeRequest({ url: "chrome-extension://extension-id/player/master.m3u8" }),
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ url: "chrome-extension://extension-id/player/master.m3u8" }),
         );
-        registry.observeRequest(
-            makeRequest({ url: "moz-extension://extension-id/player/manifest.mpd" }),
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ url: "moz-extension://extension-id/player/manifest.mpd" }),
         );
-        registry.observeRequest(makeRequest({ tabId: -1 }));
+        fakeWebRequest.onCompleted.trigger(makeCompletedDetails({ tabId: -1 }));
 
-        expect(await registry.getManifests(1)).toMatchObject([
-            { kind: "hls", url: "https://cdn.example.com/live/master.m3u8", frameId: 0 },
-            { kind: "hls", url: "https://cdn.example.com/stream/playlist", frameId: 0 },
-            { kind: "dash", url: "https://cdn.example.com/dash/manifest.mpd", frameId: 0 },
+        expect(await discovery.scanTab(1)).toMatchObject([
+            { source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" } },
+            { source: { kind: "hls", url: "https://cdn.example.com/stream/playlist" } },
+            { source: { kind: "dash", url: "https://cdn.example.com/dash/manifest.mpd" } },
         ]);
     });
 
-    test("deduplicates URLs, enforces per-tab bounds, and clears on clearTab", async () => {
-        const registry = createManifestObserver({
-            maxEntriesPerTab: 2,
-        });
+    test("deduplicates URLs, enforces per-tab bounds, and clears on main-frame navigation", async () => {
+        const discovery = createPageVideoDiscovery();
+        cleanups.push(discovery.start());
 
-        registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/a.m3u8" }));
-        registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/b.m3u8" }));
-        registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/a.m3u8" }));
-        registry.observeRequest(makeRequest({ tabId: 1, url: "https://cdn.example.com/c.m3u8" }));
+        for (let i = 0; i < 20; i++) {
+            fakeWebRequest.onCompleted.trigger(
+                makeCompletedDetails({
+                    tabId: 1,
+                    url: `https://cdn.example.com/s${i}/master.m3u8`,
+                }),
+            );
+        }
+        // Re-observing s0 refreshes its recency so s1 becomes the oldest entry evicted by s20.
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s0/master.m3u8" }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s20/master.m3u8" }),
+        );
 
-        expect((await registry.getManifests(1)).map((entry) => entry.url)).toEqual([
-            "https://cdn.example.com/a.m3u8",
-            "https://cdn.example.com/c.m3u8",
-        ]);
+        const urls = (await discovery.scanTab(1)).map((video) => video.source.url);
+        expect(urls).toHaveLength(20);
+        expect(urls).toContain("https://cdn.example.com/s0/master.m3u8");
+        expect(urls).toContain("https://cdn.example.com/s20/master.m3u8");
+        expect(urls).not.toContain("https://cdn.example.com/s1/master.m3u8");
 
-        registry.clearTab(1);
-        expect(await registry.getManifests(1)).toEqual([]);
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId: 1,
+                type: "main_frame",
+                url: "https://example.com/2",
+            }),
+        );
+        expect(await discovery.scanTab(1)).toEqual([]);
     });
 
-    test("persists observations across worker restarts and honors pre-hydration clearTab", async () => {
-        const firstWorker = createManifestObserver();
-        firstWorker.observeRequest(
-            makeRequest({ tabId: 7, url: "https://cdn.example.com/a/master.m3u8" }),
+    test("persists observations across worker restarts and honors pre-hydration clear", async () => {
+        const firstWorker = createPageVideoDiscovery();
+        const stop1 = firstWorker.start();
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ tabId: 7, url: "https://cdn.example.com/a/master.m3u8" }),
         );
-        firstWorker.observeRequest(
-            makeRequest({ tabId: 8, url: "https://cdn.example.com/b/master.m3u8" }),
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ tabId: 8, url: "https://cdn.example.com/b/master.m3u8" }),
         );
-        await firstWorker.getManifests(7);
+        await firstWorker.scanTab(7);
+        stop1();
 
-        const secondWorker = createManifestObserver();
-        expect(await secondWorker.getManifests(7)).toMatchObject([
-            { kind: "hls", url: "https://cdn.example.com/a/master.m3u8", frameId: 0 },
+        const secondWorker = createPageVideoDiscovery();
+        expect(await secondWorker.scanTab(7)).toMatchObject([
+            { source: { kind: "hls", url: "https://cdn.example.com/a/master.m3u8" } },
         ]);
 
-        const thirdWorker = createManifestObserver();
-        thirdWorker.clearTab(7);
-        expect(await thirdWorker.getManifests(7)).toEqual([]);
-        expect(await thirdWorker.getManifests(8)).toHaveLength(1);
+        const thirdWorker = createPageVideoDiscovery();
+        cleanups.push(thirdWorker.start());
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeBeforeRequestDetails({
+                tabId: 7,
+                type: "main_frame",
+                url: "https://example.com/next",
+            }),
+        );
+        expect(await thirdWorker.scanTab(7)).toEqual([]);
+        expect(await thirdWorker.scanTab(8)).toHaveLength(1);
     });
 
     test("start() registers filtered webRequest + tabs listeners, handles frame/tab clears, and detaches on teardown", async () => {
-        const registry = createManifestObserver();
-        const stop = registry.start();
+        const discovery = createPageVideoDiscovery();
+        const stop = discovery.start();
         cleanups.push(stop);
 
-        expect(registry.start()).toBe(stop);
+        expect(discovery.start()).toBe(stop);
 
         expect(fakeWebRequest.onBeforeRequest.getRegistrations()).toEqual([
             {
@@ -191,7 +185,7 @@ describe("createManifestObserver", () => {
             }),
         );
 
-        expect((await registry.getManifests(tabId)).map((entry) => entry.url)).toEqual([
+        expect((await discovery.scanTab(tabId)).map((video) => video.source.url)).toEqual([
             "https://cdn.example.com/main/master.m3u8",
             "https://cdn.example.com/sub5/stream.mpd",
             "https://cdn.example.com/sub6/playlist",
@@ -205,7 +199,7 @@ describe("createManifestObserver", () => {
                 url: "chrome-extension://extension-id/embed.html",
             }),
         );
-        expect(await registry.getManifests(tabId)).toHaveLength(3);
+        expect(await discovery.scanTab(tabId)).toHaveLength(3);
 
         fakeWebRequest.onBeforeRequest.trigger(
             makeBeforeRequestDetails({
@@ -215,7 +209,7 @@ describe("createManifestObserver", () => {
                 url: "https://player.example.com/next",
             }),
         );
-        expect((await registry.getManifests(tabId)).map((entry) => entry.url)).toEqual([
+        expect((await discovery.scanTab(tabId)).map((video) => video.source.url)).toEqual([
             "https://cdn.example.com/main/master.m3u8",
             "https://cdn.example.com/sub6/playlist",
         ]);
@@ -228,7 +222,7 @@ describe("createManifestObserver", () => {
                 url: "https://example.com/other",
             }),
         );
-        expect(await registry.getManifests(tabId)).toEqual([]);
+        expect(await discovery.scanTab(tabId)).toEqual([]);
 
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
@@ -237,12 +231,12 @@ describe("createManifestObserver", () => {
                 url: "https://cdn.example.com/repopulated/master.m3u8",
             }),
         );
-        expect(await registry.getManifests(tabId)).toHaveLength(1);
+        expect(await discovery.scanTab(tabId)).toHaveLength(1);
         await fakeBrowser.tabs.onRemoved.trigger(tabId, {
             windowId: tab.windowId ?? 1,
             isWindowClosing: false,
         });
-        expect(await registry.getManifests(tabId)).toEqual([]);
+        expect(await discovery.scanTab(tabId)).toEqual([]);
 
         stop();
         stop();
@@ -258,12 +252,12 @@ describe("createManifestObserver", () => {
                 url: "https://cdn.example.com/after-stop/master.m3u8",
             }),
         );
-        expect(await registry.getManifests(tabId)).toEqual([]);
+        expect(await discovery.scanTab(tabId)).toEqual([]);
     });
 
     test("start() clears manifests on SPA URL changes while preserving them across initial commit and hash jumps", async () => {
-        const registry = createManifestObserver();
-        cleanups.push(registry.start());
+        const discovery = createPageVideoDiscovery();
+        cleanups.push(discovery.start());
 
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
         const tabId = tab.id!;
@@ -285,36 +279,36 @@ describe("createManifestObserver", () => {
         );
 
         await fakeBrowser.tabs.onUpdated.trigger(tabId, { status: "complete" }, tab);
-        expect(await registry.getManifests(tabId)).toHaveLength(1);
+        expect(await discovery.scanTab(tabId)).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/shroud" },
             tab,
         );
-        expect(await registry.getManifests(tabId)).toHaveLength(1);
+        expect(await discovery.scanTab(tabId)).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/shroud#chat" },
             tab,
         );
-        expect(await registry.getManifests(tabId)).toHaveLength(1);
+        expect(await discovery.scanTab(tabId)).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await registry.getManifests(tabId)).toEqual([]);
+        expect(await discovery.scanTab(tabId)).toEqual([]);
     });
 
     test("start() clears hydrated manifests on the first SPA URL change after a worker restart", async () => {
         const tab = await fakeBrowser.tabs.create({ url: "https://www.twitch.tv/shroud" });
         const tabId = tab.id!;
 
-        const registry1 = createManifestObserver();
-        const stop1 = registry1.start();
+        const discovery1 = createPageVideoDiscovery();
+        const stop1 = discovery1.start();
         fakeWebRequest.onBeforeRequest.trigger(
             makeBeforeRequestDetails({
                 tabId,
@@ -330,23 +324,23 @@ describe("createManifestObserver", () => {
                 url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
             }),
         );
-        expect(await registry1.getManifests(tabId)).toHaveLength(1);
+        expect(await discovery1.scanTab(tabId)).toHaveLength(1);
         stop1();
 
-        const registry2 = createManifestObserver();
-        cleanups.push(registry2.start());
+        const discovery2 = createPageVideoDiscovery();
+        cleanups.push(discovery2.start());
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await registry2.getManifests(tabId)).toEqual([]);
+        expect(await discovery2.scanTab(tabId)).toEqual([]);
     });
 
-    test("createManifestObserver and scanTabVideos observe requests and scan tabs together", async () => {
-        const observer = createManifestObserver();
-        const stop = observer.start();
+    test("observes requests and pairs them with scanned MSE frames", async () => {
+        const discovery = createPageVideoDiscovery();
+        const stop = discovery.start();
         cleanups.push(stop);
 
         const tab = await fakeBrowser.tabs.create({ url: "https://example.com/watch" });
@@ -361,37 +355,27 @@ describe("createManifestObserver", () => {
             }),
         );
 
-        const originalScripting = chrome.scripting;
-        Object.defineProperty(chrome, "scripting", {
-            configurable: true,
-            value: {
-                executeScript: async () => [
-                    {
-                        frameId: 0,
-                        result: {
-                            frameUrl: "https://example.com/watch",
-                            pageTitle: "Detected Stream",
-                            iframes: [],
-                            videos: [
-                                {
-                                    currentSrc: "blob:https://example.com/stream",
-                                    sources: [],
-                                    isPlaying: true,
-                                },
-                            ],
-                        },
+        cleanups.push(
+            stubScriptingExecuteScript(async () => [
+                {
+                    frameId: 0,
+                    result: {
+                        frameUrl: "https://example.com/watch",
+                        pageTitle: "Detected Stream",
+                        iframes: [],
+                        videos: [
+                            {
+                                currentSrc: "blob:https://example.com/stream",
+                                sources: [],
+                                isPlaying: true,
+                            },
+                        ],
                     },
-                ],
-            },
-        });
-        cleanups.push(() => {
-            Object.defineProperty(chrome, "scripting", {
-                configurable: true,
-                value: originalScripting,
-            });
-        });
+                },
+            ]),
+        );
 
-        expect(await scanTabVideos(tabId, observer)).toMatchObject([
+        expect(await discovery.scanTab(tabId)).toMatchObject([
             {
                 title: "Detected Stream",
                 isPlaying: true,

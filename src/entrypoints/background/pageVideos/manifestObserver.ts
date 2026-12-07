@@ -18,15 +18,10 @@ type PersistedTabManifests = Array<[number, ObservedMedia[]]>;
 
 export type ManifestObserver = {
     start(): () => void;
-    observeRequest(details: ObservedRequestDetails): void;
     getManifests(tabId: number): Promise<ObservedMedia[]>;
-    clearTab(tabId: number): void;
 };
 
-export type ManifestObserverOptions = {
-    maxEntriesPerTab?: number;
-};
-
+const MAX_ENTRIES_PER_TAB = 20;
 const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
 const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
@@ -62,21 +57,15 @@ export function classifyManifestUrl(
     return undefined;
 }
 
-function upsertEntry(
-    entries: readonly ObservedMedia[],
-    entry: ObservedMedia,
-    maxEntriesPerTab: number,
-): ObservedMedia[] {
+function upsertEntry(entries: readonly ObservedMedia[], entry: ObservedMedia): ObservedMedia[] {
     const next = entries.filter(
         (candidate) => candidate.frameId !== entry.frameId || candidate.url !== entry.url,
     );
     next.push(entry);
-    return next.slice(-maxEntriesPerTab);
+    return next.slice(-MAX_ENTRIES_PER_TAB);
 }
 
-export function createManifestObserver(options: ManifestObserverOptions = {}): ManifestObserver {
-    const maxEntriesPerTab = options.maxEntriesPerTab ?? 20;
-
+export function createManifestObserver(): ManifestObserver {
     const tabs = new Map<number, ObservedMedia[]>();
     const lastTabUrl = new Map<number, string>();
     let queue: Promise<void> | undefined;
@@ -87,7 +76,7 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
         if (!Array.isArray(raw)) return;
         for (const [tabId, entries] of raw) {
             if (entries.length > 0) {
-                tabs.set(tabId, entries.slice(-maxEntriesPerTab));
+                tabs.set(tabId, entries.slice(-MAX_ENTRIES_PER_TAB));
             }
         }
     }
@@ -109,7 +98,7 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
 
     function record(tabId: number, entry: ObservedMedia) {
         mutate(() => {
-            tabs.set(tabId, upsertEntry(tabs.get(tabId) ?? [], entry, maxEntriesPerTab));
+            tabs.set(tabId, upsertEntry(tabs.get(tabId) ?? [], entry));
         });
     }
 
@@ -218,11 +207,9 @@ export function createManifestObserver(options: ManifestObserverOptions = {}): M
             stopListening = stop;
             return stop;
         },
-        observeRequest,
         async getManifests(tabId) {
             await ensureHydrated();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },
-        clearTab,
     };
 }

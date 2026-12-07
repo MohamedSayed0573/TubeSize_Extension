@@ -4,18 +4,18 @@ import { setupBadgeRollover } from "./badgeRollover";
 import { createPlaylistEstimator } from "./estimatePlaylist";
 import { setupInstallCleanup } from "./installCleanup";
 import { attachMessageHandler } from "./messageHandler";
-import { createManifestObserver } from "./pageVideos/manifestObserver";
+import { createPageVideoDiscovery } from "./pageVideos";
 import { createUsageTracker } from "./usage";
 
 export default defineBackground(() => {
     const usageTracker = createUsageTracker();
-    const manifestObserver = createManifestObserver();
+    const pageVideoDiscovery = createPageVideoDiscovery();
     const playlistEstimator = createPlaylistEstimator();
 
-    attachMessageHandler(usageTracker, manifestObserver, playlistEstimator);
+    attachMessageHandler(usageTracker, pageVideoDiscovery, playlistEstimator);
 
     usageTracker.start();
-    manifestObserver.start();
+    pageVideoDiscovery.start();
 
     setupInstallCleanup();
 

@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "all": "bun run --parallel tsc lint:strict prettier:check knip depcruise test && bun run build && bun run build:firefox",
+        "all": "bun run prettier:write && bun run --parallel tsc lint:strict knip depcruise test && bun run build && bun run build:firefox",
         "build": "wxt build",
         "build:firefox": "wxt build -b firefox",
         "dev": "wxt",
