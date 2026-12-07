@@ -184,9 +184,10 @@ export class FakePermissionsController {
 export function setupUsageHarness(options: { fakeTimers?: boolean } = {}) {
     const cleanups: Array<() => void> = [];
 
-    beforeEach(() => {
+    beforeEach(async () => {
         fakeBrowser.reset();
         installFakeWebRequest();
+        await clearDatabaseData();
         if (options.fakeTimers) {
             jest.useFakeTimers();
         }

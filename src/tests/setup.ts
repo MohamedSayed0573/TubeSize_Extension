@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest } from "bun:test";
+import { afterEach, beforeEach, expect, jest, setSystemTime } from "bun:test";
 
 import * as matchers from "@testing-library/jest-dom/matchers";
 import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
@@ -42,7 +42,17 @@ beforeEach(() => {
     document.title = "";
 });
 
-afterEach(() => {
+const globalAfterEachHooks = new Set<() => void | Promise<void>>();
+
+export function registerGlobalAfterEach(hook: () => void | Promise<void>) {
+    globalAfterEachHooks.add(hook);
+}
+
+afterEach(async () => {
+    setSystemTime();
     jest.useRealTimers();
     restoreFetchStubs();
+    for (const hook of globalAfterEachHooks) {
+        await hook();
+    }
 });
