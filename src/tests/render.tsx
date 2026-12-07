@@ -1,5 +1,3 @@
-import { afterEach } from "bun:test";
-
 import { AppProviders } from "@layouts/appProviders";
 import { createAppQueryClient } from "@lib/queryClient";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
@@ -15,11 +13,13 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 
+import { registerGlobalAfterEach } from "./setup";
+
 export { act, fireEvent, screen, waitFor } from "@testing-library/react";
 
 const activeQueryClients: QueryClient[] = [];
 
-afterEach(async () => {
+registerGlobalAfterEach(async () => {
     cleanup();
     for (const client of activeQueryClients.splice(0)) {
         client.clear();
