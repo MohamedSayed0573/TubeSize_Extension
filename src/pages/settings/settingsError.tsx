@@ -1,8 +1,7 @@
+import SettingsHeader from "@components/settingsHeader";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 import { t } from "@/i18n/t";
-
-import SettingsHeader from "./settingsHeader";
 
 export default function SettingsErrorPage({ error }: { error: unknown }) {
     const message = error instanceof Error ? error.message : String(error);

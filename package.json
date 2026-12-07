@@ -72,6 +72,7 @@
         "@webext-core/fake-browser": "^2.0.2",
         "@wxt-dev/module-react": "^1.2.2",
         "commander": "^15.1.0",
+        "dependency-cruiser": "^18.9.0",
         "eslint-plugin-better-tailwindcss": "^4.11.0",
         "eslint-plugin-testing-library": "^7.16.3",
         "fake-indexeddb": "^6.2.8",

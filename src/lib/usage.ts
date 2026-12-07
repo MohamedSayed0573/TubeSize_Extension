@@ -299,6 +299,7 @@ export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]
     }
 
     await setAllSiteUsage(result.data);
+    await refreshUsageBadge();
     return result.data;
 }
 
