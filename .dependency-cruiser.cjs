@@ -338,9 +338,9 @@ module.exports = {
             name: "no-runtime-db-in-ui",
             severity: "error",
             comment:
-                "UI code must not import values directly from db; go through @hooks/* or @lib/*.",
+                "UI layouts, pages, and components must not import values directly from db; go through @hooks/* or @lib/*.",
             from: {
-                path: "^src/(?:pages|components)/",
+                path: "^src/(?:layouts|pages|components)/",
             },
             to: {
                 path: "^src/db\\.ts$",
@@ -394,6 +394,144 @@ module.exports = {
             },
             to: {
                 path: "^node_modules/playwright-core/",
+            },
+        },
+
+        // Layered architecture & transitive reachability guardrails:
+
+        {
+            name: "content-cannot-reach-heavy-deps-or-db",
+            severity: "error",
+            comment:
+                "Content scripts must never transitively reach React, UI libraries, heavy parsers, db.ts, or badge.ts.",
+            from: {
+                path: "^src/entrypoints/(?:content/|usageBridge\\.content\\.ts$)",
+            },
+            to: {
+                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:db|badge)\\.ts$)",
+                reachable: true,
+            },
+        },
+        {
+            name: "background-cannot-reach-ui",
+            severity: "error",
+            comment:
+                "Background service worker must never transitively reach UI layers (pages, components, layouts, hooks) or React/UI libraries.",
+            from: {
+                path: "^src/entrypoints/background/",
+            },
+            to: {
+                path: "^(?:src/(?:pages|components|layouts|hooks)/|node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts)/)",
+                reachable: true,
+            },
+        },
+        {
+            name: "no-cross-entrypoint-imports",
+            severity: "error",
+            comment:
+                "Entrypoints (background, content, dashboard, popup) must not import from each other.",
+            from: {
+                path: "^src/entrypoints/(background|content|dashboard|popup)/",
+            },
+            to: {
+                path: "^src/entrypoints/",
+                pathNot: "^src/entrypoints/$1/",
+            },
+        },
+        {
+            name: "no-ui-or-hooks-to-entrypoints",
+            severity: "error",
+            comment: "UI layers and hooks must not import from src/entrypoints/.",
+            from: {
+                path: "^src/(?:pages|layouts|components|hooks)/",
+            },
+            to: {
+                path: "^src/entrypoints/",
+            },
+        },
+        {
+            name: "no-layouts-to-pages",
+            severity: "error",
+            comment:
+                "src/layouts/ must not import from src/pages/; shared layout chrome belongs in src/components/.",
+            from: {
+                path: "^src/layouts/",
+            },
+            to: {
+                path: "^src/pages/",
+            },
+        },
+        {
+            name: "no-components-to-pages-or-layouts",
+            severity: "error",
+            comment:
+                "src/components/ must stay reusable and cannot import from src/pages/ or src/layouts/.",
+            from: {
+                path: "^src/components/",
+            },
+            to: {
+                path: "^src/(?:pages|layouts)/",
+            },
+        },
+        {
+            name: "no-hooks-to-ui",
+            severity: "error",
+            comment:
+                "src/hooks/ must not import from src/pages/, src/layouts/, or src/components/.",
+            from: {
+                path: "^src/hooks/",
+            },
+            to: {
+                path: "^src/(?:pages|layouts|components)/",
+            },
+        },
+        {
+            name: "no-badge-in-ui",
+            severity: "error",
+            comment:
+                "UI layers must not import src/badge.ts directly; badge refreshes belong in background, hooks, or lib/usage.ts.",
+            from: {
+                path: "^src/(?:pages|layouts|components)/",
+            },
+            to: {
+                path: "^src/badge\\.ts$",
+            },
+        },
+        {
+            name: "no-cross-page-feature-imports",
+            severity: "error",
+            comment:
+                "Page feature folders (dashboard, popup, settings) must not import from each other; move shared UI to src/components/ or src/hooks/.",
+            from: {
+                path: "^src/pages/(dashboard|popup|settings)/",
+            },
+            to: {
+                path: "^src/pages/(?:dashboard|popup|settings)/",
+                pathNot: "^src/pages/$1/",
+            },
+        },
+        {
+            name: "no-runtime-deps-in-types",
+            severity: "error",
+            comment: "src/types/ must stay pure and may only use type-only imports.",
+            from: {
+                path: "^src/types/",
+            },
+            to: {
+                dependencyTypesNot: ["type-only"],
+            },
+        },
+        {
+            name: "no-upstream-imports-in-i18n",
+            severity: "error",
+            comment:
+                "src/i18n/ is a bottom-layer leaf and cannot import from other src/ folders (except src/types/).",
+            from: {
+                path: "^src/i18n/",
+            },
+            to: {
+                path: "^src/",
+                pathNot: ["^src/i18n/", "^src/types/"],
             },
         },
     ],
