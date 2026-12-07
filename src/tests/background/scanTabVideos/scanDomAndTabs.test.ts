@@ -1,18 +1,36 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
-import { scanFrameDom, scanTabVideos } from "@/entrypoints/background/pageVideos/scanTabVideos";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { makeRequest, makeVideo } from "./helpers";
+import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
+import { scanFrameDom } from "@/entrypoints/background/pageVideos/scanTabVideos";
+
+import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
+import { makeCompletedDetails, makeVideo, stubScriptingExecuteScript } from "./helpers";
+
+const cleanups: Array<() => void> = [];
+
+beforeEach(() => {
+    fakeBrowser.reset();
+    installFakeWebRequest();
+});
+
+afterEach(() => {
+    while (cleanups.length > 0) {
+        cleanups.pop()?.();
+    }
+});
 
 describe("scanTabVideos and scanFrameDom", () => {
-    test("scanTabVideos resolves playing tab stream and returns empty list on restricted pages", async () => {
-        const registry = createManifestObserver();
-        registry.observeRequest(
-            makeRequest({ tabId: 42, url: "https://cdn.example.com/live/master.m3u8" }),
+    test("scanTab resolves playing tab stream and returns empty list on restricted pages", async () => {
+        const discovery = createPageVideoDiscovery();
+        cleanups.push(discovery.start());
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({ tabId: 42, url: "https://cdn.example.com/live/master.m3u8" }),
         );
 
-        const detected = await scanTabVideos(42, registry, async () => [
+        const restoreLive = stubScriptingExecuteScript(async () => [
             {
                 frameId: 0,
                 result: {
@@ -25,6 +43,9 @@ describe("scanTabVideos and scanFrameDom", () => {
                 },
             },
         ]);
+        const detected = await discovery.scanTab(42);
+        restoreLive();
+
         expect(detected).toMatchObject([
             {
                 title: "Live Page",
@@ -33,10 +54,12 @@ describe("scanTabVideos and scanFrameDom", () => {
             },
         ]);
 
-        const restricted = await scanTabVideos(99, registry, async () => {
-            throw new Error("Cannot access a chrome:// URL");
-        });
-        expect(restricted).toEqual([]);
+        cleanups.push(
+            stubScriptingExecuteScript(async () => {
+                throw new Error("Cannot access a chrome:// URL");
+            }),
+        );
+        expect(await discovery.scanTab(99)).toEqual([]);
     });
 
     test("scanFrameDom collects document iframes and videos inside open and closed shadow roots in DOM order", () => {

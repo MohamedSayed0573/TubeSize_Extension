@@ -6,8 +6,7 @@ import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
 import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
-import { createManifestObserver, type ManifestObserver } from "./pageVideos/manifestObserver";
-import { scanTabVideos } from "./pageVideos/scanTabVideos";
+import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
 import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
 
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
@@ -61,7 +60,7 @@ async function recordUsageFromTab(
 
 export function attachMessageHandler(
     usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
-    manifestObserver: ManifestObserver = createManifestObserver(),
+    pageVideoDiscovery: Pick<PageVideoDiscovery, "scanTab"> = createPageVideoDiscovery(),
     playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
     const unsubscribers = [
@@ -79,7 +78,7 @@ export function attachMessageHandler(
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => scanTabVideos(data.tabId, manifestObserver)),
+            toBackgroundResponse(() => pageVideoDiscovery.scanTab(data.tabId)),
         ),
     ];
 

@@ -28,10 +28,6 @@ type FrameDomScan = {
 
 export type FrameScanResult = FrameDomScan & { frameId: number };
 
-type FrameScanExecutor = (
-    tabId: number,
-) => Promise<Array<{ frameId: number; result?: FrameDomScan | null }>>;
-
 // Serialized by chrome.scripting into every frame: it must not reference
 // anything outside its own body.
 export function scanFrameDom(): FrameDomScan {
@@ -133,11 +129,12 @@ export function scanFrameDom(): FrameDomScan {
     };
 }
 
-const executeFrameScan: FrameScanExecutor = (tabId) =>
-    chrome.scripting.executeScript({
+function executeFrameScan(tabId: number) {
+    return chrome.scripting.executeScript({
         target: { tabId, allFrames: true },
         func: scanFrameDom,
     });
+}
 
 type GenericKind = GenericVideoSource["kind"];
 
@@ -505,11 +502,10 @@ export function selectPageVideos(
 export async function scanTabVideos(
     tabId: number,
     registry: ManifestObserver,
-    execute: FrameScanExecutor = executeFrameScan,
 ): Promise<PageVideo[]> {
-    let results: Awaited<ReturnType<FrameScanExecutor>> = [];
+    let results: Awaited<ReturnType<typeof executeFrameScan>> = [];
     try {
-        results = await execute(tabId);
+        results = await executeFrameScan(tabId);
     } catch {
         // Restricted pages (browser UI, extension stores) reject injection.
     }
