@@ -36,8 +36,9 @@ beforeEach(async () => {
     await clearDatabaseData();
 });
 
-afterEach(() => {
+afterEach(async () => {
     setSystemTime();
+    await clearDatabaseData();
 });
 
 describe("siteUsage table", () => {

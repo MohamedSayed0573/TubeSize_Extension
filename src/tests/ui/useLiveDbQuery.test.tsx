@@ -60,8 +60,9 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
         await clearDatabaseData();
     });
 
-    afterEach(() => {
+    afterEach(async () => {
         setSystemTime();
+        await clearDatabaseData();
     });
 
     test("useCurrentDateKey updates rendered DateKey on visibilitychange after midnight", () => {

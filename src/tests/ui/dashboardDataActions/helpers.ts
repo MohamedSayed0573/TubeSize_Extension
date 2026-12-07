@@ -28,11 +28,12 @@ export function setupDashboardDataActionsHarness() {
         await clearDatabaseData();
     });
 
-    afterEach(() => {
+    afterEach(async () => {
         setSystemTime();
         for (const spy of spies.splice(0)) {
             spy.mockRestore();
         }
+        await clearDatabaseData();
     });
 
     function interceptFileInputClick() {
