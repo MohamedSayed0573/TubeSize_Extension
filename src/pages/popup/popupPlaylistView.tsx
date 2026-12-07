@@ -1,7 +1,7 @@
 import Spinner from "@components/spinner";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { formatDisplaySizes } from "@lib/format";
-import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
+import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
@@ -74,12 +74,7 @@ export function PopupPlaylistView({
     } else {
         if (audioQuery.isError) throw audioQuery.error;
         const includeAudio = audioQuery.data ?? true;
-        const formats = projectPlaylistFormats(estimate.formats, { includeAudio });
-        const total = estimate.counts.estimated;
-        const notes = [
-            estimate.counts.skipped > 0 && t("playlist_skippedNote", [estimate.counts.skipped]),
-            estimate.counts.truncated && t("playlist_truncatedNote", [estimate.counts.discovered]),
-        ].filter(Boolean);
+        const { formats, noteText } = projectPlaylistSummary(estimate, { includeAudio });
 
         content = (
             <div data-popup-playlist="" className="flex flex-col gap-1.5">
@@ -112,14 +107,14 @@ export function PopupPlaylistView({
                     >
                         <div className="flex flex-col items-start gap-0.5">
                             <span className="text-sm font-semibold text-white">
-                                {f.resolution > 0 ? `${f.resolution}p` : t("common_video")}
+                                {f.resolutionLabel}
                             </span>
-                            {total > 0 && f.videoCount < total && (
+                            {f.partialLabel && (
                                 <span
                                     dir="auto"
                                     className="rounded-full bg-white/10 px-1.5 py-0.5 text-[11px] leading-tight font-medium whitespace-nowrap text-zinc-300 tabular-nums"
                                 >
-                                    {t("playlist_partialTier", [f.videoCount, total])}
+                                    {f.partialLabel}
                                 </span>
                             )}
                         </div>
@@ -127,9 +122,7 @@ export function PopupPlaylistView({
                     </div>
                 ))}
 
-                {notes.length > 0 && (
-                    <p className="px-1 text-[11px] text-zinc-400">{notes.join(" · ")}</p>
-                )}
+                {noteText && <p className="px-1 text-[11px] text-zinc-400">{noteText}</p>}
             </div>
         );
     }
