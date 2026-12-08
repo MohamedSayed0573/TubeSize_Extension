@@ -115,16 +115,16 @@ describe("repo file references", () => {
         const raw = readFileSync(path.join(REPO_ROOT, ".oxlintrc.json"), "utf8");
         const config = Bun.JSONC.parse(raw) as {
             settings?: {
-                "better-tailwindcss"?: { entryPoint?: string };
+                tailwindcss?: { entryPoint?: string };
             };
             overrides?: Array<{ files?: string[] }>;
         };
 
         const missing: string[] = [];
 
-        const entryPoint = config.settings?.["better-tailwindcss"]?.entryPoint;
+        const entryPoint = config.settings?.tailwindcss?.entryPoint;
         if (entryPoint && !pathOrGlobExists(entryPoint)) {
-            missing.push(`settings.better-tailwindcss.entryPoint: ${entryPoint}`);
+            missing.push(`settings.tailwindcss.entryPoint: ${entryPoint}`);
         }
 
         for (const override of config.overrides ?? []) {
@@ -172,45 +172,33 @@ describe("repo file references", () => {
         expect(missing).toEqual([]);
     });
 
-    test(".github/workflows/ci.yml runs every check in package.json#all", () => {
+    test(".github/workflows/ci.yml runs every check in package.json#all via all:ci", () => {
         const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
             scripts?: Record<string, string>;
         };
         const scripts = pkg.scripts ?? {};
         const allCommand = scripts.all;
+        const allCiCommand = scripts["all:ci"];
         expect(allCommand).toBeDefined();
-
-        const ciYaml = readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
-        const ciRunCommands = [...ciYaml.matchAll(/^\s*run:\s*(.+)$/gm)].map((m) => m[1]!.trim());
-
-        if (ciRunCommands.some((cmd) => /\bbun\s+run\s+all\b/.test(cmd))) {
-            return;
-        }
+        expect(allCiCommand).toBeDefined();
 
         const ciScriptAliases: Record<string, string> = {
             "prettier:write": "prettier:check",
         };
-        const expected = extractAllScriptInvocations(allCommand!);
-        expect(expected.length).toBeGreaterThan(0);
+        const expectedFromAll = extractAllScriptInvocations(allCommand!);
+        const actualInAllCi = new Set(
+            extractAllScriptInvocations(allCiCommand!).map(({ scriptName }) => scriptName),
+        );
+        expect(expectedFromAll.length).toBeGreaterThan(0);
 
-        const missing = expected
-            .filter(({ scriptName, invocation }) => {
-                const ciScriptName = ciScriptAliases[scriptName] ?? scriptName;
-                const ciInvocation = `bun run ${ciScriptName}`;
-                const expanded = scripts[ciScriptName]?.trim();
-                const scriptRe = new RegExp(
-                    `\\bbun\\s+run\\s+${ciScriptName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`,
-                );
-                return !ciRunCommands.some(
-                    (cmd) =>
-                        cmd === invocation ||
-                        cmd === ciInvocation ||
-                        scriptRe.test(cmd) ||
-                        (expanded !== undefined && cmd === expanded),
-                );
-            })
-            .map(({ invocation }) => invocation);
+        const missingFromAllCi = expectedFromAll
+            .map(({ scriptName }) => ciScriptAliases[scriptName] ?? scriptName)
+            .filter((scriptName) => !actualInAllCi.has(scriptName));
+        expect(missingFromAllCi).toEqual([]);
+        expect(actualInAllCi.has("build:firefox")).toBe(true);
 
-        expect(missing).toEqual([]);
+        const ciYaml = readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
+        const ciRunCommands = [...ciYaml.matchAll(/^\s*run:\s*(.+)$/gm)].map((m) => m[1]!.trim());
+        expect(ciRunCommands.some((cmd) => /\bbun\s+run\s+all:ci\b/.test(cmd))).toBe(true);
     });
 });
