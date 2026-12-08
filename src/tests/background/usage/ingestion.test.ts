@@ -5,13 +5,17 @@ import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
+import {
+    commitUsageBatch,
+    getAllSiteUsage,
+    getAllWatchHistory,
+    getVideoMetadataByVideoKey,
+} from "@/db";
 import { createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { stubFetch } from "../../fetchStub";
 import {
-    interceptDbTransaction,
     interceptTableWriteInTransaction,
     makeCompletedDetails,
     origin,
@@ -30,27 +34,29 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         const tracker = createUsageTracker({
             downloads: null,
             recordMetadata,
-        });
-        interceptDbTransaction(cleanups, "siteUsage", async () => {
-            if (!shouldFail) return;
-            fakeWebRequest.onCompleted.trigger(
-                makeCompletedDetails({
-                    type: "main_frame",
-                    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                    responseHeaders: [{ name: "Content-Length", value: "400" }],
-                }),
-            );
-            fakeWebRequest.onCompleted.trigger(
-                makeCompletedDetails({
-                    type: "main_frame",
-                    url: "https://kick.com/xqc",
-                    responseHeaders: [{ name: "Content-Length", value: "900" }],
-                }),
-            );
-            await waitFor(() => {
-                expect(tracker.hasPendingUsage).toBe(true);
-            });
-            throw new Error("siteUsage tx failed");
+            commitUsageBatch: async (batch) => {
+                if (shouldFail) {
+                    fakeWebRequest.onCompleted.trigger(
+                        makeCompletedDetails({
+                            type: "main_frame",
+                            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                            responseHeaders: [{ name: "Content-Length", value: "400" }],
+                        }),
+                    );
+                    fakeWebRequest.onCompleted.trigger(
+                        makeCompletedDetails({
+                            type: "main_frame",
+                            url: "https://kick.com/xqc",
+                            responseHeaders: [{ name: "Content-Length", value: "900" }],
+                        }),
+                    );
+                    await waitFor(() => {
+                        expect(tracker.hasPendingUsage).toBe(true);
+                    });
+                    throw new Error("siteUsage tx failed");
+                }
+                return commitUsageBatch(batch);
+            },
         });
         cleanups.push(tracker.start());
 

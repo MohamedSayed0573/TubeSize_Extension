@@ -4,11 +4,11 @@ import { toVideoKey } from "@lib/platformUrl";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { getAllSiteUsage, getAllWatchHistory } from "@/db";
+import { commitUsageBatch, getAllSiteUsage, getAllWatchHistory } from "@/db";
 import { USAGE_FLUSH_INTERVAL_MS, createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
-import { interceptDbTransaction, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -290,11 +290,12 @@ describe("tab close flush, auto-flush, and teardown", () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        const siteUsageTx = interceptDbTransaction(cleanups, "siteUsage", () => {
+        const commitUsage = jest.fn(async () => {
             throw new Error("idb unavailable");
         });
         const tracker = createUsageTracker({
             downloads: null,
+            commitUsageBatch: commitUsage,
         });
         const stop = tracker.start();
         cleanups.push(stop);
@@ -303,7 +304,7 @@ describe("tab close flush, auto-flush, and teardown", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        expect(siteUsageTx.callCount).toBe(0);
+        expect(commitUsage).toHaveBeenCalledTimes(0);
 
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
@@ -326,7 +327,7 @@ describe("tab close flush, auto-flush, and teardown", () => {
                 expect.any(Error),
             );
         });
-        expect(siteUsageTx.callCount).toBe(1);
+        expect(commitUsage).toHaveBeenCalledTimes(1);
 
         let resolveTabsGet!: (tab: chrome.tabs.Tab) => void;
         const tabsGetSpy = spyOn(chrome.tabs, "get").mockImplementationOnce(
@@ -373,7 +374,7 @@ describe("tab close flush, auto-flush, and teardown", () => {
             windowId: 1,
             isWindowClosing: false,
         });
-        expect(siteUsageTx.callCount).toBe(1);
+        expect(commitUsage).toHaveBeenCalledTimes(1);
         expect(await getAllSiteUsage()).toEqual([]);
     });
 
@@ -383,14 +384,15 @@ describe("tab close flush, auto-flush, and teardown", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let failOnce = true;
-        interceptDbTransaction(cleanups, "siteUsage", () => {
-            if (failOnce) {
-                failOnce = false;
-                throw new Error("transient failure");
-            }
-        });
         const tracker = createUsageTracker({
             downloads: null,
+            commitUsageBatch: async (batch) => {
+                if (failOnce) {
+                    failOnce = false;
+                    throw new Error("transient failure");
+                }
+                return commitUsageBatch(batch);
+            },
         });
 
         const stop = tracker.start();

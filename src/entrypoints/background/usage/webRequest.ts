@@ -3,7 +3,7 @@ import { getTrackingEnabled } from "@lib/trackingPolicy";
 
 import { MAX_SAFE_BYTES } from "@/db";
 
-import { isAttachmentNavigation } from "./downloadTracker";
+import { isAttachmentNavigation } from "./downloadReconciler";
 import { isExtensionUrl } from "./ingestion";
 
 const CONTENT_LENGTH_HEADER = "content-length";
@@ -22,6 +22,7 @@ export type GetFrameFn = (
 
 export interface WebRequestTrackerDeps {
     getFrame?: GetFrameFn | null;
+    isTrackingEnabled?: () => Promise<boolean> | boolean;
     isDownloadRequest: (details: CompletedRequestDetails) => boolean;
     onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
 }
@@ -71,6 +72,9 @@ async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<s
 }
 
 export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void {
+    const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
+    let isStopped = false;
+
     async function resolveRequestFrameUrl(
         details: CompletedRequestDetails,
     ): Promise<string | undefined> {
@@ -104,13 +108,14 @@ export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void
             const bytes = getContentLength(details);
             if (bytes === undefined) return;
 
-            if (!(await getTrackingEnabled())) return;
+            if (!(await isTrackingEnabled())) return;
+            if (isStopped) return;
 
             const [tabUrl, frameUrl] = await Promise.all([
                 resolveRequestTabUrl(details),
                 resolveRequestFrameUrl(details),
             ]);
-            if (!tabUrl) return;
+            if (isStopped || !tabUrl) return;
 
             if (deps.isDownloadRequest(details)) return;
 
@@ -132,6 +137,7 @@ export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void
     );
 
     return () => {
+        isStopped = true;
         chrome.webRequest.onCompleted.removeListener(onRequestCompleted);
     };
 }
