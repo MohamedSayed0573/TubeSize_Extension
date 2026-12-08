@@ -6,9 +6,9 @@ import type {
 import { resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { classifyFetchFailure, readResponseJson, readResponseText } from "@lib/mediaFetch";
+import { fetchJson, fetchText } from "@lib/mediaFetch";
 import { isKickVideoUuid, type ParsedKickMedia } from "@lib/platformUrl";
-import { fetchAndRetry, type PageHtmlFetcher } from "@lib/utils";
+import type { PageHtmlFetcher } from "@lib/utils";
 import * as cheerio from "cheerio";
 import { z } from "zod";
 
@@ -42,15 +42,14 @@ const kickVideoResponseSchema = z.object({
 });
 
 async function getKickHtml(url: string): Promise<string> {
-    const res = await fetchAndRetry(url, {
-        method: "GET",
-        credentials: "include",
+    return fetchText(url, {
+        init: {
+            method: "GET",
+            credentials: "include",
+        },
+        fetchErrorPrefix: "Error fetching Kick page HTML",
+        readErrorPrefix: "Error reading Kick page HTML",
     });
-
-    if (!res.success) {
-        throw classifyFetchFailure(res, `Error fetching Kick page HTML: ${res.error.message}`);
-    }
-    return readResponseText(res.response, "Error reading Kick page HTML");
 }
 
 function getKickStreamId(html: string): string | undefined {
@@ -86,29 +85,21 @@ async function getKickLiveMasterM3u8Url(streamId: string): Promise<string> {
         },
     };
 
-    const playbackRes = await fetchAndRetry(url, {
-        method: "POST",
-        body: JSON.stringify(payload),
-        credentials: "include",
-        headers: {
-            accept: "application/json",
-            "content-type": "application/json",
-            "x-app-platform": "web",
+    const parsedPlayback = await fetchJson(url, kickPlaybackResponseSchema, {
+        init: {
+            method: "POST",
+            body: JSON.stringify(payload),
+            credentials: "include",
+            headers: {
+                accept: "application/json",
+                "content-type": "application/json",
+                "x-app-platform": "web",
+            },
         },
+        fetchErrorPrefix: "Error fetching playback info",
+        readErrorPrefix: "Error reading Kick playback info",
+        notFoundCode: "stream_offline",
     });
-    if (!playbackRes.success) {
-        throw classifyFetchFailure(
-            playbackRes,
-            `Error fetching playback info: ${playbackRes.error.message}`,
-            { notFoundCode: "stream_offline" },
-        );
-    }
-
-    const playback = await readResponseJson(
-        playbackRes.response,
-        "Error reading Kick playback info",
-    );
-    const parsedPlayback = kickPlaybackResponseSchema.parse(playback);
     const m3u8Url = parsedPlayback.playback_url?.live;
     if (!m3u8Url) {
         throw new MediaEstimateError(
@@ -150,15 +141,14 @@ async function estimateKickLive(
 // be fetched directly from the video API, which works for VODs of any age.
 
 async function getKickVodByUuid(mediaId: string): Promise<{ source: string; durationMs: number }> {
-    const res = await fetchAndRetry(`https://kick.com/api/v1/video/${mediaId}`, {
-        credentials: "include",
-    });
-    if (!res.success) {
-        throw classifyFetchFailure(res, `Error fetching Kick video: ${res.error.message}`);
-    }
-
-    const video = kickVideoResponseSchema.parse(
-        await readResponseJson(res.response, "Error reading Kick video"),
+    const video = await fetchJson(
+        `https://kick.com/api/v1/video/${mediaId}`,
+        kickVideoResponseSchema,
+        {
+            init: { credentials: "include" },
+            fetchErrorPrefix: "Error fetching Kick video",
+            readErrorPrefix: "Error reading Kick video",
+        },
     );
     if (!video.source) {
         throw new MediaEstimateError("unavailable", "Kick VOD source not found");
@@ -174,15 +164,14 @@ async function getKickVodByUuid(mediaId: string): Promise<{ source: string; dura
 // pagination parameters (offset/limit/cursor) and returns the channel's full
 // public VOD list, so only VODs present in that list can be resolved this way.
 async function findKickVodInChannelVideos(channelName: string, mediaId: string) {
-    const res = await fetchAndRetry(`https://kick.com/api/v2/channels/${channelName}/videos`, {
-        credentials: "include",
-    });
-    if (!res.success) {
-        throw classifyFetchFailure(res, `Error fetching Kick channel videos: ${res.error.message}`);
-    }
-
-    const videos = kickChannelVideosResponseSchema.parse(
-        await readResponseJson(res.response, "Error reading Kick channel videos"),
+    const videos = await fetchJson(
+        `https://kick.com/api/v2/channels/${channelName}/videos`,
+        kickChannelVideosResponseSchema,
+        {
+            init: { credentials: "include" },
+            fetchErrorPrefix: "Error fetching Kick channel videos",
+            readErrorPrefix: "Error reading Kick channel videos",
+        },
     );
     const video = videos.find((entry) => entry.slug === mediaId);
     if (!video?.source) {

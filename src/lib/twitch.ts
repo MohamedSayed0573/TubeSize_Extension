@@ -6,9 +6,9 @@ import type {
 import { resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
-import { classifyFetchFailure, readResponseJson, readResponseText } from "@lib/mediaFetch";
+import { fetchJson, fetchText } from "@lib/mediaFetch";
 import type { ParsedTwitchMedia } from "@lib/platformUrl";
-import { fetchAndRetry, type PageHtmlFetcher } from "@lib/utils";
+import type { PageHtmlFetcher } from "@lib/utils";
 import * as cheerio from "cheerio";
 import { z } from "zod";
 
@@ -113,12 +113,10 @@ type TwitchGqlVariables = {
 };
 
 async function getTwitchClientId(url: string): Promise<string> {
-    const res = await fetchAndRetry(url);
-    if (!res.success) {
-        throw classifyFetchFailure(res, `Failed to fetch Twitch page: ${res.error.message}`);
-    }
-
-    const data = await readResponseText(res.response, "Failed to read Twitch page");
+    const data = await fetchText(url, {
+        fetchErrorPrefix: "Failed to fetch Twitch page",
+        readErrorPrefix: "Failed to read Twitch page",
+    });
     const clientId = data.match(/clientId\s*=\s*"(.*?)"/);
 
     if (!clientId?.[1]) {
@@ -160,20 +158,15 @@ async function getTwitchToken(
         variables,
     };
 
-    const res = await fetchAndRetry("https://gql.twitch.tv/gql", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
+    const parsedData = await fetchJson("https://gql.twitch.tv/gql", twitchGqlResponseSchema, {
+        init: {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+        },
+        fetchErrorPrefix: "Failed to fetch Twitch token from GQL",
+        readErrorPrefix: "Failed to read Twitch token response",
     });
-    if (!res.success) {
-        throw classifyFetchFailure(
-            res,
-            `Failed to fetch Twitch token from GQL: ${res.error.message}`,
-        );
-    }
-
-    const data = await readResponseJson(res.response, "Failed to read Twitch token response");
-    const parsedData = twitchGqlResponseSchema.parse(data);
     const streamToken = parsedData.data.streamPlaybackAccessToken;
     const videoToken = parsedData.data.videoPlaybackAccessToken;
 

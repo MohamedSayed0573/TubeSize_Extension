@@ -1,7 +1,127 @@
+import CONFIG from "@lib/constants";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
-import { fetchAndRetry, type FetchFailure } from "@lib/utils";
 
-export function classifyFetchFailure(
+type FetchFailureKind = "http" | "aborted" | "timeout" | "network";
+
+type FetchFailure = {
+    success: false;
+    error: Error;
+    kind: FetchFailureKind;
+    status?: number;
+};
+
+type FetchResponse = { success: true; response: Response } | FetchFailure;
+
+type FetchAndRetryOptions = RequestInit & {
+    timeoutMs?: number;
+};
+
+type SafeParseSchema<T> = {
+    safeParse(input: unknown): { success: true; data: T } | { success: false; error: unknown };
+};
+
+export interface FetchTextOptions {
+    init?: RequestInit;
+    maxRetries?: number;
+    timeoutMs?: number;
+    fetchErrorPrefix: string;
+    readErrorPrefix: string;
+    notFoundCode?: MediaEstimateErrorCode;
+    forbiddenCode?: MediaEstimateErrorCode;
+}
+
+export interface FetchBoundedTextOptions extends FetchTextOptions {
+    maxBytes?: number;
+}
+
+export interface ProbeContentLengthOptions {
+    timeoutMs?: number;
+    credentials?: RequestCredentials;
+    tryHead?: boolean;
+}
+
+const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
+const DEFAULT_PROBE_TIMEOUT_MS = 5000;
+
+function getErrorName(value: unknown): string | undefined {
+    if (value instanceof Error) return value.name;
+    if (typeof value === "object" && value !== null && "name" in value) {
+        return typeof value.name === "string" ? value.name : undefined;
+    }
+    return undefined;
+}
+
+async function delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchAndRetry(
+    url: string | URL,
+    options: FetchAndRetryOptions = {},
+    maxRetries: number = CONFIG.DEFAULT_MAX_RETRIES,
+): Promise<FetchResponse> {
+    let lastError: Error | undefined;
+    let lastKind: FetchFailureKind = "network";
+    let lastStatus: number | undefined;
+    const { timeoutMs = CONFIG.FETCH_HTML_TIMEOUT, ...fetchInit } = options;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const attemptSignal = fetchInit.signal ?? AbortSignal.timeout(timeoutMs);
+        const requestOptions: RequestInit =
+            fetchInit.signal != null ? fetchInit : { ...fetchInit, signal: attemptSignal };
+
+        try {
+            // eslint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
+            const response = await fetch(url, requestOptions);
+            if (response.ok) return { success: true, response };
+
+            if (response.status >= 400 && response.status < 500) {
+                return {
+                    success: false,
+                    kind: "http",
+                    status: response.status,
+                    error: new Error(`Client Error: ${response.status}, won't retry`),
+                };
+            }
+
+            lastKind = "http";
+            lastStatus = response.status;
+            lastError = new Error(`Server Error: ${response.status}`);
+        } catch (err) {
+            const error = err instanceof Error ? err : new Error(String(err));
+            const reasonName = getErrorName(attemptSignal.reason);
+            const isTimeout = error.name === "TimeoutError" || reasonName === "TimeoutError";
+            const isAborted = isTimeout || attemptSignal.aborted || error.name === "AbortError";
+
+            if (isAborted) {
+                return {
+                    success: false,
+                    kind: isTimeout ? "timeout" : "aborted",
+                    error: new Error(isTimeout ? "Request timed out" : "Request aborted"),
+                };
+            }
+
+            lastKind = "network";
+            lastStatus = undefined;
+            lastError = error;
+        }
+
+        if (maxRetries > attempt) {
+            // eslint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
+            await delay(Math.pow(2, attempt) * 1000);
+        }
+    }
+
+    return {
+        success: false,
+        kind: lastKind,
+        ...(lastStatus !== undefined && { status: lastStatus }),
+        error: lastError ?? new Error("Unknown error"),
+    };
+}
+
+function classifyFetchFailure(
     failure: FetchFailure,
     message: string,
     overrides?: {
@@ -34,7 +154,7 @@ export function classifyFetchFailure(
     return new MediaEstimateError("unknown", message, { cause: failure.error });
 }
 
-export async function readResponseText(response: Response, messagePrefix: string): Promise<string> {
+async function readResponseText(response: Response, messagePrefix: string): Promise<string> {
     try {
         return await response.text();
     } catch (err) {
@@ -43,29 +163,6 @@ export async function readResponseText(response: Response, messagePrefix: string
             cause: err,
         });
     }
-}
-
-export async function readResponseJson(
-    response: Response,
-    messagePrefix: string,
-): Promise<unknown> {
-    const text = await readResponseText(response, messagePrefix);
-    return JSON.parse(text) as unknown;
-}
-
-const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
-const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
-const DEFAULT_PROBE_TIMEOUT_MS = 5000;
-
-export interface FetchBoundedTextOptions {
-    init?: RequestInit;
-    maxRetries?: number;
-    timeoutMs?: number;
-    maxBytes?: number;
-    fetchErrorPrefix: string;
-    readErrorPrefix: string;
-    notFoundCode?: MediaEstimateErrorCode;
-    forbiddenCode?: MediaEstimateErrorCode;
 }
 
 async function readBoundedResponseText(
@@ -93,6 +190,50 @@ async function readBoundedResponseText(
         );
     }
     return text;
+}
+
+export async function fetchText(url: string | URL, options: FetchTextOptions): Promise<string> {
+    const res = await fetchAndRetry(
+        url,
+        {
+            ...options.init,
+            ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
+        },
+        options.maxRetries,
+    );
+    if (!res.success) {
+        throw classifyFetchFailure(res, `${options.fetchErrorPrefix}: ${res.error.message}`, {
+            notFoundCode: options.notFoundCode,
+            forbiddenCode: options.forbiddenCode,
+        });
+    }
+    return readResponseText(res.response, options.readErrorPrefix);
+}
+
+export async function fetchJson<T>(
+    url: string | URL,
+    schema: SafeParseSchema<T>,
+    options: FetchTextOptions,
+): Promise<T> {
+    const text = await fetchText(url, options);
+    let raw: unknown;
+    try {
+        raw = JSON.parse(text) as unknown;
+    } catch (err) {
+        throw new MediaEstimateError("unknown", `${options.readErrorPrefix}: invalid JSON`, {
+            cause: err,
+        });
+    }
+
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+        throw new MediaEstimateError(
+            "unknown",
+            `${options.readErrorPrefix}: unexpected response shape`,
+            { cause: parsed.error },
+        );
+    }
+    return parsed.data;
 }
 
 export async function fetchBoundedText(
@@ -123,12 +264,6 @@ export async function fetchBoundedText(
     } finally {
         clearTimeout(timeout);
     }
-}
-
-export interface ProbeContentLengthOptions {
-    timeoutMs?: number;
-    credentials?: RequestCredentials;
-    tryHead?: boolean;
 }
 
 function parsePositiveByteLength(raw: string | null | undefined): number | undefined {
