@@ -7,7 +7,7 @@ import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import { isSamePageNavigation } from "@/entrypoints/content/contentSession";
-import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview/thumbnailHover";
+import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
 import contentScript from "@/entrypoints/content/index";
 import { onBackgroundMessage } from "@/messaging";
 

@@ -1,4 +1,3 @@
-import type { Origin, VideoKey } from "@app-types/types";
 import {
     type OptionalPermissionsApi,
     hasOptionalPermission,
@@ -8,7 +7,7 @@ import type { ParsedPlatformMedia } from "@lib/platformUrl";
 import { watchTrackingEnabled } from "@lib/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
-import { type DownloadCheckpoint, type DownloadCommitBatch, clearDownloadCheckpoints } from "@/db";
+import { clearDownloadCheckpoints } from "@/db";
 
 import {
     DOWNLOAD_DEDUP_FINISHED_TTL_MS,
@@ -33,34 +32,23 @@ export {
 export type { CompletedRequestDetails, DownloadApi };
 
 export interface UsageTrackerDeps {
-    writeSiteUsage?: (siteUsage: Record<Origin, number>) => Promise<void>;
-    writeWatchHistory?: (watchHistory: Record<VideoKey, number>) => Promise<void>;
-    refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
     getFrame?: GetFrameFn | null;
     downloads?: DownloadApi | null;
     permissions?: OptionalPermissionsApi;
-    loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
-    commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
-    clearDownloadCheckpoints?: () => Promise<void>;
 }
 
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
     start(): () => void;
-    recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
+    recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     whenDownloadsIdle(): Promise<void>;
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const ingestion = createUsageIngestion({
-        writeSiteUsage: deps.writeSiteUsage,
-        writeWatchHistory: deps.writeWatchHistory,
-        refreshBadge,
         recordMetadata: deps.recordMetadata,
-        commitDownloadProgress: deps.commitDownloadProgress,
     });
 
     let activeDownloadTracker: DownloadTracker | undefined;
@@ -77,7 +65,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                         console.error("Failed to flush usage before pause:", err);
                     });
                 }
-                await refreshBadge().catch((err) => {
+                await refreshUsageBadge().catch((err) => {
                     console.error("Failed to refresh usage badge:", err);
                 });
             })();
@@ -108,7 +96,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         if (deps.downloads !== null) {
             const getDownloadsApi = (): DownloadApi | undefined =>
                 deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
-            const clearCheckpoints = deps.clearDownloadCheckpoints ?? clearDownloadCheckpoints;
 
             const syncDownloads = (granted: boolean) => {
                 if (isStopped) return;
@@ -116,17 +103,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                     if (activeDownloadTracker) return;
                     const api = getDownloadsApi();
                     if (!api) return;
-                    activeDownloadTracker = createDownloadTracker({
-                        downloads: api,
-                        loadCheckpoints: deps.loadCheckpoints,
-                        commitBatch: (batch, shouldRefreshBadge) =>
-                            ingestion.commitDownloadBatch(batch, shouldRefreshBadge),
-                    });
+                    activeDownloadTracker = createDownloadTracker({ downloads: api });
                     return;
                 }
                 activeDownloadTracker?.dispose();
                 activeDownloadTracker = undefined;
-                void clearCheckpoints().catch((err: unknown) => {
+                void clearDownloadCheckpoints().catch((err: unknown) => {
                     console.error("Failed to clear download checkpoints:", err);
                 });
             };
@@ -173,8 +155,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.hasPendingUsage;
         },
         start,
-        recordTabUsage(tabUrl, bytes, frameUrl) {
-            return ingestion.recordTabUsage(tabUrl, bytes, frameUrl);
+        recordSenderUsage(sender, bytes) {
+            return ingestion.recordSenderUsage(sender, bytes);
         },
         flush() {
             return ingestion.flush();

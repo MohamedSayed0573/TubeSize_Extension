@@ -7,6 +7,7 @@ import {
     DEFAULT_TIME_ISO,
     FakeDownloadsController,
     FakePermissionsController,
+    interceptDbTransaction,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -87,17 +88,13 @@ describe("download recovery, retries, and disposal", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let failOnce = false;
-        const { controller, tracker } = startDownloadTracker(cleanups, {
-            deps: {
-                commitDownloadProgress: async (batch) => {
-                    if (failOnce) {
-                        failOnce = false;
-                        throw new Error("transient idb error");
-                    }
-                    await commitDownloadProgress(batch);
-                },
-            },
+        interceptDbTransaction(cleanups, "downloadCheckpoints", () => {
+            if (failOnce) {
+                failOnce = false;
+                throw new Error("transient idb error");
+            }
         });
+        const { controller, tracker } = startDownloadTracker(cleanups);
         await tracker.whenDownloadsIdle();
 
         controller.emitCreated(
@@ -129,17 +126,13 @@ describe("download recovery, retries, and disposal", () => {
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
         let failCount = 1;
-        const { controller, tracker } = startDownloadTracker(cleanups, {
-            deps: {
-                commitDownloadProgress: async (batch) => {
-                    if (failCount > 0) {
-                        failCount -= 1;
-                        throw new Error("initial idb failure");
-                    }
-                    await commitDownloadProgress(batch);
-                },
-            },
+        interceptDbTransaction(cleanups, "downloadCheckpoints", () => {
+            if (failCount > 0) {
+                failCount -= 1;
+                throw new Error("initial idb failure");
+            }
         });
+        const { controller, tracker } = startDownloadTracker(cleanups);
         await tracker.whenDownloadsIdle();
 
         controller.emitCreated(

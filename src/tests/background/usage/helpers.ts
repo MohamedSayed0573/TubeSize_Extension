@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, jest } from "bun:test";
+import { afterEach, beforeEach, jest, spyOn } from "bun:test";
 
 import { toOrigin } from "@lib/domain";
 import type { OptionalPermissionsApi } from "@lib/optionalPermissions";
 import { fakeBrowser } from "@webext-core/fake-browser";
+import { Dexie } from "dexie";
 
 import { clearDatabaseData } from "@/db";
 import {
@@ -236,4 +237,41 @@ export function triggerCompletedRequest(
             ...overrides,
         }),
     );
+}
+
+export function interceptDbTransaction(
+    cleanups: Array<() => void>,
+    tableName: "siteUsage" | "watchHistory" | "downloadCheckpoints",
+    beforeCommit: () => void | Promise<void>,
+) {
+    const realTransaction = Dexie.prototype.transaction;
+    let matchCount = 0;
+    const spy = spyOn(Dexie.prototype, "transaction").mockImplementation(function (
+        this: Dexie,
+        ...args: unknown[]
+    ) {
+        const tables = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const matches = tables.some(
+            (table) =>
+                typeof table === "object" &&
+                table !== null &&
+                "name" in table &&
+                table.name === tableName,
+        );
+        if (matches) {
+            matchCount += 1;
+            return Promise.resolve()
+                .then(() => beforeCommit())
+                .then(() => Reflect.apply(realTransaction, this, args)) as ReturnType<
+                Dexie["transaction"]
+            >;
+        }
+        return Reflect.apply(realTransaction, this, args);
+    } as Dexie["transaction"]);
+    cleanups.push(() => spy.mockRestore());
+    return {
+        get callCount() {
+            return matchCount;
+        },
+    };
 }

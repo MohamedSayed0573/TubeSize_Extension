@@ -1,5 +1,3 @@
-import type { AddUsageMessage } from "@app-types/types";
-import { toOrigin } from "@lib/domain";
 import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
@@ -7,18 +5,7 @@ import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 import { estimateMedia } from "./estimateMedia";
 import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
 import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
-import { createUsageTracker, isExtensionUrl, type UsageTracker } from "./usage";
-
-const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
-
-function isValidUsageBytes(usage: unknown): usage is number {
-    return (
-        typeof usage === "number" &&
-        Number.isFinite(usage) &&
-        usage > 0 &&
-        usage <= MAX_USAGE_REPORT_BYTES
-    );
-}
+import { createUsageTracker, type UsageTracker } from "./usage";
 
 async function toBackgroundResponse<T>(
     resolve: () => Promise<T>,
@@ -37,29 +24,8 @@ async function toBackgroundResponse<T>(
     }
 }
 
-async function recordUsageFromTab(
-    usageTracker: Pick<UsageTracker, "recordTabUsage">,
-    message: AddUsageMessage,
-    sender: chrome.runtime.MessageSender,
-): Promise<null> {
-    const tabUrl = sender.tab?.url;
-    const frameUrl = sender.url;
-    if (isExtensionUrl(tabUrl) || isExtensionUrl(frameUrl)) return null;
-
-    const originUrl = tabUrl || frameUrl;
-    if (!originUrl) throw new Error("No origin in handleAddUsage");
-
-    const { bytes } = message;
-    if (!isValidUsageBytes(bytes)) throw new Error("Invalid usage bytes");
-
-    if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
-
-    await usageTracker.recordTabUsage(originUrl, bytes, frameUrl);
-    return null;
-}
-
 export function attachMessageHandler(
-    usageTracker: Pick<UsageTracker, "recordTabUsage"> = createUsageTracker(),
+    usageTracker: Pick<UsageTracker, "recordSenderUsage"> = createUsageTracker(),
     pageVideoDiscovery: Pick<PageVideoDiscovery, "scanTab"> = createPageVideoDiscovery(),
     playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
@@ -73,7 +39,7 @@ export function attachMessageHandler(
             }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => recordUsageFromTab(usageTracker, data, sender), {
+            toBackgroundResponse(() => usageTracker.recordSenderUsage(sender, data.bytes), {
                 logError: true,
             }),
         ),

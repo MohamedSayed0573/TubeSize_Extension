@@ -6,7 +6,7 @@ import { projectEstimateFormats } from "@lib/mediaEstimate";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import usePopupIncludeAudio from "@/hooks/usePopupIncludeAudio";
+import usePopupPrefs from "@/hooks/usePopupPrefs";
 import { t } from "@/i18n/t";
 
 import AdvancedFormatItem from "./advancedFormatItem";
@@ -20,18 +20,17 @@ type Props = {
 
 export default function FormatView({ estimate, currentQuality }: Props) {
     const { query } = useSettings();
-    const { query: includeAudioQuery, updateMutation: updateIncludeAudioMutation } =
-        usePopupIncludeAudio();
-    const { mutate: updateIncludeAudio, isPending } = updateIncludeAudioMutation;
+    const { query: popupPrefsQuery, updateMutation: updatePopupPrefsMutation } = usePopupPrefs();
+    const { mutate: updatePopupPrefs, isPending } = updatePopupPrefsMutation;
 
-    if (query.isPending || (query.data?.advancedView && includeAudioQuery.isPending)) {
+    if (query.isPending || (query.data?.advancedView && popupPrefsQuery.isPending)) {
         return <Spinner />;
     }
     if (query.isError) throw query.error;
-    if (query.data.advancedView && includeAudioQuery.isError) throw includeAudioQuery.error;
+    if (query.data.advancedView && popupPrefsQuery.isError) throw popupPrefsQuery.error;
 
     const { advancedView } = query.data;
-    const includeAudio = includeAudioQuery.data ?? true;
+    const includeAudio = popupPrefsQuery.data?.includeAudio ?? true;
 
     const { audio } = estimate;
     const showAudioControls = advancedView && audio !== undefined;
@@ -56,7 +55,9 @@ export default function FormatView({ estimate, currentQuality }: Props) {
                             className="cursor-pointer"
                             checked={includeAudio}
                             disabled={isPending}
-                            onCheckedChange={(checked) => updateIncludeAudio(checked)}
+                            onCheckedChange={(checked) =>
+                                updatePopupPrefs({ includeAudio: checked })
+                            }
                         />
                     </Field>
                 </FieldGroup>

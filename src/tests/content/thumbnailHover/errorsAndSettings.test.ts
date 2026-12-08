@@ -1,17 +1,17 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { saveMediaCache } from "@lib/mediaCache";
+import { saveSettings } from "@lib/settings";
 import { waitFor } from "@testing-library/dom";
 
 import {
     HOVER_DELAY_MS,
     NEGATIVE_CACHE_TTL_MS,
     RATE_LIMIT_COOLDOWN_MS,
-} from "@/entrypoints/content/hoverPreview/thumbnailHover";
+} from "@/entrypoints/content/hoverPreview";
 
 import {
     createVideoCard,
-    DEFAULT_SETTINGS,
     dispatchPointer,
     getStripShadow,
     getTierTexts,
@@ -19,21 +19,18 @@ import {
     setupThumbnailHoverHarness,
 } from "./helpers";
 
-const { mountController } = setupThumbnailHoverHarness();
+const { mountController, stubEstimateMedia } = setupThumbnailHoverHarness();
 
 describe("createThumbnailHoverController errors and settings", () => {
     test("shows muted note for restriction errors and reuses 5-minute negative cache until TTL expiry", async () => {
         const fetchedIds: string[] = [];
-
-        const controller = mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => null,
-            requestMediaEstimate: async (url) => {
-                const id = new URL(url).searchParams.get("v") ?? "";
-                fetchedIds.push(id);
-                throw new MediaEstimateError("members_only", "Members only");
-            },
+        stubEstimateMedia((data) => {
+            const id = new URL(data.url).searchParams.get("v") ?? "";
+            fetchedIds.push(id);
+            return { success: false, errorCode: "members_only", message: "Members only" };
         });
+
+        const controller = mountController();
 
         const firstCard = createVideoCard("vid00000000");
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
@@ -69,15 +66,12 @@ describe("createThumbnailHoverController errors and settings", () => {
 
     test("hides silently on network_error without negative-caching", async () => {
         let fetchCount = 0;
-
-        mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async () => null,
-            requestMediaEstimate: async () => {
-                fetchCount++;
-                throw new MediaEstimateError("network_error", "Failed to fetch");
-            },
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: false, errorCode: "network_error", message: "Failed to fetch" };
         });
+
+        mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -103,18 +97,16 @@ describe("createThumbnailHoverController errors and settings", () => {
 
     test("rate_limited shows paused note and pauses fresh fetches for 5 minutes while cached videos still work", async () => {
         const fetchedUrls: string[] = [];
-
-        const controller = mountController({
-            getSettings: async () => DEFAULT_SETTINGS,
-            getMediaCache: async (_platform, id) => (id === "cached12345" ? SAMPLE_VOD : null),
-            requestMediaEstimate: async (url) => {
-                fetchedUrls.push(url);
-                if (fetchedUrls.length === 1) {
-                    throw new MediaEstimateError("rate_limited", "HTTP 429");
-                }
-                return SAMPLE_VOD;
-            },
+        await saveMediaCache("youtube", "cached12345", SAMPLE_VOD, 600);
+        stubEstimateMedia((data) => {
+            fetchedUrls.push(data.url);
+            if (fetchedUrls.length === 1) {
+                return { success: false, errorCode: "rate_limited", message: "HTTP 429" };
+            }
+            return { success: true, data: SAMPLE_VOD };
         });
+
+        const controller = mountController();
 
         const uncached1 = createVideoCard("uncached001");
         const uncached2 = createVideoCard("uncached002");
@@ -156,21 +148,13 @@ describe("createThumbnailHoverController errors and settings", () => {
     });
 
     test("reads hoverPreviewEnabled dynamically on each hover and skips fetches while disabled", async () => {
-        let hoverPreviewEnabled = true;
-        let cacheReadCount = 0;
         let fetchCount = 0;
-
-        const controller = mountController({
-            getSettings: async () => ({ ...DEFAULT_SETTINGS, hoverPreviewEnabled }),
-            getMediaCache: async () => {
-                cacheReadCount++;
-                return null;
-            },
-            requestMediaEstimate: async () => {
-                fetchCount++;
-                return SAMPLE_VOD;
-            },
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: true, data: SAMPLE_VOD };
         });
+
+        const controller = mountController();
 
         const { img } = createVideoCard("dQw4w9WgXcQ");
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -178,49 +162,40 @@ describe("createThumbnailHoverController errors and settings", () => {
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
-        expect(cacheReadCount).toBe(1);
         expect(fetchCount).toBe(1);
 
-        // Disabling hoverPreviewEnabled blocks subsequent hovers without reading cache or fetching
+        // Disabling hoverPreviewEnabled blocks subsequent hovers without fetching
         controller.dismiss();
-        hoverPreviewEnabled = false;
+        await saveSettings({ hoverPreviewEnabled: false });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await Promise.resolve();
         expect(getStripShadow()).toBeNull();
-        expect(cacheReadCount).toBe(1);
         expect(fetchCount).toBe(1);
 
         // Re-enabling restores hover preview on the next hover
-        hoverPreviewEnabled = true;
+        await saveSettings({ hoverPreviewEnabled: true });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
             expect(getStripShadow()).not.toBeNull();
         });
-        expect(cacheReadCount).toBe(2);
         expect(fetchCount).toBe(2);
     });
 
     test("bails safely without rendering or fetching when getSettings rejects", async () => {
-        let shouldReject = true;
         let fetchCount = 0;
+        stubEstimateMedia(() => {
+            fetchCount++;
+            return { success: true, data: SAMPLE_VOD };
+        });
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        const storageGetSpy = spyOn(chrome.storage.sync, "get").mockImplementationOnce(() =>
+            Promise.reject(new Error("storage unavailable")),
+        );
 
         try {
-            mountController({
-                getSettings: async () => {
-                    if (shouldReject) {
-                        throw new Error("storage unavailable");
-                    }
-                    return DEFAULT_SETTINGS;
-                },
-                getMediaCache: async () => null,
-                requestMediaEstimate: async () => {
-                    fetchCount++;
-                    return SAMPLE_VOD;
-                },
-            });
+            mountController();
 
             const { img } = createVideoCard("dQw4w9WgXcQ");
             dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -231,8 +206,7 @@ describe("createThumbnailHoverController errors and settings", () => {
             expect(getStripShadow()).toBeNull();
             expect(fetchCount).toBe(0);
 
-            // Recovers cleanly once getSettings resolves again
-            shouldReject = false;
+            // Recovers cleanly once storage reads resolve again
             dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
             await waitFor(() => {
@@ -240,6 +214,7 @@ describe("createThumbnailHoverController errors and settings", () => {
             });
             expect(fetchCount).toBe(1);
         } finally {
+            storageGetSpy.mockRestore();
             consoleErrorSpy.mockRestore();
         }
     });

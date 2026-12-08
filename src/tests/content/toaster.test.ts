@@ -6,7 +6,7 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { createToaster, unmountToast } from "@/entrypoints/content/toaster/toaster";
+import { createToaster, unmountToast } from "@/entrypoints/content/toaster";
 import { setLanguage } from "@/i18n/language";
 
 beforeEach(async () => {

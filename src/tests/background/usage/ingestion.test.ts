@@ -1,58 +1,50 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@lib/platformUrl";
 import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import {
-    addSiteUsage,
-    addWatchHistory,
-    getAllSiteUsage,
-    getAllWatchHistory,
-    getVideoMetadataByVideoKey,
-} from "@/db";
+import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
 import { createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { stubFetch } from "../../fetchStub";
-import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { interceptDbTransaction, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
-describe("two-phase rollback, saturation, and recordTabUsage", () => {
+describe("two-phase rollback, saturation, and recordSenderUsage", () => {
     test("restores both origins and videos merged with concurrent arrivals when siteUsage write fails", async () => {
         let shouldFail = true;
-        const refreshBadge = jest.fn(async () => {});
+        const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText");
+        cleanups.push(() => badgeSpy.mockRestore());
         const recordMetadata = jest.fn(async () => {});
 
         const tracker = createUsageTracker({
             downloads: null,
             recordMetadata,
-            refreshBadge,
-            writeSiteUsage: async (batch) => {
-                if (shouldFail) {
-                    fakeWebRequest.onCompleted.trigger(
-                        makeCompletedDetails({
-                            type: "main_frame",
-                            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                            responseHeaders: [{ name: "Content-Length", value: "400" }],
-                        }),
-                    );
-                    fakeWebRequest.onCompleted.trigger(
-                        makeCompletedDetails({
-                            type: "main_frame",
-                            url: "https://kick.com/xqc",
-                            responseHeaders: [{ name: "Content-Length", value: "900" }],
-                        }),
-                    );
-                    await waitFor(() => {
-                        expect(tracker.hasPendingUsage).toBe(true);
-                    });
-                    throw new Error("siteUsage tx failed");
-                }
-                await addSiteUsage(batch);
-            },
+        });
+        interceptDbTransaction(cleanups, "siteUsage", async () => {
+            if (!shouldFail) return;
+            fakeWebRequest.onCompleted.trigger(
+                makeCompletedDetails({
+                    type: "main_frame",
+                    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    responseHeaders: [{ name: "Content-Length", value: "400" }],
+                }),
+            );
+            fakeWebRequest.onCompleted.trigger(
+                makeCompletedDetails({
+                    type: "main_frame",
+                    url: "https://kick.com/xqc",
+                    responseHeaders: [{ name: "Content-Length", value: "900" }],
+                }),
+            );
+            await waitFor(() => {
+                expect(tracker.hasPendingUsage).toBe(true);
+            });
+            throw new Error("siteUsage tx failed");
         });
         cleanups.push(tracker.start());
 
@@ -78,7 +70,7 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         expect(tracker.hasPendingUsage).toBe(true);
         expect(await getAllSiteUsage()).toEqual([]);
         expect(await getAllWatchHistory()).toEqual([]);
-        expect(refreshBadge).not.toHaveBeenCalled();
+        expect(badgeSpy).not.toHaveBeenCalled();
 
         shouldFail = false;
         await tracker.flush();
@@ -93,7 +85,7 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
             [toVideoKey("youtube", "dQw4w9WgXcQ")]: 1_400,
             [toVideoKey("kick", "xqc")]: 900,
         });
-        expect(refreshBadge).toHaveBeenCalledTimes(1);
+        expect(badgeSpy).toHaveBeenCalledTimes(1);
     });
 
     test("restores only videos and still refreshes badge when watchHistory write fails after siteUsage commits", async () => {
@@ -103,22 +95,20 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         const tracker = createUsageTracker({
             downloads: null,
             recordMetadata,
-            writeWatchHistory: async (batch) => {
-                if (failWatchHistory) {
-                    fakeWebRequest.onCompleted.trigger(
-                        makeCompletedDetails({
-                            type: "main_frame",
-                            url: "https://www.twitch.tv/shroud",
-                            responseHeaders: [{ name: "Content-Length", value: "1000" }],
-                        }),
-                    );
-                    await waitFor(() => {
-                        expect(tracker.hasPendingUsage).toBe(true);
-                    });
-                    throw new Error("watchHistory tx failed");
-                }
-                await addWatchHistory(batch);
-            },
+        });
+        interceptDbTransaction(cleanups, "watchHistory", async () => {
+            if (!failWatchHistory) return;
+            fakeWebRequest.onCompleted.trigger(
+                makeCompletedDetails({
+                    type: "main_frame",
+                    url: "https://www.twitch.tv/shroud",
+                    responseHeaders: [{ name: "Content-Length", value: "1000" }],
+                }),
+            );
+            await waitFor(() => {
+                expect(tracker.hasPendingUsage).toBe(true);
+            });
+            throw new Error("watchHistory tx failed");
         });
         cleanups.push(tracker.start());
 
@@ -155,16 +145,23 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
     });
 
     test("does not restore already-committed usage when badge refresh throws", async () => {
-        const tracker = createUsageTracker({
-            downloads: null,
-            refreshBadge: async () => {
+        const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText").mockImplementationOnce(
+            async () => {
                 throw new Error("badge unavailable");
             },
+        );
+        cleanups.push(() => badgeSpy.mockRestore());
+
+        const tracker = createUsageTracker({
+            downloads: null,
         });
 
-        await expect(tracker.recordTabUsage("https://example.com/article", 5_000)).rejects.toThrow(
-            "badge unavailable",
-        );
+        await expect(
+            tracker.recordSenderUsage(
+                { tab: { url: "https://example.com/article" } as chrome.tabs.Tab },
+                5_000,
+            ),
+        ).rejects.toThrow("badge unavailable");
 
         expect(tracker.hasPendingUsage).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
@@ -172,10 +169,7 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         });
     });
 
-    test("recordTabUsage persists siteUsage, watchHistory, badge, and single-flight metadata while rejecting invalid inputs", async () => {
-        const writeSiteUsage = jest.fn(addSiteUsage);
-        const writeWatchHistory = jest.fn(addWatchHistory);
-        const refreshBadge = jest.fn(async () => {});
+    test("recordSenderUsage persists siteUsage, watchHistory, badge, and single-flight metadata while rejecting invalid inputs", async () => {
         const kickHtml = `<html><head>
             <meta property="og:title" content="xQc Chunked Stream" />
             <meta property="og:image" content="https://kick.com/xqc.jpg" />
@@ -191,20 +185,21 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
 
         const tracker = createUsageTracker({
             downloads: null,
-            writeSiteUsage,
-            writeWatchHistory,
-            refreshBadge,
         });
 
-        const firstCall = tracker.recordTabUsage(
-            "https://kick.com/xqc",
+        const firstCall = tracker.recordSenderUsage(
+            {
+                tab: { url: "https://kick.com/xqc" } as chrome.tabs.Tab,
+                url: "https://cdn.example.com/player",
+            },
             8_192,
-            "https://cdn.example.com/player",
         );
-        const secondCall = tracker.recordTabUsage(
-            "https://example.com/embed-host",
+        const secondCall = tracker.recordSenderUsage(
+            {
+                tab: { url: "https://example.com/embed-host" } as chrome.tabs.Tab,
+                url: "https://kick.com/xqc",
+            },
             2_048,
-            "https://kick.com/xqc",
         );
 
         await waitFor(() => {
@@ -212,8 +207,8 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         });
         resolveFetch(new Response(kickHtml, { status: 200 }));
 
-        expect(await firstCall).toBe(true);
-        expect(await secondCall).toBe(true);
+        expect(await firstCall).toBeNull();
+        expect(await secondCall).toBeNull();
 
         await waitFor(async () => {
             expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "xqc"))).toMatchObject({
@@ -223,9 +218,6 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
             });
         });
 
-        expect(writeSiteUsage).toHaveBeenCalledTimes(2);
-        expect(writeWatchHistory).toHaveBeenCalledTimes(2);
-        expect(refreshBadge).toHaveBeenCalledTimes(2);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://kick.com")]: 8_192,
             [origin("https://example.com")]: 2_048,
@@ -233,41 +225,79 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("kick", "xqc")]: 10_240,
         });
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("10K");
         expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-        expect(await tracker.recordTabUsage("https://www.twitch.tv/directory", 1_024)).toBe(true);
-        expect(writeWatchHistory).toHaveBeenCalledTimes(2);
+        expect(
+            await tracker.recordSenderUsage(
+                { tab: { url: "https://www.twitch.tv/directory" } as chrome.tabs.Tab },
+                1_024,
+            ),
+        ).toBeNull();
+        expect((await getAllWatchHistory())[0]?.videos).toEqual({
+            [toVideoKey("kick", "xqc")]: 10_240,
+        });
         expect((await getAllSiteUsage())[0]?.usage[origin("https://www.twitch.tv")]).toBe(1_024);
 
-        expect(await tracker.recordTabUsage("not-a-valid-url", 999)).toBe(false);
+        await expect(
+            tracker.recordSenderUsage({ tab: { url: "not-a-valid-url" } as chrome.tabs.Tab }, 999),
+        ).rejects.toThrow("Invalid origin in handleAddUsage");
         expect(
-            await tracker.recordTabUsage("chrome-extension://abcdef/dashboard.html", 5_000),
-        ).toBe(false);
-        expect(
-            await tracker.recordTabUsage(
-                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            await tracker.recordSenderUsage(
+                { tab: { url: "chrome-extension://abcdef/dashboard.html" } as chrome.tabs.Tab },
                 5_000,
-                "moz-extension://1234/panel.html",
             ),
-        ).toBe(false);
-        expect(await tracker.recordTabUsage("https://example.com/page", 0)).toBe(false);
-        expect(await tracker.recordTabUsage("https://example.com/page", -100)).toBe(false);
-        expect(await tracker.recordTabUsage("https://example.com/page", Number.NaN)).toBe(false);
+        ).toBeNull();
         expect(
-            await tracker.recordTabUsage("https://example.com/page", Number.POSITIVE_INFINITY),
-        ).toBe(false);
-        expect(await tracker.recordTabUsage("https://example.com/page", 1e308)).toBe(false);
+            await tracker.recordSenderUsage(
+                {
+                    tab: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } as chrome.tabs.Tab,
+                    url: "moz-extension://1234/panel.html",
+                },
+                5_000,
+            ),
+        ).toBeNull();
+
+        const validSender = { tab: { url: "https://example.com/page" } as chrome.tabs.Tab };
+        await expect(tracker.recordSenderUsage(validSender, 0)).rejects.toThrow(
+            "Invalid usage bytes",
+        );
+        await expect(tracker.recordSenderUsage(validSender, -100)).rejects.toThrow(
+            "Invalid usage bytes",
+        );
+        await expect(tracker.recordSenderUsage(validSender, Number.NaN)).rejects.toThrow(
+            "Invalid usage bytes",
+        );
+        await expect(
+            tracker.recordSenderUsage(validSender, Number.POSITIVE_INFINITY),
+        ).rejects.toThrow("Invalid usage bytes");
+        await expect(tracker.recordSenderUsage(validSender, 1e308)).rejects.toThrow(
+            "Invalid usage bytes",
+        );
         expect(tracker.hasPendingUsage).toBe(false);
     });
 
     test("saturates accumulated byte totals at Number.MAX_SAFE_INTEGER", async () => {
         const recordMetadata = jest.fn(async () => {});
         const tracker = createUsageTracker({ downloads: null, recordMetadata });
+        cleanups.push(tracker.start());
+
         const ytUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
         const halfMax = Math.floor(Number.MAX_SAFE_INTEGER / 2) + 1_000;
 
-        expect(await tracker.recordTabUsage(ytUrl, halfMax)).toBe(true);
-        expect(await tracker.recordTabUsage(ytUrl, halfMax)).toBe(true);
+        for (let i = 0; i < 2; i += 1) {
+            fakeWebRequest.onCompleted.trigger(
+                makeCompletedDetails({
+                    type: "main_frame",
+                    url: ytUrl,
+                    responseHeaders: [{ name: "Content-Length", value: String(halfMax) }],
+                }),
+            );
+        }
+        await waitFor(() => {
+            expect(tracker.hasPendingUsage).toBe(true);
+        });
+        await tracker.flush();
 
         expect((await getAllSiteUsage())[0]?.usage[origin("https://www.youtube.com")]).toBe(
             Number.MAX_SAFE_INTEGER,
@@ -277,11 +307,16 @@ describe("two-phase rollback, saturation, and recordTabUsage", () => {
         );
     });
 
-    test("skips recording tab usage when tracking is paused", async () => {
+    test("skips recording sender usage when tracking is paused", async () => {
         await setTrackingEnabled(false);
         const tracker = createUsageTracker({ downloads: null });
 
-        expect(await tracker.recordTabUsage("https://example.com/page", 4_000)).toBe(false);
+        expect(
+            await tracker.recordSenderUsage(
+                { tab: { url: "https://example.com/page" } as chrome.tabs.Tab },
+                4_000,
+            ),
+        ).toBeNull();
         expect(await getAllSiteUsage()).toEqual([]);
     });
 });

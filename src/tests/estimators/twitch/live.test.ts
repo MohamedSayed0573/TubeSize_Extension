@@ -313,8 +313,9 @@ describe("estimateTwitch (live)", () => {
             }
             return new Response("<html>not json</html>", { status: 200 });
         });
-        await expect(estimateTwitch(offlineMedia, { isFromPopup: false })).rejects.toThrow(
-            SyntaxError,
-        );
+        await expect(estimateTwitch(offlineMedia, { isFromPopup: false })).rejects.toMatchObject({
+            name: "MediaEstimateError",
+            code: "unknown",
+        });
     });
 });

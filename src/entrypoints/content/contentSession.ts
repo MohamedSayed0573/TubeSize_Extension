@@ -10,7 +10,7 @@ import {
     type PlatformSessionController,
 } from "./platformHooks";
 import { trackResolutionChanges } from "./resolution";
-import { createToaster, unmountToast } from "./toaster/toaster";
+import { createToaster, unmountToast } from "./toaster";
 
 export type ContentSession = {
     navigate: (url?: string) => Promise<void>;

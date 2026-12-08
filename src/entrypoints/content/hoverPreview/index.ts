@@ -35,14 +35,6 @@ export type ThumbnailHoverController = {
     dispose: () => void;
 };
 
-export type ThumbnailHoverDeps = {
-    getSettings?: typeof getSettings;
-    getMediaCache?: typeof getMediaCache;
-    requestMediaEstimate?: typeof requestMediaEstimate;
-    renderStrip?: typeof renderHoverStrip;
-    unmountStrip?: typeof unmountHoverStrip;
-};
-
 type HoverState =
     | { phase: "idle" }
     | {
@@ -107,15 +99,7 @@ function buildReadyView(estimate: MediaEstimate): HoverStripView | null {
     };
 }
 
-export function createThumbnailHoverController(
-    customDeps?: ThumbnailHoverDeps,
-): ThumbnailHoverController {
-    const readSettings = customDeps?.getSettings ?? getSettings;
-    const readMediaCache = customDeps?.getMediaCache ?? getMediaCache;
-    const fetchEstimate = customDeps?.requestMediaEstimate ?? requestMediaEstimate;
-    const renderStrip = customDeps?.renderStrip ?? renderHoverStrip;
-    const unmountStrip = customDeps?.unmountStrip ?? unmountHoverStrip;
-
+export function createThumbnailHoverController(): ThumbnailHoverController {
     let state: HoverState = { phase: "idle" };
     let nextToken = 0;
     let disposed = false;
@@ -130,7 +114,7 @@ export function createThumbnailHoverController(
         }
         state = { phase: "idle" };
         if (shouldUnmount) {
-            unmountStrip();
+            unmountHoverStrip();
         }
     };
 
@@ -167,7 +151,10 @@ export function createThumbnailHoverController(
         rect: DOMRect | null,
     ) => {
         if (!disposed && rect) {
-            renderStrip({ kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) }, rect);
+            renderHoverStrip(
+                { kind: "note", text: t(MEDIA_ESTIMATE_ERROR_TITLE_KEYS[code]) },
+                rect,
+            );
             state = { phase: "visible", target };
             return;
         }
@@ -180,7 +167,7 @@ export function createThumbnailHoverController(
 
         let hoverPreviewEnabled = false;
         try {
-            ({ hoverPreviewEnabled } = await readSettings());
+            ({ hoverPreviewEnabled } = await getSettings());
         } catch (err) {
             console.error("[content] Failed to load hover preview settings", err);
             if (isWaitingToken(token)) resetToIdle(false);
@@ -194,7 +181,7 @@ export function createThumbnailHoverController(
 
         let cached: MediaEstimate | null = null;
         try {
-            cached = await readMediaCache("youtube", target.mediaId);
+            cached = await getMediaCache("youtube", target.mediaId);
         } catch (err) {
             console.error("[content] Failed to read hover preview cache", err);
         }
@@ -211,7 +198,7 @@ export function createThumbnailHoverController(
                 resetToIdle(false);
                 return;
             }
-            renderStrip(view, initialAnchorRect);
+            renderHoverStrip(view, initialAnchorRect);
             state = { phase: "visible", target };
             return;
         }
@@ -226,10 +213,10 @@ export function createThumbnailHoverController(
 
         const requestId = ++nextToken;
         state = { phase: "loading", target, requestId };
-        renderStrip({ kind: "loading" }, initialAnchorRect);
+        renderHoverStrip({ kind: "loading" }, initialAnchorRect);
 
         try {
-            const estimate = await fetchEstimate(target.url, { isFromPopup: false });
+            const estimate = await requestMediaEstimate(target.url, { isFromPopup: false });
             if (disposed || !isLoadingRequest(requestId)) return;
             const anchorRect = getAnchorRect(target);
             if (!anchorRect) {
@@ -243,7 +230,7 @@ export function createThumbnailHoverController(
                 return;
             }
 
-            renderStrip(view, anchorRect);
+            renderHoverStrip(view, anchorRect);
             state = { phase: "visible", target };
         } catch (err) {
             const code = getMediaEstimateErrorCode(err);
