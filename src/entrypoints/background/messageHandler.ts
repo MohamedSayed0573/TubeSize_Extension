@@ -4,7 +4,7 @@ import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
 import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
-import { createPlaylistEstimator, type PlaylistEstimator } from "./platforms";
+import { estimatePlatformPlaylist } from "./platforms";
 import { createUsageTracker, type UsageTracker } from "./usage";
 
 async function toBackgroundResponse<T>(
@@ -27,14 +27,13 @@ async function toBackgroundResponse<T>(
 export function attachMessageHandler(
     usageTracker: Pick<UsageTracker, "recordSenderUsage"> = createUsageTracker(),
     pageVideoDiscovery: Pick<PageVideoDiscovery, "scanTab"> = createPageVideoDiscovery(),
-    playlistEstimator: PlaylistEstimator = createPlaylistEstimator(),
 ): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
         ),
         onBackgroundMessage("estimatePlaylist", ({ data }) =>
-            toBackgroundResponse(() => playlistEstimator.handle(data), {
+            toBackgroundResponse(() => estimatePlatformPlaylist(data), {
                 defaultErrorCode: "unknown",
             }),
         ),

@@ -1,15 +1,16 @@
-import type { MediaEstimate } from "@app-types/platforms.types";
-import type { ParsedPlatformMedia } from "@lib/platformUrl";
+import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
+import type { EstimatePlaylistMessage } from "@app-types/types";
+import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { parsePlatformUrl, type ParsedPlatformMedia } from "@lib/platformUrl";
 import type { PageHtmlFetcher } from "@lib/utils";
 
 import type { VideoMetadataInput } from "@/db";
 
 import { estimateKick, fetchKickMetadata } from "./kick";
 import { estimateTwitch, fetchTwitchMetadata } from "./twitch";
-import { estimateYoutube, fetchYoutubeMetadata } from "./youtube";
+import { estimateYoutube, estimateYoutubePlaylist, fetchYoutubeMetadata } from "./youtube";
 
 export { estimateGenericMedia } from "./generic";
-export { createPlaylistEstimator, type PlaylistEstimator } from "./youtube";
 
 export type PlatformEstimateContext = {
     isFromPopup?: boolean;
@@ -30,6 +31,27 @@ export function estimatePlatformMedia(
             return estimateKick(media, context);
         default: {
             const exhaustive: never = media;
+            return exhaustive;
+        }
+    }
+}
+
+export async function estimatePlatformPlaylist(
+    message: EstimatePlaylistMessage,
+): Promise<PlaylistEstimate | null> {
+    const parsed = parsePlatformUrl(message.url);
+    if (parsed?.kind !== "playlist") {
+        throw new MediaEstimateError("unsupported_url", "Not a playlist URL");
+    }
+
+    switch (parsed.platform) {
+        case "youtube":
+            return estimateYoutubePlaylist(parsed, {
+                intent: message.intent,
+                av1Supported: message.av1Supported,
+            });
+        default: {
+            const exhaustive: never = parsed;
             return exhaustive;
         }
     }

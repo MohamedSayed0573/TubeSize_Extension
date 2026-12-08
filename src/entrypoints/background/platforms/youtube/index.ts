@@ -1,2 +1,2 @@
 export { estimateYoutube, fetchYoutubeMetadata } from "./estimate";
-export { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
+export { estimateYoutubePlaylist } from "./estimatePlaylist";
