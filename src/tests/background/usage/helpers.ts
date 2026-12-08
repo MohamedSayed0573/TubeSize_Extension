@@ -3,7 +3,7 @@ import { afterEach, beforeEach, jest, spyOn } from "bun:test";
 import { toOrigin } from "@lib/domain";
 import type { OptionalPermissionsApi } from "@lib/optionalPermissions";
 import { fakeBrowser } from "@webext-core/fake-browser";
-import { Dexie } from "dexie";
+import { Dexie, type Table } from "dexie";
 
 import { clearDatabaseData } from "@/db";
 import {
@@ -272,6 +272,56 @@ export function interceptDbTransaction(
     return {
         get callCount() {
             return matchCount;
+        },
+    };
+}
+
+export function interceptTableWriteInTransaction(
+    cleanups: Array<() => void>,
+    tableName: "siteUsage" | "watchHistory" | "downloadCheckpoints",
+    onWrite: () => void,
+) {
+    const realTransaction = Dexie.prototype.transaction;
+    let writeCount = 0;
+    const spy = spyOn(Dexie.prototype, "transaction").mockImplementation(function (
+        this: Dexie,
+        ...args: unknown[]
+    ) {
+        const tables = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const targetTable = tables.find(
+            (table): table is Table =>
+                typeof table === "object" &&
+                table !== null &&
+                "name" in table &&
+                table.name === tableName,
+        );
+        if (!targetTable) {
+            return Reflect.apply(realTransaction, this, args);
+        }
+
+        const realAdd = targetTable.add.bind(targetTable);
+        const realPut = targetTable.put.bind(targetTable);
+        const addSpy = spyOn(targetTable, "add").mockImplementation((...addArgs) => {
+            writeCount += 1;
+            onWrite();
+            return realAdd(...addArgs);
+        });
+        const putSpy = spyOn(targetTable, "put").mockImplementation((...putArgs) => {
+            writeCount += 1;
+            onWrite();
+            return realPut(...putArgs);
+        });
+
+        const txPromise = Reflect.apply(realTransaction, this, args) as Promise<unknown>;
+        return txPromise.finally(() => {
+            addSpy.mockRestore();
+            putSpy.mockRestore();
+        }) as ReturnType<Dexie["transaction"]>;
+    } as Dexie["transaction"]);
+    cleanups.push(() => spy.mockRestore());
+    return {
+        get writeCount() {
+            return writeCount;
         },
     };
 }
