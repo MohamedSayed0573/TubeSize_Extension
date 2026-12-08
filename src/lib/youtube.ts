@@ -13,9 +13,8 @@ import CONFIG from "@lib/constants";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
 import { parseAudioCodec, parseVideoCodec } from "@lib/mediaCodecs";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { classifyFetchFailure, readResponseText } from "@lib/mediaFetch";
+import { fetchText } from "@lib/mediaFetch";
 import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@lib/platformUrl";
-import { fetchAndRetry } from "@lib/utils";
 import { z } from "zod";
 
 import type { VideoMetadataInput } from "@/db";
@@ -230,15 +229,15 @@ export function parseLiveFormats(
 }
 
 async function fetchYoutubeHtml(mediaId: string) {
-    const res = await fetchAndRetry(`https://www.youtube.com/watch?v=${mediaId}`, {
-        method: "GET",
-        credentials: "include",
-        headers: { "Accept-Language": "en-US,en;q=0.9" },
+    return fetchText(`https://www.youtube.com/watch?v=${mediaId}`, {
+        init: {
+            method: "GET",
+            credentials: "include",
+            headers: { "Accept-Language": "en-US,en;q=0.9" },
+        },
+        fetchErrorPrefix: "HTTP",
+        readErrorPrefix: "HTTP",
     });
-    if (!res.success) {
-        throw classifyFetchFailure(res, `HTTP ${res.error.message}`);
-    }
-    return readResponseText(res.response, "HTTP");
 }
 
 function extractTextRun(

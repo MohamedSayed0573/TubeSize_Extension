@@ -201,10 +201,6 @@
                         "message": "Direct tabs messaging APIs are forbidden; use sendTabMessage from @/messaging."
                     },
                     {
-                        "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
-                        "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
-                    },
-                    {
                         "selector": "NewExpression[callee.name='QueryClient']",
                         "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
                     }
@@ -276,10 +272,6 @@
                     {
                         "selector": "JSXFragment",
                         "message": "Content scripts (including the toaster) must use vanilla DOM APIs, not JSX/React."
-                    },
-                    {
-                        "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
-                        "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
                     },
                     {
                         "selector": "NewExpression[callee.name='QueryClient']",
@@ -387,10 +379,6 @@
                     {
                         "selector": "MemberExpression[object.property.name='tabs'][property.name=/^(sendMessage|connect)$/]",
                         "message": "Direct tabs messaging APIs are forbidden; use sendTabMessage from @/messaging."
-                    },
-                    {
-                        "selector": "CallExpression[callee.name='fetchAndRetry'] CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
-                        "message": "Do not pass AbortSignal.timeout() to fetchAndRetry; one timer expires across retry backoffs. Omit signal (or pass timeoutMs) for a fresh per-attempt timeout, or use fetchBoundedText for a whole-operation budget."
                     }
                 ]
             }
