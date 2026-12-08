@@ -1,5 +1,103 @@
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
+    // Default-deny layer allowlist (Class A): every edge in the graph must match
+    // one of these rules. Any new top-level src/ folder or entrypoint fails
+    // depcruise until its allowed layer edges are declared here.
+    allowedSeverity: "error",
+    allowed: [
+        // External packages and runtime builtins (still constrained by forbidden rules)
+        { from: {}, to: { path: "^node_modules/" } },
+        { from: {}, to: { dependencyTypes: ["core"] } },
+        { from: {}, to: { path: "^bun(?::|$)" } },
+
+        // Tooling scripts and root configs
+        {
+            from: { path: "^(?:scripts/|wxt\\.config\\.ts$|playwright\\.config\\.ts$)" },
+            to: { path: "^(?:scripts/|src/lib/)" },
+        },
+
+        // Test suites (folder isolation enforced by no-cross-folder-test-imports)
+        {
+            from: { path: "^src/tests/" },
+            to: { path: "^(?:src/|public/)" },
+        },
+
+        // Leaf & shared core modules
+        {
+            from: { path: "^src/types/" },
+            to: { path: "^src/(?:types|lib)/" },
+        },
+        {
+            from: { path: "^src/i18n/" },
+            to: { path: "^(?:src/(?:i18n|types)/|public/)" },
+        },
+        {
+            from: { path: "^src/db\\.ts$" },
+            to: { path: "^src/(?:lib|types)/" },
+        },
+        {
+            from: { path: "^src/badge\\.ts$" },
+            to: { path: "^(?:src/db\\.ts$|src/lib/)" },
+        },
+        {
+            from: { path: "^src/messaging\\.ts$" },
+            to: { path: "^src/(?:lib|types)/" },
+        },
+        {
+            from: { path: "^src/lib/" },
+            to: { path: "^(?:src/(?:lib|types|i18n)/|src/(?:db|badge|messaging)\\.ts$)" },
+        },
+
+        // React UI layers
+        {
+            from: { path: "^src/hooks/" },
+            to: { path: "^(?:src/(?:hooks|lib|types|i18n)/|src/(?:badge|messaging)\\.ts$)" },
+        },
+        {
+            from: { path: "^src/components/" },
+            to: { path: "^src/(?:components|hooks|lib|types|i18n)/" },
+        },
+        {
+            from: { path: "^src/layouts/" },
+            to: { path: "^src/(?:layouts|components|hooks|lib|types|i18n)/" },
+        },
+        {
+            from: { path: "^src/pages/" },
+            to: {
+                path: "^(?:src/(?:pages|components|hooks|lib|types|i18n|assets|styles)/|src/db\\.ts$)",
+            },
+        },
+
+        // Extension entrypoints (each explicitly mapped; new entrypoints fail by default)
+        {
+            from: { path: "^src/entrypoints/background/" },
+            to: {
+                path: "^(?:src/entrypoints/background/|src/(?:lib|types)/|src/(?:db|badge|messaging)\\.ts$)",
+            },
+        },
+        {
+            from: { path: "^src/entrypoints/content/" },
+            to: {
+                path: "^(?:src/entrypoints/content/|src/(?:lib|types|i18n|styles)/|src/messaging\\.ts$)",
+            },
+        },
+        {
+            from: { path: "^src/entrypoints/genericObserver\\.content/" },
+            to: { path: "^(?:src/entrypoints/genericObserver\\.content/|src/types/)" },
+        },
+        {
+            from: { path: "^src/entrypoints/usageBridge\\.content\\.ts$" },
+            to: { path: "^(?:src/entrypoints/genericObserver\\.content/|src/messaging\\.ts$)" },
+        },
+        {
+            from: { path: "^src/entrypoints/popup/" },
+            to: { path: "^src/(?:entrypoints/popup|pages|layouts|components|lib|styles)/" },
+        },
+        {
+            from: { path: "^src/entrypoints/dashboard/" },
+            to: { path: "^src/(?:entrypoints/dashboard|pages|layouts|components|lib|styles)/" },
+        },
+    ],
     forbidden: [
         {
             name: "no-circular",
@@ -262,6 +360,52 @@ module.exports = {
             },
             to: {
                 path: "^src/(?:components|pages|layouts|hooks)/|^src/db\\.ts$|^src/lib/popupPrefs\\.ts$",
+            },
+        },
+        {
+            name: "content-scripts-lib-allowlist",
+            severity: "error",
+            comment:
+                "Content scripts may only import explicitly allowlisted content-safe modules from src/lib/ (new src/lib/ modules are blocked by default).",
+            from: {
+                path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
+            },
+            to: {
+                path: "^src/lib/",
+                pathNot: [
+                    "^src/lib/dom\\.ts$",
+                    "^src/lib/format\\.ts$",
+                    "^src/lib/mediaCache\\.ts$",
+                    "^src/lib/mediaEstimate\\.ts$",
+                    "^src/lib/mediaEstimateError\\.ts$",
+                    "^src/lib/platformUrl\\.ts$",
+                    "^src/lib/settings\\.ts$",
+                ],
+            },
+        },
+        {
+            name: "encapsulate-feature-subfolders-from-outside",
+            severity: "error",
+            comment:
+                "Feature subfolders under background/ and content/ are deep modules; external callers must import their index.ts barrel, not internal files.",
+            from: {
+                path: "^src/",
+                pathNot: ["^src/tests/", "^src/entrypoints/(?:background|content)/[^/]+/"],
+            },
+            to: {
+                path: "^src/entrypoints/(?:background|content)/[^/]+/(?!index\\.ts$).+",
+            },
+        },
+        {
+            name: "encapsulate-feature-subfolders-from-siblings",
+            severity: "error",
+            comment:
+                "Feature subfolders under background/ and content/ may only import another feature subfolder via its index.ts barrel, not internal files.",
+            from: {
+                path: "^src/entrypoints/(background|content)/([^/]+)/",
+            },
+            to: {
+                path: "^src/entrypoints/$1/(?!$2/)[^/]+/(?!index\\.ts$).+",
             },
         },
         {
