@@ -103,6 +103,22 @@ describe("recordVideoMetadata", () => {
         });
     });
 
+    test("falls back cleanly for Kick UUID VODs without channelName", async () => {
+        const uuid = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
+
+        const url = `https://kick.com/video/${uuid}`;
+        await recordVideoMetadata(requireMedia(url), url);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", uuid))).toMatchObject({
+            type: "kick",
+            contentType: "vod",
+            title: "Kick",
+            channelName: "",
+            channelUrl: "",
+            url,
+        });
+    });
+
     test("skips persisting Twitch metadata when page fetch returns a non-OK status", async () => {
         stubFetchSequence([new Response("Not found", { status: 404 })]);
 

@@ -3,11 +3,7 @@ import type { EstimateMediaMessage } from "@app-types/types";
 import { estimateGenericMedia } from "@lib/genericMedia";
 import { estimateKick } from "@lib/kick";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import {
-    parseEmbeddedPlatformUrl,
-    parsePlatformUrl,
-    type ParsedPlatformMedia,
-} from "@lib/platformUrl";
+import { parsePlatformMediaUrl, type ParsedPlatformMedia } from "@lib/platformUrl";
 import { estimateTwitch } from "@lib/twitch";
 import { estimateYoutube } from "@lib/youtube";
 
@@ -41,14 +37,12 @@ export async function estimateMedia(message: EstimateMediaMessage): Promise<Medi
     if (message.generic) {
         estimate = await estimateGenericMedia(message.generic, message.generic.title);
     } else {
-        const topLevel = parsePlatformUrl(message.url);
-        const parsed =
-            topLevel?.kind === "media" ? topLevel : parseEmbeddedPlatformUrl(message.url)?.parsed;
-        if (!parsed) {
+        const matched = parsePlatformMediaUrl(message.url, { includeEmbeds: true });
+        if (!matched) {
             throw new MediaEstimateError("unsupported_url", "Unsupported or non-media URL");
         }
 
-        estimate = await dispatchEstimate(parsed, {
+        estimate = await dispatchEstimate(matched.parsed, {
             isFromPopup: message.isFromPopup ?? true,
             html: message.html,
             av1Supported: message.av1Supported,
