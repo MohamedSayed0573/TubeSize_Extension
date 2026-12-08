@@ -36,9 +36,7 @@ export interface DownloadApi {
 export interface DownloadTrackerDeps {
     downloads?: DownloadApi;
     isTrackingEnabled?: () => Promise<boolean> | boolean;
-    getCheckpoints?: typeof getDownloadCheckpoints;
     commitProgress?: typeof commitDownloadProgress;
-    refreshBadge?: () => Promise<void>;
 }
 
 export interface DownloadTracker {
@@ -50,9 +48,7 @@ export interface DownloadTracker {
 export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
-    const loadCheckpoints = deps.getCheckpoints ?? getDownloadCheckpoints;
     const persistProgress = deps.commitProgress ?? commitDownloadProgress;
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     const tracked = new Map<number, TrackedDownload>();
     const dedupIndex = createDownloadDedupIndex();
@@ -186,7 +182,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
         if (hasUsage && !isDisposed) {
             try {
-                await refreshBadge();
+                await refreshUsageBadge();
             } catch (err) {
                 console.error("Failed to refresh usage badge:", err);
             }
@@ -267,7 +263,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     async function hydrate() {
         let stored: DownloadCheckpoint[];
         try {
-            stored = await loadCheckpoints();
+            stored = await getDownloadCheckpoints();
         } catch (err) {
             console.error("Failed to load download checkpoints:", err);
             return;

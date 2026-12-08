@@ -21,7 +21,6 @@ export interface UsageIngestionDeps {
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
     isTrackingEnabled?: () => Promise<boolean> | boolean;
     commitBatch?: typeof commitUsageBatch;
-    refreshBadge?: () => Promise<void>;
 }
 
 export interface UsageIngestion {
@@ -59,7 +58,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
     const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
     const persistUsageBatch = deps.commitBatch ?? commitUsageBatch;
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -96,7 +94,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         }
 
         if (committedSiteUsage) {
-            await refreshBadge();
+            await refreshUsageBadge();
         }
     }
 

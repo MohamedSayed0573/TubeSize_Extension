@@ -7,12 +7,7 @@ import type { ParsedPlatformMedia } from "@lib/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
-import {
-    clearDownloadCheckpoints,
-    type commitDownloadProgress,
-    type commitUsageBatch,
-    type getDownloadCheckpoints,
-} from "@/db";
+import { clearDownloadCheckpoints, type commitDownloadProgress, type commitUsageBatch } from "@/db";
 
 import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "./downloadReconciler";
 import {
@@ -43,8 +38,6 @@ export interface UsageTrackerDeps {
     permissions?: OptionalPermissionsApi;
     commitUsageBatch?: typeof commitUsageBatch;
     commitDownloadProgress?: typeof commitDownloadProgress;
-    getDownloadCheckpoints?: typeof getDownloadCheckpoints;
-    refreshBadge?: () => Promise<void>;
 }
 
 export interface UsageTracker {
@@ -56,8 +49,6 @@ export interface UsageTracker {
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
-
     let trackingEnabled: boolean | undefined;
     const isTrackingEnabled = () => trackingEnabled ?? getTrackingEnabled();
 
@@ -65,7 +56,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         recordMetadata: deps.recordMetadata,
         isTrackingEnabled,
         commitBatch: deps.commitUsageBatch,
-        refreshBadge,
     });
 
     let activeDownloadTracker: DownloadTracker | undefined;
@@ -86,7 +76,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                         console.error("Failed to flush usage before pause:", err);
                     });
                 }
-                await refreshBadge().catch((err) => {
+                await refreshUsageBadge().catch((err) => {
                     console.error("Failed to refresh usage badge:", err);
                 });
             })();
@@ -137,9 +127,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                     activeDownloadTracker = createDownloadTracker({
                         downloads: api,
                         isTrackingEnabled,
-                        getCheckpoints: deps.getDownloadCheckpoints,
                         commitProgress: deps.commitDownloadProgress,
-                        refreshBadge,
                     });
                     return;
                 }
