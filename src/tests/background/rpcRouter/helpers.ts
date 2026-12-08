@@ -11,21 +11,22 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 
 export function setupRpcRouterHarness() {
     const cleanups: Array<() => void> = [];
-    let detachRpcRouter: (() => void) | undefined;
+    let isAttached = false;
     let senderTabUrl: string | undefined;
     let senderFrameUrl: string | undefined;
 
     function ensureRpcRouterAttached() {
-        if (detachRpcRouter) return;
+        if (isAttached) return;
         const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
         const usageTracker = createUsageTracker();
         const pageVideoDiscovery = createPageVideoDiscovery();
-        detachRpcRouter = attachRpcRouter({
+        attachRpcRouter({
             estimateMedia,
             estimatePlaylist,
             addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
             scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
         });
+        isAttached = true;
         const rootListener = addListenerSpy.mock.calls[0]?.[0];
         addListenerSpy.mockRestore();
         if (rootListener) {
@@ -51,8 +52,7 @@ export function setupRpcRouterHarness() {
     });
 
     afterEach(async () => {
-        detachRpcRouter?.();
-        detachRpcRouter = undefined;
+        isAttached = false;
         senderTabUrl = undefined;
         senderFrameUrl = undefined;
         while (cleanups.length > 0) cleanups.pop()?.();

@@ -10,29 +10,19 @@ interface RpcHandlers {
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
 }
 
-export function attachRpcRouter(handlers: RpcHandlers): () => void {
-    const unsubscribers = [
-        onBackgroundMessage("estimateMedia", ({ data }) =>
-            toBackgroundResponse(() => handlers.estimateMedia(data), {
-                defaultErrorCode: "unknown",
-            }),
-        ),
-        onBackgroundMessage("estimatePlaylist", ({ data }) =>
-            toBackgroundResponse(() => handlers.estimatePlaylist(data), {
-                defaultErrorCode: "unknown",
-            }),
-        ),
-        onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), {
-                logError: true,
-            }),
-        ),
-        onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),
-        ),
-    ];
-
-    return () => {
-        for (const unsubscribe of unsubscribers) unsubscribe();
-    };
+export function attachRpcRouter(handlers: RpcHandlers): void {
+    onBackgroundMessage("estimateMedia", ({ data }) =>
+        toBackgroundResponse(() => handlers.estimateMedia(data), { defaultErrorCode: "unknown" }),
+    );
+    onBackgroundMessage("estimatePlaylist", ({ data }) =>
+        toBackgroundResponse(() => handlers.estimatePlaylist(data), {
+            defaultErrorCode: "unknown",
+        }),
+    );
+    onBackgroundMessage("addUsage", ({ data, sender }) =>
+        toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),
+    );
+    onBackgroundMessage("scanTabVideos", ({ data }) =>
+        toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),
+    );
 }

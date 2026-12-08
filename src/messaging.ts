@@ -86,3 +86,7 @@ export function onTabMessage<K extends keyof TabProtocolMap>(
 ): RemoveListenerCallback {
     return messenger.onMessage(type, onReceived);
 }
+
+export function removeAllMessageListeners(): void {
+    messenger.removeAllListeners();
+}
