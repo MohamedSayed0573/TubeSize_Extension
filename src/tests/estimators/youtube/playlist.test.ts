@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
+import type {
+    LiveMediaEstimate,
+    PlaylistEstimate,
+    VodMediaEstimate,
+} from "@app-types/platforms.types";
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
 import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
-import { estimatePlatformPlaylist } from "@/entrypoints/background/platforms";
+import { createEstimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
 import { createYoutubePlaylistEstimator } from "@/entrypoints/background/platforms/youtube/estimatePlaylist";
 import {
     aggregatePlaylistFormats,
@@ -197,11 +201,53 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             ),
         ).rejects.toThrow(MediaEstimateError);
         await expect(
-            estimatePlatformPlaylist({
+            createEstimatePlaylist()({
                 url: "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLwarm000001",
                 intent: "start",
             }),
         ).rejects.toMatchObject({ code: "unsupported_url" });
+    });
+
+    test("createEstimatePlaylist deduplicates in-flight runs across start/peek and clears on failure", async () => {
+        let calls = 0;
+        let resolveRun: ((value: PlaylistEstimate) => void) | undefined;
+        let rejectRun: ((err: Error) => void) | undefined;
+        const sampleEstimate: PlaylistEstimate = {
+            playlistId: "PLdedup0001",
+            durationSeconds: 100,
+            hasAudio: false,
+            counts: { discovered: 1, estimated: 1, skipped: 0, truncated: false },
+            formats: [],
+        };
+        const estimate = createEstimatePlaylist(async () => {
+            calls++;
+            return new Promise<PlaylistEstimate>((resolve, reject) => {
+                resolveRun = resolve;
+                rejectRun = reject;
+            });
+        });
+        const url = "https://www.youtube.com/playlist?list=PLdedup0001";
+
+        const first = estimate({ url, intent: "start" });
+        const joinedStart = estimate({ url, intent: "start" });
+        const joinedPeek = estimate({ url, intent: "peek" });
+        expect(calls).toBe(1);
+
+        resolveRun?.(sampleEstimate);
+        expect(await Promise.all([first, joinedStart, joinedPeek])).toEqual([
+            sampleEstimate,
+            sampleEstimate,
+            sampleEstimate,
+        ]);
+
+        const failing = estimate({ url, intent: "start" });
+        rejectRun?.(new MediaEstimateError("rate_limited", "429"));
+        await expect(failing).rejects.toMatchObject({ code: "rate_limited" });
+
+        const retried = estimate({ url, intent: "start" });
+        expect(calls).toBe(3);
+        resolveRun?.(sampleEstimate);
+        expect(await retried).toEqual(sampleEstimate);
     });
 
     test("caps at maxItems with truncated=true, skips unavailable/live, and throws rate_limited on 429", async () => {

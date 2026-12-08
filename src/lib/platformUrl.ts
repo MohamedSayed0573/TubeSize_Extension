@@ -56,6 +56,7 @@ type PlatformUrl<P extends PlatformId> = PlatformMediaMap[P] | PlatformNonMediaU
 
 export type ParsedPlatformMedia = PlatformMediaMap[PlatformId];
 export type ParsedPlatformUrl = PlatformUrl<PlatformId>;
+export type ParsedPlatformPlaylist = Extract<ParsedPlatformUrl, { kind: "playlist" }>;
 
 export type ParsedPlatformMediaMatch = {
     parsed: ParsedPlatformMedia;

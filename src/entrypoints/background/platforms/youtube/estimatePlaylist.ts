@@ -112,7 +112,6 @@ export function createYoutubePlaylistEstimator(deps?: {
             ));
     const concurrency = Math.max(1, Math.trunc(deps?.concurrency ?? 3));
     const maxItems = Math.max(1, deps?.maxItems ?? DEFAULT_MAX_PLAYLIST_ITEMS);
-    const inFlight = new Map<string, Promise<PlaylistEstimate>>();
 
     const discoverManifest = async (playlistId: string) => {
         const cached = await getPlaylistManifestCache(playlistId);
@@ -177,9 +176,6 @@ export function createYoutubePlaylistEstimator(deps?: {
 
     return async (playlist, context = {}) => {
         const { playlistId } = playlist;
-        const key = `${playlistId}:${context.av1Supported ? "av1" : "default"}`;
-        const existing = inFlight.get(key);
-        if (existing) return existing;
         if (context.intent === "peek") {
             const manifest = await getPlaylistManifestCache(playlistId);
             if (!manifest) return null;
@@ -188,11 +184,7 @@ export function createYoutubePlaylistEstimator(deps?: {
                 ? buildEstimate(manifest, s).estimate
                 : null;
         }
-        const p = runEstimation(playlistId, context.av1Supported).finally(() => {
-            if (inFlight.get(key) === p) inFlight.delete(key);
-        });
-        inFlight.set(key, p);
-        return p;
+        return runEstimation(playlistId, context.av1Supported);
     };
 }
 

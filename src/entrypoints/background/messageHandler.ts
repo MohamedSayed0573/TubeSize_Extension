@@ -3,8 +3,8 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
+import { estimatePlaylist } from "./estimatePlaylist";
 import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
-import { estimatePlatformPlaylist } from "./platforms";
 import { createUsageTracker, type UsageTracker } from "./usage";
 
 async function toBackgroundResponse<T>(
@@ -33,7 +33,7 @@ export function attachMessageHandler(
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
         ),
         onBackgroundMessage("estimatePlaylist", ({ data }) =>
-            toBackgroundResponse(() => estimatePlatformPlaylist(data), {
+            toBackgroundResponse(() => estimatePlaylist(data), {
                 defaultErrorCode: "unknown",
             }),
         ),
