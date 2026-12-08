@@ -5,7 +5,7 @@ import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib
 import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
-import { createPlaylistEstimator } from "@/entrypoints/background/estimatePlaylist";
+import { createPlaylistEstimator } from "@/entrypoints/background/platforms";
 import {
     aggregatePlaylistFormats,
     parseYoutubePlaylistHtml,

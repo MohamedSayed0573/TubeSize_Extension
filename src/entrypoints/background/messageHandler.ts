@@ -3,8 +3,8 @@ import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEst
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
-import { createPlaylistEstimator, type PlaylistEstimator } from "./estimatePlaylist";
 import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
+import { createPlaylistEstimator, type PlaylistEstimator } from "./platforms";
 import { createUsageTracker, type UsageTracker } from "./usage";
 
 async function toBackgroundResponse<T>(

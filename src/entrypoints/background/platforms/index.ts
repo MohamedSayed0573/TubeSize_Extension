@@ -9,12 +9,7 @@ import { estimateTwitch, fetchTwitchMetadata } from "./twitch";
 import { estimateYoutube, fetchYoutubeMetadata } from "./youtube";
 
 export { estimateGenericMedia } from "./generic";
-export {
-    aggregatePlaylistFormats,
-    DEFAULT_MAX_PLAYLIST_ITEMS,
-    fetchYoutubePlaylistPage,
-    type PlaylistPage,
-} from "./youtube";
+export { createPlaylistEstimator, type PlaylistEstimator } from "./youtube";
 
 export type PlatformEstimateContext = {
     isFromPopup?: boolean;
