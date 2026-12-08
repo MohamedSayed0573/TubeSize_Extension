@@ -15,10 +15,8 @@ export function createPageVideoDiscovery(): PageVideoDiscovery {
     return {
         start: () => observer.start(),
         async scanTab(tabId) {
-            const [frames, observedMedia] = await Promise.all([
-                scanTabFrames(tabId),
-                observer.getManifests(tabId),
-            ]);
+            const frames = await scanTabFrames(tabId);
+            const observedMedia = await observer.getManifests(tabId);
             return selectPageVideos(frames, observedMedia);
         },
     };
