@@ -3,18 +3,25 @@ import { afterEach, beforeEach, spyOn } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
-import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
+import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
+import { attachRpcRouter } from "@/entrypoints/background/rpcRouter";
+import { createUsageTracker } from "@/entrypoints/background/usage";
 
-export function setupMessageHandlerHarness() {
+export function setupRpcRouterHarness() {
     const cleanups: Array<() => void> = [];
-    let detachMessageHandler: (() => void) | undefined;
+    let detachRpcRouter: (() => void) | undefined;
     let senderTabUrl: string | undefined;
     let senderFrameUrl: string | undefined;
 
-    function ensureMessageHandlersAttached() {
-        if (detachMessageHandler) return;
+    function ensureRpcRouterAttached() {
+        if (detachRpcRouter) return;
         const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
-        detachMessageHandler = attachMessageHandler();
+        const usageTracker = createUsageTracker();
+        const pageVideoDiscovery = createPageVideoDiscovery();
+        detachRpcRouter = attachRpcRouter({
+            recordSenderUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
+            scanTab: (tabId) => pageVideoDiscovery.scanTab(tabId),
+        });
         const rootListener = addListenerSpy.mock.calls[0]?.[0];
         addListenerSpy.mockRestore();
         if (rootListener) {
@@ -40,8 +47,8 @@ export function setupMessageHandlerHarness() {
     });
 
     afterEach(async () => {
-        detachMessageHandler?.();
-        detachMessageHandler = undefined;
+        detachRpcRouter?.();
+        detachRpcRouter = undefined;
         senderTabUrl = undefined;
         senderFrameUrl = undefined;
         while (cleanups.length > 0) cleanups.pop()?.();
@@ -50,7 +57,7 @@ export function setupMessageHandlerHarness() {
 
     return {
         cleanups,
-        ensureMessageHandlersAttached,
+        ensureRpcRouterAttached,
         setSenderTabUrl: (url: string | undefined) => {
             senderTabUrl = url;
         },

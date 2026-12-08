@@ -1,11 +1,15 @@
+import type { PageVideo } from "@app-types/types";
 import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
 import { estimateMedia } from "./estimateMedia";
 import { estimatePlaylist } from "./estimatePlaylist";
-import { createPageVideoDiscovery, type PageVideoDiscovery } from "./pageVideos";
-import { createUsageTracker, type UsageTracker } from "./usage";
+
+interface RpcRouterDeps {
+    recordSenderUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
+    scanTab: (tabId: number) => Promise<PageVideo[]>;
+}
 
 async function toBackgroundResponse<T>(
     resolve: () => Promise<T>,
@@ -24,10 +28,7 @@ async function toBackgroundResponse<T>(
     }
 }
 
-export function attachMessageHandler(
-    usageTracker: Pick<UsageTracker, "recordSenderUsage"> = createUsageTracker(),
-    pageVideoDiscovery: Pick<PageVideoDiscovery, "scanTab"> = createPageVideoDiscovery(),
-): () => void {
+export function attachRpcRouter(deps: RpcRouterDeps): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
             toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
@@ -38,12 +39,12 @@ export function attachMessageHandler(
             }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => usageTracker.recordSenderUsage(sender, data.bytes), {
+            toBackgroundResponse(() => deps.recordSenderUsage(sender, data.bytes), {
                 logError: true,
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => pageVideoDiscovery.scanTab(data.tabId)),
+            toBackgroundResponse(() => deps.scanTab(data.tabId)),
         ),
     ];
 
