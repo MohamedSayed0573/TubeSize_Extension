@@ -1,7 +1,8 @@
 import type { PageVideo } from "@app-types/types";
 
 import { createManifestObserver } from "./manifestObserver";
-import { scanTabFrames, selectPageVideos } from "./scanTabVideos";
+import { scanTabFrames } from "./scanTabFrames";
+import { selectPageVideos } from "./selectPageVideos";
 
 export type PageVideoDiscovery = {
     start(): () => void;

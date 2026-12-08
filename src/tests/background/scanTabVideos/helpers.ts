@@ -1,5 +1,5 @@
 import type { ObservedMedia } from "@/entrypoints/background/pageVideos/manifestObserver";
-import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabVideos";
+import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabFrames";
 
 type ScannedVideo = FrameScanResult["videos"][number];
 type ExecuteScriptResult = Array<{

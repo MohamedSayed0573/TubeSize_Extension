@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
-import { scanFrameDom } from "@/entrypoints/background/pageVideos/scanTabVideos";
+import { scanFrameDom } from "@/entrypoints/background/pageVideos/scanTabFrames";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 import { makeCompletedDetails, makeVideo, stubScriptingExecuteScript } from "./helpers";

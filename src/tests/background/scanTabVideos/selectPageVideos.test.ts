@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { selectPageVideos } from "@/entrypoints/background/pageVideos/scanTabVideos";
+import { selectPageVideos } from "@/entrypoints/background/pageVideos/selectPageVideos";
 
 import { makeFrame, makeObserved, makeVideo } from "./helpers";
 
