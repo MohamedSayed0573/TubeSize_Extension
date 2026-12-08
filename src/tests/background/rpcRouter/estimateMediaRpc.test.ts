@@ -9,9 +9,9 @@ import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { sendBackgroundMessage } from "@/messaging";
 
 import { stubFetch } from "../../fetchStub";
-import { setupMessageHandlerHarness } from "./helpers";
+import { setupRpcRouterHarness } from "./helpers";
 
-const { ensureMessageHandlersAttached } = setupMessageHandlerHarness();
+const { ensureRpcRouterAttached } = setupRpcRouterHarness();
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8").trim();
@@ -38,9 +38,9 @@ https://cdn.twitch.example/seg-2.ts
 https://cdn.twitch.example/seg-3.ts
 `;
 
-describe("attachMessageHandler estimateMedia RPC", () => {
+describe("attachRpcRouter estimateMedia RPC", () => {
     test("routes YouTube URLs through estimateMedia for success, Shorts, and invalid URLs", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
         const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
 
         const ok = await sendBackgroundMessage("estimateMedia", {
@@ -111,7 +111,7 @@ describe("attachMessageHandler estimateMedia RPC", () => {
     });
 
     test("routes Twitch live URLs through estimateMedia for BANDWIDTH and popup HLS sampling and wraps errors", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         const requestedUrls: string[] = [];
         stubFetch(async (input) => {
@@ -222,7 +222,7 @@ describe("attachMessageHandler estimateMedia RPC", () => {
     });
 
     test("routes Twitch VOD URLs through estimateMedia with caching and error wrapping", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         const fetchSpy = stubFetch(async (input) => {
             const url = input.toString();
@@ -305,7 +305,7 @@ describe("attachMessageHandler estimateMedia RPC", () => {
     });
 
     test("routes Kick live and VOD URLs through estimateMedia for success and errors", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         stubFetch(async (input) => {
             const url = input.toString();

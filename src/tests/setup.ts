@@ -6,6 +6,8 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import "fake-indexeddb/auto";
 import type { Window as HappyDomWindow } from "happy-dom";
 
+import { removeAllMessageListeners } from "@/messaging";
+
 import { installFakeWebRequest } from "./fakeWebRequest";
 import { restoreFetchStubs } from "./fetchStub";
 import { DEFAULT_TEST_URL } from "./happyDom";
@@ -52,6 +54,7 @@ afterEach(async () => {
     setSystemTime();
     jest.useRealTimers();
     restoreFetchStubs();
+    removeAllMessageListeners();
     for (const hook of globalAfterEachHooks) {
         await hook();
     }

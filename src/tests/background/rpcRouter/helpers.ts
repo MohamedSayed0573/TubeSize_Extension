@@ -3,18 +3,30 @@ import { afterEach, beforeEach, spyOn } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
-import { attachMessageHandler } from "@/entrypoints/background/messageHandler";
+import { estimateMedia } from "@/entrypoints/background/estimateMedia";
+import { estimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
+import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
+import { attachRpcRouter } from "@/entrypoints/background/rpcRouter";
+import { createUsageTracker } from "@/entrypoints/background/usage";
 
-export function setupMessageHandlerHarness() {
+export function setupRpcRouterHarness() {
     const cleanups: Array<() => void> = [];
-    let detachMessageHandler: (() => void) | undefined;
+    let isAttached = false;
     let senderTabUrl: string | undefined;
     let senderFrameUrl: string | undefined;
 
-    function ensureMessageHandlersAttached() {
-        if (detachMessageHandler) return;
+    function ensureRpcRouterAttached() {
+        if (isAttached) return;
         const addListenerSpy = spyOn(fakeBrowser.runtime.onMessage, "addListener");
-        detachMessageHandler = attachMessageHandler();
+        const usageTracker = createUsageTracker();
+        const pageVideoDiscovery = createPageVideoDiscovery();
+        attachRpcRouter({
+            estimateMedia,
+            estimatePlaylist,
+            addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
+            scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
+        });
+        isAttached = true;
         const rootListener = addListenerSpy.mock.calls[0]?.[0];
         addListenerSpy.mockRestore();
         if (rootListener) {
@@ -40,8 +52,7 @@ export function setupMessageHandlerHarness() {
     });
 
     afterEach(async () => {
-        detachMessageHandler?.();
-        detachMessageHandler = undefined;
+        isAttached = false;
         senderTabUrl = undefined;
         senderFrameUrl = undefined;
         while (cleanups.length > 0) cleanups.pop()?.();
@@ -50,7 +61,7 @@ export function setupMessageHandlerHarness() {
 
     return {
         cleanups,
-        ensureMessageHandlersAttached,
+        ensureRpcRouterAttached,
         setSenderTabUrl: (url: string | undefined) => {
             senderTabUrl = url;
         },

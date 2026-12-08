@@ -8,14 +8,14 @@ import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from 
 import { sendBackgroundMessage } from "@/messaging";
 
 import { stubFetch } from "../../fetchStub";
-import { setupMessageHandlerHarness } from "./helpers";
+import { setupRpcRouterHarness } from "./helpers";
 
-const { cleanups, ensureMessageHandlersAttached, setSenderFrameUrl, setSenderTabUrl } =
-    setupMessageHandlerHarness();
+const { cleanups, ensureRpcRouterAttached, setSenderFrameUrl, setSenderTabUrl } =
+    setupRpcRouterHarness();
 
-describe("attachMessageHandler addUsage RPC", () => {
+describe("attachRpcRouter addUsage RPC", () => {
     test("routes addUsage with validation, single-flush persistence, and no watch history on non-platform origins", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
@@ -91,7 +91,7 @@ describe("attachMessageHandler addUsage RPC", () => {
     });
 
     test("derives siteUsage, watchHistory, and single-flight video metadata from trusted sender URLs on addUsage", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         const liveLdJson = JSON.stringify({
             "@graph": [
@@ -155,7 +155,7 @@ describe("attachMessageHandler addUsage RPC", () => {
     });
 
     test("ignores addUsage messages originating from chrome-extension or moz-extension tab or frame URLs", async () => {
-        ensureMessageHandlersAttached();
+        ensureRpcRouterAttached();
 
         setSenderTabUrl("chrome-extension://abcdef/dashboard.html#/daily");
         expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({

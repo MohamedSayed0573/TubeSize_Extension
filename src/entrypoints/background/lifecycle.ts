@@ -1,10 +1,13 @@
 import { getNextLocalMidnightMs } from "@lib/dateUtils";
+import { clearMediaCache } from "@lib/mediaCache";
 
 import { refreshUsageBadge } from "@/badge";
 
+import { runMigrations } from "./migrations";
+
 export const MIDNIGHT_BADGE_ALARM = "tubesize-midnight-badge-rollover";
 
-export interface BadgeRolloverDeps {
+interface BackgroundLifecycleDeps {
     refreshBadge?: () => Promise<void>;
 }
 
@@ -14,7 +17,7 @@ export async function scheduleMidnightBadgeRollover(now: Date = new Date()): Pro
     return when;
 }
 
-export function setupBadgeRollover(deps: BadgeRolloverDeps = {}): () => void {
+export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): void {
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
     async function syncBadgeAndSchedule() {
@@ -31,26 +34,30 @@ export function setupBadgeRollover(deps: BadgeRolloverDeps = {}): () => void {
         }
     }
 
-    const onStartup = () => {
-        void syncBadgeAndSchedule();
-    };
+    async function handleInstalled(details: chrome.runtime.InstalledDetails) {
+        if (details.reason === "install" || details.reason === "update") {
+            try {
+                await clearMediaCache();
+            } catch (err) {
+                console.error("Failed to clear caches after install/update", err);
+            }
 
-    const onInstalled = () => {
-        void syncBadgeAndSchedule();
-    };
+            if (details.reason === "update") {
+                await runMigrations();
+            }
+        }
 
-    const onAlarm = (alarm: chrome.alarms.Alarm) => {
+        await syncBadgeAndSchedule();
+    }
+
+    chrome.runtime.onStartup.addListener(() => {
+        void syncBadgeAndSchedule();
+    });
+    chrome.runtime.onInstalled.addListener((details) => {
+        void handleInstalled(details);
+    });
+    chrome.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name !== MIDNIGHT_BADGE_ALARM) return;
         void syncBadgeAndSchedule();
-    };
-
-    chrome.runtime.onStartup.addListener(onStartup);
-    chrome.runtime.onInstalled.addListener(onInstalled);
-    chrome.alarms.onAlarm.addListener(onAlarm);
-
-    return () => {
-        chrome.runtime.onStartup.removeListener(onStartup);
-        chrome.runtime.onInstalled.removeListener(onInstalled);
-        chrome.alarms.onAlarm.removeListener(onAlarm);
-    };
+    });
 }
