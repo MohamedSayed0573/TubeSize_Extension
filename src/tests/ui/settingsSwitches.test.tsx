@@ -2,12 +2,8 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import useSettings from "@hooks/useSettings";
-import {
-    getPopupIncludeAudio,
-    getSettings,
-    saveSettings,
-    setPopupIncludeAudio,
-} from "@lib/settings";
+import { getPopupPrefs, savePopupPrefs } from "@lib/popupPrefs";
+import { getSettings, saveSettings } from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
 import DownloadTrackingSettings from "@pages/settings/downloadTrackingSettings";
@@ -173,7 +169,7 @@ describe("settings and popup switches", () => {
 
     test("clicking includeAudioToggle label toggles, persists includeAudio, and updates displayed sizes", async () => {
         await saveSettings({ advancedView: true });
-        await setPopupIncludeAudio(true);
+        await savePopupPrefs({ includeAudio: true });
 
         const { queryClient, user } = renderApp(<FormatView estimate={vodEstimateWithAudio} />, {
             providers: "query",
@@ -190,7 +186,7 @@ describe("settings and popup switches", () => {
             expect(switchEl).not.toBeChecked();
         });
         expect(queryClient.isMutating()).toBe(0);
-        expect(await getPopupIncludeAudio()).toBe(false);
+        expect((await getPopupPrefs()).includeAudio).toBe(false);
         expect(screen.getByText(/60 MB/)).toBeInTheDocument();
 
         await user.click(label);
@@ -198,7 +194,7 @@ describe("settings and popup switches", () => {
             expect(switchEl).toBeChecked();
         });
         expect(queryClient.isMutating()).toBe(0);
-        expect(await getPopupIncludeAudio()).toBe(true);
+        expect((await getPopupPrefs()).includeAudio).toBe(true);
         expect(screen.getByText(/100 MB/)).toBeInTheDocument();
     });
 

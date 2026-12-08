@@ -294,11 +294,6 @@
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": ["onBackgroundMessage", "sendTabMessage"],
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
-                            },
-                            {
-                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
-                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
-                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
                             }
                         ]
                     }
@@ -316,11 +311,6 @@
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": ["onBackgroundMessage", "sendTabMessage"],
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
-                            },
-                            {
-                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/settings(?:\\.[cm]?[jt]sx?)?$",
-                                "importNames": ["getPopupIncludeAudio", "setPopupIncludeAudio"],
-                                "message": "includeAudio is an Advanced Popup-only preference; in-page content views always include audio."
                             },
                             {
                                 "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import { saveSettings, setPopupIncludeAudio } from "@lib/settings";
+import { savePopupPrefs } from "@lib/popupPrefs";
+import { saveSettings } from "@lib/settings";
 import Popup from "@pages/popup/popup";
 import userEvent from "@testing-library/user-event";
 
@@ -35,7 +36,7 @@ const SAMPLE_ESTIMATE: PlaylistEstimate = JSON.parse(
 const resetPopupState = async () => {
     await setLanguage("en");
     await saveSettings({ advancedView: false });
-    await setPopupIncludeAudio(true);
+    await savePopupPrefs({ includeAudio: true });
     await clearDatabaseData();
 };
 

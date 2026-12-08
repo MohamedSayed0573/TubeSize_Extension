@@ -18,10 +18,6 @@ const advancedViewItem = storage.defineItem<boolean>("sync:advancedView", {
     fallback: CONFIG.DEFAULT_ADVANCED_VIEW,
 });
 
-const popupIncludeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
-    fallback: CONFIG.DEFAULT_INCLUDE_AUDIO,
-});
-
 const hoverPreviewEnabledItem = storage.defineItem<boolean>("sync:hoverPreviewEnabled", {
     fallback: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
 });
@@ -65,12 +61,4 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     }
 
     await Promise.all(updates);
-}
-
-export async function getPopupIncludeAudio(): Promise<boolean> {
-    return popupIncludeAudioItem.getValue();
-}
-
-export async function setPopupIncludeAudio(includeAudio: boolean): Promise<void> {
-    await popupIncludeAudioItem.setValue(includeAudio);
 }
