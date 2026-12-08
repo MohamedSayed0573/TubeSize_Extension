@@ -8,6 +8,7 @@ import { PopupEstimateView } from "./popupEstimateView";
 import { PopupPlaylistView } from "./popupPlaylistView";
 
 export default function Popup() {
+    // Pre-warm settings in parallel with tab resolution so FormatView avoids a second spinner flash.
     useSettings();
     const state = usePopupTarget();
 

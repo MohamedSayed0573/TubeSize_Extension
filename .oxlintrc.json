@@ -441,6 +441,51 @@
             }
         },
         {
+            "files": [
+                "src/pages/**/*.{ts,tsx}",
+                "src/components/**/*.{ts,tsx}",
+                "src/hooks/**/*.{ts,tsx}"
+            ],
+            "rules": {
+                "no-restricted-globals": [
+                    "error",
+                    {
+                        "globals": [
+                            {
+                                "name": "process",
+                                "message": "Node globals are not available in browser extension code."
+                            },
+                            {
+                                "name": "Buffer",
+                                "message": "Node globals are not available in browser extension code."
+                            },
+                            {
+                                "name": "__dirname",
+                                "message": "Node globals are not available in browser extension code."
+                            },
+                            {
+                                "name": "__filename",
+                                "message": "Node globals are not available in browser extension code."
+                            },
+                            {
+                                "name": "global",
+                                "message": "Use globalThis in browser extension code."
+                            },
+                            {
+                                "name": "chrome",
+                                "message": "Direct chrome API calls are forbidden in React UI and hooks; route browser APIs through src/lib/ (e.g. @lib/browser, @lib/optionalPermissions) or @/messaging."
+                            },
+                            {
+                                "name": "browser",
+                                "message": "Direct browser API calls are forbidden in React UI and hooks; route browser APIs through src/lib/ (e.g. @lib/browser, @lib/optionalPermissions) or @/messaging."
+                            }
+                        ],
+                        "checkGlobalObject": true
+                    }
+                ]
+            }
+        },
+        {
             "files": ["src/tests/**/*.{ts,tsx}"],
             "env": {
                 "node": true

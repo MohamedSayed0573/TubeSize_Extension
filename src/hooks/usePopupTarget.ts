@@ -1,5 +1,5 @@
 import type { PageVideo } from "@app-types/types";
-import useTab from "@hooks/useTab";
+import { getActiveTab } from "@lib/browser";
 import { type ParsedPlatformMedia, parsePlatformUrl } from "@lib/platformUrl";
 import { useQuery } from "@tanstack/react-query";
 
@@ -14,7 +14,15 @@ export type PopupTarget =
 export type PopupTargetState = { status: "pending" } | { status: "ready"; target: PopupTarget };
 
 export function usePopupTarget(): PopupTargetState {
-    const { data: tab, error, isPending: isTabPending, isError } = useTab();
+    const {
+        data: tab,
+        error,
+        isPending: isTabPending,
+        isError,
+    } = useQuery({
+        queryKey: ["tab"],
+        queryFn: getActiveTab,
+    });
 
     const tabId = tab?.tabId;
     const tabUrl = tab?.tabUrl;

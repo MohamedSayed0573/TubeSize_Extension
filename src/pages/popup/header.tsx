@@ -1,32 +1,20 @@
-import type { MediaEstimate } from "@app-types/platforms.types";
 import { chromeNavigate } from "@lib/browser";
-import { humanizeDuration } from "@lib/humanize";
-import { formatEstimateHeader, type HeaderViewData } from "@lib/mediaEstimate";
+import type { HeaderViewData } from "@lib/mediaEstimate";
 import { POPUP_ROUTES } from "@lib/routes";
 import { ExternalLink, Settings as SettingsIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 
-import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
 type Props = {
-    estimate?: MediaEstimate;
-    fallbackTitle?: string;
-    durationSeconds?: number;
+    header?: HeaderViewData;
 };
 
-export default function Header({ estimate, fallbackTitle, durationSeconds }: Props) {
+export default function Header({ header }: Props) {
     const navigate = useNavigate();
-    const isLive = estimate?.contentType === "live";
-    const { title, duration }: HeaderViewData = estimate
-        ? formatEstimateHeader(estimate)
-        : {
-              title: fallbackTitle || "TubeSize",
-              duration:
-                  durationSeconds && durationSeconds > 0
-                      ? humanizeDuration(durationSeconds * 1000, getLanguage())
-                      : undefined,
-          };
+    const title = header?.title || "TubeSize";
+    const duration = header?.duration;
+    const isLive = Boolean(header?.isLive);
 
     return (
         <div className="border-b-2 border-white/8 px-2.5 py-1.5">
