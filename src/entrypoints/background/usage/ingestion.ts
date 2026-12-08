@@ -11,16 +11,10 @@ import { typedEntries } from "@lib/utils";
 import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { refreshUsageBadge } from "@/badge";
-import {
-    type DownloadCommitBatch,
-    MAX_SAFE_BYTES,
-    addSafeBytes,
-    addSiteUsage,
-    addWatchHistory,
-    commitDownloadProgress,
-} from "@/db";
+import { MAX_SAFE_BYTES, addSafeBytes, addSiteUsage, addWatchHistory } from "@/db";
 
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
+const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
 interface UsageSnapshot {
     origins: Record<Origin, number>;
@@ -28,21 +22,14 @@ interface UsageSnapshot {
 }
 
 export interface UsageIngestionDeps {
-    writeSiteUsage?: (siteUsage: Record<Origin, number>) => Promise<void>;
-    writeWatchHistory?: (watchHistory: Record<VideoKey, number>) => Promise<void>;
-    refreshBadge?: () => Promise<void>;
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
-    commitDownloadProgress?: (batch: DownloadCommitBatch) => Promise<void>;
 }
 
 export interface UsageIngestion {
     readonly hasPendingUsage: boolean;
     bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean;
     recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
-    commitDownloadBatch(
-        batch: DownloadCommitBatch,
-        shouldRefreshBadge?: () => boolean,
-    ): Promise<boolean>;
+    recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     startAutoFlush(): () => void;
 }
@@ -75,11 +62,7 @@ function resolvePlatformMedia(
 }
 
 export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngestion {
-    const writeSiteUsage = deps.writeSiteUsage ?? addSiteUsage;
-    const writeWatchHistory = deps.writeWatchHistory ?? addWatchHistory;
-    const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
-    const commitDownload = deps.commitDownloadProgress ?? commitDownloadProgress;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -111,7 +94,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         if (hasOrigins) {
             try {
-                await writeSiteUsage(snapshot.origins);
+                await addSiteUsage(snapshot.origins);
             } catch (err) {
                 restore(snapshot);
                 throw err;
@@ -120,12 +103,12 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         if (hasVideos) {
             try {
-                await writeWatchHistory(snapshot.videos);
+                await addWatchHistory(snapshot.videos);
             } catch (err) {
                 restore({ origins: {}, videos: snapshot.videos });
                 if (hasOrigins) {
                     try {
-                        await refreshBadge();
+                        await refreshUsageBadge();
                     } catch (badgeErr) {
                         console.error("Failed to refresh usage badge:", badgeErr);
                     }
@@ -135,7 +118,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         }
 
         if (hasOrigins) {
-            await refreshBadge();
+            await refreshUsageBadge();
         }
     }
 
@@ -173,30 +156,30 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return true;
     }
 
-    async function commitDownloadBatch(
-        batch: DownloadCommitBatch,
-        shouldRefreshBadge?: () => boolean,
-    ): Promise<boolean> {
-        const hasUsage = Object.keys(batch.usage).length > 0;
-        if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
-            return true;
+    async function recordSenderUsage(
+        sender: chrome.runtime.MessageSender,
+        bytes: unknown,
+    ): Promise<null> {
+        const tabUrl = sender.tab?.url;
+        const frameUrl = sender.url;
+        if (isExtensionUrl(tabUrl) || isExtensionUrl(frameUrl)) return null;
+
+        const originUrl = tabUrl || frameUrl;
+        if (!originUrl) throw new Error("No origin in handleAddUsage");
+
+        if (
+            typeof bytes !== "number" ||
+            !Number.isFinite(bytes) ||
+            bytes <= 0 ||
+            bytes > MAX_USAGE_REPORT_BYTES
+        ) {
+            throw new Error("Invalid usage bytes");
         }
 
-        try {
-            await commitDownload(batch);
-        } catch (err) {
-            console.error("Failed to commit download progress:", err);
-            return false;
-        }
+        if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
-        if (hasUsage && (shouldRefreshBadge?.() ?? true)) {
-            try {
-                await refreshBadge();
-            } catch (err) {
-                console.error("Failed to refresh usage badge:", err);
-            }
-        }
-        return true;
+        await recordTabUsage(originUrl, bytes, frameUrl);
+        return null;
     }
 
     function stopAutoFlush() {
@@ -223,7 +206,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         },
         bufferTabUsage,
         recordTabUsage,
-        commitDownloadBatch,
+        recordSenderUsage,
         flush,
         startAutoFlush,
     };

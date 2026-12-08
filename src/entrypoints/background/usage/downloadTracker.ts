@@ -2,11 +2,13 @@ import type { Origin } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
 import { getTrackingEnabled } from "@lib/trackingPolicy";
 
+import { refreshUsageBadge } from "@/badge";
 import {
     type DownloadCheckpoint,
     type DownloadCommitBatch,
     MAX_SAFE_BYTES,
     addSafeBytes,
+    commitDownloadProgress,
     getDownloadCheckpoints,
 } from "@/db";
 
@@ -36,11 +38,6 @@ export interface DownloadApi {
 
 export interface DownloadTrackerDeps {
     downloads?: DownloadApi;
-    loadCheckpoints?: () => Promise<DownloadCheckpoint[]>;
-    commitBatch: (
-        batch: DownloadCommitBatch,
-        shouldRefreshBadge?: () => boolean,
-    ) => Promise<boolean>;
 }
 
 export interface DownloadTracker {
@@ -109,7 +106,6 @@ export function isAttachmentNavigation(
 
 export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
-    const loadCheckpoints = deps.loadCheckpoints ?? getDownloadCheckpoints;
 
     const tracked = new Map<number, TrackedDownload>();
     const recentlyFinished = new Map<string, number>();
@@ -262,8 +258,26 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
     async function commitBatch(batch: DownloadCommitBatch): Promise<boolean> {
         if (isDisposed) return false;
-        const committed = await deps.commitBatch(batch, () => !isDisposed);
-        return !isDisposed && committed;
+        const hasUsage = Object.keys(batch.usage).length > 0;
+        if (!hasUsage && batch.upserts.length === 0 && batch.deletes.length === 0) {
+            return true;
+        }
+
+        try {
+            await commitDownloadProgress(batch);
+        } catch (err) {
+            console.error("Failed to commit download progress:", err);
+            return false;
+        }
+
+        if (hasUsage && !isDisposed) {
+            try {
+                await refreshUsageBadge();
+            } catch (err) {
+                console.error("Failed to refresh usage badge:", err);
+            }
+        }
+        return !isDisposed;
     }
 
     async function reconcile(
@@ -395,7 +409,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     async function hydrate() {
         let stored: DownloadCheckpoint[];
         try {
-            stored = await loadCheckpoints();
+            stored = await getDownloadCheckpoints();
         } catch (err) {
             console.error("Failed to load download checkpoints:", err);
             return;
