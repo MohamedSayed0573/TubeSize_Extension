@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { readPageSummary } from "../../browser";
+import { inspectUiReadiness, waitForSettle } from "../../browser";
 import { formatSiBytes } from "../../cli/shared";
 import { RELATIVE_TOLERANCE, toSiBytes } from "../shared";
 import { InconclusiveError } from "../types";
@@ -81,32 +81,21 @@ export function assertRateMatchesDuration(
 }
 
 export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number): Promise<string> {
-    await popupPage.waitForFunction(
-        () => {
-            const root = document.getElementById("root");
-            if (!root) return false;
-            if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
-            const txt = root.innerText.trim();
-            return txt.length > 0;
-        },
-        undefined,
-        { timeout: timeoutMs },
-    );
+    const settled = await waitForSettle(popupPage, { timeoutMs, settleDelayMs: 0 });
+    if (!settled) {
+        throw new Error(`Timed out waiting for popup to settle after ${timeoutMs}ms.`);
+    }
 
-    const summary = await readPageSummary(popupPage);
-    if (summary.hasErrorBoundary) {
+    const state = await popupPage.evaluate(inspectUiReadiness);
+    if (state.hasErrorBoundary) {
         throw new Error("Popup rendered an error boundary.");
     }
 
-    const errorCard = await popupPage.evaluate(() => {
-        const el = document.querySelector<HTMLElement>("[data-error-code]");
-        if (!el) return null;
-        return {
-            code: el.getAttribute("data-error-code") ?? "unknown",
-            text: (el.innerText || "").replaceAll(/\s+/g, " ").trim(),
-        };
-    });
-    if (errorCard) {
+    if (state.popupState === "error" && state.errorCode) {
+        const errorText = await popupPage.evaluate(() => {
+            const el = document.querySelector<HTMLElement>("[data-error-code]");
+            return (el?.innerText || "").replaceAll(/\s+/g, " ").trim();
+        });
         const upstreamCodes = new Set([
             "sign_in_required",
             "rate_limited",
@@ -115,11 +104,15 @@ export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number):
             "unavailable",
             "network_error",
         ]);
-        const msg = `Popup rendered estimation error card (${errorCard.code}): ${errorCard.text}`;
-        if (upstreamCodes.has(errorCard.code)) {
+        const msg = `Popup rendered estimation error card (${state.errorCode}): ${errorText}`;
+        if (upstreamCodes.has(state.errorCode)) {
             throw new InconclusiveError(msg);
         }
         throw new Error(msg);
+    }
+
+    if (state.popupState === "no-video") {
+        throw new Error("TubeSize did not detect a video on this page (no-video state).");
     }
 
     const text = await popupPage.evaluate(() => {
@@ -127,16 +120,6 @@ export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number):
         return (root?.innerText || "").trim();
     });
 
-    if (text.includes("Size estimates unavailable")) {
-        throw new Error(
-            `TubeSize did not detect a video on this page ("Size estimates unavailable").`,
-        );
-    }
-    if (text.includes("Multiple videos detected")) {
-        throw new Error(
-            `Popup rendered "Multiple videos detected" (play a video on the page first).`,
-        );
-    }
     if (/\bRetry\b/.test(text) && !SIZE_UNIT_RE.test(text)) {
         throw new Error(`Popup rendered an estimation error card: ${text.slice(0, 260)}`);
     }

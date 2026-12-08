@@ -4,8 +4,9 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import type { Command } from "commander";
 
-import { findChromiumExecutable, type RuntimeIssue } from "../browser";
+import { type RuntimeIssue } from "../browser";
 import { VerifyResponseSchema } from "../protocol";
+import { ensureVerifyPrereqs } from "./preflight";
 import {
     addLocatorOptions,
     call,
@@ -47,28 +48,19 @@ export function registerSessionCommands(program: Command, setExitCode: SetExitCo
                 timeout: number;
             }) => {
                 const startTimeoutMs = opts.timeout;
-                if (opts.build) {
-                    const b = Bun.spawnSync({
-                        cmd: ["bun", "run", "build"],
-                        cwd: ROOT,
-                        stdout: "inherit",
-                        stderr: "inherit",
-                    });
-                    if (b.exitCode !== 0) {
-                        setExitCode(1);
-                        return;
-                    }
-                } else if (!existsSync(join(EXT_DIR, "manifest.json"))) {
-                    out(
-                        'INCONCLUSIVE: Missing .output/chrome-mv3. Run "bun run build" or pass --build.',
-                    );
-                    setExitCode(2);
+                const preflight = ensureVerifyPrereqs({
+                    browser: "chrome",
+                    build: opts.build,
+                    checkStale: false,
+                });
+                if (!preflight.ok) {
+                    setExitCode(preflight.exitCode);
                     return;
                 }
-                if (!findChromiumExecutable()) {
-                    out("INCONCLUSIVE: Chromium not found.");
-                    setExitCode(2);
-                    return;
+                if (preflight.stale) {
+                    out(
+                        `Warning: Build is STALE — run "bun run ${preflight.buildCmd}" or pass --build.`,
+                    );
                 }
                 await runStop(true);
                 mkdirSync(EVIDENCE_DIR, { recursive: true });

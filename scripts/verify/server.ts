@@ -5,9 +5,9 @@ import { parseArgs } from "node:util";
 import { type Locator, type Page } from "@playwright/test";
 
 import {
+    createToolbarPopupController,
     launchExtension,
     MEDIA_CACHE_PREFIXES,
-    openToolbarPopup,
     readPageSummary,
     resolveTargetUrl,
     waitForSettle,
@@ -110,7 +110,16 @@ async function main() {
         const { extId, issues, context, serviceWorker, cdpPort } = browser;
 
         let mainPage: Page = browser.page;
-        let popupState: { page: Page; close: () => Promise<void> } | null = null;
+        const popupController = cdpPort
+            ? createToolbarPopupController({
+                  getMainPage: () => mainPage,
+                  serviceWorker,
+                  cdpPort,
+                  extId,
+                  issues,
+                  defaultTimeoutMs: 4000,
+              })
+            : null;
         let platformRoutesInstalled = false;
         let initialReady = false;
         let lastActivity = Date.now();
@@ -119,14 +128,10 @@ async function main() {
             requestStop = resolveStop;
         });
 
-        const activePage = (): Page =>
-            popupState && !popupState.page.isClosed() ? popupState.page : mainPage;
+        const activePage = (): Page => popupController?.activePage ?? mainPage;
 
         const closePopup = async () => {
-            if (!popupState) return;
-            const current = popupState;
-            popupState = null;
-            await current.close();
+            await popupController?.close();
         };
 
         const ensurePlatformRoutes = async () => {
@@ -165,7 +170,7 @@ async function main() {
                 mainPage = opened.at(-1)!;
                 await mainPage.waitForLoadState("domcontentloaded").catch(() => {});
                 await mainPage.bringToFront().catch(() => {});
-            } else if (popupState?.page.isClosed()) {
+            } else if (popupController && !popupController.activePage) {
                 await closePopup();
             }
             return await waitForSettle(activePage(), settleMs);
@@ -196,7 +201,7 @@ async function main() {
                             ok: true,
                             pid: process.pid,
                             extId,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             issueCount: issues.length,
                             ready: initialReady,
                             page: await readPageSummary(page),
@@ -236,27 +241,15 @@ async function main() {
                         }
 
                         const before = issues.length;
-                        await closePopup();
-                        if (!cdpPort)
+                        if (!popupController)
                             throw new Error("CDP is required to open the extension popup.");
-                        const opened = await openToolbarPopup({
-                            mainPage,
-                            serviceWorker,
-                            cdpPort,
-                            extId,
-                            issues,
-                            timeoutMs: 4000,
-                        });
-                        popupState = {
-                            page: opened.popupPage,
-                            close: opened.close,
-                        };
-                        const ready = await waitForSettle(opened.popupPage, 6000);
+                        const opened = await popupController.open(4000);
+                        const ready = await waitForSettle(opened.page, 6000);
                         return Response.json({
                             ok: true,
                             ready,
                             surface: "popup",
-                            page: await readPageSummary(opened.popupPage),
+                            page: await readPageSummary(opened.page),
                             newIssues: issues.slice(before),
                         });
                     }
@@ -268,7 +261,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -281,7 +274,7 @@ async function main() {
                             : page.locator("body");
                         return Response.json({
                             ok: true,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             aria: await target.ariaSnapshot(),
                             page: await readPageSummary(page),
                             issues,
@@ -298,7 +291,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(activePage()),
                             newIssues: issues.slice(before),
                         });
@@ -313,7 +306,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -329,7 +322,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -344,7 +337,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(activePage()),
                             newIssues: issues.slice(before),
                         });
@@ -365,7 +358,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             ready,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -387,7 +380,7 @@ async function main() {
                             ok: true,
                             ready,
                             file: filePath,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -414,7 +407,7 @@ async function main() {
                             path: dest,
                             suggestedFilename,
                             bytes,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             newIssues: issues.slice(before),
                         });
@@ -428,7 +421,7 @@ async function main() {
                         return Response.json({
                             ok: true,
                             path: dest,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                         });
                     }
@@ -452,7 +445,7 @@ async function main() {
                             ready,
                             newIssues: issues.slice(before),
                             db,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                         });
                     }
@@ -513,7 +506,7 @@ async function main() {
                         const before = issues.length;
                         const report = await measureMemoryPerf({
                             activePage: activePage(),
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             serviceWorker,
                             cdpPort,
                             extId,
@@ -550,7 +543,7 @@ async function main() {
                         ]);
                         return Response.json({
                             ok: true,
-                            surface: popupState ? "popup" : "tab",
+                            surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                             db,
                             storageSync,
