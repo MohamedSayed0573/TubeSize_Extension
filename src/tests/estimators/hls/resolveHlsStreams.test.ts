@@ -78,13 +78,17 @@ describe("resolveHlsStreams", () => {
             new MediaEstimateError("no_formats", "No playlists found in master M3U8"),
         );
 
-        stubFetch(() => {
-            const response = new Response("", { status: 200 });
-            response.text = async () => {
-                throw new TypeError("Body stream interrupted");
-            };
-            return response;
-        });
+        stubFetch(
+            () =>
+                new Response(
+                    new ReadableStream({
+                        start(controller) {
+                            controller.error(new TypeError("Body stream interrupted"));
+                        },
+                    }),
+                    { status: 200 },
+                ),
+        );
         await expect(resolveHlsStreams(MASTER_URL)).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "network_error",

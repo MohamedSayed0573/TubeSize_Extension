@@ -32,6 +32,7 @@ export interface FetchTextOptions {
 
 export interface FetchBoundedTextOptions extends FetchTextOptions {
     maxBytes?: number;
+    tooLargeCode?: MediaEstimateErrorCode;
 }
 
 export interface ProbeContentLengthOptions {
@@ -52,8 +53,19 @@ function getErrorName(value: unknown): string | undefined {
     return undefined;
 }
 
-async function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function delay(ms: number, signal?: AbortSignal | null): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve(false);
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener("abort", onAbort);
+            resolve(true);
+        }, ms);
+        signal?.addEventListener("abort", onAbort, { once: true });
+    });
 }
 
 async function fetchAndRetry(
@@ -67,9 +79,12 @@ async function fetchAndRetry(
     const { timeoutMs = CONFIG.FETCH_HTML_TIMEOUT, ...fetchInit } = options;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const attemptSignal = fetchInit.signal ?? AbortSignal.timeout(timeoutMs);
-        const requestOptions: RequestInit =
-            fetchInit.signal != null ? fetchInit : { ...fetchInit, signal: attemptSignal };
+        const timeoutSignal = AbortSignal.timeout(timeoutMs);
+        const attemptSignal =
+            fetchInit.signal != null
+                ? AbortSignal.any([fetchInit.signal, timeoutSignal])
+                : timeoutSignal;
+        const requestOptions: RequestInit = { ...fetchInit, signal: attemptSignal };
 
         try {
             // eslint-disable-next-line no-await-in-loop -- retry attempts must run sequentially
@@ -91,7 +106,10 @@ async function fetchAndRetry(
         } catch (err) {
             const error = err instanceof Error ? err : new Error(String(err));
             const reasonName = getErrorName(attemptSignal.reason);
-            const isTimeout = error.name === "TimeoutError" || reasonName === "TimeoutError";
+            const isTimeout =
+                error.name === "TimeoutError" ||
+                reasonName === "TimeoutError" ||
+                timeoutSignal.aborted;
             const isAborted = isTimeout || attemptSignal.aborted || error.name === "AbortError";
 
             if (isAborted) {
@@ -109,7 +127,14 @@ async function fetchAndRetry(
 
         if (maxRetries > attempt) {
             // eslint-disable-next-line no-await-in-loop -- exponential backoff between sequential retries
-            await delay(Math.pow(2, attempt) * 1000);
+            const waited = await delay(Math.pow(2, attempt) * 1000, fetchInit.signal);
+            if (!waited) {
+                return {
+                    success: false,
+                    kind: "aborted",
+                    error: new Error("Request aborted"),
+                };
+            }
         }
     }
 
@@ -165,39 +190,17 @@ async function readResponseText(response: Response, messagePrefix: string): Prom
     }
 }
 
-async function readBoundedResponseText(
-    response: Response,
-    maxBytes: number,
-    messagePrefix: string,
-): Promise<string> {
-    const contentLengthHeader = response.headers.get("content-length");
-    if (contentLengthHeader) {
-        const declaredBytes = Number(contentLengthHeader);
-        if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
-            await response.body?.cancel();
-            throw new MediaEstimateError(
-                "no_formats",
-                `${messagePrefix}: response exceeds ${maxBytes} bytes`,
-            );
-        }
-    }
-
-    const text = await readResponseText(response, messagePrefix);
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-        throw new MediaEstimateError(
-            "no_formats",
-            `${messagePrefix}: response exceeds ${maxBytes} bytes`,
-        );
-    }
-    return text;
-}
-
-export async function fetchText(url: string | URL, options: FetchTextOptions): Promise<string> {
+async function executeFetch(
+    url: string | URL,
+    options: FetchTextOptions,
+    defaultTimeoutMs?: number,
+): Promise<Response> {
+    const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
     const res = await fetchAndRetry(
         url,
         {
             ...options.init,
-            ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
+            ...(timeoutMs !== undefined && { timeoutMs }),
         },
         options.maxRetries,
     );
@@ -207,7 +210,80 @@ export async function fetchText(url: string | URL, options: FetchTextOptions): P
             forbiddenCode: options.forbiddenCode,
         });
     }
-    return readResponseText(res.response, options.readErrorPrefix);
+    return res.response;
+}
+
+async function readBoundedResponseText(
+    response: Response,
+    maxBytes: number,
+    messagePrefix: string,
+    tooLargeCode: MediaEstimateErrorCode = "no_formats",
+): Promise<string> {
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader) {
+        const declaredBytes = Number(contentLengthHeader);
+        if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new MediaEstimateError(
+                tooLargeCode,
+                `${messagePrefix}: response exceeds ${maxBytes} bytes`,
+            );
+        }
+    }
+
+    if (!response.body) {
+        const text = await readResponseText(response, messagePrefix);
+        if (new TextEncoder().encode(text).byteLength > maxBytes) {
+            throw new MediaEstimateError(
+                tooLargeCode,
+                `${messagePrefix}: response exceeds ${maxBytes} bytes`,
+            );
+        }
+        return text;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    const chunks: string[] = [];
+    let totalBytes = 0;
+
+    try {
+        let exceeded = false;
+        for (;;) {
+            // eslint-disable-next-line no-await-in-loop -- stream chunks must be read sequentially
+            const { done, value } = await reader.read();
+            if (done) break;
+            totalBytes += value.byteLength;
+            if (totalBytes > maxBytes) {
+                exceeded = true;
+                break;
+            }
+            chunks.push(decoder.decode(value, { stream: true }));
+        }
+        if (exceeded) {
+            await reader.cancel().catch(() => undefined);
+            throw new MediaEstimateError(
+                tooLargeCode,
+                `${messagePrefix}: response exceeds ${maxBytes} bytes`,
+            );
+        }
+        const tail = decoder.decode();
+        if (tail) chunks.push(tail);
+        return chunks.join("");
+    } catch (err) {
+        if (err instanceof MediaEstimateError) throw err;
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new MediaEstimateError("network_error", `${messagePrefix}: ${detail}`, {
+            cause: err,
+        });
+    } finally {
+        reader.releaseLock();
+    }
+}
+
+export async function fetchText(url: string | URL, options: FetchTextOptions): Promise<string> {
+    const response = await executeFetch(url, options);
+    return readResponseText(response, options.readErrorPrefix);
 }
 
 export async function fetchJson<T>(
@@ -240,30 +316,15 @@ export async function fetchBoundedText(
     url: string | URL,
     options: FetchBoundedTextOptions,
 ): Promise<{ text: string; url: string }> {
-    const timeoutMs = options.timeoutMs ?? DEFAULT_MANIFEST_TIMEOUT_MS;
     const maxBytes = options.maxBytes ?? DEFAULT_MAX_MANIFEST_BYTES;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => {
-        controller.abort(new DOMException("Request timed out", "TimeoutError"));
-    }, timeoutMs);
-
-    try {
-        const res = await fetchAndRetry(
-            url,
-            { ...options.init, signal: controller.signal },
-            options.maxRetries,
-        );
-        if (!res.success) {
-            throw classifyFetchFailure(res, `${options.fetchErrorPrefix}: ${res.error.message}`, {
-                notFoundCode: options.notFoundCode,
-                forbiddenCode: options.forbiddenCode,
-            });
-        }
-        const text = await readBoundedResponseText(res.response, maxBytes, options.readErrorPrefix);
-        return { text, url: res.response.url || url.toString() };
-    } finally {
-        clearTimeout(timeout);
-    }
+    const response = await executeFetch(url, options, DEFAULT_MANIFEST_TIMEOUT_MS);
+    const text = await readBoundedResponseText(
+        response,
+        maxBytes,
+        options.readErrorPrefix,
+        options.tooLargeCode,
+    );
+    return { text, url: response.url || url.toString() };
 }
 
 function parsePositiveByteLength(raw: string | null | undefined): number | undefined {

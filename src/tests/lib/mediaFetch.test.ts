@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import CONFIG from "@lib/constants";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { fetchJson, fetchText } from "@lib/mediaFetch";
+import { fetchBoundedText, fetchJson, fetchText } from "@lib/mediaFetch";
 import { z } from "zod";
 
 import { stubFetch } from "../fetchStub";
@@ -163,6 +163,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
             expect(seenSignals[2]?.aborted).toBe(false);
         } finally {
             timeoutSpy.mockRestore();
+            jest.clearAllTimers();
         }
     });
 
@@ -197,6 +198,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
             expect(jest.getTimerCount()).toBe(0);
         } finally {
             timeoutSpy.mockRestore();
+            jest.clearAllTimers();
         }
     });
 
@@ -220,5 +222,102 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         expect(schemaErr).toBeInstanceOf(MediaEstimateError);
         expect((schemaErr as MediaEstimateError).code).toBe("unknown");
         expect((schemaErr as MediaEstimateError).cause).toBeInstanceOf(z.ZodError);
+    });
+
+    test("fetchBoundedText resets per-attempt timeouts across retries and aborts backoff on caller signal", async () => {
+        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
+
+        try {
+            const caller = new AbortController();
+            const sequence = [
+                new Response("Server Error", { status: 503 }),
+                new Response("ok", { status: 200 }),
+            ];
+            stubFetch(async (_input, init) => {
+                if (init?.signal?.aborted) throw init.signal.reason;
+                return sequence.shift()!;
+            });
+
+            const okPromise = fetchBoundedText("https://cdn.example.com/master.m3u8", {
+                ...BASE_OPTS,
+                init: { signal: caller.signal },
+                timeoutMs: 500,
+                maxRetries: 1,
+            });
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(await okPromise).toEqual({
+                text: "ok",
+                url: "https://cdn.example.com/master.m3u8",
+            });
+            expect(timeoutSpy).toHaveBeenCalledTimes(2);
+        } finally {
+            timeoutSpy.mockRestore();
+            jest.clearAllTimers();
+        }
+
+        const cancelDuringBackoff = new AbortController();
+        const abortFetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
+        const abortedPromise = fetchBoundedText("https://cdn.example.com/master.m3u8", {
+            ...BASE_OPTS,
+            init: { signal: cancelDuringBackoff.signal },
+            timeoutMs: 5000,
+            maxRetries: 2,
+        }).catch((err: unknown) => err);
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(jest.getTimerCount()).toBe(1);
+        cancelDuringBackoff.abort("user cancelled");
+        const err = await abortedPromise;
+
+        expect(err).toBeInstanceOf(MediaEstimateError);
+        expect((err as MediaEstimateError).code).toBe("network_error");
+        expect(abortFetchSpy).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test("fetchBoundedText stream-caps chunked bodies without Content-Length and decodes split UTF-8", async () => {
+        const utf8Bytes = new TextEncoder().encode("héllo 🌍");
+        const splitBody = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(utf8Bytes.slice(0, 2));
+                controller.enqueue(utf8Bytes.slice(2, 9));
+                controller.enqueue(utf8Bytes.slice(9));
+                controller.close();
+            },
+        });
+        stubFetch(() => new Response(splitBody, { status: 200 }));
+        const decoded = await fetchBoundedText("https://cdn.example.com/split.m3u8", {
+            ...BASE_OPTS,
+            maxBytes: utf8Bytes.byteLength,
+        });
+        expect(decoded.text).toBe("héllo 🌍");
+
+        let pulls = 0;
+        let cancelled = false;
+        const oversizedBody = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                pulls += 1;
+                if (pulls > 20) {
+                    controller.close();
+                    return;
+                }
+                controller.enqueue(new Uint8Array(6).fill(65));
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+        stubFetch(() => new Response(oversizedBody, { status: 200 }));
+        const oversizedErr = await fetchBoundedText("https://cdn.example.com/huge.m3u8", {
+            ...BASE_OPTS,
+            maxBytes: 10,
+            tooLargeCode: "unavailable",
+        }).catch((err: unknown) => err);
+
+        expect(oversizedErr).toBeInstanceOf(MediaEstimateError);
+        expect((oversizedErr as MediaEstimateError).code).toBe("unavailable");
+        expect(cancelled).toBe(true);
+        expect(pulls).toBeLessThanOrEqual(3);
     });
 });
