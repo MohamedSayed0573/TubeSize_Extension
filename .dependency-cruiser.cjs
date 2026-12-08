@@ -229,6 +229,7 @@ module.exports = {
                     "^src/entrypoints/background/migrations\\.ts$",
                     "^src/entrypoints/background/pageVideos/manifestObserver\\.ts$",
                     "^src/lib/settings\\.ts$",
+                    "^src/lib/popupPrefs\\.ts$",
                     "^src/lib/trackingPolicy\\.ts$",
                     "^src/lib/mediaCache\\.ts$",
                     "^src/lib/codecSupport\\.ts$",
@@ -260,7 +261,7 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^src/(?:components|pages|layouts|hooks)/|^src/db\\.ts$",
+                path: "^src/(?:components|pages|layouts|hooks)/|^src/db\\.ts$|^src/lib/popupPrefs\\.ts$",
             },
         },
         {
@@ -421,7 +422,7 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks)/|src/(?:db|badge)\\.ts$)",
+                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks)/|src/(?:db|badge)\\.ts$|src/lib/popupPrefs\\.ts$)",
                 reachable: true,
             },
         },

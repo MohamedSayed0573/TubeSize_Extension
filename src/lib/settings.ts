@@ -20,10 +20,6 @@ const SETTINGS_ITEMS = {
     }),
 } satisfies { [K in keyof SettingsMap]: { getValue(): Promise<SettingsMap[K]> } };
 
-const popupIncludeAudioItem = storage.defineItem<boolean>("sync:includeAudio", {
-    fallback: CONFIG.DEFAULT_INCLUDE_AUDIO,
-});
-
 export async function getSettings(): Promise<SettingsMap> {
     const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
         await Promise.all([
@@ -73,12 +69,4 @@ export function watchSettings(callback: () => void): () => void {
             unwatch();
         }
     };
-}
-
-export async function getPopupIncludeAudio(): Promise<boolean> {
-    return popupIncludeAudioItem.getValue();
-}
-
-export async function setPopupIncludeAudio(includeAudio: boolean): Promise<void> {
-    await popupIncludeAudioItem.setValue(includeAudio);
 }
