@@ -41,7 +41,6 @@ export interface UsageTrackerDeps {
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
     start(): () => void;
-    recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     whenDownloadsIdle(): Promise<void>;
@@ -156,9 +155,6 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.hasPendingUsage;
         },
         start,
-        recordTabUsage(tabUrl, bytes, frameUrl) {
-            return ingestion.recordTabUsage(tabUrl, bytes, frameUrl);
-        },
         recordSenderUsage(sender, bytes) {
             return ingestion.recordSenderUsage(sender, bytes);
         },

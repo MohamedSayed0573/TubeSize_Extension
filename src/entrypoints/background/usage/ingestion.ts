@@ -28,7 +28,6 @@ export interface UsageIngestionDeps {
 export interface UsageIngestion {
     readonly hasPendingUsage: boolean;
     bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean;
-    recordTabUsage(tabUrl: string, bytes: number, frameUrl?: string): Promise<boolean>;
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     startAutoFlush(): () => void;
@@ -145,17 +144,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return true;
     }
 
-    async function recordTabUsage(
-        tabUrl: string,
-        bytes: number,
-        frameUrl?: string,
-    ): Promise<boolean> {
-        if (!(await getTrackingEnabled())) return false;
-        if (!bufferTabUsage(tabUrl, bytes, frameUrl)) return false;
-        await flush();
-        return true;
-    }
-
     async function recordSenderUsage(
         sender: chrome.runtime.MessageSender,
         bytes: unknown,
@@ -178,7 +166,9 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
-        await recordTabUsage(originUrl, bytes, frameUrl);
+        if (!(await getTrackingEnabled())) return null;
+        if (!bufferTabUsage(originUrl, bytes, frameUrl)) return null;
+        await flush();
         return null;
     }
 
@@ -205,7 +195,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
             return Object.keys(origins).length > 0 || Object.keys(videos).length > 0;
         },
         bufferTabUsage,
-        recordTabUsage,
         recordSenderUsage,
         flush,
         startAutoFlush,
