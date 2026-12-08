@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
 import { getDateKey, toDateKey } from "@lib/dateUtils";
 import { toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
+import { Dexie, type Table } from "dexie";
 
 import {
     addSiteUsage,
@@ -10,6 +11,7 @@ import {
     addWatchHistory,
     clearDatabaseData,
     commitDownloadProgress,
+    commitUsageBatch,
     getAllSiteUsage,
     getAllWatchHistory,
     getDownloadCheckpoints,
@@ -247,6 +249,164 @@ describe("videoMetaData table", () => {
         const missingKey = toVideoKey("youtube", "missing1234");
         expect(await getVideoMetadataByVideoKey(missingKey)).toBeUndefined();
         expect(await getVideoMetadataByVideoKey([missingKey])).toEqual([]);
+    });
+});
+
+function withWatchHistoryInTx<T>(
+    attachHooks: (table: Table) => Array<{ mockRestore: () => void }>,
+    run: (txSpy: ReturnType<typeof spyOn>) => Promise<T>,
+): Promise<T> {
+    const realTransaction = Dexie.prototype.transaction;
+    const txSpy = spyOn(Dexie.prototype, "transaction").mockImplementation(function (
+        this: Dexie,
+        ...args: unknown[]
+    ) {
+        const tables = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const watchHistoryTable = tables.find(
+            (table): table is Table =>
+                typeof table === "object" &&
+                table !== null &&
+                "name" in table &&
+                table.name === "watchHistory",
+        );
+        if (!watchHistoryTable) {
+            return Reflect.apply(realTransaction, this, args);
+        }
+
+        const spies = attachHooks(watchHistoryTable);
+        const txPromise = Reflect.apply(realTransaction, this, args) as Promise<unknown>;
+        return txPromise.finally(() => {
+            for (const spy of spies) spy.mockRestore();
+        }) as ReturnType<Dexie["transaction"]>;
+    } as Dexie["transaction"]);
+
+    return run(txSpy).finally(() => {
+        txSpy.mockRestore();
+    });
+}
+
+describe("commitUsageBatch", () => {
+    test("returns false and skips transactions for empty or invalid batches", async () => {
+        const yt = origin("https://www.youtube.com");
+        const github = origin("https://github.com");
+        const ytVideo = toVideoKey("youtube", "dQw4w9WgXcQ");
+        const txSpy = spyOn(Dexie.prototype, "transaction");
+
+        try {
+            expect(await commitUsageBatch({})).toBe(false);
+            expect(await commitUsageBatch({ origins: {}, videos: {} })).toBe(false);
+            expect(
+                await commitUsageBatch({
+                    origins: { [yt]: 0, [github]: -50 },
+                    videos: { [ytVideo]: Number.NaN },
+                }),
+            ).toBe(false);
+            expect(
+                await commitUsageBatch({
+                    origins: { [yt]: Number.POSITIVE_INFINITY },
+                }),
+            ).toBe(false);
+
+            expect(txSpy).not.toHaveBeenCalled();
+            expect(await getAllSiteUsage()).toEqual([]);
+            expect(await getAllWatchHistory()).toEqual([]);
+        } finally {
+            txSpy.mockRestore();
+        }
+    });
+
+    test("commits origins and videos atomically under a single date key even across midnight", async () => {
+        const yt = origin("https://www.youtube.com");
+        const ytVideo = toVideoKey("youtube", "dQw4w9WgXcQ");
+        const dayBeforeMidnight = dateKey("2026-05-10");
+        const dayAfterMidnight = dateKey("2026-05-11");
+
+        setSystemTime(new Date("2026-05-10T23:59:59.999"));
+
+        await withWatchHistoryInTx(
+            (watchHistoryTable) => {
+                const realGet = watchHistoryTable.get.bind(watchHistoryTable);
+                return [
+                    spyOn(watchHistoryTable, "get").mockImplementation((...getArgs: unknown[]) => {
+                        setSystemTime(new Date("2026-05-11T00:00:00.001"));
+                        return Reflect.apply(realGet, watchHistoryTable, getArgs) as ReturnType<
+                            Table["get"]
+                        >;
+                    }),
+                ];
+            },
+            async (txSpy) => {
+                const committedSiteUsage = await commitUsageBatch({
+                    origins: { [yt]: 1_200 },
+                    videos: { [ytVideo]: 1_200 },
+                });
+
+                expect(committedSiteUsage).toBe(true);
+                expect(txSpy).toHaveBeenCalledTimes(1);
+            },
+        );
+
+        expect(await getSiteUsageByDate(dayBeforeMidnight)).toEqual({
+            day: dayBeforeMidnight,
+            usage: { [yt]: 1_200 },
+        });
+        expect(await getWatchHistoryByDate(dayBeforeMidnight)).toEqual({
+            day: dayBeforeMidnight,
+            videos: { [ytVideo]: 1_200 },
+        });
+        expect(await getSiteUsageByDate(dayAfterMidnight)).toBeUndefined();
+        expect(await getWatchHistoryByDate(dayAfterMidnight)).toBeUndefined();
+
+        const committedVideosOnly = await commitUsageBatch({
+            origins: { [yt]: Number.NaN },
+            videos: { [ytVideo]: 800 },
+        });
+        expect(committedVideosOnly).toBe(false);
+        expect(await getSiteUsageByDate(dayAfterMidnight)).toBeUndefined();
+        expect(await getWatchHistoryByDate(dayAfterMidnight)).toEqual({
+            day: dayAfterMidnight,
+            videos: { [ytVideo]: 800 },
+        });
+    });
+
+    test("rolls back siteUsage and watchHistory completely when the transaction aborts", async () => {
+        setSystemTime(new Date("2026-05-10T12:00:00"));
+        const day = getDateKey();
+        const yt = origin("https://www.youtube.com");
+        const ytVideo = toVideoKey("youtube", "dQw4w9WgXcQ");
+
+        await commitUsageBatch({
+            origins: { [yt]: 1_000 },
+            videos: { [ytVideo]: 1_000 },
+        });
+
+        await withWatchHistoryInTx(
+            (watchHistoryTable) => [
+                spyOn(watchHistoryTable, "add").mockImplementation(() => {
+                    throw new Error("watchHistory abort");
+                }),
+                spyOn(watchHistoryTable, "put").mockImplementation(() => {
+                    throw new Error("watchHistory abort");
+                }),
+            ],
+            async () => {
+                await expect(
+                    commitUsageBatch({
+                        origins: { [yt]: 5_000 },
+                        videos: { [ytVideo]: 5_000 },
+                    }),
+                ).rejects.toThrow("watchHistory abort");
+            },
+        );
+
+        expect(await getSiteUsageByDate(day)).toEqual({
+            day,
+            usage: { [yt]: 1_000 },
+        });
+        expect(await getWatchHistoryByDate(day)).toEqual({
+            day,
+            videos: { [ytVideo]: 1_000 },
+        });
     });
 });
 

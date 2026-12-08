@@ -34,6 +34,11 @@ export interface DownloadCheckpoint {
     bytesReceived: number;
 }
 
+export interface UsageCommitBatch {
+    origins?: Record<Origin, number>;
+    videos?: Record<VideoKey, number>;
+}
+
 export interface DownloadCommitBatch {
     usage: Record<Origin, number>;
     upserts: DownloadCheckpoint[];
@@ -68,41 +73,87 @@ export function addSafeBytes(current: number, delta: number): number {
     return delta >= remaining ? MAX_SAFE_BYTES : base + delta;
 }
 
-function collectValidSiteUsageEntries(siteUsage: Record<Origin, number>): Array<[Origin, number]> {
-    const validEntries: Array<[Origin, number]> = [];
-    for (const [origin, bytes] of typedEntries(siteUsage)) {
+function collectValidEntries<K extends string>(
+    entries?: Readonly<Record<K, number>>,
+): Array<[K, number]> {
+    if (!entries) return [];
+    const validEntries: Array<[K, number]> = [];
+    for (const [key, bytes] of typedEntries(entries)) {
         const clamped = addSafeBytes(0, bytes);
-        if (clamped > 0) validEntries.push([origin, clamped]);
+        if (clamped > 0) validEntries.push([key, clamped]);
     }
     return validEntries;
 }
 
-async function mergeSiteUsageInTx(day: DateKey, validEntries: ReadonlyArray<[Origin, number]>) {
-    const existing = await database.siteUsage.get(day);
-
-    if (existing) {
-        for (const [origin, bytes] of validEntries) {
-            existing.usage[origin] = addSafeBytes(existing.usage[origin] ?? 0, bytes);
-        }
-
-        await database.siteUsage.put(existing);
-    } else {
-        const usage: Record<Origin, number> = {};
-        for (const [origin, bytes] of validEntries) {
-            usage[origin] = bytes;
-        }
-        await database.siteUsage.add({ day, usage });
+function mergeByteMap<K extends string>(
+    target: Record<K, number>,
+    validEntries: ReadonlyArray<[K, number]>,
+) {
+    for (const [key, bytes] of validEntries) {
+        target[key] = addSafeBytes(target[key] ?? 0, bytes);
     }
 }
 
-export async function addSiteUsage(siteUsage: Record<Origin, number>) {
-    const validEntries = collectValidSiteUsageEntries(siteUsage);
-    if (validEntries.length === 0) return;
-    const day = getDateKey();
+async function mergeDailyTableInTx<K extends string, TRecord extends { day: DateKey }>(
+    table: Table<TRecord, DateKey>,
+    day: DateKey,
+    validEntries: ReadonlyArray<[K, number]>,
+    getMap: (record: TRecord) => Record<K, number>,
+    createRecord: (day: DateKey) => TRecord,
+) {
+    const existing = await table.get(day);
 
-    await database.transaction("readwrite", database.siteUsage, async () => {
-        await mergeSiteUsageInTx(day, validEntries);
+    if (existing) {
+        mergeByteMap(getMap(existing), validEntries);
+        await table.put(existing);
+    } else {
+        const record = createRecord(day);
+        mergeByteMap(getMap(record), validEntries);
+        await table.add(record);
+    }
+}
+
+async function mergeSiteUsageInTx(day: DateKey, validEntries: ReadonlyArray<[Origin, number]>) {
+    await mergeDailyTableInTx(
+        database.siteUsage,
+        day,
+        validEntries,
+        (record) => record.usage,
+        (recordDay) => ({ day: recordDay, usage: {} }),
+    );
+}
+
+export async function commitUsageBatch(batch: UsageCommitBatch): Promise<boolean> {
+    const validOrigins = collectValidEntries(batch.origins);
+    const validVideos = collectValidEntries(batch.videos);
+    if (validOrigins.length === 0 && validVideos.length === 0) return false;
+
+    const day = getDateKey();
+    const tables: Table[] = [];
+    if (validOrigins.length > 0) tables.push(database.siteUsage);
+    if (validVideos.length > 0) tables.push(database.watchHistory);
+
+    await database.transaction("readwrite", tables, async () => {
+        if (validOrigins.length > 0) {
+            await mergeSiteUsageInTx(day, validOrigins);
+        }
+
+        if (validVideos.length > 0) {
+            await mergeDailyTableInTx(
+                database.watchHistory,
+                day,
+                validVideos,
+                (record) => record.videos,
+                (recordDay) => ({ day: recordDay, videos: {} }),
+            );
+        }
     });
+
+    return validOrigins.length > 0;
+}
+
+export async function addSiteUsage(siteUsage: Record<Origin, number>) {
+    await commitUsageBatch({ origins: siteUsage });
 }
 
 export async function getSiteUsage(day = getDateKey(new Date())) {
@@ -129,31 +180,7 @@ export async function getSiteUsageByDate(day: DateKey | DateKey[]) {
 }
 
 export async function addWatchHistory(watchHistory: Record<VideoKey, number>) {
-    const validEntries: Array<[VideoKey, number]> = [];
-    for (const [videoKey, bytes] of typedEntries(watchHistory)) {
-        const clamped = addSafeBytes(0, bytes);
-        if (clamped > 0) validEntries.push([videoKey, clamped]);
-    }
-    if (validEntries.length === 0) return;
-    const day = getDateKey();
-
-    await database.transaction("readwrite", database.watchHistory, async () => {
-        const existing = await database.watchHistory.get(day);
-
-        if (existing) {
-            for (const [videoKey, bytes] of validEntries) {
-                existing.videos[videoKey] = addSafeBytes(existing.videos[videoKey] ?? 0, bytes);
-            }
-
-            await database.watchHistory.put(existing);
-        } else {
-            const videos: Record<VideoKey, number> = {};
-            for (const [videoKey, bytes] of validEntries) {
-                videos[videoKey] = bytes;
-            }
-            await database.watchHistory.add({ day, videos });
-        }
-    });
+    await commitUsageBatch({ videos: watchHistory });
 }
 
 export async function getAllWatchHistory(): Promise<WatchHistory[]> {
@@ -189,7 +216,7 @@ export async function getDownloadCheckpoints(): Promise<DownloadCheckpoint[]> {
 }
 
 export async function commitDownloadProgress(batch: DownloadCommitBatch) {
-    const validUsage = collectValidSiteUsageEntries(batch.usage);
+    const validUsage = collectValidEntries(batch.usage);
 
     if (validUsage.length === 0 && batch.upserts.length === 0 && batch.deletes.length === 0) {
         return;

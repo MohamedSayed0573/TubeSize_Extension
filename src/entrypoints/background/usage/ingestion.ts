@@ -11,7 +11,7 @@ import { typedEntries } from "@lib/utils";
 import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { refreshUsageBadge } from "@/badge";
-import { MAX_SAFE_BYTES, addSafeBytes, addSiteUsage, addWatchHistory } from "@/db";
+import { MAX_SAFE_BYTES, addSafeBytes, commitUsageBatch } from "@/db";
 
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
@@ -85,38 +85,19 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     }
 
     async function flush(): Promise<void> {
-        const hasOrigins = Object.keys(origins).length > 0;
-        const hasVideos = Object.keys(videos).length > 0;
-        if (!hasOrigins && !hasVideos) return;
+        if (Object.keys(origins).length === 0 && Object.keys(videos).length === 0) return;
 
         const snapshot = drain();
 
-        if (hasOrigins) {
-            try {
-                await addSiteUsage(snapshot.origins);
-            } catch (err) {
-                restore(snapshot);
-                throw err;
-            }
+        let committedSiteUsage = false;
+        try {
+            committedSiteUsage = await commitUsageBatch(snapshot);
+        } catch (err) {
+            restore(snapshot);
+            throw err;
         }
 
-        if (hasVideos) {
-            try {
-                await addWatchHistory(snapshot.videos);
-            } catch (err) {
-                restore({ origins: {}, videos: snapshot.videos });
-                if (hasOrigins) {
-                    try {
-                        await refreshUsageBadge();
-                    } catch (badgeErr) {
-                        console.error("Failed to refresh usage badge:", badgeErr);
-                    }
-                }
-                throw err;
-            }
-        }
-
-        if (hasOrigins) {
+        if (committedSiteUsage) {
             await refreshUsageBadge();
         }
     }

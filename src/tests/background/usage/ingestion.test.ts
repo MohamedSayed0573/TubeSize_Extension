@@ -10,11 +10,17 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { stubFetch } from "../../fetchStub";
-import { interceptDbTransaction, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import {
+    interceptDbTransaction,
+    interceptTableWriteInTransaction,
+    makeCompletedDetails,
+    origin,
+    setupUsageHarness,
+} from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
-describe("two-phase rollback, saturation, and recordSenderUsage", () => {
+describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
     test("restores both origins and videos merged with concurrent arrivals when siteUsage write fails", async () => {
         let shouldFail = true;
         const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText");
@@ -88,27 +94,20 @@ describe("two-phase rollback, saturation, and recordSenderUsage", () => {
         expect(badgeSpy).toHaveBeenCalledTimes(1);
     });
 
-    test("restores only videos and still refreshes badge when watchHistory write fails after siteUsage commits", async () => {
+    test("rolls back both siteUsage and watchHistory and skips badge refresh when watchHistory write fails inside the atomic transaction", async () => {
         let failWatchHistory = true;
+        const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText");
+        cleanups.push(() => badgeSpy.mockRestore());
         const recordMetadata = jest.fn(async () => {});
 
         const tracker = createUsageTracker({
             downloads: null,
             recordMetadata,
         });
-        interceptDbTransaction(cleanups, "watchHistory", async () => {
-            if (!failWatchHistory) return;
-            fakeWebRequest.onCompleted.trigger(
-                makeCompletedDetails({
-                    type: "main_frame",
-                    url: "https://www.twitch.tv/shroud",
-                    responseHeaders: [{ name: "Content-Length", value: "1000" }],
-                }),
-            );
-            await waitFor(() => {
-                expect(tracker.hasPendingUsage).toBe(true);
-            });
-            throw new Error("watchHistory tx failed");
+        const watchHistoryWrite = interceptTableWriteInTransaction(cleanups, "watchHistory", () => {
+            if (failWatchHistory) {
+                throw new Error("watchHistory write failed");
+            }
         });
         cleanups.push(tracker.start());
 
@@ -123,25 +122,26 @@ describe("two-phase rollback, saturation, and recordSenderUsage", () => {
             expect(tracker.hasPendingUsage).toBe(true);
         });
 
-        await expect(tracker.flush()).rejects.toThrow("watchHistory tx failed");
+        await expect(tracker.flush()).rejects.toThrow("watchHistory write failed");
+        expect(watchHistoryWrite.writeCount).toBe(1);
         expect(tracker.hasPendingUsage).toBe(true);
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://www.twitch.tv")]: 2_000,
-        });
+        expect(await getAllSiteUsage()).toEqual([]);
         expect(await getAllWatchHistory()).toEqual([]);
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("2K");
+        expect(badgeSpy).not.toHaveBeenCalled();
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
 
         failWatchHistory = false;
         await tracker.flush();
 
         expect(tracker.hasPendingUsage).toBe(false);
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [origin("https://www.twitch.tv")]: 3_000,
+            [origin("https://www.twitch.tv")]: 2_000,
         });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
-            [toVideoKey("twitch", "shroud")]: 3_000,
+            [toVideoKey("twitch", "shroud")]: 2_000,
         });
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("3K");
+        expect(badgeSpy).toHaveBeenCalledTimes(1);
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("2K");
     });
 
     test("does not restore already-committed usage when badge refresh throws", async () => {
