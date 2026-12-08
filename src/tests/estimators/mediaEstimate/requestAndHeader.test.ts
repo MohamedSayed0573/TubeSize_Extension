@@ -134,6 +134,7 @@ describe("formatEstimateHeader", () => {
         });
         expect(formatEstimateHeader(SAMPLE_YOUTUBE_LIVE)).toEqual({
             title: "Think Planes",
+            isLive: true,
         });
         expect(
             formatEstimateHeader({
@@ -143,6 +144,7 @@ describe("formatEstimateHeader", () => {
             }),
         ).toEqual({
             title: "YouTube Live",
+            isLive: true,
         });
 
         expect(formatEstimateHeader(SAMPLE_TWITCH_VOD)).toEqual({
@@ -151,6 +153,7 @@ describe("formatEstimateHeader", () => {
         });
         expect(formatEstimateHeader(SAMPLE_TWITCH_LIVE)).toEqual({
             title: "shroud",
+            isLive: true,
         });
 
         expect(formatEstimateHeader(SAMPLE_KICK_VOD)).toEqual({
@@ -159,6 +162,7 @@ describe("formatEstimateHeader", () => {
         });
         expect(formatEstimateHeader(SAMPLE_KICK_LIVE)).toEqual({
             title: "xqc",
+            isLive: true,
         });
 
         await setLanguage("ar");

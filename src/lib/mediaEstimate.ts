@@ -31,6 +31,7 @@ export type FormatProjectionOptions = {
 export type HeaderViewData = {
     title: string;
     duration?: string;
+    isLive?: boolean;
 };
 
 type PlaylistDisplayFormat = VodMediaFormat & {
@@ -234,6 +235,7 @@ export function formatEstimateHeader(estimate: MediaEstimate): HeaderViewData {
     if (estimate.contentType === "live") {
         return {
             title: estimate.channelName || estimate.title || fallbackTitle,
+            isLive: true,
         };
     }
 
@@ -242,6 +244,20 @@ export function formatEstimateHeader(estimate: MediaEstimate): HeaderViewData {
         duration:
             estimate.durationSeconds > 0
                 ? humanizeDuration(estimate.durationSeconds * 1000, language)
+                : undefined,
+    };
+}
+
+export function formatPlaylistHeader(
+    estimate: PlaylistEstimate | null,
+    options: { includeDuration?: boolean } = {},
+): HeaderViewData {
+    const durationSeconds = options.includeDuration ? estimate?.durationSeconds : undefined;
+    return {
+        title: estimate?.title || t("playlist_label"),
+        duration:
+            durationSeconds && durationSeconds > 0
+                ? humanizeDuration(durationSeconds * 1000, getLanguage())
                 : undefined,
     };
 }

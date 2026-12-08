@@ -7,6 +7,18 @@ export function chromeNavigate(target: ExtensionPageTarget | undefined) {
     });
 }
 
+export async function getActiveTab(): Promise<{ tabId?: number; tabUrl?: string }> {
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return {
+        tabId: activeTab?.id,
+        tabUrl: activeTab?.url,
+    };
+}
+
+export function getExtensionVersion(): string {
+    return chrome.runtime.getManifest().version;
+}
+
 /**
  * True on Firefox builds.
  *

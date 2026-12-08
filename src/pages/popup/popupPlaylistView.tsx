@@ -1,7 +1,11 @@
 import Spinner from "@components/spinner";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { formatDisplaySizes } from "@lib/format";
-import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
+import {
+    formatPlaylistHeader,
+    projectPlaylistSummary,
+    requestPlaylistEstimate,
+} from "@lib/mediaEstimate";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
@@ -132,8 +136,7 @@ export function PopupPlaylistView({
     return (
         <>
             <Header
-                fallbackTitle={estimate?.title || t("playlist_label")}
-                durationSeconds={activeError === null ? estimate?.durationSeconds : undefined}
+                header={formatPlaylistHeader(estimate, { includeDuration: activeError === null })}
             />
             <PopupViewContainer tabUrl={target.tabUrl}>{content}</PopupViewContainer>
         </>

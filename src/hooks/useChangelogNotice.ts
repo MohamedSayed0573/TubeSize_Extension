@@ -1,3 +1,4 @@
+import { getExtensionVersion } from "@lib/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storage } from "@wxt-dev/storage";
 
@@ -19,7 +20,7 @@ async function checkLastSeenVersion(version: string): Promise<boolean> {
 }
 
 export default function useChangelogNotice() {
-    const version = chrome.runtime.getManifest().version;
+    const version = getExtensionVersion();
     const queryClient = useQueryClient();
     const queryKey = ["changelogNotice", version] as const;
 
