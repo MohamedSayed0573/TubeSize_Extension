@@ -1,9 +1,8 @@
 import { defineBackground } from "wxt/utils/define-background";
 
-import { setupBadgeRollover } from "./badgeRollover";
 import { estimateMedia } from "./estimateMedia";
 import { estimatePlaylist } from "./estimatePlaylist";
-import { setupInstallCleanup } from "./installCleanup";
+import { setupBackgroundLifecycle } from "./lifecycle";
 import { createPageVideoDiscovery } from "./pageVideos";
 import { attachRpcRouter } from "./rpcRouter";
 import { createUsageTracker } from "./usage";
@@ -22,7 +21,5 @@ export default defineBackground(() => {
     usageTracker.start();
     pageVideoDiscovery.start();
 
-    setupInstallCleanup();
-
-    setupBadgeRollover();
+    setupBackgroundLifecycle();
 });

@@ -4,13 +4,14 @@ import { getDateKey, getNextLocalMidnightMs } from "@lib/dateUtils";
 import { toOrigin } from "@lib/domain";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
+import { storage } from "@wxt-dev/storage";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
 import {
     MIDNIGHT_BADGE_ALARM,
     scheduleMidnightBadgeRollover,
-    setupBadgeRollover,
-} from "@/entrypoints/background/badgeRollover";
+    setupBackgroundLifecycle,
+} from "@/entrypoints/background/lifecycle";
 
 function origin(url: string) {
     const parsed = toOrigin(url);
@@ -41,13 +42,12 @@ describe("scheduleMidnightBadgeRollover", () => {
     });
 });
 
-describe("setupBadgeRollover", () => {
+describe("setupBackgroundLifecycle", () => {
     test("refreshes the badge and schedules the midnight alarm on startup and install", async () => {
         setSystemTime(new Date(2026, 5, 10, 9, 0, 0));
         await addSiteUsage({ [origin("https://example.com")]: 250_000 });
 
-        const teardown = setupBadgeRollover();
-        cleanups.push(teardown);
+        setupBackgroundLifecycle();
 
         await fakeBrowser.runtime.onStartup.trigger();
         await waitFor(async () => {
@@ -75,12 +75,36 @@ describe("setupBadgeRollover", () => {
         });
     });
 
+    test("clears media cache on install/update and runs migrations on update before refreshing badge", async () => {
+        setSystemTime(new Date(2026, 5, 10, 12, 0, 0));
+        await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });
+        await storage.setItem("sync:qualityIds", [399]);
+
+        setupBackgroundLifecycle();
+
+        await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+        await waitFor(async () => {
+            expect(await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM)).toBeDefined();
+        });
+        expect(await storage.getItem("local:youtube:dQw4w9WgXcQ")).toBeNull();
+        expect(await storage.getItem("sync:qualityIds")).toEqual([399]);
+
+        await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });
+        await fakeBrowser.runtime.onInstalled.trigger({
+            reason: "update",
+            previousVersion: "3.0.2",
+        });
+        await waitFor(async () => {
+            expect(await storage.getItem("sync:qualityIds")).toBeNull();
+        });
+        expect(await storage.getItem("local:youtube:dQw4w9WgXcQ")).toBeNull();
+    });
+
     test("clears yesterday's stale badge on midnight rollover alarm and reschedules for the following day", async () => {
         setSystemTime(new Date(2026, 5, 10, 23, 55, 0));
         await addSiteUsage({ [origin("https://example.com")]: 500_000 });
 
-        const teardown = setupBadgeRollover();
-        cleanups.push(teardown);
+        setupBackgroundLifecycle();
 
         await fakeBrowser.runtime.onStartup.trigger();
         await waitFor(async () => {
@@ -112,20 +136,19 @@ describe("setupBadgeRollover", () => {
         expect<string>(getDateKey(new Date(nextAlarm!.scheduledTime))).toBe("2026-06-12");
     });
 
-    test("still reschedules the next midnight alarm when badge refresh fails and detaches listeners on cleanup", async () => {
+    test("still reschedules the next midnight alarm when badge refresh fails", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        let currentNow = new Date(2026, 5, 10, 23, 59, 0);
+        const currentNow = new Date(2026, 5, 10, 23, 59, 0);
         setSystemTime(currentNow);
         const refreshBadge = jest.fn(async () => {
             throw new Error("action API unavailable");
         });
 
-        const teardown = setupBadgeRollover({
+        setupBackgroundLifecycle({
             refreshBadge,
         });
-        cleanups.push(teardown);
 
         await fakeBrowser.alarms.onAlarm.trigger({
             name: MIDNIGHT_BADGE_ALARM,
@@ -143,18 +166,5 @@ describe("setupBadgeRollover", () => {
             "Failed to refresh usage badge:",
             expect.any(Error),
         );
-
-        teardown();
-        currentNow = new Date(2026, 5, 11, 0, 5, 0);
-        setSystemTime(currentNow);
-        await fakeBrowser.runtime.onStartup.trigger();
-        await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
-        await fakeBrowser.alarms.onAlarm.trigger({
-            name: MIDNIGHT_BADGE_ALARM,
-            scheduledTime: currentNow.getTime(),
-            persistAcrossSessions: true,
-        });
-
-        expect(refreshBadge).toHaveBeenCalledTimes(1);
     });
 });
