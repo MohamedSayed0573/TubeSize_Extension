@@ -4,18 +4,21 @@ import useSettings from "@hooks/useSettings";
 import { SettingsFooter } from "@pages/settings/settingsFooter";
 import ToasterSettings from "@pages/settings/toasterSettings";
 
-import AdvancedViewSettings from "./advancedViewSettings";
+import { t } from "@/i18n/t";
+
 import DownloadTrackingSettings from "./downloadTrackingSettings";
-import HoverPreviewSettings from "./hoverPreviewSettings";
 import { LanguageSettings } from "./langSettings";
+import { SettingToggleSection } from "./settingToggleSection";
 import TrackingSettings from "./trackingSettings";
 
 export default function Settings() {
-    const { query } = useSettings();
+    const { query, updateSettingsMutation } = useSettings();
 
     const { data: settingsState, error, isPending, isError } = query;
     if (isError) throw error;
     if (isPending) return <Spinner />;
+
+    const { mutate: updateSettings, isPending: isSaving } = updateSettingsMutation;
 
     return (
         <>
@@ -24,13 +27,29 @@ export default function Settings() {
                 <FieldSeparator />
                 <TrackingSettings />
                 <FieldSeparator />
-                <ToasterSettings settingsState={settingsState} />
+                <ToasterSettings />
                 <FieldSeparator />
-                <HoverPreviewSettings settingsState={settingsState} />
+                <SettingToggleSection
+                    id="hoverPreviewToggle"
+                    legend={t("settings_hoverPreview_legend")}
+                    description={t("settings_hoverPreview_description")}
+                    label={t("settings_hoverPreview_enable")}
+                    checked={settingsState.hoverPreviewEnabled}
+                    disabled={isSaving}
+                    onCheckedChange={(checked) => updateSettings({ hoverPreviewEnabled: checked })}
+                />
                 <FieldSeparator />
                 <DownloadTrackingSettings />
                 <FieldSeparator />
-                <AdvancedViewSettings settingsState={settingsState} />
+                <SettingToggleSection
+                    id="advancedViewToggle"
+                    legend={t("settings_advancedView_legend")}
+                    description={t("settings_advancedView_description")}
+                    label={t("settings_advancedView_enable")}
+                    checked={settingsState.advancedView}
+                    disabled={isSaving}
+                    onCheckedChange={(checked) => updateSettings({ advancedView: checked })}
+                />
             </div>
 
             <FieldSeparator />

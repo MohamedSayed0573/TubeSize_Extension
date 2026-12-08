@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
-import useSettings from "@hooks/useSettings";
 import {
     getPopupIncludeAudio,
     getSettings,
@@ -9,9 +8,8 @@ import {
     setPopupIncludeAudio,
 } from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
-import AdvancedViewSettings from "@pages/settings/advancedViewSettings";
 import DownloadTrackingSettings from "@pages/settings/downloadTrackingSettings";
-import HoverPreviewSettings from "@pages/settings/hoverPreviewSettings";
+import Settings from "@pages/settings/settings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 import { onlineManager } from "@tanstack/react-query";
 import { fakeBrowser } from "@webext-core/fake-browser";
@@ -19,24 +17,6 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import { t } from "@/i18n/t";
 
 import { renderApp, screen, waitFor } from "../render";
-
-function ToasterSettingsHarness() {
-    const { query } = useSettings();
-    if (!query.data) return null;
-    return <ToasterSettings settingsState={query.data} />;
-}
-
-function AdvancedViewSettingsHarness() {
-    const { query } = useSettings();
-    if (!query.data) return null;
-    return <AdvancedViewSettings settingsState={query.data} />;
-}
-
-function HoverPreviewSettingsHarness() {
-    const { query } = useSettings();
-    if (!query.data) return null;
-    return <HoverPreviewSettings settingsState={query.data} />;
-}
 
 const vodEstimateWithAudio: MediaEstimate = {
     platform: "youtube",
@@ -74,7 +54,7 @@ describe("settings and popup switches", () => {
     });
 
     test("clicking toasterThresholdToggle label toggles, disables while pending, and persists toasterEnabled", async () => {
-        const { queryClient, user } = renderApp(<ToasterSettingsHarness />, {
+        const { queryClient, user } = renderApp(<ToasterSettings />, {
             providers: "query",
             retry: false,
         });
@@ -117,9 +97,53 @@ describe("settings and popup switches", () => {
         expect((await getSettings()).toasterEnabled).toBe(true);
     });
 
-    test("clicking advancedViewToggle label toggles and persists advancedView", async () => {
-        const { queryClient, user } = renderApp(<AdvancedViewSettingsHarness />, {
+    test("ToasterSettings stays synced when toasterEnabled or toasterThreshold changes externally", async () => {
+        renderApp(<ToasterSettings />, {
             providers: "query",
+            retry: false,
+        });
+
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_toaster_enable"),
+        });
+        expect(switchEl).toBeChecked();
+        expect(screen.getByText(t("settings_toaster_usageLimit", [500]))).toBeInTheDocument();
+
+        await saveSettings({ toasterEnabled: false, toasterThreshold: 800 });
+
+        await waitFor(() => {
+            expect(switchEl).not.toBeChecked();
+            expect(screen.getByText(t("settings_toaster_usageLimit", [800]))).toBeInTheDocument();
+        });
+    });
+
+    function installNoopPermissions() {
+        const originalPermissions = chrome.permissions;
+        Object.defineProperty(chrome, "permissions", {
+            configurable: true,
+            writable: true,
+            value: {
+                contains: async () => false,
+                request: async () => false,
+                remove: async () => false,
+                onAdded: { addListener: () => {}, removeListener: () => {} },
+                onRemoved: { addListener: () => {}, removeListener: () => {} },
+            },
+        });
+        spies.push({
+            mockRestore: () => {
+                Object.defineProperty(chrome, "permissions", {
+                    value: originalPermissions,
+                    configurable: true,
+                    writable: true,
+                });
+            },
+        });
+    }
+
+    test("clicking advancedViewToggle label toggles and persists advancedView", async () => {
+        installNoopPermissions();
+        const { queryClient, user } = renderApp(<Settings />, {
             retry: false,
         });
 
@@ -145,8 +169,8 @@ describe("settings and popup switches", () => {
     });
 
     test("clicking hoverPreviewToggle label toggles and persists hoverPreviewEnabled", async () => {
-        const { queryClient, user } = renderApp(<HoverPreviewSettingsHarness />, {
-            providers: "query",
+        installNoopPermissions();
+        const { queryClient, user } = renderApp(<Settings />, {
             retry: false,
         });
 
@@ -205,7 +229,7 @@ describe("settings and popup switches", () => {
     test("reads and persists settings while offline", async () => {
         onlineManager.setOnline(false);
 
-        const { queryClient, user } = renderApp(<ToasterSettingsHarness />, {
+        const { queryClient, user } = renderApp(<ToasterSettings />, {
             providers: "query",
             retry: false,
         });

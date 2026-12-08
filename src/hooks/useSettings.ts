@@ -1,5 +1,6 @@
-import { getSettings, saveSettings } from "@lib/settings";
+import { getSettings, saveSettings, watchSettings } from "@lib/settings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 export default function useSettings() {
     const queryClient = useQueryClient();
@@ -7,6 +8,12 @@ export default function useSettings() {
         queryKey: ["settings"],
         queryFn: getSettings,
     });
+
+    useEffect(() => {
+        return watchSettings(() => {
+            void queryClient.invalidateQueries({ queryKey: ["settings"] });
+        });
+    }, [queryClient]);
 
     const updateSettingsMutation = useMutation({
         mutationFn: saveSettings,
