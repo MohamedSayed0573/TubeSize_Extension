@@ -1,13 +1,11 @@
 import type { VideoKey } from "@app-types/types";
 import CONFIG from "@lib/constants";
-import { fetchKickMetadata } from "@lib/kick";
 import { isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
 import { type ParsedPlatformMedia, toVideoKey } from "@lib/platformUrl";
-import { fetchTwitchMetadata } from "@lib/twitch";
-import type { PageHtmlFetcher } from "@lib/utils";
-import { fetchYoutubeMetadata } from "@lib/youtube";
 
-import { addVideoMetadata, getVideoMetadataByVideoKey, type VideoMetadataInput } from "@/db";
+import { addVideoMetadata, getVideoMetadataByVideoKey } from "@/db";
+
+import { fetchPlatformMetadata } from "../platforms";
 
 const inFlightMetadata = new Map<VideoKey, Promise<void>>();
 
@@ -35,25 +33,6 @@ async function fetchPageHtml(url: string, timeoutMs: number): Promise<string | u
     });
     if (!res.ok) return undefined;
     return await res.text();
-}
-
-function fetchPlatformMetadata(
-    media: ParsedPlatformMedia,
-    url: string,
-    fetchHtml: PageHtmlFetcher,
-): Promise<VideoMetadataInput | undefined> {
-    switch (media.platform) {
-        case "youtube":
-            return fetchYoutubeMetadata(media);
-        case "twitch":
-            return fetchTwitchMetadata(media, url, fetchHtml);
-        case "kick":
-            return fetchKickMetadata(media, url, fetchHtml);
-        default: {
-            const exhaustive: never = media;
-            return exhaustive;
-        }
-    }
 }
 
 async function recordVideoMetadataOnce(

@@ -4,7 +4,7 @@ status: accepted
 
 # Platform adapters own their media cache policy
 
-Each platform estimator (`youtube.ts`, `twitch.ts`, `kick.ts`) owns its own cache-aside policy (whether to cache, TTL, and read-side adjustments like YouTube's `isShorts` flag), while `mediaCache.ts` provides only the shared storage primitive and `estimateMedia.ts` stays a policy-free dispatcher.
+Each platform adapter under `src/entrypoints/background/platforms/` (`youtube/index.ts`, `twitch.ts`, `kick.ts`) owns its own cache-aside policy (whether to cache, TTL, and read-side adjustments like YouTube's `isShorts` flag), while `src/lib/mediaCache.ts` provides only the shared storage primitive and `src/entrypoints/background/platforms/index.ts` + `src/entrypoints/background/estimateMedia.ts` stay policy-free dispatchers.
 
 ## Considered Options
 

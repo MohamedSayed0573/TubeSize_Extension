@@ -11,18 +11,20 @@ import {
     MediaEstimateError,
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
-import { extractYoutubePlaylistId } from "@lib/platformUrl";
-import { estimateYoutube } from "@lib/youtube";
+import type { ParsedYoutubePlaylist } from "@lib/platformUrl";
+import pLimit from "p-limit";
+
+import { estimateYoutube } from "./estimate";
 import {
     aggregatePlaylistFormats,
     DEFAULT_MAX_PLAYLIST_ITEMS,
     fetchYoutubePlaylistPage,
     type PlaylistPage,
-} from "@lib/youtubePlaylist";
-import pLimit from "p-limit";
+} from "./playlist";
 
-export type PlaylistEstimator = {
-    handle(message: EstimatePlaylistMessage): Promise<PlaylistEstimate | null>;
+export type YoutubePlaylistEstimateContext = {
+    intent?: EstimatePlaylistMessage["intent"];
+    av1Supported?: boolean;
 };
 
 type State = {
@@ -91,12 +93,15 @@ async function hydrateFromCache(manifest: CachedPlaylistManifest, s: State) {
     return uncached;
 }
 
-export function createPlaylistEstimator(deps?: {
+export function createYoutubePlaylistEstimator(deps?: {
     fetchFirstPage?: (playlistId: string) => Promise<PlaylistPage>;
     estimateVideo?: (mediaId: string, av1Supported?: boolean) => Promise<MediaEstimate>;
     concurrency?: number;
     maxItems?: number;
-}): PlaylistEstimator {
+}): (
+    playlist: ParsedYoutubePlaylist,
+    context?: YoutubePlaylistEstimateContext,
+) => Promise<PlaylistEstimate | null> {
     const fetchFirstPage = deps?.fetchFirstPage ?? fetchYoutubePlaylistPage;
     const estimateVideo =
         deps?.estimateVideo ??
@@ -170,26 +175,25 @@ export function createPlaylistEstimator(deps?: {
         return estimate;
     };
 
-    return {
-        handle: async (message) => {
-            const playlistId = extractYoutubePlaylistId(message.url);
-            if (!playlistId) throw new MediaEstimateError("unsupported_url", "Not a playlist URL");
-            const key = `${playlistId}:${message.av1Supported ? "av1" : "default"}`;
-            const existing = inFlight.get(key);
-            if (existing) return existing;
-            if (message.intent === "peek") {
-                const manifest = await getPlaylistManifestCache(playlistId);
-                if (!manifest) return null;
-                const s = emptyState();
-                return (await hydrateFromCache(manifest, s)).length === 0 && s.vods.size > 0
-                    ? buildEstimate(manifest, s).estimate
-                    : null;
-            }
-            const p = runEstimation(playlistId, message.av1Supported).finally(() => {
-                if (inFlight.get(key) === p) inFlight.delete(key);
-            });
-            inFlight.set(key, p);
-            return p;
-        },
+    return async (playlist, context = {}) => {
+        const { playlistId } = playlist;
+        const key = `${playlistId}:${context.av1Supported ? "av1" : "default"}`;
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        if (context.intent === "peek") {
+            const manifest = await getPlaylistManifestCache(playlistId);
+            if (!manifest) return null;
+            const s = emptyState();
+            return (await hydrateFromCache(manifest, s)).length === 0 && s.vods.size > 0
+                ? buildEstimate(manifest, s).estimate
+                : null;
+        }
+        const p = runEstimation(playlistId, context.av1Supported).finally(() => {
+            if (inFlight.get(key) === p) inFlight.delete(key);
+        });
+        inFlight.set(key, p);
+        return p;
     };
 }
+
+export const estimateYoutubePlaylist = createYoutubePlaylistEstimator();

@@ -8,7 +8,7 @@ export type ParsedYoutubeMedia = {
     isShorts: boolean;
 };
 
-type ParsedYoutubePlaylist = {
+export type ParsedYoutubePlaylist = {
     kind: "playlist";
     platform: "youtube";
     playlistId: string;

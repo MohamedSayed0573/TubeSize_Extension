@@ -2,7 +2,8 @@ import type { PlaylistFormatTier, VodMediaEstimate } from "@app-types/platforms.
 import type { CachedPlaylistManifestItem } from "@lib/mediaCache";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { fetchBoundedText } from "@lib/mediaFetch";
-import { extractJsonObject } from "@lib/youtube";
+
+import { extractJsonObject } from "./innertube";
 
 export const DEFAULT_MAX_PLAYLIST_ITEMS = 100;
 const MAX_PLAYLIST_HTML_BYTES = 8 * 1024 * 1024;

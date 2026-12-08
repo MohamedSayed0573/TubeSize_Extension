@@ -1,35 +1,9 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
-import { estimateGenericMedia } from "@lib/genericMedia";
-import { estimateKick } from "@lib/kick";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { parsePlatformMediaUrl, type ParsedPlatformMedia } from "@lib/platformUrl";
-import { estimateTwitch } from "@lib/twitch";
-import { estimateYoutube } from "@lib/youtube";
+import { parsePlatformMediaUrl } from "@lib/platformUrl";
 
-type EstimateContext = {
-    isFromPopup: boolean;
-    html?: string;
-    av1Supported?: boolean;
-};
-
-function dispatchEstimate(
-    media: ParsedPlatformMedia,
-    context: EstimateContext,
-): Promise<MediaEstimate> {
-    switch (media.platform) {
-        case "youtube":
-            return estimateYoutube(media, context);
-        case "twitch":
-            return estimateTwitch(media, context);
-        case "kick":
-            return estimateKick(media, context);
-        default: {
-            const exhaustive: never = media;
-            return exhaustive;
-        }
-    }
-}
+import { estimateGenericMedia, estimatePlatformMedia } from "./platforms";
 
 export async function estimateMedia(message: EstimateMediaMessage): Promise<MediaEstimate> {
     let estimate: MediaEstimate;
@@ -42,7 +16,7 @@ export async function estimateMedia(message: EstimateMediaMessage): Promise<Medi
             throw new MediaEstimateError("unsupported_url", "Unsupported or non-media URL");
         }
 
-        estimate = await dispatchEstimate(matched.parsed, {
+        estimate = await estimatePlatformMedia(matched.parsed, {
             isFromPopup: message.isFromPopup ?? true,
             html: message.html,
             av1Supported: message.av1Supported,

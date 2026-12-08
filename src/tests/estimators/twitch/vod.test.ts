@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ParsedTwitchMedia } from "@lib/platformUrl";
-import { estimateTwitch } from "@lib/twitch";
+
+import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
 
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";

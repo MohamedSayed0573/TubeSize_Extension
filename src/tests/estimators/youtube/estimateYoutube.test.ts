@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { AudioStreamInfo } from "@app-types/platforms.types";
 import { clearMediaCache } from "@lib/mediaCache";
-import { estimateYoutube, extractYtInitialResponse } from "@lib/youtube";
+
+import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
+import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";
 
 import { stubFetch } from "../../fetchStub";
 import { readAsset, readJsonAsset } from "./helpers";
