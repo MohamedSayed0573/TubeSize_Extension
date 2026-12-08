@@ -115,16 +115,16 @@ describe("repo file references", () => {
         const raw = readFileSync(path.join(REPO_ROOT, ".oxlintrc.json"), "utf8");
         const config = Bun.JSONC.parse(raw) as {
             settings?: {
-                "better-tailwindcss"?: { entryPoint?: string };
+                tailwindcss?: { entryPoint?: string };
             };
             overrides?: Array<{ files?: string[] }>;
         };
 
         const missing: string[] = [];
 
-        const entryPoint = config.settings?.["better-tailwindcss"]?.entryPoint;
+        const entryPoint = config.settings?.tailwindcss?.entryPoint;
         if (entryPoint && !pathOrGlobExists(entryPoint)) {
-            missing.push(`settings.better-tailwindcss.entryPoint: ${entryPoint}`);
+            missing.push(`settings.tailwindcss.entryPoint: ${entryPoint}`);
         }
 
         for (const override of config.overrides ?? []) {

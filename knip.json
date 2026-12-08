@@ -15,7 +15,7 @@
     "ignore": ["src/components/ui/**", "website/**"],
     "ignoreDependencies": [
         "@tanstack/eslint-plugin-query",
-        "eslint-plugin-better-tailwindcss",
+        "oxlint-tailwindcss",
         "eslint-plugin-testing-library",
         "oxc-transform-react"
     ],

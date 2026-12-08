@@ -3,11 +3,11 @@
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
     "jsPlugins": [
         "@tanstack/eslint-plugin-query",
-        "eslint-plugin-better-tailwindcss",
+        "oxlint-tailwindcss",
         "eslint-plugin-testing-library"
     ],
     "settings": {
-        "better-tailwindcss": {
+        "tailwindcss": {
             "entryPoint": "src/styles/popup.css"
         },
         "testing-library/utils-module": "/render",
@@ -109,13 +109,12 @@
                 "website/**/*.tsx"
             ],
             "rules": {
-                "better-tailwindcss/no-deprecated-classes": "warn",
-                "better-tailwindcss/no-duplicate-classes": "warn",
-                "better-tailwindcss/no-unnecessary-whitespace": "warn",
-                "better-tailwindcss/enforce-canonical-classes": "warn",
-                "better-tailwindcss/no-concatenated-classes": "error",
-                "better-tailwindcss/no-conflicting-classes": "error",
-                "better-tailwindcss/no-unknown-classes": "error"
+                "tailwindcss/no-deprecated-classes": "warn",
+                "tailwindcss/no-duplicate-classes": "warn",
+                "tailwindcss/no-unnecessary-whitespace": "warn",
+                "tailwindcss/enforce-canonical": "warn",
+                "tailwindcss/no-conflicting-classes": "error",
+                "tailwindcss/no-unknown-classes": "error"
             }
         },
         {
