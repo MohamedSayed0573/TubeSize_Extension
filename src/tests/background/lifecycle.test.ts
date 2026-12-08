@@ -80,24 +80,31 @@ describe("setupBackgroundLifecycle", () => {
         await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });
         await storage.setItem("sync:qualityIds", [399]);
 
-        setupBackgroundLifecycle();
+        const snapshotsAtRefresh: Array<{ cache: unknown; legacyQualityIds: unknown }> = [];
+        const refreshBadge = jest.fn(async () => {
+            snapshotsAtRefresh.push({
+                cache: await storage.getItem("local:youtube:dQw4w9WgXcQ"),
+                legacyQualityIds: await storage.getItem("sync:qualityIds"),
+            });
+        });
+
+        setupBackgroundLifecycle({ refreshBadge });
 
         await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
-        await waitFor(async () => {
-            expect(await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM)).toBeDefined();
+        await waitFor(() => {
+            expect(refreshBadge).toHaveBeenCalledTimes(1);
         });
-        expect(await storage.getItem("local:youtube:dQw4w9WgXcQ")).toBeNull();
-        expect(await storage.getItem("sync:qualityIds")).toEqual([399]);
+        expect(snapshotsAtRefresh[0]).toEqual({ cache: null, legacyQualityIds: [399] });
 
         await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });
         await fakeBrowser.runtime.onInstalled.trigger({
             reason: "update",
             previousVersion: "3.0.2",
         });
-        await waitFor(async () => {
-            expect(await storage.getItem("sync:qualityIds")).toBeNull();
+        await waitFor(() => {
+            expect(refreshBadge).toHaveBeenCalledTimes(2);
         });
-        expect(await storage.getItem("local:youtube:dQw4w9WgXcQ")).toBeNull();
+        expect(snapshotsAtRefresh[1]).toEqual({ cache: null, legacyQualityIds: null });
     });
 
     test("clears yesterday's stale badge on midnight rollover alarm and reschedules for the following day", async () => {
