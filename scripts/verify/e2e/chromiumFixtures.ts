@@ -4,8 +4,8 @@ import { test as base, expect, type Page, type Worker } from "@playwright/test";
 
 import {
     type ChromiumExtensionSession,
+    createToolbarPopupController,
     launchExtension,
-    openToolbarPopup,
     readPageSummary,
     waitForSettle,
 } from "../browser";
@@ -125,34 +125,19 @@ export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
     },
 
     withToolbarPopup: async ({ extensionSession }, use) => {
-        let closePopup: (() => Promise<void>) | null = null;
-        const closeActive = async () => {
-            if (!closePopup) return;
-            const fn = closePopup;
-            closePopup = null;
-            await fn();
-        };
+        const popupController = createToolbarPopupController({
+            getMainPage: () => extensionSession.page,
+            serviceWorker: extensionSession.serviceWorker,
+            cdpPort: extensionSession.cdpPort!,
+            extId: extensionSession.extId,
+            issues: extensionSession.issues,
+            defaultTimeoutMs: 6_000,
+        });
 
         try {
-            await use(async (fn) => {
-                await closeActive();
-                const opened = await openToolbarPopup({
-                    mainPage: extensionSession.page,
-                    serviceWorker: extensionSession.serviceWorker,
-                    cdpPort: extensionSession.cdpPort!,
-                    extId: extensionSession.extId,
-                    issues: extensionSession.issues,
-                    timeoutMs: 6_000,
-                });
-                closePopup = opened.close;
-                try {
-                    return await fn(opened.popupPage);
-                } finally {
-                    await closeActive();
-                }
-            });
+            await use(async (fn) => await popupController.withPopup((popupPage) => fn(popupPage)));
         } finally {
-            await closeActive();
+            await popupController.close();
         }
     },
 

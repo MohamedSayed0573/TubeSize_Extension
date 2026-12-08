@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 
 import {
+    createToolbarPopupController,
     launchExtension,
-    openToolbarPopup,
     type RuntimeIssue,
     waitForSettle,
     withManagedSession,
@@ -71,15 +71,6 @@ export async function runLiveChecks(opts: {
             ...(extraArgs.length > 0 && { extraArgs }),
         });
 
-        let closePopupFn: (() => Promise<void>) | null = null;
-        const closeActivePopup = async () => {
-            if (!closePopupFn) return;
-            const close = closePopupFn;
-            closePopupFn = null;
-            await close();
-        };
-        ctl.registerCleanup(closeActivePopup);
-
         const {
             extId,
             context,
@@ -104,23 +95,18 @@ export async function runLiveChecks(opts: {
         const popupIssues: RuntimeIssue[] = [];
         const allExtensionIssues: RuntimeIssue[] = [];
 
-        const withToolbarPopup = async <T>(fn: (popupPage: Page) => Promise<T>): Promise<T> => {
-            await closeActivePopup();
-            const opened = await openToolbarPopup({
-                mainPage,
-                serviceWorker,
-                cdpPort,
-                extId,
-                issues: popupIssues,
-                timeoutMs: 8_000,
-            });
-            closePopupFn = opened.close;
-            try {
-                return await fn(opened.popupPage);
-            } finally {
-                await closeActivePopup();
-            }
-        };
+        const popupController = createToolbarPopupController({
+            getMainPage: () => mainPage,
+            serviceWorker,
+            cdpPort,
+            extId,
+            issues: popupIssues,
+            defaultTimeoutMs: 8_000,
+        });
+        ctl.registerCleanup(() => popupController.close());
+
+        const withToolbarPopup = async <T>(fn: (popupPage: Page) => Promise<T>): Promise<T> =>
+            await popupController.withPopup((popupPage) => fn(popupPage));
 
         const checks: LiveCheckResult[] = [];
         const navTimeoutMs = Math.min(opts.timeoutMs, 20_000);
@@ -161,7 +147,7 @@ export async function runLiveChecks(opts: {
                     error = err instanceof Error ? err.message : String(err);
                 }
             } finally {
-                await closeActivePopup();
+                await popupController.close();
             }
 
             const stepExtIssues = [

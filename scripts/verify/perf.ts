@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { type Browser, type Page, type Worker } from "@playwright/test";
+import { type Page, type Worker } from "@playwright/test";
 
 import CONFIG from "../../src/lib/constants";
 import {
     clearMediaCacheKeys,
-    openToolbarPopup,
+    createToolbarPopupController,
     readMediaCacheKeys,
     type RuntimeIssue,
     waitForSettle,
@@ -421,22 +421,6 @@ export async function measureMemoryPerf(opts: {
     };
 }
 
-async function openAndAttachPopup(opts: {
-    mainPage: Page;
-    serviceWorker: Worker;
-    cdpPort: number;
-    extId: string;
-    issues: RuntimeIssue[];
-}): Promise<{
-    popupPage: Page;
-    cdpBrowser: Browser;
-    openToTargetMs: number;
-    t0: number;
-}> {
-    const opened = await openToolbarPopup({ ...opts, timeoutMs: 5000 });
-    return { ...opened, t0: opened.startedAt };
-}
-
 async function readPageTimings(page: Page): Promise<{
     navNowMs: number;
     domContentLoadedMs: number | null;
@@ -479,20 +463,19 @@ export async function measurePopupPerf(opts: {
     await waitForSettle(opts.mainPage, 6000);
     await opts.mainPage.waitForTimeout(300);
 
+    const popupController = createToolbarPopupController({
+        getMainPage: () => opts.mainPage,
+        serviceWorker: opts.serviceWorker,
+        cdpPort: opts.cdpPort,
+        extId: opts.extId,
+        issues: opts.issues,
+        defaultTimeoutMs: 5000,
+    });
+
     if (opts.cached) {
-        const warm = await openAndAttachPopup({
-            mainPage: opts.mainPage,
-            serviceWorker: opts.serviceWorker,
-            cdpPort: opts.cdpPort,
-            extId: opts.extId,
-            issues: opts.issues,
+        await popupController.withPopup(async (popupPage) => {
+            await waitForSettle(popupPage, 8000);
         });
-        try {
-            await waitForSettle(warm.popupPage, 8000);
-        } finally {
-            if (!warm.popupPage.isClosed()) await warm.popupPage.close().catch(() => {});
-            await warm.cdpBrowser.close().catch(() => {});
-        }
     }
 
     const samples: PopupPerfSample[] = [];
@@ -502,37 +485,27 @@ export async function measurePopupPerf(opts: {
     for (let i = 1; i <= opts.runs; i++) {
         if (!opts.cached) await clearMediaCacheKeys(opts.serviceWorker);
 
-        const opened = await openAndAttachPopup({
-            mainPage: opts.mainPage,
-            serviceWorker: opts.serviceWorker,
-            cdpPort: opts.cdpPort,
-            extId: opts.extId,
-            issues: opts.issues,
-        });
-        try {
-            await opened.popupPage.waitForFunction(
-                () => {
-                    const root = document.getElementById("root");
-                    if (!root) return false;
-                    if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
-                    const txt = root.innerText.trim();
-                    return /\b\d+p\b/.test(txt) && /\b(?:B|KB|MB|GB)\b/.test(txt);
-                },
-                undefined,
-                { timeout: 10_000 },
-            );
-            const openToSettledMs = performance.now() - opened.t0;
-            const timings = await readPageTimings(opened.popupPage);
+        await popupController.withPopup(async (popupPage, timing) => {
+            const settled = await waitForSettle(popupPage, {
+                timeoutMs: 10_000,
+                requireFormats: true,
+                settleDelayMs: 0,
+            });
+            if (!settled) {
+                throw new Error("Timed out waiting for popup format rows to settle.");
+            }
+            const openToSettledMs = performance.now() - timing.startedAt;
+            const timings = await readPageTimings(popupPage);
 
             if (i === opts.runs) {
-                const cdpMetrics = await readPageCdpMetrics(opened.popupPage);
+                const cdpMetrics = await readPageCdpMetrics(popupPage);
                 popupHeapUsedBytes = cdpMetrics.usedHeapBytes;
                 popupDomNodes = cdpMetrics.domNodes;
             }
 
             samples.push({
                 run: i,
-                openToTargetMs: round1(opened.openToTargetMs),
+                openToTargetMs: round1(timing.openToTargetMs),
                 openToSettledMs: round1(openToSettledMs),
                 popupNavToSettledMs: round1(timings.navNowMs),
                 domContentLoadedMs:
@@ -540,10 +513,7 @@ export async function measurePopupPerf(opts: {
                 fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
                 formatRowsTextLength: timings.textLength,
             });
-        } finally {
-            if (!opened.popupPage.isClosed()) await opened.popupPage.close().catch(() => {});
-            await opened.cdpBrowser.close().catch(() => {});
-        }
+        });
     }
 
     const mediaCacheKeysAfter = await readMediaCacheKeys(opts.serviceWorker);

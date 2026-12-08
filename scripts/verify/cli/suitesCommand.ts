@@ -1,13 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Command } from "commander";
 
 import {
-    findChromiumExecutable,
     getFreePort,
-    getLatestMtimeMs,
     inspectUiReadiness,
     launchExtension,
     readPageSummary,
@@ -15,7 +13,7 @@ import {
     waitForSettle,
     withManagedSession,
 } from "../browser";
-import { findFirefoxExecutable, launchFirefoxExtension } from "../firefox/browser";
+import { launchFirefoxExtension } from "../firefox/browser";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,
@@ -25,9 +23,8 @@ import {
     runLiveValidation,
 } from "../live";
 import type { BrowserTarget } from "../protocol";
+import { ensureVerifyPrereqs } from "./preflight";
 import {
-    EXT_DIR,
-    FIREFOX_EXT_DIR,
     out,
     parseBrowserTargetOption,
     parsePositiveIntOption,
@@ -41,55 +38,15 @@ async function runSmokeCommand(opts: {
     timeoutMs: number;
     json: boolean;
 }): Promise<number> {
-    const emitInconclusive = (msg: string): number => {
-        if (opts.json) process.stderr.write(`${msg}\n`);
-        else out(msg);
-        return 2;
-    };
-
     const isFirefox = opts.browser === "firefox";
-    const extDir = isFirefox ? FIREFOX_EXT_DIR : EXT_DIR;
-    const buildCmd = isFirefox ? "build:firefox" : "build";
-
-    if (opts.build) {
-        const b = Bun.spawnSync({
-            cmd: ["bun", "run", buildCmd],
-            cwd: ROOT,
-            stdout: opts.json ? "pipe" : "inherit",
-            stderr: "inherit",
-        });
-        if (b.exitCode !== 0) {
-            if (opts.json && b.stdout && b.stdout.length > 0) {
-                process.stderr.write(b.stdout);
-            }
-            return 1;
-        }
-    }
-
-    if (isFirefox) {
-        if (!findFirefoxExecutable()) {
-            return emitInconclusive(
-                'INCONCLUSIVE: Firefox not found (run "bunx playwright install firefox" or set FIREFOX_PATH).',
-            );
-        }
-    } else if (!findChromiumExecutable()) {
-        return emitInconclusive(
-            'INCONCLUSIVE: Chromium not found (run "bunx playwright install chromium" or set CHROME_PATH).',
-        );
-    }
-
-    const manifestPath = join(extDir, "manifest.json");
-    if (!existsSync(manifestPath)) {
-        return emitInconclusive(
-            `INCONCLUSIVE: Missing ${relative(ROOT, manifestPath)} — run "bun run ${buildCmd}" or pass --build.`,
-        );
-    }
-
-    if (!opts.build && getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(extDir)) {
-        return emitInconclusive(
-            `INCONCLUSIVE: Build is STALE — run "bun run ${buildCmd}" or pass --build.`,
-        );
-    }
+    const preflight = ensureVerifyPrereqs({
+        browser: opts.browser,
+        build: opts.build,
+        checkStale: true,
+        json: opts.json,
+    });
+    if (!preflight.ok) return preflight.exitCode;
+    const { extDir } = preflight;
 
     const fixturePort = await getFreePort();
     const project = isFirefox ? "firefox" : "chromium";
@@ -150,54 +107,21 @@ async function runLiveCommand(opts: {
     checkNames?: readonly LiveCheckName[];
     customUrl?: string;
 }): Promise<number> {
-    const emitInconclusive = (msg: string): number => {
-        if (opts.json) process.stderr.write(`${msg}\n`);
-        else out(msg);
-        return 2;
-    };
-
     if (opts.customUrl && !/^https?:\/\//.test(opts.customUrl)) {
         out(`FAIL: --url must be an http:// or https:// URL (got "${opts.customUrl}").`);
         return 1;
     }
 
-    if (opts.build) {
-        const b = Bun.spawnSync({
-            cmd: ["bun", "run", "build"],
-            cwd: ROOT,
-            stdout: opts.json ? "pipe" : "inherit",
-            stderr: "inherit",
-        });
-        if (b.exitCode !== 0) {
-            if (opts.json && b.stdout && b.stdout.length > 0) {
-                process.stderr.write(b.stdout);
-            }
-            return 1;
-        }
-    }
-
-    const chrome = findChromiumExecutable();
-    if (!chrome) {
-        return emitInconclusive(
-            "INCONCLUSIVE: Chromium not found (set CHROME_PATH or install Playwright Chromium).",
-        );
-    }
-
-    const manifestPath = join(EXT_DIR, "manifest.json");
-    if (!existsSync(manifestPath)) {
-        return emitInconclusive(
-            'INCONCLUSIVE: Missing .output/chrome-mv3/manifest.json — run "bun run build" or pass --build.',
-        );
-    }
-
-    if (!opts.build && getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(EXT_DIR)) {
-        return emitInconclusive(
-            'INCONCLUSIVE: Build is STALE — run "bun run build" or pass --build.',
-        );
-    }
+    const preflight = ensureVerifyPrereqs({
+        browser: "chrome",
+        build: opts.build,
+        checkStale: true,
+        json: opts.json,
+    });
+    if (!preflight.ok) return preflight.exitCode;
 
     const liveReport = await runLiveValidation({
-        extDir: EXT_DIR,
+        extDir: preflight.extDir,
         timeoutMs: opts.timeoutMs,
         checkNames: opts.checkNames,
         customUrl: opts.customUrl,
@@ -209,39 +133,22 @@ async function runLiveCommand(opts: {
 
 async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promise<number> {
     const isFirefox = browserTarget === "firefox";
-    const extDir = isFirefox ? FIREFOX_EXT_DIR : EXT_DIR;
-    const buildCmd = isFirefox ? "build:firefox" : "build";
-    const manifestPath = join(extDir, "manifest.json");
     out(`TubeSize Verify Doctor (${isFirefox ? "Firefox" : "Chromium"})`);
     out(`  [✓] bun       v${Bun.version}`);
 
-    if (isFirefox) {
-        const ff = findFirefoxExecutable();
-        if (!ff) {
-            out(
-                '  [✗] firefox   Not found (run "bunx playwright install firefox" or set FIREFOX_PATH)',
-            );
-            return 2;
-        }
-        out(`  [✓] firefox   ${ff}`);
-    } else {
-        const chrome = findChromiumExecutable();
-        if (!chrome) {
-            out("  [✗] chromium  Not found (set CHROME_PATH or install Playwright Chromium)");
-            return 2;
-        }
-        out(`  [✓] chromium  ${chrome}`);
-    }
+    const preflight = ensureVerifyPrereqs({
+        browser: browserTarget,
+        build: false,
+        checkStale: false,
+    });
+    if (!preflight.ok) return preflight.exitCode;
+    const { extDir, buildCmd, executablePath, manifestPath, stale } = preflight;
 
-    if (!existsSync(manifestPath)) {
-        out(`  [✗] build     Missing ${relative(ROOT, manifestPath)} — run "bun run ${buildCmd}"`);
-        return 2;
-    }
+    out(`  [✓] ${isFirefox ? "firefox  " : "chromium "} ${executablePath}`);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
         version?: string;
         manifest_version?: number;
     };
-    const stale = getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(extDir);
     out(
         `  [${stale ? "!" : "✓"}] build     MV${manifest.manifest_version ?? "?"} v${manifest.version ?? "?"} (${stale ? `STALE — run bun run ${buildCmd}` : "fresh"})`,
     );
