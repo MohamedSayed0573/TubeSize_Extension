@@ -1,4 +1,3 @@
-import type { SettingsMap } from "@app-types/types";
 import { Slider } from "@components/ui/slider";
 import useSettings from "@hooks/useSettings";
 import CONFIG from "@lib/constants";
@@ -16,11 +15,14 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
 
-export default function ToasterSettings({ settingsState }: { settingsState: SettingsMap }) {
-    const { toasterThreshold, toasterEnabled: isToasterEnabled } = settingsState;
-    const [threshold, setThreshold] = useState(toasterThreshold);
+export default function ToasterSettings() {
+    const { query, updateSettingsMutation } = useSettings();
+    const [draftThreshold, setDraftThreshold] = useState<number | null>(null);
 
-    const { updateSettingsMutation } = useSettings();
+    if (!query.data) return null;
+
+    const { toasterThreshold, toasterEnabled: isToasterEnabled } = query.data;
+    const threshold = draftThreshold ?? toasterThreshold;
     const { mutate: updateSettings, isPending } = updateSettingsMutation;
 
     return (
@@ -63,12 +65,14 @@ export default function ToasterSettings({ settingsState }: { settingsState: Sett
                         value={threshold}
                         onValueChange={(value) => {
                             const next = Array.isArray(value) ? value[0] : value;
-                            if (typeof next === "number") setThreshold(next);
+                            if (typeof next === "number") setDraftThreshold(next);
                         }}
                         onValueCommitted={(value) => {
                             const next = Array.isArray(value) ? value[0] : value;
-                            if (typeof next === "number")
+                            setDraftThreshold(null);
+                            if (typeof next === "number") {
                                 updateSettings({ toasterThreshold: next });
+                            }
                         }}
                         max={CONFIG.TOASTER_THRESHOLD_MAX}
                         min={CONFIG.TOASTER_THRESHOLD_MIN}
