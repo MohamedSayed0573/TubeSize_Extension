@@ -69,10 +69,18 @@ export default function ToasterSettings() {
                         }}
                         onValueCommitted={(value) => {
                             const next = Array.isArray(value) ? value[0] : value;
-                            setDraftThreshold(null);
-                            if (typeof next === "number") {
-                                updateSettings({ toasterThreshold: next });
-                            }
+                            if (typeof next !== "number") return;
+                            setDraftThreshold(next);
+                            updateSettings(
+                                { toasterThreshold: next },
+                                {
+                                    onSettled: () => {
+                                        setDraftThreshold((current) =>
+                                            current === next ? null : current,
+                                        );
+                                    },
+                                },
+                            );
                         }}
                         max={CONFIG.TOASTER_THRESHOLD_MAX}
                         min={CONFIG.TOASTER_THRESHOLD_MIN}
