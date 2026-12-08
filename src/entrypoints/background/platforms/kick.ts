@@ -7,7 +7,7 @@ import { resolveHlsStreams, toVodFormats } from "@lib/hls";
 import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 import { fetchJson, fetchText } from "@lib/mediaFetch";
-import { isKickVideoUuid, type ParsedKickMedia } from "@lib/platformUrl";
+import { getPlatformDisplayName, isKickVideoUuid, type ParsedKickMedia } from "@lib/platformUrl";
 import type { PageHtmlFetcher } from "@lib/utils";
 import * as cheerio from "cheerio";
 import { z } from "zod";
@@ -180,16 +180,29 @@ async function findKickVodInChannelVideos(channelName: string, mediaId: string) 
     return { source: video.source, durationMs: video.duration };
 }
 
-async function estimateKickVod(mediaId: string, channelName: string): Promise<VodMediaEstimate> {
+async function estimateKickVod(
+    mediaId: string,
+    rawChannelName?: string,
+): Promise<VodMediaEstimate> {
     const cached = await getMediaCache("kick", mediaId);
     if (cached?.contentType === "vod") {
         return cached;
     }
 
-    const { source, durationMs } = isKickVideoUuid(mediaId)
-        ? await getKickVodByUuid(mediaId)
-        : await findKickVodInChannelVideos(channelName, mediaId);
+    const channelName = rawChannelName || undefined;
+    let vod: { source: string; durationMs: number };
+    if (isKickVideoUuid(mediaId)) {
+        vod = await getKickVodByUuid(mediaId);
+    } else if (channelName) {
+        vod = await findKickVodInChannelVideos(channelName, mediaId);
+    } else {
+        throw new MediaEstimateError(
+            "unsupported_url",
+            "Kick channel name is required for slug VODs",
+        );
+    }
 
+    const { source, durationMs } = vod;
     if (!Number.isFinite(durationMs) || durationMs <= 0) {
         throw new MediaEstimateError("unavailable", "Kick VOD duration not found");
     }
@@ -200,9 +213,13 @@ async function estimateKickVod(mediaId: string, channelName: string): Promise<Vo
     const estimate: VodMediaEstimate = {
         platform: "kick",
         contentType: "vod",
-        title: channelName,
-        channelName,
-        channelUrl: `https://kick.com/${channelName}`,
+        ...(channelName
+            ? {
+                  title: channelName,
+                  channelName,
+                  channelUrl: `https://kick.com/${channelName}`,
+              }
+            : undefined),
         durationSeconds,
         formats: toVodFormats(streams, durationSeconds),
     };
@@ -244,7 +261,7 @@ export async function fetchKickMetadata(
     url: string,
     fetchHtml: PageHtmlFetcher,
 ): Promise<VideoMetadataInput> {
-    const { channelName } = media;
+    const channelName = media.channelName || undefined;
     const pageMeta = await fetchKickPageMeta(url, fetchHtml);
 
     return {
@@ -252,9 +269,9 @@ export async function fetchKickMetadata(
         contentType: media.contentType,
         mediaId: media.mediaId,
         url,
-        title: pageMeta?.title || channelName,
-        channelName,
-        channelUrl: `https://kick.com/${channelName}`,
+        title: pageMeta?.title || channelName || getPlatformDisplayName("kick"),
+        channelName: channelName ?? "",
+        channelUrl: channelName ? `https://kick.com/${channelName}` : "",
         thumbnailUrl: pageMeta?.thumbnailUrl ?? "",
     };
 }

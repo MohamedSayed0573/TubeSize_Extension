@@ -46,6 +46,7 @@ describe("requestMediaEstimate", () => {
             isFromPopup: false,
         });
         await requestMediaEstimate("https://kick.com/xqc/videos/vod-123");
+        await requestMediaEstimate("https://kick.com/video/11111111-2222-3333-4444-555555555555");
 
         expect(received).toEqual([
             {
@@ -62,6 +63,12 @@ describe("requestMediaEstimate", () => {
             },
             {
                 url: "https://kick.com/xqc/videos/vod-123",
+                isFromPopup: undefined,
+                html: undefined,
+                av1Supported: undefined,
+            },
+            {
+                url: "https://kick.com/video/11111111-2222-3333-4444-555555555555",
                 isFromPopup: undefined,
                 html: undefined,
                 av1Supported: undefined,

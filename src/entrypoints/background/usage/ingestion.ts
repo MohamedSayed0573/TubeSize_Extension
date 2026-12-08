@@ -1,11 +1,6 @@
 import type { Origin, VideoKey } from "@app-types/types";
 import { toOrigin } from "@lib/domain";
-import {
-    parseEmbeddedPlatformUrl,
-    type ParsedPlatformMedia,
-    parsePlatformUrl,
-    toVideoKey,
-} from "@lib/platformUrl";
+import { type ParsedPlatformMedia, parsePlatformMediaUrl, toVideoKey } from "@lib/platformUrl";
 import { getTrackingEnabled } from "@lib/trackingPolicy";
 import { typedEntries } from "@lib/utils";
 
@@ -42,19 +37,15 @@ function resolvePlatformMedia(
     tabUrl: string,
     frameUrl?: string,
 ): { media: ParsedPlatformMedia; url: string } | undefined {
-    const tabParsed = parsePlatformUrl(tabUrl);
-    if (tabParsed?.kind === "media") {
-        return { media: tabParsed, url: tabUrl };
+    const tabMatched = parsePlatformMediaUrl(tabUrl);
+    if (tabMatched) {
+        return { media: tabMatched.parsed, url: tabUrl };
     }
 
     if (frameUrl) {
-        const frameParsed = parsePlatformUrl(frameUrl);
-        if (frameParsed?.kind === "media") {
-            return { media: frameParsed, url: frameUrl };
-        }
-        const embedded = parseEmbeddedPlatformUrl(frameUrl);
-        if (embedded) {
-            return { media: embedded.parsed, url: embedded.canonicalUrl };
+        const frameMatched = parsePlatformMediaUrl(frameUrl, { includeEmbeds: true });
+        if (frameMatched) {
+            return { media: frameMatched.parsed, url: frameMatched.canonicalUrl };
         }
     }
 

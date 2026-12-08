@@ -30,7 +30,7 @@ export type ParsedKickMedia =
           platform: "kick";
           contentType: "vod";
           mediaId: string;
-          channelName: string;
+          channelName?: string;
       }
     | {
           kind: "media";
@@ -40,18 +40,60 @@ export type ParsedKickMedia =
           channelName: string;
       };
 
-export type ParsedPlatformMedia = ParsedYoutubeMedia | ParsedTwitchMedia | ParsedKickMedia;
+type PlatformMediaMap = {
+    youtube: ParsedYoutubeMedia;
+    twitch: ParsedTwitchMedia;
+    kick: ParsedKickMedia;
+};
 
-export type ParsedPlatformUrl =
-    | { kind: "page"; platform: PlatformId }
-    | ParsedPlatformMedia
-    | ParsedYoutubePlaylist;
+type PlatformNonMediaUrlMap = {
+    youtube: { kind: "page"; platform: "youtube" } | ParsedYoutubePlaylist;
+    twitch: { kind: "page"; platform: "twitch" };
+    kick: { kind: "page"; platform: "kick" };
+};
 
-type PlatformDescriptor<P extends PlatformId = PlatformId> = {
+type PlatformUrl<P extends PlatformId> = PlatformMediaMap[P] | PlatformNonMediaUrlMap[P];
+
+export type ParsedPlatformMedia = PlatformMediaMap[PlatformId];
+export type ParsedPlatformUrl = PlatformUrl<PlatformId>;
+
+export type ParsedPlatformMediaMatch = {
+    parsed: ParsedPlatformMedia;
+    canonicalUrl: string;
+};
+
+type PlatformDescriptor<P extends PlatformId> = {
     readonly id: P;
     readonly displayName: string;
     readonly hosts: readonly string[];
-    readonly parseUrl: (url: URL, segments: readonly string[]) => ParsedPlatformUrl;
+    readonly embedHosts: readonly string[];
+    readonly parseUrl: (url: URL, segments: readonly string[]) => PlatformUrl<P>;
+    readonly parseEmbeddedUrl: (
+        url: URL,
+        segments: readonly string[],
+    ) => PlatformMediaMap[P] | undefined;
+    readonly buildVideoUrl: (
+        mediaId: string,
+        contentType?: VideoContentType,
+        channelName?: string,
+    ) => string;
+    readonly buildCanonicalUrl: (media: PlatformMediaMap[P]) => string;
+};
+
+type RegisteredPlatformDescriptor<P extends PlatformId = PlatformId> = {
+    readonly id: P;
+    readonly displayName: string;
+    readonly hosts: readonly string[];
+    readonly embedHosts: readonly string[];
+    readonly parseUrl: (url: URL, segments: readonly string[]) => PlatformUrl<P>;
+    readonly parseMedia: (
+        url: URL,
+        segments: readonly string[],
+    ) => ParsedPlatformMediaMatch | undefined;
+    readonly parseEmbeddedMedia: (
+        url: URL,
+        segments: readonly string[],
+    ) => ParsedPlatformMediaMatch | undefined;
     readonly buildVideoUrl: (
         mediaId: string,
         contentType?: VideoContentType,
@@ -100,7 +142,7 @@ export function isKickVideoUuid(value: string): boolean {
     return KICK_VIDEO_UUID_REGEX.test(value);
 }
 
-function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPlatformUrl {
+function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): PlatformUrl<"youtube"> {
     const [first, second] = segments;
 
     if (segments.length === 1 && first === "playlist") {
@@ -129,7 +171,7 @@ function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): ParsedPla
     return { kind: "page", platform: "youtube" };
 }
 
-function parseTwitchUrl(segments: readonly string[]): ParsedPlatformUrl {
+function parseTwitchUrl(segments: readonly string[]): PlatformUrl<"twitch"> {
     const [first, second] = segments;
 
     if (segments.length === 2 && first === "videos" && second && TWITCH_VOD_ID_REGEX.test(second)) {
@@ -149,7 +191,7 @@ function parseTwitchUrl(segments: readonly string[]): ParsedPlatformUrl {
     return { kind: "page", platform: "twitch" };
 }
 
-function parseKickUrl(segments: readonly string[]): ParsedPlatformUrl {
+function parseKickUrl(segments: readonly string[]): PlatformUrl<"kick"> {
     const [first, second, third] = segments;
 
     if (segments.length === 3 && second === "videos" && first && third) {
@@ -159,6 +201,15 @@ function parseKickUrl(segments: readonly string[]): ParsedPlatformUrl {
             contentType: "vod",
             mediaId: third,
             channelName: first,
+        };
+    }
+
+    if (segments.length === 2 && first === "video" && second && isKickVideoUuid(second)) {
+        return {
+            kind: "media",
+            platform: "kick",
+            contentType: "vod",
+            mediaId: second,
         };
     }
 
@@ -173,6 +224,52 @@ function parseKickUrl(segments: readonly string[]): ParsedPlatformUrl {
     }
 
     return { kind: "page", platform: "kick" };
+}
+
+function parseEmbeddedYoutube(
+    url: URL,
+    segments: readonly string[],
+): ParsedYoutubeMedia | undefined {
+    const [first, second] = segments;
+
+    if (url.hostname === "youtu.be") {
+        return segments.length === 1 && first && YOUTUBE_VIDEO_ID_REGEX.test(first)
+            ? { kind: "media", platform: "youtube", mediaId: first, isShorts: false }
+            : undefined;
+    }
+
+    if (segments.length === 2 && first === "embed") {
+        return second && YOUTUBE_VIDEO_ID_REGEX.test(second)
+            ? { kind: "media", platform: "youtube", mediaId: second, isShorts: false }
+            : undefined;
+    }
+
+    const parsed = parseYoutubeUrl(url, segments);
+    return parsed.kind === "media" ? parsed : undefined;
+}
+
+function parseEmbeddedTwitch(url: URL): ParsedTwitchMedia | undefined {
+    const video = url.searchParams.get("video")?.replace(/^v/i, "");
+    if (video && TWITCH_VOD_ID_REGEX.test(video)) {
+        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: video };
+    }
+
+    const channel = url.searchParams.get("channel")?.trim();
+    if (channel && !channel.includes("/") && !TWITCH_NON_STREAM_PATHS.has(channel.toLowerCase())) {
+        return {
+            kind: "media",
+            platform: "twitch",
+            contentType: "live",
+            mediaId: channel,
+            channelName: channel,
+        };
+    }
+    return undefined;
+}
+
+function parseEmbeddedKick(segments: readonly string[]): ParsedKickMedia | undefined {
+    const parsed = parseKickUrl(segments);
+    return parsed.kind === "media" ? parsed : undefined;
 }
 
 function buildYoutubeVideoUrl(mediaId: string): string {
@@ -210,35 +307,81 @@ function buildKickVideoUrl(
         : `https://kick.com/${mediaId}`;
 }
 
-const PLATFORM_DESCRIPTORS: { readonly [P in PlatformId]: PlatformDescriptor<P> } = {
-    youtube: {
+function definePlatformDescriptor<P extends PlatformId>(
+    descriptor: PlatformDescriptor<P>,
+): RegisteredPlatformDescriptor<P> {
+    return {
+        id: descriptor.id,
+        displayName: descriptor.displayName,
+        hosts: descriptor.hosts,
+        embedHosts: descriptor.embedHosts,
+        parseUrl: descriptor.parseUrl,
+        parseMedia(url, segments) {
+            const parsed = descriptor.parseUrl(url, segments);
+            return parsed.kind === "media"
+                ? { parsed, canonicalUrl: descriptor.buildCanonicalUrl(parsed) }
+                : undefined;
+        },
+        parseEmbeddedMedia(url, segments) {
+            const parsed = descriptor.parseEmbeddedUrl(url, segments);
+            return parsed
+                ? { parsed, canonicalUrl: descriptor.buildCanonicalUrl(parsed) }
+                : undefined;
+        },
+        buildVideoUrl: descriptor.buildVideoUrl,
+    };
+}
+
+const PLATFORM_DESCRIPTORS: { readonly [P in PlatformId]: RegisteredPlatformDescriptor<P> } = {
+    youtube: definePlatformDescriptor({
         id: "youtube",
         displayName: "YouTube",
         hosts: ["www.youtube.com", "youtube.com"],
+        embedHosts: [
+            "www.youtube.com",
+            "youtube.com",
+            "m.youtube.com",
+            "youtube-nocookie.com",
+            "www.youtube-nocookie.com",
+            "youtu.be",
+        ],
         parseUrl: parseYoutubeUrl,
+        parseEmbeddedUrl: parseEmbeddedYoutube,
         buildVideoUrl: buildYoutubeVideoUrl,
-    },
-    twitch: {
+        buildCanonicalUrl: (media) => buildYoutubeVideoUrl(media.mediaId),
+    }),
+    twitch: definePlatformDescriptor({
         id: "twitch",
         displayName: "Twitch",
         hosts: ["www.twitch.tv", "twitch.tv", "www.twitch.com", "twitch.com"],
+        embedHosts: ["player.twitch.tv"],
         parseUrl: (_url, segments) => parseTwitchUrl(segments),
+        parseEmbeddedUrl: (url) => parseEmbeddedTwitch(url),
         buildVideoUrl: buildTwitchVideoUrl,
-    },
-    kick: {
+        buildCanonicalUrl: (media) => buildTwitchVideoUrl(media.mediaId, media.contentType),
+    }),
+    kick: definePlatformDescriptor({
         id: "kick",
         displayName: "Kick",
         hosts: ["www.kick.com", "kick.com"],
+        embedHosts: ["player.kick.com"],
         parseUrl: (_url, segments) => parseKickUrl(segments),
+        parseEmbeddedUrl: (_url, segments) => parseEmbeddedKick(segments),
         buildVideoUrl: buildKickVideoUrl,
-    },
+        buildCanonicalUrl: (media) =>
+            buildKickVideoUrl(media.mediaId, media.contentType, media.channelName),
+    }),
 };
 
-const HOST_TO_DESCRIPTOR = new Map<string, PlatformDescriptor>();
+const HOST_TO_DESCRIPTOR = new Map<string, RegisteredPlatformDescriptor>();
+const EMBED_HOST_TO_DESCRIPTOR = new Map<string, RegisteredPlatformDescriptor>();
 for (const platform of CONFIG.PLATFORMS) {
     const descriptor = PLATFORM_DESCRIPTORS[platform];
     for (const host of descriptor.hosts) {
         HOST_TO_DESCRIPTOR.set(host, descriptor);
+    }
+    for (const host of descriptor.embedHosts) {
+        EMBED_HOST_TO_DESCRIPTOR.set(host, descriptor);
     }
 }
 
@@ -259,22 +402,6 @@ export function buildPlatformVideoUrl(
     return PLATFORM_DESCRIPTORS[platform].buildVideoUrl(mediaId, contentType, channelName);
 }
 
-export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
-    const parsedUrl = toHttpUrl(url);
-    if (!parsedUrl) return undefined;
-
-    const descriptor = HOST_TO_DESCRIPTOR.get(parsedUrl.hostname);
-    if (!descriptor) return undefined;
-
-    const segments = parsedUrl.pathname.split("/").filter(Boolean);
-    return descriptor.parseUrl(parsedUrl, segments);
-}
-
-export function extractYoutubePlaylistId(url: string): string | undefined {
-    const parsed = parsePlatformUrl(url);
-    return parsed?.kind === "playlist" ? parsed.playlistId : undefined;
-}
-
 function toHttpUrl(url: string): URL | undefined {
     let parsedUrl: URL;
     try {
@@ -289,117 +416,48 @@ function toHttpUrl(url: string): URL | undefined {
     return parsedUrl;
 }
 
-const YOUTUBE_EMBED_HOSTS = new Set([
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-    "youtube-nocookie.com",
-    "www.youtube-nocookie.com",
-]);
-
-function parseEmbeddedYoutube(
-    url: URL,
-    segments: readonly string[],
-): ParsedPlatformMedia | undefined {
-    const [first, second] = segments;
-    let mediaId: string | undefined;
-
-    if (url.hostname === "youtu.be") {
-        mediaId = segments.length === 1 ? first : undefined;
-    } else if (YOUTUBE_EMBED_HOSTS.has(url.hostname)) {
-        if (segments.length === 2 && first === "embed") {
-            mediaId = second;
-        } else {
-            const parsed = parseYoutubeUrl(url, segments);
-            return parsed.kind === "media" ? parsed : undefined;
-        }
-    }
-
-    if (mediaId && YOUTUBE_VIDEO_ID_REGEX.test(mediaId)) {
-        return { kind: "media", platform: "youtube", mediaId, isShorts: false };
-    }
-    return undefined;
-}
-
-function parseEmbeddedTwitch(url: URL): ParsedPlatformMedia | undefined {
-    if (url.hostname !== "player.twitch.tv") return undefined;
-
-    const video = url.searchParams.get("video")?.replace(/^v/i, "");
-    if (video && TWITCH_VOD_ID_REGEX.test(video)) {
-        return { kind: "media", platform: "twitch", contentType: "vod", mediaId: video };
-    }
-
-    const channel = url.searchParams.get("channel")?.trim();
-    if (channel && !channel.includes("/") && !TWITCH_NON_STREAM_PATHS.has(channel.toLowerCase())) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "live",
-            mediaId: channel,
-            channelName: channel,
-        };
-    }
-    return undefined;
-}
-
-function parseEmbeddedKick(url: URL, segments: readonly string[]): ParsedPlatformMedia | undefined {
-    const [first, second] = segments;
-    const isPlayerHost = url.hostname === "player.kick.com";
-
-    if (segments.length === 2 && first === "video" && second && isKickVideoUuid(second)) {
-        if (!isPlayerHost && !PLATFORM_DESCRIPTORS.kick.hosts.includes(url.hostname)) {
-            return undefined;
-        }
-        return {
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: second,
-            channelName: "",
-        };
-    }
-
-    if (!isPlayerHost) return undefined;
-    const parsed = parseKickUrl(segments);
-    return parsed.kind === "media" ? parsed : undefined;
-}
-
-function toCanonicalMediaUrl(media: ParsedPlatformMedia): string {
-    switch (media.platform) {
-        case "youtube":
-            return buildPlatformVideoUrl("youtube", media.mediaId);
-        case "twitch":
-            return buildPlatformVideoUrl("twitch", media.mediaId, media.contentType);
-        case "kick":
-            return buildPlatformVideoUrl(
-                "kick",
-                media.mediaId,
-                media.contentType,
-                media.channelName,
-            );
-        default: {
-            const exhaustive: never = media;
-            return exhaustive;
-        }
-    }
-}
-
-export function parseEmbeddedPlatformUrl(
-    url: string,
-): { parsed: ParsedPlatformMedia; canonicalUrl: string } | undefined {
+export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
     const parsedUrl = toHttpUrl(url);
     if (!parsedUrl) return undefined;
 
-    const topLevel = parsePlatformUrl(url);
-    const segments = parsedUrl.pathname.split("/").filter(Boolean);
-    const parsed =
-        topLevel?.kind === "media"
-            ? topLevel
-            : (parseEmbeddedYoutube(parsedUrl, segments) ??
-              parseEmbeddedTwitch(parsedUrl) ??
-              parseEmbeddedKick(parsedUrl, segments));
+    const descriptor = HOST_TO_DESCRIPTOR.get(parsedUrl.hostname);
+    if (!descriptor) return undefined;
 
-    return parsed ? { parsed, canonicalUrl: toCanonicalMediaUrl(parsed) } : undefined;
+    const segments = parsedUrl.pathname.split("/").filter(Boolean);
+    return descriptor.parseUrl(parsedUrl, segments);
+}
+
+/**
+ * Single-pass media URL parser performing one `new URL()`, one pathname split,
+ * and host-map lookups. When `includeEmbeds` is true, also accepts embed hosts.
+ */
+export function parsePlatformMediaUrl(
+    url: string,
+    options?: { includeEmbeds?: boolean },
+): ParsedPlatformMediaMatch | undefined {
+    const parsedUrl = toHttpUrl(url);
+    if (!parsedUrl) return undefined;
+
+    const descriptor = HOST_TO_DESCRIPTOR.get(parsedUrl.hostname);
+    const embedDescriptor = options?.includeEmbeds
+        ? EMBED_HOST_TO_DESCRIPTOR.get(parsedUrl.hostname)
+        : undefined;
+    if (!descriptor && !embedDescriptor) return undefined;
+
+    const segments = parsedUrl.pathname.split("/").filter(Boolean);
+    return (
+        descriptor?.parseMedia(parsedUrl, segments) ??
+        embedDescriptor?.parseEmbeddedMedia(parsedUrl, segments)
+    );
+}
+
+export function parseEmbeddedPlatformUrl(url: string): ParsedPlatformMediaMatch | undefined {
+    return parsePlatformMediaUrl(url, { includeEmbeds: true });
+}
+
+export function extractYoutubePlaylistId(url: string): string | undefined {
+    const parsed = parsePlatformUrl(url);
+    return parsed?.kind === "playlist" ? parsed.playlistId : undefined;
 }
 
 function isVideoKey(value: string): value is VideoKey {

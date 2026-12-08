@@ -1,7 +1,7 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { parseEmbeddedPlatformUrl, parsePlatformUrl } from "@lib/platformUrl";
+import { parsePlatformMediaUrl } from "@lib/platformUrl";
 
 import { estimateGenericMedia, estimatePlatformMedia } from "./platforms";
 
@@ -11,14 +11,12 @@ export async function estimateMedia(message: EstimateMediaMessage): Promise<Medi
     if (message.generic) {
         estimate = await estimateGenericMedia(message.generic, message.generic.title);
     } else {
-        const topLevel = parsePlatformUrl(message.url);
-        const parsed =
-            topLevel?.kind === "media" ? topLevel : parseEmbeddedPlatformUrl(message.url)?.parsed;
-        if (!parsed) {
+        const matched = parsePlatformMediaUrl(message.url, { includeEmbeds: true });
+        if (!matched) {
             throw new MediaEstimateError("unsupported_url", "Unsupported or non-media URL");
         }
 
-        estimate = await estimatePlatformMedia(parsed, {
+        estimate = await estimatePlatformMedia(matched.parsed, {
             isFromPopup: message.isFromPopup ?? true,
             html: message.html,
             av1Supported: message.av1Supported,

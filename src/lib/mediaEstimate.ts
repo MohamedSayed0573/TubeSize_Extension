@@ -12,7 +12,7 @@ import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimate
 import {
     extractYoutubePlaylistId,
     getPlatformDisplayName,
-    parsePlatformUrl,
+    parsePlatformMediaUrl,
 } from "@lib/platformUrl";
 
 import { getLanguage } from "@/i18n/language";
@@ -68,8 +68,7 @@ export async function requestMediaEstimate(
     url: string,
     options?: EstimateMediaOptions,
 ): Promise<MediaEstimate> {
-    const parsed = parsePlatformUrl(url);
-    if (parsed?.kind !== "media") {
+    if (!parsePlatformMediaUrl(url)) {
         throw new MediaEstimateError("unsupported_url", "Unsupported or non-media URL");
     }
 
