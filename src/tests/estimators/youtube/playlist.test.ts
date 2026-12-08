@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
+import type {
+    LiveMediaEstimate,
+    PlaylistEstimate,
+    VodMediaEstimate,
+} from "@app-types/platforms.types";
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
 import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
-import { estimatePlatformPlaylist } from "@/entrypoints/background/platforms";
+import { createEstimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
 import { createYoutubePlaylistEstimator } from "@/entrypoints/background/platforms/youtube/estimatePlaylist";
 import {
     aggregatePlaylistFormats,
@@ -33,6 +37,14 @@ const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMe
             itags: [],
         },
     }),
+});
+
+const makePlaylistEstimate = (playlistId: string, durationSeconds: number): PlaylistEstimate => ({
+    playlistId,
+    durationSeconds,
+    hasAudio: false,
+    counts: { discovered: 1, estimated: 1, skipped: 0, truncated: false },
+    formats: [],
 });
 
 const wrapBrowse = (contentsJson: string, extraJson = "") =>
@@ -197,11 +209,66 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             ),
         ).rejects.toThrow(MediaEstimateError);
         await expect(
-            estimatePlatformPlaylist({
+            createEstimatePlaylist()({
                 url: "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLwarm000001",
                 intent: "start",
             }),
         ).rejects.toMatchObject({ code: "unsupported_url" });
+    });
+
+    test("createEstimatePlaylist deduplicates in-flight runs across start/peek, isolates distinct keys, and clears on failure", async () => {
+        type Deferred = {
+            resolve: (value: PlaylistEstimate) => void;
+            reject: (err: Error) => void;
+        };
+        const deferredByCall: Array<{ key: string; deferred: Deferred }> = [];
+        const estimate = createEstimatePlaylist(
+            (playlist, context) =>
+                new Promise<PlaylistEstimate>((resolve, reject) => {
+                    deferredByCall.push({
+                        key: `${playlist.playlistId}:${context.av1Supported ? "av1" : "default"}`,
+                        deferred: { resolve, reject },
+                    });
+                }),
+        );
+        const urlA = "https://www.youtube.com/playlist?list=PLdedup0001";
+        const urlB = "https://www.youtube.com/playlist?list=PLdedup0002";
+
+        const firstA = estimate({ url: urlA, intent: "start", av1Supported: false });
+        const joinedStartA = estimate({ url: urlA, intent: "start", av1Supported: false });
+        const joinedPeekA = estimate({ url: urlA, intent: "peek", av1Supported: false });
+        const av1A = estimate({ url: urlA, intent: "start", av1Supported: true });
+        const firstB = estimate({ url: urlB, intent: "start", av1Supported: false });
+
+        expect(deferredByCall.map((entry) => entry.key)).toEqual([
+            "PLdedup0001:default",
+            "PLdedup0001:av1",
+            "PLdedup0002:default",
+        ]);
+
+        const estADefault = makePlaylistEstimate("PLdedup0001", 100);
+        const estAAv1 = makePlaylistEstimate("PLdedup0001", 120);
+        const estBDefault = makePlaylistEstimate("PLdedup0002", 200);
+        deferredByCall[0]?.deferred.resolve(estADefault);
+        deferredByCall[1]?.deferred.resolve(estAAv1);
+        deferredByCall[2]?.deferred.resolve(estBDefault);
+
+        expect(await Promise.all([firstA, joinedStartA, joinedPeekA, av1A, firstB])).toEqual([
+            estADefault,
+            estADefault,
+            estADefault,
+            estAAv1,
+            estBDefault,
+        ]);
+
+        const failing = estimate({ url: urlA, intent: "start" });
+        deferredByCall[3]?.deferred.reject(new MediaEstimateError("rate_limited", "429"));
+        await expect(failing).rejects.toMatchObject({ code: "rate_limited" });
+
+        const retried = estimate({ url: urlA, intent: "start" });
+        expect(deferredByCall).toHaveLength(5);
+        deferredByCall[4]?.deferred.resolve(estADefault);
+        expect(await retried).toEqual(estADefault);
     });
 
     test("caps at maxItems with truncated=true, skips unavailable/live, and throws rate_limited on 429", async () => {
