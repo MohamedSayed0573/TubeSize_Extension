@@ -17,6 +17,16 @@ Canonical domain terms live in [`GLOSSARY.md`](./GLOSSARY.md). Do not inline it 
 
 When a change introduces, renames, or retires a domain concept, update `GLOSSARY.md` in the same PR.
 
+## Extension Context Boundaries
+
+MV3 runtime context rules (Background Service Worker, Popup/Dashboard, `ISOLATED` content scripts, `MAIN`-world observer, and serialized `executeScript` functions) live in [`docs/extension-contexts.md`](./docs/extension-contexts.md). Read it on demand before:
+
+- Adding or changing entrypoints (`src/entrypoints/`), messaging (`src/messaging.ts`), permissions (`src/lib/optionalPermissions.ts`), or `chrome.*` API calls
+- Moving code across Background, Extension Pages, or content scripts, or touching IndexedDB / `@wxt-dev/storage` access patterns
+- Debugging MV3 runtime failures that unit tests (Happy DOM) do not catch
+
+Skip it for isolated UI styling, copy edits, or pure `src/lib/` logic that stays within one context. When an entrypoint or cross-context boundary changes, update `docs/extension-contexts.md` in the same PR.
+
 ## Non-Obvious Invariants
 
 - **Single check command:** Run `bun run all` (`prettier:write`, `tsc`, `lint --max-warnings=0`, `knip`, `depcruise`, `test`, `build`, `build:firefox`) before opening or updating a PR.
@@ -46,7 +56,7 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 | Prefer an established package over hand-rolling general-purpose infrastructure (outside content scripts)                                                                                                                      | Judgment / PR review — promote any repeated pattern to a lint rule or shared helper                                                                                                                                  |
 | Route estimator fetches through `src/lib/mediaFetch.ts` (`fetchText`, `fetchJson`, `fetchBoundedText`, `probeContentLength`) so retries, per-attempt timeouts, and `MediaEstimateError` classification stay encapsulated      | `src/lib/mediaFetch.ts` (`fetchAndRetry` / `classifyFetchFailure` private), `src/tests/lib/mediaFetch.test.ts`                                                                                                       |
 | Keep EN/AR locale catalogs in parity and free of unused/orphaned keys                                                                                                                                                         | `src/tests/meta/i18n.test.ts`                                                                                                                                                                                        |
-| Keep `.oxlintrc.json` override globs, plugin `entryPoint`, and `AGENTS.md` / `GLOSSARY.md` file paths valid                                                                                                                   | `src/tests/meta/repoReferences.test.ts`                                                                                                                                                                              |
+| Keep `.oxlintrc.json` override globs, plugin `entryPoint`, and `AGENTS.md` / `GLOSSARY.md` / `docs/extension-contexts.md` file paths valid                                                                                    | `src/tests/meta/repoReferences.test.ts`                                                                                                                                                                              |
 | Enforce whole-module, layer, content-script `src/lib/`, barrel-encapsulation, and transitive import boundaries in `.dependency-cruiser.cjs` (reserve `.oxlintrc.json` `no-restricted-imports` for symbol-level `importNames`) | `.dependency-cruiser.cjs` (`allowed` default-deny layer matrix, `content-scripts-lib-allowlist`, `encapsulate-feature-subfolders-*`)                                                                                 |
 | Define IndexedDB name, schema version, and stores once in `src/lib/dbSchema.ts` (`DB_STORES`, `DB_SCHEMA_VERSION`, `DB_IDB_VERSION`)                                                                                          | `src/db.ts`, `scripts/verify/seed.ts`, `scripts/verify/firefox/browser.ts`                                                                                                                                           |
 | Derive media cache key prefixes via `MEDIA_CACHE_PREFIXES`, `readMediaCacheKeys`, and `clearMediaCacheKeys` in `scripts/verify/browser.ts`                                                                                    | `scripts/verify/browser.ts`, `scripts/verify/server.ts`, `scripts/verify/perf.ts`                                                                                                                                    |

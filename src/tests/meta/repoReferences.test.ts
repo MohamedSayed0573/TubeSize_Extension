@@ -32,14 +32,15 @@ function pathOrGlobExists(ref: string): boolean {
     return existsSync(path.join(REPO_ROOT, normalized));
 }
 
-function extractDocReferences(markdown: string): string[] {
+function extractDocReferences(markdown: string, docPath: string): string[] {
     const refs = new Set<string>();
+    const docDir = path.dirname(docPath);
 
-    // Relative Markdown links: [text](./path#anchor) or [text](path/to/file)
+    // Relative Markdown links: [text](./path#anchor) or [text](../path/to/file)
     for (const match of markdown.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g)) {
         const raw = match[1]?.split("#")[0];
         if (!raw || /^(?:https?:|mailto:|#)/i.test(raw)) continue;
-        refs.add(raw);
+        refs.add(path.posix.normalize(path.posix.join(docDir, raw)));
     }
 
     // Backticked repo paths rooted at any top-level directory (e.g. `src/...`, `scripts/...`)
@@ -138,12 +139,12 @@ describe("repo file references", () => {
         expect(missing).toEqual([]);
     });
 
-    test("every file path referenced in AGENTS.md and GLOSSARY.md exists", () => {
+    test("every file path referenced in AGENTS.md, GLOSSARY.md, and docs/extension-contexts.md exists", () => {
         const missing: string[] = [];
 
-        for (const doc of ["AGENTS.md", "GLOSSARY.md"]) {
+        for (const doc of ["AGENTS.md", "GLOSSARY.md", "docs/extension-contexts.md"]) {
             const content = readFileSync(path.join(REPO_ROOT, doc), "utf8");
-            for (const ref of extractDocReferences(content)) {
+            for (const ref of extractDocReferences(content, doc)) {
                 if (!pathOrGlobExists(ref)) {
                     missing.push(`${doc}: ${ref}`);
                 }
