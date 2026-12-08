@@ -75,6 +75,66 @@ describe("estimateKick (vod)", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
+    test("omits title, channelName, and channelUrl for UUID VODs without a channelName and rejects channel-less slug VODs", async () => {
+        const uuid = "99999999-1234-1234-1234-123456789abc";
+
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url === `https://kick.com/api/v1/video/${uuid}`) {
+                return Response.json({
+                    source: "https://cdn.kick.example/uuid-only.m3u8",
+                    livestream: { duration: 600_000 },
+                });
+            }
+            if (url === "https://cdn.kick.example/uuid-only.m3u8") {
+                return new Response(MASTER_M3U8, { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const estimate = await estimateKick({
+            kind: "media",
+            platform: "kick",
+            contentType: "vod",
+            mediaId: uuid,
+        });
+
+        expect(estimate).toEqual({
+            platform: "kick",
+            contentType: "vod",
+            durationSeconds: 600,
+            formats: [
+                {
+                    kind: "vod",
+                    resolution: 1080,
+                    sizeBytes: 480_000_000,
+                    sizePerSecondBytes: 800_000,
+                },
+                {
+                    kind: "vod",
+                    resolution: 720,
+                    sizeBytes: 180_000_000,
+                    sizePerSecondBytes: 300_000,
+                },
+            ],
+        });
+        expect(estimate.channelUrl).toBeUndefined();
+        expect(estimate.channelName).toBeUndefined();
+        expect(estimate.title).toBeUndefined();
+
+        await expect(
+            estimateKick({
+                kind: "media",
+                platform: "kick",
+                contentType: "vod",
+                mediaId: "c7093a5c-some-slug-vod",
+            }),
+        ).rejects.toMatchObject({
+            name: "MediaEstimateError",
+            code: "unsupported_url",
+        });
+    });
+
     test("resolves slug VODs via the v2 channel videos API", async () => {
         const slug = "c7093a5c-some-vod-title";
         const fetchedUrls: string[] = [];
