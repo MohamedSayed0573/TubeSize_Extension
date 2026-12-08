@@ -71,6 +71,20 @@ describe("ExportToJsonBtn", () => {
             return "blob:tubesize-export-1";
         });
         const revokeObjectUrlSpy = spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+        const realSetTimeout = globalThis.setTimeout;
+        let scheduledRevoke: (() => void) | undefined;
+        globalThis.setTimeout = ((fn: TimerHandler, delay?: number, ...args: unknown[]) => {
+            if (
+                !scheduledRevoke &&
+                delay === 1000 &&
+                clickedAnchors.length === 1 &&
+                typeof fn === "function"
+            ) {
+                scheduledRevoke = () => fn(...args);
+                return 0 as unknown as ReturnType<typeof setTimeout>;
+            }
+            return realSetTimeout(fn, delay, ...args);
+        }) as typeof setTimeout;
         const clickedAnchors: Array<{
             href: string;
             download: string;
@@ -87,31 +101,33 @@ describe("ExportToJsonBtn", () => {
         );
         spies.push(createObjectUrlSpy, revokeObjectUrlSpy, anchorClickSpy);
 
-        const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
-        const { user } = renderApp(<ExportToJsonBtn setError={setError} />, {
-            providers: "query",
-        });
+        try {
+            const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
+            const { user } = renderApp(<ExportToJsonBtn setError={setError} />, {
+                providers: "query",
+            });
 
-        await user.click(screen.getByRole("button", { name: t("dashboard_exportJson") }));
+            await user.click(screen.getByRole("button", { name: t("dashboard_exportJson") }));
 
-        await waitFor(() => {
-            expect(clickedAnchors).toHaveLength(1);
-        });
-        expect(setError).not.toHaveBeenCalled();
-        expect(clickedAnchors[0]).toMatchObject({
-            href: "blob:tubesize-export-1",
-            download: "tubesize-2026-05-20.json",
-        });
-        expect(capturedBlob).toBeInstanceOf(Blob);
-        expect(JSON.parse(await capturedBlob!.text())).toEqual(seeded);
-        expect(clickedAnchors[0]!.element.isConnected).toBe(false);
+            await waitFor(() => {
+                expect(clickedAnchors).toHaveLength(1);
+            });
+            expect(setError).not.toHaveBeenCalled();
+            expect(clickedAnchors[0]).toMatchObject({
+                href: "blob:tubesize-export-1",
+                download: "tubesize-2026-05-20.json",
+            });
+            expect(capturedBlob).toBeInstanceOf(Blob);
+            expect(JSON.parse(await capturedBlob!.text())).toEqual(seeded);
+            expect(clickedAnchors[0]!.element.isConnected).toBe(false);
 
-        await waitFor(
-            () => {
-                expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:tubesize-export-1");
-            },
-            { timeout: 2000 },
-        );
+            expect(scheduledRevoke).toBeDefined();
+            expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+            scheduledRevoke!();
+            expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:tubesize-export-1");
+        } finally {
+            globalThis.setTimeout = realSetTimeout;
+        }
     });
 
     test("forwards export exceptions (Error and non-Error) to setError", async () => {

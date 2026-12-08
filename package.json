@@ -4,7 +4,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "all": "bun run prettier:write && bun run --parallel tsc lint:strict knip depcruise test && bun run build && bun run build:firefox",
+        "all": "bun run prettier:write && bun run --parallel tsc lint:strict knip depcruise test && bun run build",
+        "all:ci": "bun run prettier:check && bun run --parallel tsc lint:strict knip depcruise test && bun run --parallel build build:firefox",
         "build": "wxt build",
         "build:firefox": "wxt build -b firefox",
         "dev": "wxt",
@@ -21,7 +22,7 @@
         "lint": "bun lint .",
         "lint:strict": "bun run lint --max-warnings=0",
         "tsc": "bun check -p tsconfig.app.json && bun check -p tsconfig.mainWorld.json && bun check -p tsconfig.scripts.json",
-        "depcruise": "depcruise src scripts wxt.config.ts playwright.config.ts --config",
+        "depcruise": "depcruise src scripts wxt.config.ts playwright.config.ts --config --cache",
         "knip": "KNIP_DISABLE_RAW_TRANSFER=1 knip",
         "verify": "bun scripts/verify/index.ts",
         "prepare": "husky"

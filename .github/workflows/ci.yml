@@ -27,29 +27,8 @@ jobs:
             - name: Install dependencies
               run: bun install --frozen-lockfile
 
-            - name: TypeCheck
-              run: bun run tsc
-
-            - name: Lint
-              run: bun run lint --max-warnings=0
-
-            - name: Format
-              run: bun run prettier:check
-
-            - name: Knip
-              run: bun run knip
-
-            - name: Dependency Cruiser
-              run: bun run depcruise
-
-            - name: Run Tests
-              run: bun run test
-
-            - name: Build
-              run: bun run build
-
-            - name: Build Firefox
-              run: bun run build:firefox
+            - name: Run Checks and Builds
+              run: bun run all:ci
 
             - name: Get Playwright version
               id: playwright-version
