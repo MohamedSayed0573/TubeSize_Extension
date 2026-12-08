@@ -77,13 +77,6 @@
         "@tanstack/query/infinite-query-property-order": "error",
         "@tanstack/query/no-void-query-fn": "error",
         "@tanstack/query/mutation-property-order": "error",
-        "better-tailwindcss/no-deprecated-classes": "warn",
-        "better-tailwindcss/no-duplicate-classes": "warn",
-        "better-tailwindcss/no-unnecessary-whitespace": "warn",
-        "better-tailwindcss/enforce-canonical-classes": "warn",
-        "better-tailwindcss/no-concatenated-classes": "error",
-        "better-tailwindcss/no-conflicting-classes": "error",
-        "better-tailwindcss/no-unknown-classes": "error",
         "react/react-in-jsx-scope": "off",
         "react/rules-of-hooks": "error",
         "react/only-export-components": [
@@ -107,6 +100,24 @@
         ]
     },
     "overrides": [
+        {
+            "files": [
+                "src/components/**/*.tsx",
+                "src/entrypoints/**/*.tsx",
+                "src/layouts/**/*.tsx",
+                "src/pages/**/*.tsx",
+                "website/**/*.tsx"
+            ],
+            "rules": {
+                "better-tailwindcss/no-deprecated-classes": "warn",
+                "better-tailwindcss/no-duplicate-classes": "warn",
+                "better-tailwindcss/no-unnecessary-whitespace": "warn",
+                "better-tailwindcss/enforce-canonical-classes": "warn",
+                "better-tailwindcss/no-concatenated-classes": "error",
+                "better-tailwindcss/no-conflicting-classes": "error",
+                "better-tailwindcss/no-unknown-classes": "error"
+            }
+        },
         {
             "files": ["src/**/*.{ts,tsx}"],
             "rules": {
