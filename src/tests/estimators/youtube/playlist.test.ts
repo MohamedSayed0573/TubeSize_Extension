@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
+import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
 import { aggregatePlaylistFormats, parseYoutubePlaylistHtml } from "@lib/youtubePlaylist";
 
 import { createPlaylistEstimator } from "@/entrypoints/background/estimatePlaylist";
+import { onBackgroundMessage } from "@/messaging";
 
 const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({
     platform: "youtube",
@@ -118,11 +119,28 @@ describe("youtubePlaylist parsing & aggregation", () => {
             [720, 2, 90e6, 15e6],
             [480, 1, 20e6, 5e6],
         ]);
-        const withAudio = projectPlaylistFormats(agg.formats, { includeAudio: true });
-        expect(withAudio.map((f) => f.sizeBytes)).toEqual([110e6, 105e6, 25e6]);
-        expect(withAudio[0]?.sizePerSecondBytes).toBeCloseTo(110e6 / 600);
+        const playlistEstimate = {
+            playlistId: "PLtest000001",
+            durationSeconds: agg.durationSeconds,
+            hasAudio: agg.hasAudio,
+            counts: {
+                discovered: 3,
+                estimated: agg.estimatedCount,
+                skipped: 1,
+                truncated: true,
+            },
+            formats: agg.formats,
+        };
+        const withAudio = projectPlaylistSummary(playlistEstimate, { includeAudio: true });
+        expect(withAudio.formats.map((f) => f.sizeBytes)).toEqual([110e6, 105e6, 25e6]);
+        expect(withAudio.formats[0]?.sizePerSecondBytes).toBeCloseTo(110e6 / 600);
+        expect(withAudio.formats.map((f) => f.resolutionLabel)).toEqual(["1080p", "720p", "480p"]);
+        expect(withAudio.formats.map((f) => Boolean(f.partialLabel))).toEqual([true, false, true]);
+        expect(withAudio.noteText).toContain(" · ");
         expect(
-            projectPlaylistFormats(agg.formats, { includeAudio: false }).map((f) => f.sizeBytes),
+            projectPlaylistSummary(playlistEstimate, { includeAudio: false }).formats.map(
+                (f) => f.sizeBytes,
+            ),
         ).toEqual([100e6, 90e6, 20e6]);
     });
 });
@@ -141,12 +159,15 @@ describe("createPlaylistEstimator + client seam", () => {
             },
         });
         const url = "https://www.youtube.com/playlist?list=PLwarm000001";
-        expect(
-            await requestPlaylistEstimate(url, {
-                intent: "peek",
-                transport: async (m) => ({ success: true, data: await est.handle(m) }),
-            }),
-        ).toBeNull();
+        const detach = onBackgroundMessage("estimatePlaylist", async ({ data }) => ({
+            success: true,
+            data: await est.handle(data),
+        }));
+        try {
+            expect(await requestPlaylistEstimate(url, { intent: "peek" })).toBeNull();
+        } finally {
+            detach();
+        }
 
         await savePlaylistManifestCache("PLwarm000001", {
             playlistId: "PLwarm000001",

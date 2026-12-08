@@ -1,9 +1,19 @@
-import type { DisplayFormat, EstimateSource, MediaEstimate } from "@app-types/platforms.types";
+import type {
+    DisplayFormat,
+    EstimateSource,
+    MediaEstimate,
+    PlaylistEstimate,
+    VodMediaFormat,
+} from "@app-types/platforms.types";
 import type { PageVideo } from "@app-types/types";
 import { getAv1Support } from "@lib/codecSupport";
 import { humanizeDuration } from "@lib/humanize";
 import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimateError";
-import { getPlatformDisplayName, parsePlatformUrl } from "@lib/platformUrl";
+import {
+    extractYoutubePlaylistId,
+    getPlatformDisplayName,
+    parsePlatformUrl,
+} from "@lib/platformUrl";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
@@ -23,7 +33,20 @@ export type HeaderViewData = {
     duration?: string;
 };
 
-function unwrapEstimateResponse(response: BackgroundResponse<MediaEstimate>): MediaEstimate {
+type PlaylistDisplayFormat = VodMediaFormat & {
+    key: number;
+    videoCount: number;
+    hideRate?: boolean;
+    resolutionLabel: string;
+    partialLabel?: string;
+};
+
+type PlaylistSummaryView = {
+    formats: PlaylistDisplayFormat[];
+    noteText?: string;
+};
+
+function unwrapEstimateResponse<T>(response: BackgroundResponse<T>): T {
     if (!response.success) {
         const code = isMediaEstimateErrorCode(response.errorCode) ? response.errorCode : "unknown";
         throw new MediaEstimateError(code, response.message);
@@ -84,6 +107,61 @@ export async function requestPageVideoEstimate(
     });
 
     return unwrapEstimateResponse(response);
+}
+
+export async function requestPlaylistEstimate(
+    url: string,
+    options?: { intent?: "peek" | "start" },
+): Promise<PlaylistEstimate | null> {
+    if (!extractYoutubePlaylistId(url)) {
+        throw new MediaEstimateError("unsupported_url", "Unsupported or non-playlist URL");
+    }
+
+    const av1Supported = await detectAv1Support();
+    const response = await sendBackgroundMessage("estimatePlaylist", {
+        url,
+        ...(options?.intent && { intent: options.intent }),
+        ...(av1Supported !== undefined && { av1Supported }),
+    });
+
+    return unwrapEstimateResponse(response);
+}
+
+export function projectPlaylistSummary(
+    estimate: PlaylistEstimate,
+    options?: FormatProjectionOptions,
+): PlaylistSummaryView {
+    const includeAudio = options?.includeAudio ?? true;
+    const total = estimate.counts.estimated;
+    const formats: PlaylistDisplayFormat[] = estimate.formats.map((tier) => {
+        const sizeBytes = tier.videoSizeBytes + (includeAudio ? tier.audioSizeBytes : 0);
+        const sizePerSecondBytes = tier.durationSeconds > 0 ? sizeBytes / tier.durationSeconds : 0;
+        const partialLabel =
+            total > 0 && tier.videoCount < total
+                ? t("playlist_partialTier", [tier.videoCount, total])
+                : undefined;
+        return {
+            kind: "vod",
+            key: tier.resolution,
+            resolution: tier.resolution,
+            videoCount: tier.videoCount,
+            sizeBytes,
+            sizePerSecondBytes,
+            resolutionLabel: tier.resolution > 0 ? `${tier.resolution}p` : t("common_video"),
+            ...(partialLabel !== undefined && { partialLabel }),
+            ...(sizePerSecondBytes <= 0 && { hideRate: true }),
+        };
+    });
+
+    const notes = [
+        estimate.counts.skipped > 0 && t("playlist_skippedNote", [estimate.counts.skipped]),
+        estimate.counts.truncated && t("playlist_truncatedNote", [estimate.counts.discovered]),
+    ].filter((note): note is string => Boolean(note));
+
+    return {
+        formats,
+        ...(notes.length > 0 && { noteText: notes.join(" · ") }),
+    };
 }
 
 export function projectEstimateFormats(

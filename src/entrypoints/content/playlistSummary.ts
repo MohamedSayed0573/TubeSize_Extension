@@ -1,5 +1,6 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import { formatDisplaySizes } from "@lib/format";
+import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import {
     getMediaEstimateErrorCode,
     isExpectedMediaEstimateError,
@@ -7,7 +8,6 @@ import {
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
 import { parsePlatformUrl } from "@lib/platformUrl";
-import { projectPlaylistFormats, requestPlaylistEstimate } from "@lib/playlistEstimate";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
@@ -148,34 +148,24 @@ export function createYoutubePlaylistSummaryController() {
                 p({ class: "hint" }, t("playlist_estimateHint")),
             );
         } else {
-            const est = estimate;
-            const rows = projectPlaylistFormats(est.formats, { includeAudio: true }).map((f) =>
+            const { formats, noteText } = projectPlaylistSummary(estimate, { includeAudio: true });
+            const rows = formats.map((f) =>
                 div(
                     { class: "tier" },
                     div(
                         { class: "tier-start" },
-                        span(
-                            { class: "res", dir: "ltr" },
-                            f.resolution > 0 ? `${f.resolution}p` : t("common_video"),
-                        ),
-                        est.counts.estimated > 0 && f.videoCount < est.counts.estimated
-                            ? span(
-                                  { class: "partial", dir: "auto" },
-                                  t("playlist_partialTier", [f.videoCount, est.counts.estimated]),
-                              )
+                        span({ class: "res", dir: "ltr" }, f.resolutionLabel),
+                        f.partialLabel
+                            ? span({ class: "partial", dir: "auto" }, f.partialLabel)
                             : null,
                     ),
                     span({ class: "size", dir: "ltr" }, formatDisplaySizes(f).primary),
                 ),
             );
-            const notes = [
-                est.counts.skipped > 0 && t("playlist_skippedNote", [est.counts.skipped]),
-                est.counts.truncated && t("playlist_truncatedNote", [est.counts.discovered]),
-            ].filter(Boolean);
             body = [
                 div({ class: "heading" }, t("playlist_summaryTitle")),
                 div({ class: "tiers" }, rows),
-                ...(notes.length > 0 ? [p({ class: "note" }, notes.join(" · "))] : []),
+                ...(noteText ? [p({ class: "note" }, noteText)] : []),
             ];
         }
 
