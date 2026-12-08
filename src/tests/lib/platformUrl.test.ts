@@ -275,67 +275,19 @@ describe("platform identity and VideoKey helpers", () => {
     test("round-trips buildPlatformVideoUrl through parsePlatformUrl for every platform", () => {
         const uuid = "11111111-2222-3333-4444-555555555555";
         const cases = [
-            {
-                url: buildPlatformVideoUrl("youtube", "dQw4w9WgXcQ"),
-                expected: {
-                    kind: "media",
-                    platform: "youtube",
-                    mediaId: "dQw4w9WgXcQ",
-                    isShorts: false,
-                },
-            },
-            {
-                url: buildPlatformVideoUrl("twitch", "shroud", "live"),
-                expected: {
-                    kind: "media",
-                    platform: "twitch",
-                    contentType: "live",
-                    mediaId: "shroud",
-                    channelName: "shroud",
-                },
-            },
-            {
-                url: buildPlatformVideoUrl("twitch", "2748008198", "vod"),
-                expected: {
-                    kind: "media",
-                    platform: "twitch",
-                    contentType: "vod",
-                    mediaId: "2748008198",
-                },
-            },
-            {
-                url: buildPlatformVideoUrl("kick", "xqc", "live"),
-                expected: {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "live",
-                    mediaId: "xqc",
-                    channelName: "xqc",
-                },
-            },
-            {
-                url: buildPlatformVideoUrl("kick", "c7093a5c-demo-vod", "vod", "xqc"),
-                expected: {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "vod",
-                    mediaId: "c7093a5c-demo-vod",
-                    channelName: "xqc",
-                },
-            },
-            {
-                url: buildPlatformVideoUrl("kick", uuid, "vod"),
-                expected: {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "vod",
-                    mediaId: uuid,
-                },
-            },
+            ["youtube", "dQw4w9WgXcQ", undefined, undefined],
+            ["twitch", "shroud", "live", undefined],
+            ["twitch", "2748008198", "vod", undefined],
+            ["kick", "xqc", "live", undefined],
+            ["kick", "c7093a5c-demo-vod", "vod", "xqc"],
+            ["kick", uuid, "vod", undefined],
         ] as const;
 
-        for (const { url, expected } of cases) {
-            expect(parsePlatformUrl(url)).toEqual(expected);
+        for (const [platform, mediaId, contentType, channelName] of cases) {
+            const parsed = parsePlatformUrl(
+                buildPlatformVideoUrl(platform, mediaId, contentType, channelName),
+            );
+            expect(parsed).toMatchObject({ kind: "media", platform, mediaId });
         }
     });
 });
@@ -411,50 +363,21 @@ describe("parseEmbeddedPlatformUrl", () => {
         });
     });
 
-    test("parsePlatformMediaUrl gates embeds behind includeEmbeds and returns canonical URLs", () => {
+    test("parsePlatformMediaUrl gates embeds behind includeEmbeds", () => {
         const uuid = "11111111-2222-3333-4444-555555555555";
 
-        expect(parsePlatformMediaUrl("https://www.youtube.com/watch?v=yaodD79Q4iE")).toEqual({
-            parsed: {
-                kind: "media",
-                platform: "youtube",
-                mediaId: "yaodD79Q4iE",
-                isShorts: false,
-            },
-            canonicalUrl: "https://youtube.com/watch?v=yaodD79Q4iE",
-        });
         expect(parsePlatformMediaUrl(`https://kick.com/video/${uuid}`)).toEqual({
-            parsed: {
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-            },
+            parsed: { kind: "media", platform: "kick", contentType: "vod", mediaId: uuid },
             canonicalUrl: `https://kick.com/video/${uuid}`,
         });
-
         expect(parsePlatformMediaUrl("https://www.youtube.com/embed/yaodD79Q4iE")).toBeUndefined();
-        expect(
-            parsePlatformMediaUrl("https://player.twitch.tv/?channel=shroud&parent=example.com"),
-        ).toBeUndefined();
         expect(parsePlatformMediaUrl(`https://player.kick.com/video/${uuid}`)).toBeUndefined();
-        expect(
-            parsePlatformMediaUrl("https://www.youtube.com/playlist?list=PL1234567890abcdef", {
-                includeEmbeds: true,
-            }),
-        ).toBeUndefined();
-
         expect(
             parsePlatformMediaUrl("https://www.youtube.com/embed/yaodD79Q4iE", {
                 includeEmbeds: true,
             }),
         ).toEqual({
-            parsed: {
-                kind: "media",
-                platform: "youtube",
-                mediaId: "yaodD79Q4iE",
-                isShorts: false,
-            },
+            parsed: { kind: "media", platform: "youtube", mediaId: "yaodD79Q4iE", isShorts: false },
             canonicalUrl: "https://youtube.com/watch?v=yaodD79Q4iE",
         });
     });

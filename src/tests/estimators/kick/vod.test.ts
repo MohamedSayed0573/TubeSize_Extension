@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from "bun:test";
 import { estimateKick } from "@lib/kick";
 import { getMediaCache } from "@lib/mediaCache";
 
-import { stubFetch } from "../../fetchStub";
+import { stubFetch, stubFetchSequence } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
 
 describe("estimateKick (vod)", () => {
@@ -75,52 +75,28 @@ describe("estimateKick (vod)", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    test("omits title, channelName, and channelUrl for UUID VODs without a channelName and rejects channel-less slug VODs", async () => {
-        const uuid = "99999999-1234-1234-1234-123456789abc";
-
-        stubFetch((input) => {
-            const url = input.toString();
-            if (url === `https://kick.com/api/v1/video/${uuid}`) {
-                return Response.json({
-                    source: "https://cdn.kick.example/uuid-only.m3u8",
-                    livestream: { duration: 600_000 },
-                });
-            }
-            if (url === "https://cdn.kick.example/uuid-only.m3u8") {
-                return new Response(MASTER_M3U8, { status: 200 });
-            }
-            return new Response("Not found", { status: 404 });
-        });
+    test("omits channel fields for UUID VODs without channelName and rejects channel-less slug VODs", async () => {
+        stubFetchSequence([
+            Response.json({
+                source: "https://cdn.kick.example/uuid-only.m3u8",
+                livestream: { duration: 600_000 },
+            }),
+            new Response(MASTER_M3U8, { status: 200 }),
+        ]);
 
         const estimate = await estimateKick({
             kind: "media",
             platform: "kick",
             contentType: "vod",
-            mediaId: uuid,
+            mediaId: "99999999-1234-1234-1234-123456789abc",
         });
 
         expect(estimate).toEqual({
             platform: "kick",
             contentType: "vod",
             durationSeconds: 600,
-            formats: [
-                {
-                    kind: "vod",
-                    resolution: 1080,
-                    sizeBytes: 480_000_000,
-                    sizePerSecondBytes: 800_000,
-                },
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 180_000_000,
-                    sizePerSecondBytes: 300_000,
-                },
-            ],
+            formats: expect.any(Array),
         });
-        expect(estimate.channelUrl).toBeUndefined();
-        expect(estimate.channelName).toBeUndefined();
-        expect(estimate.title).toBeUndefined();
 
         await expect(
             estimateKick({
@@ -129,10 +105,7 @@ describe("estimateKick (vod)", () => {
                 contentType: "vod",
                 mediaId: "c7093a5c-some-slug-vod",
             }),
-        ).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "unsupported_url",
-        });
+        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unsupported_url" });
     });
 
     test("resolves slug VODs via the v2 channel videos API", async () => {

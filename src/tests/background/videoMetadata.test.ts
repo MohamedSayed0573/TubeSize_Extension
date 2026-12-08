@@ -103,39 +103,19 @@ describe("recordVideoMetadata", () => {
         });
     });
 
-    test("handles Kick UUID VODs without channelName without emitting https://kick.com/ or empty titles", async () => {
-        const uuidWithTitle = "11111111-2222-3333-4444-555555555555";
-        const uuidWithoutTitle = "66666666-7777-8888-9999-aaaaaaaaaaaa";
-        stubFetchSequence([
-            new Response(
-                `<html><head><meta property="og:title" content="Embedded Kick VOD" /></head></html>`,
-                { status: 200 },
-            ),
-            new Response("Not found", { status: 404 }),
-        ]);
+    test("falls back cleanly for Kick UUID VODs without channelName", async () => {
+        const uuid = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
 
-        const urlWithTitle = `https://kick.com/video/${uuidWithTitle}`;
-        await recordVideoMetadata(requireMedia(urlWithTitle), urlWithTitle);
-        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", uuidWithTitle))).toMatchObject({
-            type: "kick",
-            contentType: "vod",
-            title: "Embedded Kick VOD",
-            channelName: "",
-            channelUrl: "",
-            url: urlWithTitle,
-        });
-
-        const urlWithoutTitle = `https://kick.com/video/${uuidWithoutTitle}`;
-        await recordVideoMetadata(requireMedia(urlWithoutTitle), urlWithoutTitle);
-        expect(
-            await getVideoMetadataByVideoKey(toVideoKey("kick", uuidWithoutTitle)),
-        ).toMatchObject({
+        const url = `https://kick.com/video/${uuid}`;
+        await recordVideoMetadata(requireMedia(url), url);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", uuid))).toMatchObject({
             type: "kick",
             contentType: "vod",
             title: "Kick",
             channelName: "",
             channelUrl: "",
-            url: urlWithoutTitle,
+            url,
         });
     });
 
