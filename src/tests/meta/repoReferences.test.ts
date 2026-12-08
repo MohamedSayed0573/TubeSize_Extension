@@ -110,6 +110,78 @@ function extractDepcruiseLiteralPaths(config: {
     return refs;
 }
 
+type RestrictedImportEntry =
+    | string
+    | {
+          name?: string;
+          group?: string[];
+          regex?: string;
+          importNames?: string[];
+          allowImportNames?: string[];
+          importNamePattern?: string;
+          allowImportNamePattern?: string;
+      };
+
+type RestrictedImportsOption =
+    | RestrictedImportEntry
+    | {
+          paths?: RestrictedImportEntry[];
+          patterns?: RestrictedImportEntry[];
+      };
+
+function hasSymbolScope(entry: RestrictedImportEntry): boolean {
+    if (typeof entry === "string") return false;
+    return (
+        (Array.isArray(entry.importNames) && entry.importNames.length > 0) ||
+        (Array.isArray(entry.allowImportNames) && entry.allowImportNames.length > 0) ||
+        (typeof entry.importNamePattern === "string" && entry.importNamePattern.length > 0) ||
+        (typeof entry.allowImportNamePattern === "string" &&
+            entry.allowImportNamePattern.length > 0)
+    );
+}
+
+function findWholeModuleOxlintImportBans(config: {
+    rules?: Record<string, unknown>;
+    overrides?: Array<{ files?: string[]; rules?: Record<string, unknown> }>;
+}): string[] {
+    const violations: string[] = [];
+
+    const checkEntry = (scope: string, entry: RestrictedImportEntry) => {
+        if (hasSymbolScope(entry)) return;
+        const target =
+            typeof entry === "string"
+                ? entry
+                : (entry.name ?? entry.regex ?? entry.group?.join(", ") ?? JSON.stringify(entry));
+        violations.push(
+            `${scope} restricts whole module "${target}" in .oxlintrc.json; move module-graph boundaries to .dependency-cruiser.cjs and reserve no-restricted-imports for symbol-level importNames.`,
+        );
+    };
+
+    const checkRule = (scope: string, rule: unknown) => {
+        if (!Array.isArray(rule) || rule[0] === "off" || rule[0] === 0) return;
+        for (const option of rule.slice(1) as RestrictedImportsOption[]) {
+            if (
+                typeof option === "object" &&
+                option !== null &&
+                ("paths" in option || "patterns" in option)
+            ) {
+                for (const entry of option.paths ?? []) checkEntry(scope, entry);
+                for (const entry of option.patterns ?? []) checkEntry(scope, entry);
+            } else {
+                checkEntry(scope, option as RestrictedImportEntry);
+            }
+        }
+    };
+
+    checkRule("root", config.rules?.["no-restricted-imports"]);
+    for (const override of config.overrides ?? []) {
+        const scope = `overrides[${(override.files ?? []).join(", ")}]`;
+        checkRule(scope, override.rules?.["no-restricted-imports"]);
+    }
+
+    return violations;
+}
+
 describe("repo file references", () => {
     test("every .oxlintrc.json override pattern and plugin entryPoint matches existing files", () => {
         const raw = readFileSync(path.join(REPO_ROOT, ".oxlintrc.json"), "utf8");
@@ -136,6 +208,34 @@ describe("repo file references", () => {
         }
 
         expect(missing).toEqual([]);
+    });
+
+    test("every .oxlintrc.json no-restricted-imports rule is symbol-scoped (module boundaries belong in .dependency-cruiser.cjs)", () => {
+        const raw = readFileSync(path.join(REPO_ROOT, ".oxlintrc.json"), "utf8");
+        const config = Bun.JSONC.parse(raw) as {
+            rules?: Record<string, unknown>;
+            overrides?: Array<{ files?: string[]; rules?: Record<string, unknown> }>;
+        };
+
+        expect(findWholeModuleOxlintImportBans(config)).toEqual([]);
+        expect(
+            findWholeModuleOxlintImportBans({
+                overrides: [
+                    {
+                        files: ["src/pages/**/*.{ts,tsx}"],
+                        rules: {
+                            "no-restricted-imports": [
+                                "error",
+                                {
+                                    paths: ["happy-dom", { name: "@lib/popupPrefs" }],
+                                    patterns: [{ regex: "^src/db" }],
+                                },
+                            ],
+                        },
+                    },
+                ],
+            }),
+        ).toHaveLength(3);
     });
 
     test("every file path referenced in AGENTS.md and GLOSSARY.md exists", () => {
