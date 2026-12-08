@@ -2,7 +2,7 @@ import { describe, expect, jest, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import { saveMediaCache } from "@lib/mediaCache";
-import { setPopupIncludeAudio } from "@lib/settings";
+import { savePopupPrefs } from "@lib/popupPrefs";
 import { fireEvent, waitFor } from "@testing-library/dom";
 
 import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
@@ -47,7 +47,7 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
     test("cached hit at 800ms fires zero fetches and always includes audio regardless of popup includeAudio", async () => {
         let fetchCount = 0;
-        await setPopupIncludeAudio(false);
+        await savePopupPrefs({ includeAudio: false });
         await saveMediaCache("youtube", "dQw4w9WgXcQ", SAMPLE_VOD, 600);
         stubEstimateMedia(() => {
             fetchCount++;

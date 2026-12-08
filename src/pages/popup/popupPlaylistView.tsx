@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import usePopupIncludeAudio from "@/hooks/usePopupIncludeAudio";
+import usePopupPrefs from "@/hooks/usePopupPrefs";
 import { t } from "@/i18n/t";
 
 import Header from "./header";
@@ -34,7 +34,7 @@ export function PopupPlaylistView({
         mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
-    const { query: audioQuery, updateMutation } = usePopupIncludeAudio();
+    const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
 
     const activeError = start.isError ? start.error : query.isError ? query.error : null;
     const estimate = query.data ?? null;
@@ -51,7 +51,7 @@ export function PopupPlaylistView({
                 }}
             />
         );
-    } else if (query.isPending || start.isPending || (estimate && audioQuery.isPending)) {
+    } else if (query.isPending || start.isPending || (estimate && popupPrefsQuery.isPending)) {
         content = <Spinner />;
     } else if (!estimate) {
         content = (
@@ -72,8 +72,8 @@ export function PopupPlaylistView({
             </div>
         );
     } else {
-        if (audioQuery.isError) throw audioQuery.error;
-        const includeAudio = audioQuery.data ?? true;
+        if (popupPrefsQuery.isError) throw popupPrefsQuery.error;
+        const includeAudio = popupPrefsQuery.data?.includeAudio ?? true;
         const formats = projectPlaylistFormats(estimate.formats, { includeAudio });
         const total = estimate.counts.estimated;
         const notes = [
@@ -98,7 +98,9 @@ export function PopupPlaylistView({
                                 className="cursor-pointer"
                                 checked={includeAudio}
                                 disabled={updateMutation.isPending}
-                                onCheckedChange={(checked) => updateMutation.mutate(checked)}
+                                onCheckedChange={(checked) =>
+                                    updateMutation.mutate({ includeAudio: checked })
+                                }
                             />
                         </Field>
                     </FieldGroup>

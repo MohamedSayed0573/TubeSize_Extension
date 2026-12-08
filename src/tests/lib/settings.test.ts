@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import CONFIG from "@lib/constants";
-import {
-    getPopupIncludeAudio,
-    getSettings,
-    saveSettings,
-    setPopupIncludeAudio,
-} from "@lib/settings";
+import { getPopupPrefs, savePopupPrefs } from "@lib/popupPrefs";
+import { getSettings, saveSettings } from "@lib/settings";
 
 describe("settings", () => {
     test("returns default values when sync storage is empty", async () => {
@@ -17,7 +13,7 @@ describe("settings", () => {
             advancedView: CONFIG.DEFAULT_ADVANCED_VIEW,
             hoverPreviewEnabled: CONFIG.DEFAULT_HOVER_PREVIEW_ENABLED,
         });
-        expect(await getPopupIncludeAudio()).toBe(CONFIG.DEFAULT_INCLUDE_AUDIO);
+        expect(await getPopupPrefs()).toEqual({ includeAudio: CONFIG.DEFAULT_INCLUDE_AUDIO });
     });
 
     test("persists partial updates without clobbering other settings", async () => {
@@ -36,7 +32,7 @@ describe("settings", () => {
             hoverPreviewEnabled: false,
         });
 
-        await setPopupIncludeAudio(false);
-        expect(await getPopupIncludeAudio()).toBe(false);
+        await savePopupPrefs({ includeAudio: false });
+        expect(await getPopupPrefs()).toEqual({ includeAudio: false });
     });
 });
