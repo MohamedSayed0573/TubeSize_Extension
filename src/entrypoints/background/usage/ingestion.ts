@@ -8,10 +8,11 @@ import {
 } from "@lib/platformUrl";
 import { getTrackingEnabled } from "@lib/trackingPolicy";
 import { typedEntries } from "@lib/utils";
-import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { refreshUsageBadge } from "@/badge";
 import { MAX_SAFE_BYTES, addSafeBytes, commitUsageBatch } from "@/db";
+
+import { recordVideoMetadata } from "./videoMetadata";
 
 export const USAGE_FLUSH_INTERVAL_MS = 3000;
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;

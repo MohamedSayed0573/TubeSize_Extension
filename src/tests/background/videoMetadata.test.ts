@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parsePlatformUrl, toVideoKey } from "@lib/platformUrl";
-import { recordVideoMetadata } from "@lib/videoMetadata";
 
 import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
+import { recordVideoMetadata } from "@/entrypoints/background/usage/videoMetadata";
 
 import { stubFetch, stubFetchSequence } from "../fetchStub";
 

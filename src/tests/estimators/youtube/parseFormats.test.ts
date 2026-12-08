@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseLiveFormats, parseVideoFormats } from "@lib/youtube";
+import {
+    parseLiveFormats,
+    parseVideoFormats,
+} from "@/entrypoints/background/platforms/youtube/formats";
 
 import { readJsonAsset } from "./helpers";
 

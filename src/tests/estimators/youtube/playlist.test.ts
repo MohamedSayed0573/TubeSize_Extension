@@ -4,9 +4,12 @@ import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.t
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
 import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { aggregatePlaylistFormats, parseYoutubePlaylistHtml } from "@lib/youtubePlaylist";
 
 import { createPlaylistEstimator } from "@/entrypoints/background/estimatePlaylist";
+import {
+    aggregatePlaylistFormats,
+    parseYoutubePlaylistHtml,
+} from "@/entrypoints/background/platforms/youtube/playlist";
 import { onBackgroundMessage } from "@/messaging";
 
 const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({

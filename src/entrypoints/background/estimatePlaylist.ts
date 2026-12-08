@@ -12,14 +12,15 @@ import {
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
 import { extractYoutubePlaylistId } from "@lib/platformUrl";
-import { estimateYoutube } from "@lib/youtube";
+import pLimit from "p-limit";
+
 import {
     aggregatePlaylistFormats,
     DEFAULT_MAX_PLAYLIST_ITEMS,
+    estimatePlatformMedia,
     fetchYoutubePlaylistPage,
     type PlaylistPage,
-} from "@lib/youtubePlaylist";
-import pLimit from "p-limit";
+} from "./platforms";
 
 export type PlaylistEstimator = {
     handle(message: EstimatePlaylistMessage): Promise<PlaylistEstimate | null>;
@@ -101,7 +102,7 @@ export function createPlaylistEstimator(deps?: {
     const estimateVideo =
         deps?.estimateVideo ??
         ((mediaId: string, av1Supported?: boolean) =>
-            estimateYoutube(
+            estimatePlatformMedia(
                 { kind: "media", platform: "youtube", mediaId, isShorts: false },
                 { av1Supported },
             ));

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ParsedTwitchMedia } from "@lib/platformUrl";
-import { fetchTwitchMetadata } from "@lib/twitch";
+
+import { fetchTwitchMetadata } from "@/entrypoints/background/platforms/twitch";
 
 function twitchPageHtml(ldJson: string, metaDescription?: string) {
     return `<!doctype html>

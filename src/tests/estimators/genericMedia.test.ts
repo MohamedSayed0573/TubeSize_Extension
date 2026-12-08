@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateDirectVideo } from "@lib/genericMedia";
+import { estimateDirectVideo } from "@/entrypoints/background/platforms/generic";
 
 import { stubFetch } from "../fetchStub";
 

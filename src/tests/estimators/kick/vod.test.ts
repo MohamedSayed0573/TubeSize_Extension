@@ -1,7 +1,8 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { estimateKick } from "@lib/kick";
 import { getMediaCache } from "@lib/mediaCache";
+
+import { estimateKick } from "@/entrypoints/background/platforms/kick";
 
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
