@@ -1,7 +1,7 @@
 import type { GenericVideoSource, PageVideo } from "@app-types/types";
 import { parseEmbeddedPlatformUrl } from "@lib/platformUrl";
 
-import { classifyManifestUrl, type ObservedMedia, type ManifestObserver } from "./manifestObserver";
+import { classifyManifestUrl, type ObservedMedia } from "./manifestObserver";
 
 type ScannedIframe = {
     url: string;
@@ -499,10 +499,7 @@ export function selectPageVideos(
         .map((entry) => entry.video);
 }
 
-export async function scanTabVideos(
-    tabId: number,
-    registry: ManifestObserver,
-): Promise<PageVideo[]> {
+export async function scanTabFrames(tabId: number): Promise<FrameScanResult[]> {
     let results: Awaited<ReturnType<typeof executeFrameScan>> = [];
     try {
         results = await executeFrameScan(tabId);
@@ -510,8 +507,7 @@ export async function scanTabVideos(
         // Restricted pages (browser UI, extension stores) reject injection.
     }
 
-    const frames = results.flatMap((entry) =>
+    return results.flatMap((entry) =>
         entry.result ? [{ ...entry.result, frameId: entry.frameId }] : [],
     );
-    return selectPageVideos(frames, await registry.getManifests(tabId));
 }
