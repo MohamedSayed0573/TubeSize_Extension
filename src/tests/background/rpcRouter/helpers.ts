@@ -3,6 +3,8 @@ import { afterEach, beforeEach, spyOn } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
+import { estimateMedia } from "@/entrypoints/background/estimateMedia";
+import { estimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
 import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
 import { attachRpcRouter } from "@/entrypoints/background/rpcRouter";
 import { createUsageTracker } from "@/entrypoints/background/usage";
@@ -19,8 +21,10 @@ export function setupRpcRouterHarness() {
         const usageTracker = createUsageTracker();
         const pageVideoDiscovery = createPageVideoDiscovery();
         detachRpcRouter = attachRpcRouter({
-            recordSenderUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
-            scanTab: (tabId) => pageVideoDiscovery.scanTab(tabId),
+            estimateMedia,
+            estimatePlaylist,
+            addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
+            scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
         });
         const rootListener = addListenerSpy.mock.calls[0]?.[0];
         addListenerSpy.mockRestore();

@@ -1,6 +1,8 @@
 import { defineBackground } from "wxt/utils/define-background";
 
 import { setupBadgeRollover } from "./badgeRollover";
+import { estimateMedia } from "./estimateMedia";
+import { estimatePlaylist } from "./estimatePlaylist";
 import { setupInstallCleanup } from "./installCleanup";
 import { createPageVideoDiscovery } from "./pageVideos";
 import { attachRpcRouter } from "./rpcRouter";
@@ -11,8 +13,10 @@ export default defineBackground(() => {
     const pageVideoDiscovery = createPageVideoDiscovery();
 
     attachRpcRouter({
-        recordSenderUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
-        scanTab: (tabId) => pageVideoDiscovery.scanTab(tabId),
+        estimateMedia,
+        estimatePlaylist,
+        addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
+        scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
     });
 
     usageTracker.start();

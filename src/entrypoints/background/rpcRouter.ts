@@ -1,14 +1,14 @@
-import type { PageVideo } from "@app-types/types";
+import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
+import type { EstimateMediaMessage, EstimatePlaylistMessage, PageVideo } from "@app-types/types";
 import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { onBackgroundMessage, type BackgroundResponse } from "@/messaging";
 
-import { estimateMedia } from "./estimateMedia";
-import { estimatePlaylist } from "./estimatePlaylist";
-
-interface RpcRouterDeps {
-    recordSenderUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
-    scanTab: (tabId: number) => Promise<PageVideo[]>;
+interface RpcHandlers {
+    estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
+    estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
+    addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
+    scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
 }
 
 async function toBackgroundResponse<T>(
@@ -28,23 +28,25 @@ async function toBackgroundResponse<T>(
     }
 }
 
-export function attachRpcRouter(deps: RpcRouterDeps): () => void {
+export function attachRpcRouter(handlers: RpcHandlers): () => void {
     const unsubscribers = [
         onBackgroundMessage("estimateMedia", ({ data }) =>
-            toBackgroundResponse(() => estimateMedia(data), { defaultErrorCode: "unknown" }),
+            toBackgroundResponse(() => handlers.estimateMedia(data), {
+                defaultErrorCode: "unknown",
+            }),
         ),
         onBackgroundMessage("estimatePlaylist", ({ data }) =>
-            toBackgroundResponse(() => estimatePlaylist(data), {
+            toBackgroundResponse(() => handlers.estimatePlaylist(data), {
                 defaultErrorCode: "unknown",
             }),
         ),
         onBackgroundMessage("addUsage", ({ data, sender }) =>
-            toBackgroundResponse(() => deps.recordSenderUsage(sender, data.bytes), {
+            toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), {
                 logError: true,
             }),
         ),
         onBackgroundMessage("scanTabVideos", ({ data }) =>
-            toBackgroundResponse(() => deps.scanTab(data.tabId)),
+            toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),
         ),
     ];
 
