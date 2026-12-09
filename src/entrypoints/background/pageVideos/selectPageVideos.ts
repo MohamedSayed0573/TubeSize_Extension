@@ -181,50 +181,65 @@ function earlierRank(a: CandidateRank, b: CandidateRank): CandidateRank {
     return compareFrameOrder(a, b) < 0 ? a : b;
 }
 
-export function selectPageVideos(
-    frames: readonly FrameScanResult[],
-    observedMedia: readonly ObservedMedia[],
-): PageVideo[] {
+type EmbedFrameState = {
+    frameId: number;
+    video?: ScannedVideo;
+    pageTitle?: string;
+};
+
+type CandidateCollector = {
+    add: (video: Omit<PageVideo, "id">, rank?: Partial<CandidateRank>) => void;
+    toSortedVideos: () => PageVideo[];
+};
+
+function createCandidateCollector(): CandidateCollector {
     const detected = new Map<string, RankedCandidate>();
     let fallbackOrder = 0;
 
-    const add = (video: Omit<PageVideo, "id">, rank: Partial<CandidateRank> = {}) => {
-        const id =
-            video.source.kind === "platform-embed"
-                ? `embed:${video.source.url}`
-                : `${video.source.kind}:${video.source.url}`;
-        const incomingRank: CandidateRank = {
-            frameId: rank.frameId ?? 0,
-            order: rank.order ?? fallbackOrder++,
-        };
-        const existing = detected.get(id);
-        if (!existing) {
-            detected.set(id, { video: { id, ...video }, rank: incomingRank });
-            return;
-        }
+    return {
+        add(video, rank = {}) {
+            const id =
+                video.source.kind === "platform-embed"
+                    ? `embed:${video.source.url}`
+                    : `${video.source.kind}:${video.source.url}`;
+            const incomingRank: CandidateRank = {
+                frameId: rank.frameId ?? 0,
+                order: rank.order ?? fallbackOrder++,
+            };
+            const existing = detected.get(id);
+            if (!existing) {
+                detected.set(id, { video: { id, ...video }, rank: incomingRank });
+                return;
+            }
 
-        const preferIncoming = video.isPlaying && !existing.video.isPlaying;
-        const primary = preferIncoming ? video : existing.video;
-        const secondary = preferIncoming ? existing.video : video;
-        detected.set(id, {
-            video: {
-                id,
-                source: primary.source,
-                title: primary.title ?? secondary.title,
-                isPlaying: existing.video.isPlaying || video.isPlaying,
-                currentResolution: primary.currentResolution ?? secondary.currentResolution,
-            },
-            rank: earlierRank(existing.rank, incomingRank),
-        });
+            const preferIncoming = video.isPlaying && !existing.video.isPlaying;
+            const primary = preferIncoming ? video : existing.video;
+            const secondary = preferIncoming ? existing.video : video;
+            detected.set(id, {
+                video: {
+                    id,
+                    source: primary.source,
+                    title: primary.title ?? secondary.title,
+                    isPlaying: existing.video.isPlaying || video.isPlaying,
+                    currentResolution: primary.currentResolution ?? secondary.currentResolution,
+                },
+                rank: earlierRank(existing.rank, incomingRank),
+            });
+        },
+        toSortedVideos() {
+            return [...detected.values()]
+                .toSorted((a, b) => compareFrameOrder(a.rank, b.rank))
+                .map((entry) => entry.video);
+        },
     };
+}
 
-    // Frames hosting a platform player (e.g. a YouTube embed's own document)
-    // report playback state for that embed instead of standalone videos.
-    const embedFrameStates = new Map<
-        string,
-        { frameId: number; video?: ScannedVideo; pageTitle?: string }
-    >();
+// Frames hosting a platform player (e.g. a YouTube embed's own document)
+// report playback state for that embed instead of standalone videos.
+function indexEmbedFrames(frames: readonly FrameScanResult[]) {
+    const embedFrameStates = new Map<string, EmbedFrameState>();
     const embedFrameIds = new Set<number>();
+
     for (const frame of frames) {
         const embedded = parseEmbeddedPlatformUrl(frame.frameUrl);
         if (!embedded) continue;
@@ -240,18 +255,18 @@ export function selectPageVideos(
         }
     }
 
-    const manifests = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
-    const manifestGroups = groupObservedManifests(manifests);
+    return { embedFrameStates, embedFrameIds };
+}
+
+function collectFrameCandidates(
+    frames: readonly FrameScanResult[],
+    embedFrameStates: ReadonlyMap<string, EmbedFrameState>,
+    embedFrameIds: ReadonlySet<number>,
+    observedByUrl: ReadonlyMap<string, ObservedMedia>,
+    manifestGroups: readonly ManifestGroup[],
+    collector: CandidateCollector,
+) {
     const claimedGroupIds = new Set<number>();
-
-    const observedByUrl = new Map<string, ObservedMedia>();
-    for (const entry of observedMedia) {
-        const existing = observedByUrl.get(entry.url);
-        if (!existing || entry.observedAt >= existing.observedAt) {
-            observedByUrl.set(entry.url, entry);
-        }
-    }
-
     const pendingMseByFrame = new Map<number, ScannedVideo[]>();
 
     for (const frame of frames) {
@@ -259,7 +274,7 @@ export function selectPageVideos(
             const embedded = parseEmbeddedPlatformUrl(iframe.url);
             if (!embedded) continue;
             const playerState = embedFrameStates.get(embedded.canonicalUrl)?.video;
-            add(
+            collector.add(
                 {
                     source: { kind: "platform-embed", url: embedded.canonicalUrl },
                     title: iframe.title,
@@ -293,7 +308,7 @@ export function selectPageVideos(
                 }
             }
 
-            add(
+            collector.add(
                 {
                     source: toGenericSource(playable.kind, playable.url, video),
                     title,
@@ -309,7 +324,7 @@ export function selectPageVideos(
     }
 
     for (const [canonicalUrl, state] of embedFrameStates) {
-        add(
+        collector.add(
             {
                 source: { kind: "platform-embed", url: canonicalUrl },
                 title: state.video?.title ?? state.pageTitle,
@@ -323,13 +338,22 @@ export function selectPageVideos(
         );
     }
 
+    return { claimedGroupIds, pendingMseByFrame };
+}
+
+function pairMseAndOrphanManifests(
+    pendingMseByFrame: ReadonlyMap<number, ScannedVideo[]>,
+    manifestGroups: readonly ManifestGroup[],
+    claimedGroupIds: Set<number>,
+    collector: CandidateCollector,
+) {
     for (const [frameId, framePlayers] of pendingMseByFrame) {
         const frameGroups = manifestGroups.filter(
             (group) => group.frameId === frameId && !claimedGroupIds.has(group.id),
         );
         for (const { player, group } of pairPlayersWithGroups(framePlayers, frameGroups)) {
             claimedGroupIds.add(group.id);
-            add(
+            collector.add(
                 {
                     source: toGenericSource(group.kind, group.primary.url, player),
                     title: player.title,
@@ -353,7 +377,7 @@ export function selectPageVideos(
     // Remaining distinct stream groups from frames without scanned MSE videos.
     for (const group of manifestGroups) {
         if (claimedGroupIds.has(group.id)) continue;
-        add(
+        collector.add(
             {
                 source: toGenericSource(group.kind, group.primary.url, undefined),
                 isPlaying: false,
@@ -361,8 +385,36 @@ export function selectPageVideos(
             { frameId: group.frameId },
         );
     }
+}
 
-    return [...detected.values()]
-        .toSorted((a, b) => compareFrameOrder(a.rank, b.rank))
-        .map((entry) => entry.video);
+export function selectPageVideos(
+    frames: readonly FrameScanResult[],
+    observedMedia: readonly ObservedMedia[],
+): PageVideo[] {
+    const collector = createCandidateCollector();
+    const { embedFrameStates, embedFrameIds } = indexEmbedFrames(frames);
+
+    const manifests = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
+    const manifestGroups = groupObservedManifests(manifests);
+
+    const observedByUrl = new Map<string, ObservedMedia>();
+    for (const entry of observedMedia) {
+        const existing = observedByUrl.get(entry.url);
+        if (!existing || entry.observedAt >= existing.observedAt) {
+            observedByUrl.set(entry.url, entry);
+        }
+    }
+
+    const { claimedGroupIds, pendingMseByFrame } = collectFrameCandidates(
+        frames,
+        embedFrameStates,
+        embedFrameIds,
+        observedByUrl,
+        manifestGroups,
+        collector,
+    );
+
+    pairMseAndOrphanManifests(pendingMseByFrame, manifestGroups, claimedGroupIds, collector);
+
+    return collector.toSortedVideos();
 }
