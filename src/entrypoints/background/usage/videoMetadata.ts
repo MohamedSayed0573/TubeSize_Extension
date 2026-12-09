@@ -1,27 +1,39 @@
 import type { VideoKey } from "@app-types/types";
 import { isExpectedMediaEstimateError } from "@shared/domain/mediaEstimateError";
-import { type ParsedPlatformMedia, toVideoKey } from "@shared/domain/platformUrl";
+import {
+    buildPlatformVideoUrl,
+    isVideoKey,
+    type ParsedPlatformMedia,
+    parsePlatformMediaUrl,
+    parseVideoKey,
+    toVideoKey,
+} from "@shared/domain/platformUrl";
+import { isMetadataMissingOrInvalid } from "@shared/domain/usageAggregation";
 import CONFIG from "@shared/utils/constants";
 
-import { addVideoMetadata, getVideoMetadataByVideoKey } from "@/db";
+import { addVideoMetadata, getVideoMetadataByVideoKey, type VideoMetadata } from "@/db";
 
 import { fetchPlatformMetadata } from "../platforms";
+
+const BACKFILL_CONCURRENCY = 3;
 
 const inFlightMetadata = new Map<VideoKey, Promise<void>>();
 
 export function recordVideoMetadata(
     media: ParsedPlatformMedia,
     url: string,
-    options?: { timeoutMs?: number },
+    options?: { timeoutMs?: number; force?: boolean },
 ): Promise<void> {
     const videoKey = toVideoKey(media.platform, media.mediaId);
     const pending = inFlightMetadata.get(videoKey);
     if (pending) return pending;
 
     const timeoutMs = options?.timeoutMs ?? CONFIG.FETCH_HTML_TIMEOUT;
-    const task = recordVideoMetadataOnce(videoKey, media, url, timeoutMs).finally(() => {
-        inFlightMetadata.delete(videoKey);
-    });
+    const task = recordVideoMetadataOnce(videoKey, media, url, timeoutMs, options?.force).finally(
+        () => {
+            inFlightMetadata.delete(videoKey);
+        },
+    );
     inFlightMetadata.set(videoKey, task);
     return task;
 }
@@ -40,19 +52,79 @@ async function recordVideoMetadataOnce(
     media: ParsedPlatformMedia,
     url: string,
     timeoutMs: number,
+    force = false,
 ): Promise<void> {
     try {
         const existing = await getVideoMetadataByVideoKey(videoKey);
-        if (existing) return;
+        if (existing && (!force || !isMetadataMissingOrInvalid(existing))) return;
 
         const metadata = await fetchPlatformMetadata(media, url, (targetUrl) =>
             fetchPageHtml(targetUrl, timeoutMs),
         );
-        if (metadata) {
-            await addVideoMetadata(metadata);
-        }
+        if (!metadata) return;
+        if (existing && isMetadataMissingOrInvalid(metadata)) return;
+
+        await addVideoMetadata(metadata);
     } catch (err) {
         if (isExpectedMediaEstimateError(err)) return;
         console.error(`Failed to record ${media.platform} metadata:`, err);
     }
+}
+
+function resolveBackfillTarget(
+    videoKey: VideoKey,
+    existing: VideoMetadata | undefined,
+): { media: ParsedPlatformMedia; url: string } | undefined {
+    if (existing?.url) {
+        const matched = parsePlatformMediaUrl(existing.url);
+        if (matched) return { media: matched.parsed, url: existing.url };
+    }
+
+    const { platform, mediaId } = parseVideoKey(videoKey);
+    const url = buildPlatformVideoUrl(
+        platform,
+        mediaId,
+        existing?.contentType,
+        existing?.channelName || undefined,
+    );
+    const matched = parsePlatformMediaUrl(url);
+    return matched ? { media: matched.parsed, url: matched.canonicalUrl } : undefined;
+}
+
+export async function backfillVideoMetadata(
+    videoKeys: readonly VideoKey[],
+    options?: { timeoutMs?: number },
+): Promise<null> {
+    const uniqueKeys = [...new Set(videoKeys.filter(isVideoKey))];
+    if (uniqueKeys.length === 0) return null;
+
+    const existingList = await getVideoMetadataByVideoKey(uniqueKeys);
+    const existingByKey = new Map(existingList.map((metadata) => [metadata.videoKey, metadata]));
+    const keysToFix = uniqueKeys.filter((key) =>
+        isMetadataMissingOrInvalid(existingByKey.get(key)),
+    );
+    if (keysToFix.length === 0) return null;
+
+    let nextIndex = 0;
+    async function worker(): Promise<void> {
+        while (nextIndex < keysToFix.length) {
+            const key = keysToFix[nextIndex];
+            nextIndex += 1;
+            if (!key) break;
+
+            const target = resolveBackfillTarget(key, existingByKey.get(key));
+            if (!target) continue;
+
+            // eslint-disable-next-line no-await-in-loop -- bounded worker processes one item at a time
+            await recordVideoMetadata(target.media, target.url, {
+                timeoutMs: options?.timeoutMs,
+                force: true,
+            });
+        }
+    }
+
+    await Promise.all(
+        Array.from({ length: Math.min(BACKFILL_CONCURRENCY, keysToFix.length) }, () => worker()),
+    );
+    return null;
 }

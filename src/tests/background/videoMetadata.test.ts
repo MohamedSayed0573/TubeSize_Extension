@@ -5,7 +5,10 @@ import path from "node:path";
 import { parsePlatformUrl, toVideoKey } from "@shared/domain/platformUrl";
 
 import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
-import { recordVideoMetadata } from "@/entrypoints/background/usage/videoMetadata";
+import {
+    backfillVideoMetadata,
+    recordVideoMetadata,
+} from "@/entrypoints/background/usage/videoMetadata";
 
 import { stubFetch, stubFetchSequence } from "../fetchStub";
 
@@ -382,5 +385,98 @@ describe("recordVideoMetadata", () => {
             title: "Unstuck stream",
         });
         expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("backfillVideoMetadata", () => {
+    test("fills missing metadata, repairs incomplete metadata, and skips valid entries", async () => {
+        const twitchLdJson = JSON.stringify({
+            "@graph": [
+                {
+                    "@type": "VideoObject",
+                    description: "Recovered live title",
+                    thumbnailUrl: "https://static-cdn.jtvnw.net/shroud.jpg",
+                },
+            ],
+        });
+        const fetchSpy = stubFetch((input) => {
+            const url = input.toString();
+            if (url === "https://www.twitch.tv/shroud") {
+                return Promise.resolve(
+                    new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
+                        status: 200,
+                    }),
+                );
+            }
+            if (url === "https://kick.com/xqc/videos/vod-1") {
+                return Promise.resolve(
+                    new Response(
+                        `<html><head>
+                            <meta property="og:title" content="Repaired Kick VOD" />
+                            <meta property="og:image" content="https://kick.com/thumb.jpg" />
+                        </head></html>`,
+                        { status: 200 },
+                    ),
+                );
+            }
+            return Promise.reject(new Error(`Unexpected URL: ${url}`));
+        });
+
+        await addVideoMetadata({
+            type: "youtube",
+            mediaId: "dQw4w9WgXcQ",
+            title: "Valid Video",
+            channelName: "Channel",
+            channelUrl: "https://www.youtube.com/@channel",
+            thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        });
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "vod-1",
+            contentType: "vod",
+            title: "xqc",
+            channelName: "xqc",
+            channelUrl: "https://kick.com/xqc",
+            thumbnailUrl: "",
+            url: "https://kick.com/xqc/videos/vod-1",
+        });
+
+        await backfillVideoMetadata([
+            toVideoKey("youtube", "dQw4w9WgXcQ"),
+            toVideoKey("twitch", "shroud"),
+            toVideoKey("kick", "vod-1"),
+        ]);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
+            title: "Recovered live title",
+            thumbnailUrl: "https://static-cdn.jtvnw.net/shroud.jpg",
+        });
+        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "vod-1"))).toMatchObject({
+            title: "Repaired Kick VOD",
+            thumbnailUrl: "https://kick.com/thumb.jpg",
+        });
+    });
+
+    test("keeps existing incomplete metadata when retry still yields incomplete fallback", async () => {
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
+
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "xqc",
+            contentType: "live",
+            title: "Previous Title",
+            channelName: "xqc",
+            channelUrl: "https://kick.com/xqc",
+            thumbnailUrl: "",
+            url: "https://kick.com/xqc",
+        });
+
+        await backfillVideoMetadata([toVideoKey("kick", "xqc")]);
+
+        expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "xqc"))).toMatchObject({
+            title: "Previous Title",
+            thumbnailUrl: "",
+        });
     });
 });

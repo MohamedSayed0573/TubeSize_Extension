@@ -42,6 +42,10 @@ export type EstimatePlaylistMessage = {
     intent?: "peek" | "start";
 };
 
+export type BackfillVideoMetadataMessage = {
+    videoKeys: VideoKey[];
+};
+
 export type PlatformId = (typeof CONFIG.PLATFORMS)[number];
 
 type PageVideoSource =

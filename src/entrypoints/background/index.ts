@@ -5,7 +5,7 @@ import { estimatePlaylist } from "./estimatePlaylist";
 import { setupBackgroundLifecycle } from "./lifecycle";
 import { createPageVideoDiscovery } from "./pageVideos";
 import { attachRpcRouter } from "./rpcRouter";
-import { createUsageTracker } from "./usage";
+import { backfillVideoMetadata, createUsageTracker } from "./usage";
 
 export default defineBackground(() => {
     const usageTracker = createUsageTracker();
@@ -16,6 +16,7 @@ export default defineBackground(() => {
         estimatePlaylist,
         addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
         scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
+        backfillVideoMetadata: (videoKeys) => backfillVideoMetadata(videoKeys),
     });
 
     usageTracker.start();

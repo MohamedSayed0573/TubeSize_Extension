@@ -1,4 +1,5 @@
 import type { PlatformId, SiteKey, UsageScope } from "@app-types/types";
+import { isVideoKey, toVideoKey } from "@shared/domain/platformUrl";
 import {
     getPlatformUsageTotals,
     getPlatformWatchReport,
@@ -6,6 +7,10 @@ import {
     getSiteDailyUsage,
     getTodayUsageSummary,
 } from "@shared/domain/usage";
+import { isMetadataMissingOrInvalid, type PlatformWatchRow } from "@shared/domain/usageAggregation";
+import { useEffect } from "react";
+
+import { sendBackgroundMessage } from "@/messaging";
 
 import { scopeDepKey, useCurrentDateKey, useLiveDbQuery } from "./useLiveDbQuery";
 
@@ -34,4 +39,25 @@ export function usePlatformWatchReport(platform: PlatformId, scope: UsageScope) 
         () => getPlatformWatchReport(platform, scope),
         [platform, scopeDepKey(scope, today)],
     );
+}
+
+export function useWatchHistoryMetadataBackfill(
+    platform: PlatformId,
+    rows: readonly PlatformWatchRow[],
+): void {
+    const keys = [
+        ...new Set(
+            rows
+                .filter((row) => isMetadataMissingOrInvalid(row))
+                .map((row) => toVideoKey(platform, row.mediaId)),
+        ),
+    ];
+    const keySignature = keys.join("\0");
+
+    useEffect(() => {
+        if (!keySignature) return;
+        const videoKeys = keySignature.split("\0").filter(isVideoKey);
+        if (videoKeys.length === 0) return;
+        void sendBackgroundMessage("backfillVideoMetadata", { videoKeys }).catch(() => {});
+    }, [keySignature]);
 }

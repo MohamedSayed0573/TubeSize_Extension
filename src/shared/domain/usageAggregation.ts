@@ -49,6 +49,12 @@ export interface PlatformWatchRow {
     date: DateKey;
 }
 
+export function isMetadataMissingOrInvalid(
+    metadata: { title?: string; thumbnailUrl?: string } | undefined,
+): boolean {
+    return !metadata?.title?.trim() || !metadata.thumbnailUrl?.trim();
+}
+
 export function sumOriginBytes(origins: Readonly<Record<Origin, number>>): number {
     let total = 0;
     for (const bytes of Object.values(origins)) {
