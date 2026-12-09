@@ -1,5 +1,10 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { getSettings, saveSettings } from "@shared/extension/settings";
+import {
+    getSettings,
+    isToasterSnoozed,
+    saveSettings,
+    snoozeToaster,
+} from "@shared/extension/settings";
 import { formatBytes, formatRate, megabytesPerHour } from "@shared/utils/format";
 import van from "vanjs-core";
 
@@ -11,13 +16,61 @@ import { mountShadowHost, unmountShadowHost } from "./shadowHost";
 import toastCss from "@styles/toast.css?inline";
 
 const HOST_ID = "TubeSize-Toast-Host";
+const SVG_NS = "http://www.w3.org/2000/svg";
 const { button, div, span } = van.tags;
+
+function svgEl<K extends keyof SVGElementTagNameMap>(
+    tag: K,
+    attrs: Record<string, string>,
+    children: SVGElement[] = [],
+): SVGElementTagNameMap[K] {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) {
+        el.setAttribute(key, value);
+    }
+    el.append(...children);
+    return el;
+}
+
+function createIcon(...children: SVGElement[]): SVGSVGElement {
+    return svgEl(
+        "svg",
+        {
+            class: "btn-icon",
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "2",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            "aria-hidden": "true",
+        },
+        children,
+    );
+}
+
+const okIcon = () => createIcon(svgEl("path", { d: "M20 6 9 17l-5-5" }));
+const snoozeIcon = () =>
+    createIcon(
+        svgEl("circle", { cx: "12", cy: "12", r: "10" }),
+        svgEl("path", { d: "M12 6v6l4 2" }),
+    );
+const disableIcon = () =>
+    createIcon(
+        svgEl("path", { d: "M10.268 21a2 2 0 0 0 3.464 0" }),
+        svgEl("path", {
+            d: "M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742",
+        }),
+        svgEl("path", { d: "m2 2 20 20" }),
+        svgEl("path", { d: "M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" }),
+    );
 
 type ToastOptions = {
     currentQuality: number;
     thresholdMbph: number;
     format: DisplayFormat;
     okOnClick: () => void;
+    snoozeOnClick: () => void;
     disableOnClick: () => void;
 };
 
@@ -26,6 +79,7 @@ function createToast({
     thresholdMbph,
     format,
     okOnClick,
+    snoozeOnClick,
     disableOnClick,
 }: ToastOptions): HTMLElement {
     const language = getLanguage();
@@ -50,8 +104,9 @@ function createToast({
         ),
         div(
             { class: "actions" },
-            button({ class: "firstBtn", onclick: okOnClick }, t("toast_ok")),
-            button({ onclick: disableOnClick }, t("toast_disableAlerts")),
+            button({ class: "firstBtn", onclick: okOnClick }, okIcon(), t("toast_ok")),
+            button({ onclick: snoozeOnClick }, snoozeIcon(), t("toast_snooze")),
+            button({ onclick: disableOnClick }, disableIcon(), t("toast_disableAlerts")),
         ),
     );
 }
@@ -67,6 +122,7 @@ function mountToast(
         format: DisplayFormat;
     },
     dismiss: () => void,
+    snooze: () => void,
     disable: () => void,
 ) {
     mountShadowHost({
@@ -75,6 +131,7 @@ function mountToast(
         content: createToast({
             ...options,
             okOnClick: dismiss,
+            snoozeOnClick: snooze,
             disableOnClick: disable,
         }),
     });
@@ -100,6 +157,13 @@ export function createToaster(signal?: AbortSignal): Toaster {
         unmountToast();
     };
 
+    const snooze = () => {
+        dismiss();
+        void snoozeToaster().catch((err: unknown) => {
+            console.error("Failed to snooze usage alerts:", err);
+        });
+    };
+
     const disable = () => {
         disabled = true;
         dismiss();
@@ -122,14 +186,17 @@ export function createToaster(signal?: AbortSignal): Toaster {
                 return;
             }
 
-            const { toasterEnabled } = await getSettings();
+            const [{ toasterEnabled }, snoozed] = await Promise.all([
+                getSettings(),
+                isToasterSnoozed(),
+            ]);
             if (disabled || signal?.aborted || currentShowId !== showId) return;
-            if (!toasterEnabled) {
+            if (!toasterEnabled || snoozed) {
                 unmountToast();
                 return;
             }
 
-            mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
+            mountToast({ currentQuality, thresholdMbph, format }, dismiss, snooze, disable);
         } catch (err) {
             if (signal?.aborted || currentShowId !== showId) return;
             console.error("Failed to show usage alert toast:", err);

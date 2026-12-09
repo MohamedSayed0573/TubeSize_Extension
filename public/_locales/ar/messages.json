@@ -711,6 +711,10 @@
         "message": "حسنًا",
         "description": "Toast OK button"
     },
+    "toast_snooze": {
+        "message": "تأجيل 24 ساعة",
+        "description": "Toast button to hide high usage alerts for 24 hours"
+    },
     "toast_disableAlerts": {
         "message": "تعطيل التنبيهات",
         "description": "Toast button to disable high usage alerts"
