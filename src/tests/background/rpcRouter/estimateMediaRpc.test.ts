@@ -44,6 +44,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
 
         const ok = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.youtube.com/watch?v=I82j7AzMU80",
             html,
         });
@@ -56,6 +57,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         }
 
         const shorts = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.youtube.com/shorts/I82j7AzMU80",
         });
         expect(shorts.success).toBe(true);
@@ -64,6 +66,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         }
 
         const bad = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.youtube.com/",
             html,
         });
@@ -85,6 +88,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             },
         })};</script>`;
         const emptyFormats = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.youtube.com/watch?v=empty123456",
             html: emptyHtml,
         });
@@ -149,6 +153,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         });
 
         const bandwidthRes = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/shroud",
             isFromPopup: false,
         });
@@ -168,6 +173,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         expect(requestedUrls.some((url) => url.endsWith(".ts"))).toBe(false);
 
         const sampledRes = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/shroud",
             isFromPopup: true,
         });
@@ -187,6 +193,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
 
         stubFetch(async () => new Response("<html>no client id</html>", { status: 200 }));
         const errRes = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/offline",
             isFromPopup: false,
         });
@@ -247,6 +254,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         });
 
         const first = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/videos/2748008198",
         });
         expect(first).toEqual({
@@ -275,6 +283,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
 
         fetchSpy.mockClear();
         const second = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/videos/2748008198",
         });
         expect(second.success).toBe(true);
@@ -295,6 +304,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             });
         });
         const missingDuration = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://www.twitch.tv/videos/9999",
         });
         expect(missingDuration).toEqual({
@@ -330,6 +340,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         });
 
         const live = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://kick.com/xqc",
             isFromPopup: false,
         });
@@ -343,6 +354,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         }
 
         const vod = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://kick.com/xqc/videos/12345678-1234-1234-1234-123456789abc",
         });
         expect(vod.success).toBe(true);
@@ -356,6 +368,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
 
         stubFetch(async () => new Response("<html>offline</html>", { status: 200 }));
         const liveErr = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: "https://kick.com/offline",
             isFromPopup: false,
         });

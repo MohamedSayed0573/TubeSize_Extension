@@ -22,13 +22,19 @@ export type AddUsageMessage = {
     bytes: number;
 };
 
-export type EstimateMediaMessage = {
-    url: string;
-    isFromPopup?: boolean;
-    html?: string;
-    av1Supported?: boolean;
-    generic?: GenericEstimateRequest;
-};
+export type EstimateMediaMessage =
+    | {
+          kind: "platform";
+          url: string;
+          isFromPopup?: boolean;
+          html?: string;
+          av1Supported?: boolean;
+      }
+    | {
+          kind: "generic";
+          source: GenericVideoSource;
+          title?: string;
+      };
 
 export type EstimatePlaylistMessage = {
     url: string;
@@ -61,8 +67,6 @@ type PageVideoSource =
       };
 
 export type GenericVideoSource = Exclude<PageVideoSource, { kind: "platform-embed" }>;
-
-type GenericEstimateRequest = GenericVideoSource & { title?: string };
 
 export type PageVideo = {
     id: string;

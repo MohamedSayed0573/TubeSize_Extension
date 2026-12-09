@@ -25,6 +25,7 @@ describe("createThumbnailHoverController errors and settings", () => {
     test("shows muted note for restriction errors and reuses 5-minute negative cache until TTL expiry", async () => {
         const fetchedIds: string[] = [];
         stubEstimateMedia((data) => {
+            if (data.kind !== "platform") throw new Error("Expected platform request");
             const id = new URL(data.url).searchParams.get("v") ?? "";
             fetchedIds.push(id);
             return { success: false, errorCode: "members_only", message: "Members only" };
@@ -99,7 +100,7 @@ describe("createThumbnailHoverController errors and settings", () => {
         const fetchedUrls: string[] = [];
         await saveMediaCache("youtube", "cached12345", SAMPLE_VOD, 600);
         stubEstimateMedia((data) => {
-            fetchedUrls.push(data.url);
+            if (data.kind === "platform") fetchedUrls.push(data.url);
             if (fetchedUrls.length === 1) {
                 return { success: false, errorCode: "rate_limited", message: "HTTP 429" };
             }

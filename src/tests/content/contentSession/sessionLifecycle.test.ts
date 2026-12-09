@@ -46,8 +46,11 @@ describe("createContentSession", () => {
         });
 
         expect(requests).toHaveLength(1);
-        expect(requests[0]?.url).toBe("https://www.youtube.com/watch?v=I82j7AzMU80");
-        expect(requests[0]?.html).toContain("ytInitialPlayerResponse");
+        expect(requests[0]).toMatchObject({
+            kind: "platform",
+            url: "https://www.youtube.com/watch?v=I82j7AzMU80",
+            html: expect.stringContaining("ytInitialPlayerResponse"),
+        });
         expect(
             [...document.querySelectorAll(".tubesize-quality-menu-panel")].map(
                 (el) => el.textContent,
@@ -61,8 +64,11 @@ describe("createContentSession", () => {
         });
 
         expect(requests).toHaveLength(2);
-        expect(requests[1]?.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-        expect(requests[1]?.html).toBeUndefined();
+        expect(requests[1]).toMatchObject({
+            kind: "platform",
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            html: undefined,
+        });
         expect(
             [...document.querySelectorAll(".tubesize-quality-menu-panel")].map(
                 (el) => el.textContent,
@@ -92,7 +98,10 @@ describe("createContentSession", () => {
         await getSession().navigate();
 
         expect(requests).toHaveLength(1);
-        expect(requests[0]?.html).toBe(playerScript.textContent);
+        expect(requests[0]).toMatchObject({
+            kind: "platform",
+            html: playerScript.textContent,
+        });
     });
 
     test("skips toaster when toasterEnabled is false while still injecting YouTube quality menu", async () => {
@@ -182,7 +191,10 @@ describe("createContentSession", () => {
                 requests.push(data);
                 return {
                     success: true,
-                    data: data.url.includes("twitch.tv") ? SAMPLE_TWITCH_LIVE : SAMPLE_KICK_LIVE,
+                    data:
+                        data.kind === "platform" && data.url.includes("twitch.tv")
+                            ? SAMPLE_TWITCH_LIVE
+                            : SAMPLE_KICK_LIVE,
                 };
             }),
         );
@@ -222,7 +234,10 @@ describe("createContentSession", () => {
                 requests.push(data);
                 return {
                     success: true,
-                    data: data.url.includes("twitch.tv") ? SAMPLE_TWITCH_LIVE : SAMPLE_KICK_LIVE,
+                    data:
+                        data.kind === "platform" && data.url.includes("twitch.tv")
+                            ? SAMPLE_TWITCH_LIVE
+                            : SAMPLE_KICK_LIVE,
                 };
             }),
         );

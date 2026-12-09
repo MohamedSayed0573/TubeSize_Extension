@@ -8,8 +8,8 @@ import { estimateGenericMedia, estimatePlatformMedia } from "./platforms";
 export async function estimateMedia(message: EstimateMediaMessage): Promise<MediaEstimate> {
     let estimate: MediaEstimate;
 
-    if (message.generic) {
-        estimate = await estimateGenericMedia(message.generic, message.generic.title);
+    if (message.kind === "generic") {
+        estimate = await estimateGenericMedia(message.source, message.title);
     } else {
         const matched = parsePlatformMediaUrl(message.url, { includeEmbeds: true });
         if (!matched) {

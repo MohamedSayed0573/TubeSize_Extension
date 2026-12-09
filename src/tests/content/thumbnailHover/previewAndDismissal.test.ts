@@ -77,6 +77,7 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         const calls: Array<{ url: string; isFromPopup?: boolean }> = [];
 
         stubEstimateMedia((data) => {
+            if (data.kind !== "platform") throw new Error("Expected platform request");
             calls.push({ url: data.url, isFromPopup: data.isFromPopup });
             return new Promise((resolve) => {
                 resolveEstimate = (estimate) => resolve({ success: true, data: estimate });
