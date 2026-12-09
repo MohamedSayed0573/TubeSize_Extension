@@ -46,6 +46,7 @@ export interface PlatformWatchRow {
     channelUrl: string | undefined;
     contentType?: VideoContentType;
     url?: string;
+    fetchedAt?: number;
     date: DateKey;
 }
 
@@ -176,6 +177,9 @@ export function joinPlatformWatchRows(
                 thumbnailUrl: videoMetadata?.thumbnailUrl,
                 contentType: videoMetadata?.contentType,
                 url: videoMetadata?.url || undefined,
+                ...(videoMetadata?.fetchedAt !== undefined && {
+                    fetchedAt: videoMetadata.fetchedAt,
+                }),
             };
         })
         .toSorted((a, b) => b.usage - a.usage);

@@ -58,6 +58,7 @@ export function fetchPlatformMetadata(
     media: ParsedPlatformMedia,
     url: string,
     fetchHtml: PageHtmlFetcher,
+    options?: { requirePageMetadata?: boolean },
 ): Promise<VideoMetadataInput | undefined> {
     switch (media.platform) {
         case "youtube":
@@ -65,7 +66,7 @@ export function fetchPlatformMetadata(
         case "twitch":
             return fetchTwitchMetadata(media, url, fetchHtml);
         case "kick":
-            return fetchKickMetadata(media, url, fetchHtml);
+            return fetchKickMetadata(media, url, fetchHtml, options);
         default: {
             const exhaustive: never = media;
             return exhaustive;

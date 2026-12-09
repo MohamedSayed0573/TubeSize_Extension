@@ -3,9 +3,27 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parsePlatformUrl, toVideoKey } from "@shared/domain/platformUrl";
+import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
+import {
+    LIVE_METADATA_REFRESH_MS,
+    collectBackfillVideoKeys,
+    getMetadataRefreshReason,
+} from "@shared/domain/videoMetadataPolicy";
+import { toDateKey } from "@shared/utils/dateUtils";
 
-import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
-import { recordVideoMetadata } from "@/entrypoints/background/usage/videoMetadata";
+import {
+    addVideoMetadata,
+    addWatchHistory,
+    clearDatabaseData,
+    getVideoMetadataByVideoKey,
+} from "@/db";
+import {
+    METADATA_RATE_LIMIT_COOLDOWN_MS,
+    METADATA_RETRY_BASE_MS,
+    backfillWatchHistoryMetadata,
+    recordVideoMetadata,
+    resetMetadataRetryState,
+} from "@/entrypoints/background/usage/videoMetadata";
 
 import { stubFetch, stubFetchSequence } from "../fetchStub";
 
@@ -13,6 +31,7 @@ const cleanups: Array<() => void> = [];
 
 afterEach(async () => {
     while (cleanups.length > 0) cleanups.pop()?.();
+    resetMetadataRetryState();
     await clearDatabaseData();
 });
 
@@ -382,5 +401,335 @@ describe("recordVideoMetadata", () => {
             title: "Unstuck stream",
         });
         expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+});
+
+const NOW = 1_700_000_000_000;
+
+const YOUTUBE_LIVE_JSON = fs
+    .readFileSync(
+        path.join(process.cwd(), "src", "tests", "assets", "ytInitialPlayerResponseLive.json"),
+        "utf8",
+    )
+    .trim();
+
+function kickHtml(title: string, thumbnailUrl = ""): Response {
+    return new Response(
+        `<html><head><meta property="og:title" content="${title}" /><meta property="og:image" content="${thumbnailUrl}" /></head></html>`,
+        { status: 200 },
+    );
+}
+
+function makeRow(mediaId: string, overrides: Partial<PlatformWatchRow> = {}): PlatformWatchRow {
+    return {
+        mediaId,
+        usage: 1,
+        date: toDateKey("2026-01-01")!,
+        title: undefined,
+        thumbnailUrl: undefined,
+        channelName: undefined,
+        channelUrl: undefined,
+        ...overrides,
+    };
+}
+
+describe("metadata freshness policy", () => {
+    test("treats blank titles as missing and live metadata as stale after the live window", () => {
+        expect(getMetadataRefreshReason(undefined, NOW)).toBe("missing");
+        expect(getMetadataRefreshReason({ title: "" }, NOW)).toBe("missing");
+        expect(getMetadataRefreshReason({ title: "VOD", contentType: "vod" }, NOW)).toBeUndefined();
+        expect(
+            getMetadataRefreshReason({ title: "Live", contentType: "live", fetchedAt: NOW }, NOW),
+        ).toBeUndefined();
+        expect(
+            getMetadataRefreshReason(
+                {
+                    title: "Live",
+                    contentType: "live",
+                    fetchedAt: NOW - LIVE_METADATA_REFRESH_MS,
+                },
+                NOW,
+            ),
+        ).toBe("stale_live");
+        expect(getMetadataRefreshReason({ title: "Live", contentType: "live" }, NOW)).toBe(
+            "stale_live",
+        );
+    });
+
+    test("collects deduplicated keys only for rows that need a refresh", () => {
+        const rows = [
+            makeRow("a"),
+            makeRow("a"),
+            makeRow("b", { title: "Fresh VOD" }),
+            makeRow("c", {
+                title: "Stale live",
+                contentType: "live",
+                fetchedAt: NOW - LIVE_METADATA_REFRESH_MS,
+            }),
+        ];
+
+        expect(collectBackfillVideoKeys("kick", rows, NOW)).toEqual([
+            toVideoKey("kick", "a"),
+            toVideoKey("kick", "c"),
+        ]);
+    });
+});
+
+describe("metadata refresh and back-fill", () => {
+    test("records YouTube contentType and fetchedAt", async () => {
+        stubFetchSequence([
+            new Response(`<script>var ytInitialPlayerResponse = ${YOUTUBE_LIVE_JSON};</script>`, {
+                status: 200,
+            }),
+        ]);
+
+        const url = "https://www.youtube.com/watch?v=feSFplc7tMY";
+        await recordVideoMetadata(requireMedia(url), url, { now: NOW });
+
+        expect(
+            await getVideoMetadataByVideoKey(toVideoKey("youtube", "feSFplc7tMY")),
+        ).toMatchObject({
+            contentType: "live",
+            fetchedAt: NOW,
+        });
+    });
+
+    test("refreshes stale livestream metadata and updates title, thumbnail and fetchedAt", async () => {
+        const url = "https://kick.com/xqc";
+        const key = toVideoKey("kick", "xqc");
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "xqc",
+            contentType: "live",
+            title: "Old title",
+            channelName: "xqc",
+            channelUrl: "https://kick.com/xqc",
+            thumbnailUrl: "https://kick.com/old.jpg",
+            url,
+            fetchedAt: NOW - LIVE_METADATA_REFRESH_MS - 1,
+        });
+
+        const fetchSpy = stubFetchSequence([kickHtml("New title", "https://kick.com/new.jpg")]);
+
+        await recordVideoMetadata(requireMedia(url), url, { now: NOW });
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(key)).toMatchObject({
+            title: "New title",
+            thumbnailUrl: "https://kick.com/new.jpg",
+            fetchedAt: NOW,
+        });
+    });
+
+    test("skips refreshing fresh livestream and VOD metadata", async () => {
+        const liveUrl = "https://kick.com/freshlive";
+        const vodUrl = "https://kick.com/freshvod/videos/vod-1";
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "freshlive",
+            contentType: "live",
+            title: "Fresh live",
+            channelName: "freshlive",
+            channelUrl: "https://kick.com/freshlive",
+            thumbnailUrl: "",
+            url: liveUrl,
+            fetchedAt: NOW - 1000,
+        });
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "vod-1",
+            contentType: "vod",
+            title: "Fresh VOD",
+            channelName: "freshvod",
+            channelUrl: "https://kick.com/freshvod",
+            thumbnailUrl: "",
+            url: vodUrl,
+            fetchedAt: 0,
+        });
+
+        const fetchSpy = stubFetch(() => {
+            throw new Error("fetch should not run");
+        });
+
+        await recordVideoMetadata(requireMedia(liveUrl), liveUrl, { now: NOW });
+        await recordVideoMetadata(requireMedia(vodUrl), vodUrl, { now: NOW });
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    test("preserves stale Kick livestream metadata when a refresh fetch fails", async () => {
+        const url = "https://kick.com/offlinechannel";
+        const key = toVideoKey("kick", "offlinechannel");
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: "offlinechannel",
+            contentType: "live",
+            title: "Still live title",
+            channelName: "offlinechannel",
+            channelUrl: "https://kick.com/offlinechannel",
+            thumbnailUrl: "https://kick.com/still.jpg",
+            url,
+            fetchedAt: NOW - LIVE_METADATA_REFRESH_MS - 1,
+        });
+
+        stubFetchSequence([new Response("Not found", { status: 404 })]);
+
+        await recordVideoMetadata(requireMedia(url), url, { now: NOW });
+
+        expect(await getVideoMetadataByVideoKey(key)).toMatchObject({
+            title: "Still live title",
+            thumbnailUrl: "https://kick.com/still.jpg",
+            fetchedAt: NOW - LIVE_METADATA_REFRESH_MS - 1,
+        });
+    });
+
+    test("back-fills explicitly requested missing metadata", async () => {
+        const key = toVideoKey("kick", "backfillchan");
+        stubFetchSequence([kickHtml("Backfilled", "https://kick.com/backfill.jpg")]);
+
+        const result = await backfillWatchHistoryMetadata({
+            videoKeys: [key, key],
+            now: NOW,
+        });
+
+        expect(result).toEqual({ attempted: 1, updated: 1, failed: 0 });
+        expect(await getVideoMetadataByVideoKey(key)).toMatchObject({
+            title: "Backfilled",
+            fetchedAt: NOW,
+        });
+    });
+
+    test("back-fills missing metadata discovered in the recent watch-history window", async () => {
+        const key = toVideoKey("kick", "scanchan");
+        await addWatchHistory({ [key]: 5000 });
+        stubFetchSequence([kickHtml("Scanned")]);
+
+        const result = await backfillWatchHistoryMetadata({ now: NOW });
+
+        expect(result).toEqual({ attempted: 1, updated: 1, failed: 0 });
+        expect(await getVideoMetadataByVideoKey(key)).toMatchObject({ title: "Scanned" });
+    });
+
+    test("does nothing while offline", async () => {
+        const onLineSpy = spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        cleanups.push(() => onLineSpy.mockRestore());
+        const fetchSpy = stubFetch(() => {
+            throw new Error("offline");
+        });
+
+        const result = await backfillWatchHistoryMetadata({
+            videoKeys: [toVideoKey("kick", "offline")],
+            now: NOW,
+        });
+
+        expect(result).toEqual({ attempted: 0, updated: 0, failed: 0 });
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    test("applies exponential backoff to transient failures", async () => {
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        cleanups.push(() => consoleErrorSpy.mockRestore());
+
+        const key = toVideoKey("twitch", "flaky");
+        const fetchSpy = stubFetch(() => {
+            throw new Error("network down");
+        });
+
+        expect(await backfillWatchHistoryMetadata({ videoKeys: [key], now: NOW })).toEqual({
+            attempted: 1,
+            updated: 0,
+            failed: 1,
+        });
+        expect(await backfillWatchHistoryMetadata({ videoKeys: [key], now: NOW })).toEqual({
+            attempted: 0,
+            updated: 0,
+            failed: 0,
+        });
+        expect(
+            await backfillWatchHistoryMetadata({
+                videoKeys: [key],
+                now: NOW + METADATA_RETRY_BASE_MS,
+            }),
+        ).toEqual({ attempted: 1, updated: 0, failed: 1 });
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+        resetMetadataRetryState();
+        expect(
+            await backfillWatchHistoryMetadata({
+                videoKeys: [key],
+                now: NOW + METADATA_RETRY_BASE_MS,
+            }),
+        ).toEqual({ attempted: 1, updated: 0, failed: 1 });
+        expect(fetchSpy).toHaveBeenCalledTimes(3);
+    });
+
+    test("pauses a rate-limited platform without blocking other platforms", async () => {
+        const youTubeKey = toVideoKey("youtube", "dQw4w9WgXcQ");
+        const kickKey = toVideoKey("kick", "healthy");
+        stubFetch((input) => {
+            const target = input.toString();
+            if (target.includes("youtube.com")) {
+                return new Response("Too many requests", { status: 429 });
+            }
+            return kickHtml("Healthy");
+        });
+
+        const result = await backfillWatchHistoryMetadata({
+            videoKeys: [youTubeKey, kickKey],
+            now: NOW,
+        });
+
+        expect(result).toEqual({ attempted: 2, updated: 1, failed: 1 });
+        expect(await getVideoMetadataByVideoKey(kickKey)).toMatchObject({ title: "Healthy" });
+
+        const otherYouTubeKey = toVideoKey("youtube", "aaaaaaaaaaa");
+        expect(
+            await backfillWatchHistoryMetadata({
+                videoKeys: [otherYouTubeKey],
+                now: NOW + METADATA_RATE_LIMIT_COOLDOWN_MS - 1,
+            }),
+        ).toEqual({ attempted: 0, updated: 0, failed: 0 });
+    });
+
+    test("caps back-fill attempts to maxItems", async () => {
+        const first = toVideoKey("kick", "max-a");
+        const second = toVideoKey("kick", "max-b");
+        const third = toVideoKey("kick", "max-c");
+        stubFetch(() => kickHtml("Maxed"));
+
+        const result = await backfillWatchHistoryMetadata({
+            videoKeys: [first, second, third],
+            maxItems: 2,
+            now: NOW,
+        });
+
+        expect(result).toEqual({ attempted: 2, updated: 2, failed: 0 });
+        expect(await getVideoMetadataByVideoKey(third)).toBeUndefined();
+    });
+
+    test("deduplicates concurrent back-fill fetches for the same key", async () => {
+        const key = toVideoKey("twitch", "singleflight");
+        let resolveFetch!: (response: Response) => void;
+        const pendingResponse = new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+        });
+        const fetchSpy = stubFetch(() => pendingResponse);
+
+        const first = backfillWatchHistoryMetadata({ videoKeys: [key], now: NOW });
+        const second = backfillWatchHistoryMetadata({ videoKeys: [key], now: NOW });
+
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        resolveFetch(
+            new Response(
+                `<script type="application/ld+json">${JSON.stringify({
+                    "@graph": [{ "@type": "VideoObject", description: "Deduped" }],
+                })}</script>`,
+                { status: 200 },
+            ),
+        );
+
+        const [firstResult, secondResult] = await Promise.all([first, second]);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(firstResult.updated + secondResult.updated).toBe(2);
     });
 });

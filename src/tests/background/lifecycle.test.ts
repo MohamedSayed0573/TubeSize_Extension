@@ -7,6 +7,8 @@ import { storage } from "@wxt-dev/storage";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
 import {
+    METADATA_BACKFILL_ALARM,
+    METADATA_BACKFILL_PERIOD_MINUTES,
     MIDNIGHT_BADGE_ALARM,
     scheduleMidnightBadgeRollover,
     setupBackgroundLifecycle,
@@ -142,6 +144,47 @@ describe("setupBackgroundLifecycle", () => {
         expect(await fakeBrowser.action.getBadgeText({})).toBe("");
         const nextAlarm = await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM);
         expect<string>(getDateKey(new Date(nextAlarm!.scheduledTime))).toBe("2026-06-12");
+    });
+
+    test("schedules and runs the metadata back-fill independently of badge rollover", async () => {
+        setSystemTime(new Date(2026, 5, 10, 9, 0, 0));
+        await addSiteUsage({ [origin("https://example.com")]: 250_000 });
+
+        const backfillMetadata = jest.fn(async () => undefined);
+        setupBackgroundLifecycle({ backfillMetadata });
+
+        await fakeBrowser.runtime.onStartup.trigger();
+        await waitFor(() => {
+            expect(backfillMetadata).toHaveBeenCalledTimes(1);
+        });
+
+        const alarm = await fakeBrowser.alarms.get(METADATA_BACKFILL_ALARM);
+        expect(alarm?.name).toBe(METADATA_BACKFILL_ALARM);
+        expect(alarm?.periodInMinutes).toBe(METADATA_BACKFILL_PERIOD_MINUTES);
+        await waitFor(async () => {
+            expect(await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM)).toBeDefined();
+        });
+        expect(await fakeBrowser.action.getBadgeText({})).toBe("250K");
+
+        await fakeBrowser.alarms.onAlarm.trigger({
+            name: METADATA_BACKFILL_ALARM,
+            scheduledTime: Date.now(),
+            persistAcrossSessions: true,
+        });
+        await waitFor(() => {
+            expect(backfillMetadata).toHaveBeenCalledTimes(2);
+        });
+
+        await fakeBrowser.alarms.onAlarm.trigger({
+            name: MIDNIGHT_BADGE_ALARM,
+            scheduledTime: Date.now(),
+            persistAcrossSessions: true,
+        });
+        await waitFor(async () => {
+            expect((await fakeBrowser.alarms.get(MIDNIGHT_BADGE_ALARM))?.scheduledTime).toBe(
+                getNextLocalMidnightMs(new Date(2026, 5, 10, 9, 0, 0)),
+            );
+        });
     });
 
     test("still reschedules the next midnight alarm when badge refresh fails", async () => {

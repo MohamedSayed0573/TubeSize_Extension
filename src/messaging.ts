@@ -1,6 +1,7 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
 import type {
     AddUsageMessage,
+    BackfillVideoMetadataMessage,
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
@@ -46,6 +47,9 @@ interface BackgroundProtocolMap {
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
+    backfillVideoMetadata(
+        data: BackfillVideoMetadataMessage,
+    ): BackgroundResponse<{ attempted: number; updated: number }>;
 }
 
 interface TabProtocolMap {

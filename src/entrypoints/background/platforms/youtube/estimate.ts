@@ -77,6 +77,7 @@ export async function fetchYoutubeMetadata(media: ParsedYoutubeMedia): Promise<V
     return {
         type: "youtube",
         mediaId: media.mediaId,
+        contentType: data.contentType,
         title: data.title || data.channelName || getPlatformDisplayName("youtube"),
         channelName: data.channelName ?? "",
         thumbnailUrl: data.thumbnailUrl ?? DEFAULT_YOUTUBE_THUMBNAIL,

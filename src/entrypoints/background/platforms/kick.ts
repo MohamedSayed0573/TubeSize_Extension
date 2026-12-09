@@ -286,9 +286,14 @@ export async function fetchKickMetadata(
     media: ParsedKickMedia,
     url: string,
     fetchHtml: PageHtmlFetcher,
-): Promise<VideoMetadataInput> {
+    options?: { requirePageMetadata?: boolean },
+): Promise<VideoMetadataInput | undefined> {
     const channelName = media.channelName || undefined;
     const pageMeta = await fetchKickPageMeta(url, fetchHtml);
+
+    // Refreshing an existing record must not clobber a real title/thumbnail with
+    // channel fallbacks when the page is offline or returns a 404.
+    if (options?.requirePageMetadata && !pageMeta?.title) return undefined;
 
     return {
         type: "kick",

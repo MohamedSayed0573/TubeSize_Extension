@@ -461,7 +461,7 @@ export function extractYoutubePlaylistId(url: string): string | undefined {
     return parsed?.kind === "playlist" ? parsed.playlistId : undefined;
 }
 
-function isVideoKey(value: string): value is VideoKey {
+export function isVideoKey(value: string): value is VideoKey {
     const sep = value.indexOf(":");
     if (sep <= 0 || sep === value.length - 1) return false;
     return isPlatformId(value.slice(0, sep));

@@ -1,5 +1,10 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
-import type { EstimateMediaMessage, EstimatePlaylistMessage, PageVideo } from "@app-types/types";
+import type {
+    EstimateMediaMessage,
+    EstimatePlaylistMessage,
+    PageVideo,
+    VideoKey,
+} from "@app-types/types";
 
 import { onBackgroundMessage, toBackgroundResponse } from "@/messaging";
 
@@ -8,6 +13,9 @@ interface RpcHandlers {
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
+    backfillVideoMetadata: (
+        videoKeys: VideoKey[],
+    ) => Promise<{ attempted: number; updated: number }>;
 }
 
 export function attachRpcRouter(handlers: RpcHandlers): void {
@@ -24,5 +32,8 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     );
     onBackgroundMessage("scanTabVideos", ({ data }) =>
         toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),
+    );
+    onBackgroundMessage("backfillVideoMetadata", ({ data }) =>
+        toBackgroundResponse(() => handlers.backfillVideoMetadata(data.videoKeys)),
     );
 }
