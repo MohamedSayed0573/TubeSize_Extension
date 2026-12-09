@@ -6,6 +6,7 @@ import {
     snoozeToaster,
 } from "@shared/extension/settings";
 import { formatBytes, formatRate, megabytesPerHour } from "@shared/utils/format";
+import { BellOff, Check, Clock, createElement, type IconNode } from "lucide";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
@@ -16,54 +17,14 @@ import { mountShadowHost, unmountShadowHost } from "./shadowHost";
 import toastCss from "@styles/toast.css?inline";
 
 const HOST_ID = "TubeSize-Toast-Host";
-const SVG_NS = "http://www.w3.org/2000/svg";
 const { button, div, span } = van.tags;
 
-function svgEl<K extends keyof SVGElementTagNameMap>(
-    tag: K,
-    attrs: Record<string, string>,
-    children: SVGElement[] = [],
-): SVGElementTagNameMap[K] {
-    const el = document.createElementNS(SVG_NS, tag);
-    for (const [key, value] of Object.entries(attrs)) {
-        el.setAttribute(key, value);
-    }
-    el.append(...children);
-    return el;
+function createIcon(icon: IconNode): SVGElement {
+    return createElement(icon, {
+        class: "btn-icon",
+        "aria-hidden": "true",
+    });
 }
-
-function createIcon(...children: SVGElement[]): SVGSVGElement {
-    return svgEl(
-        "svg",
-        {
-            class: "btn-icon",
-            viewBox: "0 0 24 24",
-            fill: "none",
-            stroke: "currentColor",
-            "stroke-width": "2",
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round",
-            "aria-hidden": "true",
-        },
-        children,
-    );
-}
-
-const okIcon = () => createIcon(svgEl("path", { d: "M20 6 9 17l-5-5" }));
-const snoozeIcon = () =>
-    createIcon(
-        svgEl("circle", { cx: "12", cy: "12", r: "10" }),
-        svgEl("path", { d: "M12 6v6l4 2" }),
-    );
-const disableIcon = () =>
-    createIcon(
-        svgEl("path", { d: "M10.268 21a2 2 0 0 0 3.464 0" }),
-        svgEl("path", {
-            d: "M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742",
-        }),
-        svgEl("path", { d: "m2 2 20 20" }),
-        svgEl("path", { d: "M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" }),
-    );
 
 type ToastOptions = {
     currentQuality: number;
@@ -104,9 +65,9 @@ function createToast({
         ),
         div(
             { class: "actions" },
-            button({ class: "firstBtn", onclick: okOnClick }, okIcon(), t("toast_ok")),
-            button({ onclick: snoozeOnClick }, snoozeIcon(), t("toast_snooze")),
-            button({ onclick: disableOnClick }, disableIcon(), t("toast_disableAlerts")),
+            button({ class: "firstBtn", onclick: okOnClick }, createIcon(Check), t("toast_ok")),
+            button({ onclick: snoozeOnClick }, createIcon(Clock), t("toast_snooze")),
+            button({ onclick: disableOnClick }, createIcon(BellOff), t("toast_disableAlerts")),
         ),
     );
 }
