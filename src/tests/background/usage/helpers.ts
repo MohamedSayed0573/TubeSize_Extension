@@ -6,12 +6,9 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import { Dexie, type Table } from "dexie";
 
 import { clearDatabaseData } from "@/db";
-import {
-    type CompletedRequestDetails,
-    type DownloadApi,
-    type UsageTrackerDeps,
-    createUsageTracker,
-} from "@/entrypoints/background/usage";
+import { type UsageTrackerDeps, createUsageTracker } from "@/entrypoints/background/usage";
+import type { DownloadApi } from "@/entrypoints/background/usage/downloadTracker";
+import type { CompletedRequestDetails } from "@/entrypoints/background/usage/webRequest";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 
@@ -237,43 +234,6 @@ export function triggerCompletedRequest(
             ...overrides,
         }),
     );
-}
-
-export function interceptDbTransaction(
-    cleanups: Array<() => void>,
-    tableName: "siteUsage" | "watchHistory" | "downloadCheckpoints",
-    beforeCommit: () => void | Promise<void>,
-) {
-    const realTransaction = Dexie.prototype.transaction;
-    let matchCount = 0;
-    const spy = spyOn(Dexie.prototype, "transaction").mockImplementation(function (
-        this: Dexie,
-        ...args: unknown[]
-    ) {
-        const tables = Array.isArray(args[1]) ? args[1] : [args[1]];
-        const matches = tables.some(
-            (table) =>
-                typeof table === "object" &&
-                table !== null &&
-                "name" in table &&
-                table.name === tableName,
-        );
-        if (matches) {
-            matchCount += 1;
-            return Promise.resolve()
-                .then(() => beforeCommit())
-                .then(() => Reflect.apply(realTransaction, this, args)) as ReturnType<
-                Dexie["transaction"]
-            >;
-        }
-        return Reflect.apply(realTransaction, this, args);
-    } as Dexie["transaction"]);
-    cleanups.push(() => spy.mockRestore());
-    return {
-        get callCount() {
-            return matchCount;
-        },
-    };
 }
 
 export function interceptTableWriteInTransaction(

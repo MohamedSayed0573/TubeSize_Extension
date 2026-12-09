@@ -4,7 +4,7 @@ import { toVideoKey } from "@lib/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
-import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "@/entrypoints/background/usage";
+import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "@/entrypoints/background/usage/downloadReconciler";
 
 import {
     makeDownloadItem,

@@ -19,6 +19,8 @@ interface UsageSnapshot {
 
 export interface UsageIngestionDeps {
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
+    isTrackingEnabled?: () => Promise<boolean> | boolean;
+    commitBatch?: typeof commitUsageBatch;
 }
 
 export interface UsageIngestion {
@@ -54,6 +56,8 @@ function resolvePlatformMedia(
 
 export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngestion {
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
+    const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
+    const persistUsageBatch = deps.commitBatch ?? commitUsageBatch;
 
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
@@ -83,7 +87,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         let committedSiteUsage = false;
         try {
-            committedSiteUsage = await commitUsageBatch(snapshot);
+            committedSiteUsage = await persistUsageBatch(snapshot);
         } catch (err) {
             restore(snapshot);
             throw err;
@@ -139,7 +143,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
         if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
-        if (!(await getTrackingEnabled())) return null;
+        if (!(await isTrackingEnabled())) return null;
         if (!bufferTabUsage(originUrl, bytes, frameUrl)) return null;
         await flush();
         return null;
