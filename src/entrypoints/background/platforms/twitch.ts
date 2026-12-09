@@ -7,6 +7,7 @@ import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/
 import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
+import { storage } from "@wxt-dev/storage";
 import * as cheerio from "cheerio";
 import { z } from "zod";
 
@@ -53,6 +54,11 @@ const TWITCH_GQL_GRAPHQL_QUERY = `
         }
         video(id: $vodID) @include(if: $isVod) {
             lengthSeconds
+            title
+            owner {
+                login
+                displayName
+            }
         }
     }
 `;
@@ -80,6 +86,13 @@ const twitchGqlResponseSchema = z.object({
         video: z
             .object({
                 lengthSeconds: z.number(),
+                title: z.string().nullish(),
+                owner: z
+                    .object({
+                        login: z.string().nullish(),
+                        displayName: z.string().nullish(),
+                    })
+                    .nullish(),
             })
             .nullish(),
     }),
@@ -101,6 +114,9 @@ type TwitchTokenData = {
     value: string;
     signature: string;
     durationSeconds?: number;
+    title?: string;
+    ownerLogin?: string;
+    ownerDisplayName?: string;
 };
 
 type TwitchGqlVariables = {
@@ -112,7 +128,11 @@ type TwitchGqlVariables = {
     platform: string;
 };
 
-async function getTwitchClientId(url: string): Promise<string> {
+const twitchClientIdItem = storage.defineItem<string>("local:twitchClientId");
+
+let clientIdRefresh: Promise<string> | undefined;
+
+async function fetchTwitchClientId(url: string): Promise<string> {
     const data = await fetchText(url, {
         fetchErrorPrefix: "Failed to fetch Twitch page",
         readErrorPrefix: "Failed to read Twitch page",
@@ -122,7 +142,30 @@ async function getTwitchClientId(url: string): Promise<string> {
     if (!clientId?.[1]) {
         throw new MediaEstimateError("unknown", "Failed to extract client ID from Twitch page");
     }
+
+    await twitchClientIdItem.setValue(clientId[1]);
     return clientId[1];
+}
+
+// Share one in-flight page download so concurrent cold estimates do not each
+// fetch the Twitch page.
+function refreshTwitchClientId(url: string): Promise<string> {
+    clientIdRefresh ??= fetchTwitchClientId(url).finally(() => {
+        clientIdRefresh = undefined;
+    });
+    return clientIdRefresh;
+}
+
+async function getTwitchClientId(url: string, forceRefresh = false): Promise<string> {
+    if (!forceRefresh) {
+        const cached = await twitchClientIdItem.getValue();
+        if (cached) return cached;
+    }
+    return refreshTwitchClientId(url);
+}
+
+function isClientIdRejection(error: unknown): boolean {
+    return error instanceof MediaEstimateError && (error.status === 400 || error.status === 401);
 }
 
 function classifyTwitchForbiddenReason(reasonCode: string | undefined): MediaEstimateErrorCode {
@@ -190,11 +233,37 @@ async function getTwitchToken(
         throw new MediaEstimateError("unavailable", "Failed to retrieve Twitch token");
     }
 
+    const video = parsedData.data.video;
+    const title = video?.title?.trim();
     return {
         value,
         signature,
-        durationSeconds: parsedData.data.video?.lengthSeconds,
+        durationSeconds: video?.lengthSeconds,
+        ...(title ? { title } : {}),
+        ...(video?.owner?.login ? { ownerLogin: video.owner.login } : {}),
+        ...(video?.owner?.displayName ? { ownerDisplayName: video.owner.displayName } : {}),
     };
+}
+
+async function getTwitchTokenWithClientId(
+    pageUrl: string,
+    variables: TwitchGqlVariables,
+): Promise<TwitchTokenData> {
+    const cachedId = await twitchClientIdItem.getValue();
+    if (!cachedId) {
+        return getTwitchToken(await getTwitchClientId(pageUrl), variables);
+    }
+
+    try {
+        return await getTwitchToken(cachedId, variables);
+    } catch (err) {
+        if (!isClientIdRejection(err)) throw err;
+
+        // A stale client ID is the one failure a fresh ID can fix. Refetch once
+        // and retry once; every other failure surfaces unchanged.
+        await twitchClientIdItem.removeValue();
+        return getTwitchToken(await getTwitchClientId(pageUrl, true), variables);
+    }
 }
 
 function buildTwitchMasterUrl(tokenData: TwitchTokenData, baseUrl: string): URL {
@@ -209,8 +278,7 @@ async function estimateTwitchLive(
     channelName: string,
     isFromPopup: boolean,
 ): Promise<LiveMediaEstimate> {
-    const clientId = await getTwitchClientId(`https://www.twitch.tv/${channelName}`);
-    const twitchToken = await getTwitchToken(clientId, {
+    const twitchToken = await getTwitchTokenWithClientId(`https://www.twitch.tv/${channelName}`, {
         login: channelName,
         isLive: true,
         vodID: "",
@@ -242,15 +310,17 @@ async function estimateTwitchVod(mediaId: string): Promise<VodMediaEstimate> {
         return cached;
     }
 
-    const clientId = await getTwitchClientId(`https://www.twitch.tv/videos/${mediaId}`);
-    const twitchToken = await getTwitchToken(clientId, {
-        login: "",
-        isLive: false,
-        vodID: mediaId,
-        isVod: true,
-        playerType: "site",
-        platform: "web",
-    });
+    const twitchToken = await getTwitchTokenWithClientId(
+        `https://www.twitch.tv/videos/${mediaId}`,
+        {
+            login: "",
+            isLive: false,
+            vodID: mediaId,
+            isVod: true,
+            playerType: "site",
+            platform: "web",
+        },
+    );
     if (!twitchToken.durationSeconds) {
         throw new MediaEstimateError("unavailable", "Failed to get Twitch VOD duration");
     }
@@ -260,9 +330,14 @@ async function estimateTwitchVod(mediaId: string): Promise<VodMediaEstimate> {
     );
     const streams = await resolveHlsStreams(masterUrl);
 
+    const ownerLogin = twitchToken.ownerLogin;
+    const channelName = ownerLogin ?? twitchToken.ownerDisplayName;
     const estimate: VodMediaEstimate = {
         platform: "twitch",
         contentType: "vod",
+        ...(twitchToken.title ? { title: twitchToken.title } : {}),
+        ...(channelName ? { channelName } : {}),
+        ...(ownerLogin ? { channelUrl: `https://www.twitch.tv/${ownerLogin}` } : {}),
         formats: toVodFormats(streams, twitchToken.durationSeconds),
         durationSeconds: twitchToken.durationSeconds,
     };

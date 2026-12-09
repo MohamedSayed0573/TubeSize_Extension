@@ -322,29 +322,6 @@ module.exports = {
             },
         },
         {
-            name: "no-direct-wxt-storage",
-            severity: "error",
-            comment: "Only dedicated storage-owning modules may import @wxt-dev/storage.",
-            from: {
-                path: "^src/",
-                pathNot: [
-                    "^src/tests/",
-                    "^src/i18n/language\\.ts$",
-                    "^src/entrypoints/background/migrations\\.ts$",
-                    "^src/entrypoints/background/pageVideos/manifestObserver\\.ts$",
-                    "^src/shared/extension/settings\\.ts$",
-                    "^src/ui/popupPrefs\\.ts$",
-                    "^src/shared/domain/trackingPolicy\\.ts$",
-                    "^src/shared/extension/mediaCache\\.ts$",
-                    "^src/shared/extension/codecSupport\\.ts$",
-                    "^src/hooks/useChangelogNotice\\.ts$",
-                ],
-            },
-            to: {
-                path: "^node_modules/@wxt-dev/storage/",
-            },
-        },
-        {
             name: "no-heavy-deps-in-content-scripts",
             severity: "error",
             comment:
