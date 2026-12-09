@@ -13,20 +13,21 @@ import { sendTabMessage } from "@/messaging";
 
 export type EstimablePopupTarget = Extract<PopupTarget, { kind: "platform-video" | "page-videos" }>;
 
-export type PopupEstimateState = {
+type SharedPopupEstimateChrome = {
     header?: HeaderViewData;
     switcher?: {
         index: number;
         count: number;
         step: (delta: number) => void;
     };
-    status: "loading" | "error" | "ready";
-    estimate?: MediaEstimate;
-    currentQuality?: number;
-    error?: unknown;
-    isRetrying: boolean;
-    retry: () => void;
 };
+
+export type PopupEstimateState = SharedPopupEstimateChrome &
+    (
+        | { status: "loading" }
+        | { status: "error"; error: unknown; isRetrying: boolean; retry: () => void }
+        | { status: "ready"; estimate: MediaEstimate; currentQuality?: number }
+    );
 
 export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateState {
     const videosKey =
@@ -131,8 +132,6 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
             header: fallbackHeader,
             switcher,
             status: "loading",
-            isRetrying: false,
-            retry,
         };
     }
 
@@ -142,7 +141,5 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
         status: "ready",
         estimate,
         currentQuality,
-        isRetrying: false,
-        retry,
     };
 }

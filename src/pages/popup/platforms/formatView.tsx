@@ -3,15 +3,13 @@ import Spinner from "@components/spinner";
 import useSettings from "@hooks/useSettings";
 import { projectEstimateFormats } from "@lib/mediaEstimate";
 
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import usePopupPrefs from "@/hooks/usePopupPrefs";
-import { t } from "@/i18n/t";
 
 import AdvancedFormatItem from "./advancedFormatItem";
 import AudioFormatItem from "./audioFormatItem";
 import FormatItem from "./formatItem";
+import { IncludeAudioToggle } from "./includeAudioToggle";
 
 type Props = {
     estimate: MediaEstimate;
@@ -41,26 +39,11 @@ export default function FormatView({ estimate, currentQuality }: Props) {
     return (
         <TooltipProvider delay={200}>
             {showAudioControls && (
-                <FieldGroup className="rounded-lg border border-teal-950 bg-stone-800 px-3 py-1.5">
-                    <Field orientation="horizontal">
-                        <FieldLabel
-                            htmlFor="includeAudioToggle"
-                            className="cursor-pointer text-xs font-medium text-zinc-400"
-                        >
-                            {t("popup_includeAudio")}
-                        </FieldLabel>
-                        <Switch
-                            id="includeAudioToggle"
-                            size="sm"
-                            className="cursor-pointer"
-                            checked={includeAudio}
-                            disabled={isPending}
-                            onCheckedChange={(checked) =>
-                                updatePopupPrefs({ includeAudio: checked })
-                            }
-                        />
-                    </Field>
-                </FieldGroup>
+                <IncludeAudioToggle
+                    checked={includeAudio}
+                    disabled={isPending}
+                    onCheckedChange={(checked) => updatePopupPrefs({ includeAudio: checked })}
+                />
             )}
             {formats.map((format) =>
                 advancedView ? (

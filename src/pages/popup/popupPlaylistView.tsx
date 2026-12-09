@@ -6,11 +6,10 @@ import { projectPlaylistSummary } from "@lib/mediaEstimate";
 import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
 
 import Header from "./header";
+import { IncludeAudioToggle } from "./platforms/includeAudioToggle";
 import MediaEstimateErrorCard from "./platforms/mediaEstimateErrorCard";
 import SizeColumn from "./platforms/sizeColumn";
 import { PopupViewContainer } from "./popupViewContainer";
@@ -59,24 +58,11 @@ export function PopupPlaylistView({
         content = (
             <div data-popup-playlist="" className="flex flex-col gap-1.5">
                 {state.estimate.hasAudio && (
-                    <FieldGroup className="rounded-lg border border-teal-950 bg-stone-800 px-3 py-1.5">
-                        <Field orientation="horizontal">
-                            <FieldLabel
-                                htmlFor="includeAudioToggle"
-                                className="cursor-pointer text-xs font-medium text-zinc-400"
-                            >
-                                {t("popup_includeAudio")}
-                            </FieldLabel>
-                            <Switch
-                                id="includeAudioToggle"
-                                size="sm"
-                                className="cursor-pointer"
-                                checked={state.includeAudio}
-                                disabled={state.isUpdatingAudio}
-                                onCheckedChange={state.setIncludeAudio}
-                            />
-                        </Field>
-                    </FieldGroup>
+                    <IncludeAudioToggle
+                        checked={state.includeAudio}
+                        disabled={state.isUpdatingAudio}
+                        onCheckedChange={state.setIncludeAudio}
+                    />
                 )}
 
                 {formats.map((f) => (

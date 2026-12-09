@@ -14,8 +14,8 @@ type Props = {
 };
 
 export function PopupEstimateView({ target }: Props) {
-    const { header, switcher, status, estimate, currentQuality, error, isRetrying, retry } =
-        usePopupEstimate(target);
+    const state = usePopupEstimate(target);
+    const { header, switcher } = state;
 
     return (
         <>
@@ -51,10 +51,14 @@ export function PopupEstimateView({ target }: Props) {
                         </button>
                     </nav>
                 )}
-                {status === "error" ? (
-                    <MediaEstimateErrorCard error={error} isRetrying={isRetrying} onRetry={retry} />
-                ) : status === "ready" && estimate ? (
-                    <FormatView estimate={estimate} currentQuality={currentQuality} />
+                {state.status === "error" ? (
+                    <MediaEstimateErrorCard
+                        error={state.error}
+                        isRetrying={state.isRetrying}
+                        onRetry={state.retry}
+                    />
+                ) : state.status === "ready" ? (
+                    <FormatView estimate={state.estimate} currentQuality={state.currentQuality} />
                 ) : (
                     <Spinner />
                 )}
