@@ -48,6 +48,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
 
         expect(error).toBeInstanceOf(MediaEstimateError);
         expect((error as MediaEstimateError).code).toBe("network_error");
+        expect((error as MediaEstimateError).status).toBeUndefined();
         expect(fetchSpy).toHaveBeenCalledTimes(4);
         expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
     });
@@ -83,8 +84,17 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         ).catch((err: unknown) => err);
         expect(err400).toBeInstanceOf(MediaEstimateError);
         expect((err400 as MediaEstimateError).code).toBe("unknown");
+        expect((err400 as MediaEstimateError).status).toBe(400);
         expect(badReqSpy).toHaveBeenCalledTimes(1);
         expect(jest.getTimerCount()).toBe(0);
+
+        stubFetch(() => new Response("Forbidden", { status: 403 }));
+        const err403 = await fetchText("https://www.twitch.tv/videos/1", {
+            ...BASE_OPTS,
+            forbiddenCode: "members_only",
+        }).catch((err: unknown) => err);
+        expect((err403 as MediaEstimateError).code).toBe("members_only");
+        expect((err403 as MediaEstimateError).status).toBe(403);
 
         stubFetch(() => new Response("Too Many Requests", { status: 429 }));
         const err429 = await fetchText(
@@ -92,6 +102,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
             BASE_OPTS,
         ).catch((err: unknown) => err);
         expect((err429 as MediaEstimateError).code).toBe("rate_limited");
+        expect((err429 as MediaEstimateError).status).toBe(429);
 
         stubFetch(() => new Response("Not Found", { status: 404 }));
         const err404 = await fetchText("https://kick.com/api/v1/stream/1/playback", {
@@ -99,6 +110,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
             notFoundCode: "stream_offline",
         }).catch((err: unknown) => err);
         expect((err404 as MediaEstimateError).code).toBe("stream_offline");
+        expect((err404 as MediaEstimateError).status).toBe(404);
 
         stubFetch(() => new Response("Service Unavailable", { status: 503 }));
         const err503Promise = fetchText(
@@ -108,6 +120,7 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         await jest.runAllTimersAsync();
         const err503 = await err503Promise;
         expect((err503 as MediaEstimateError).code).toBe("network_error");
+        expect((err503 as MediaEstimateError).status).toBe(503);
     });
 
     test("does not retry when caller signal is aborted", async () => {

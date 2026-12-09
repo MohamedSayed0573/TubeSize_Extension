@@ -5,6 +5,7 @@ import path from "node:path";
 import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { getMediaCache } from "@shared/extension/mediaCache";
+import { storage } from "@wxt-dev/storage";
 
 import { sendBackgroundMessage } from "@/messaging";
 
@@ -191,6 +192,7 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             },
         });
 
+        await storage.removeItem("local:twitchClientId");
         stubFetch(async () => new Response("<html>no client id</html>", { status: 200 }));
         const errRes = await sendBackgroundMessage("estimateMedia", {
             kind: "platform",
