@@ -5,24 +5,11 @@ import type {
     PlaylistEstimate,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import type { PageVideo } from "@app-types/types";
-import { getAv1Support } from "@lib/codecSupport";
 import { humanizeDuration } from "@lib/humanize";
-import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimateError";
-import {
-    extractYoutubePlaylistId,
-    getPlatformDisplayName,
-    parsePlatformMediaUrl,
-} from "@lib/platformUrl";
+import { getPlatformDisplayName } from "@lib/platformUrl";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
-import { type BackgroundResponse, sendBackgroundMessage } from "@/messaging";
-
-export type EstimateMediaOptions = {
-    html?: string;
-    isFromPopup?: boolean;
-};
 
 export type FormatProjectionOptions = {
     includeAudio?: boolean;
@@ -46,85 +33,6 @@ type PlaylistSummaryView = {
     formats: PlaylistDisplayFormat[];
     noteText?: string;
 };
-
-function unwrapEstimateResponse<T>(response: BackgroundResponse<T>): T {
-    if (!response.success) {
-        const code = isMediaEstimateErrorCode(response.errorCode) ? response.errorCode : "unknown";
-        throw new MediaEstimateError(code, response.message);
-    }
-    return response.data;
-}
-
-async function detectAv1Support(): Promise<boolean | undefined> {
-    try {
-        return await getAv1Support();
-    } catch (err) {
-        console.error("Failed to detect AV1 support", err);
-        return undefined;
-    }
-}
-
-export async function requestMediaEstimate(
-    url: string,
-    options?: EstimateMediaOptions,
-): Promise<MediaEstimate> {
-    if (!parsePlatformMediaUrl(url)) {
-        throw new MediaEstimateError("unsupported_url", "Unsupported or non-media URL");
-    }
-
-    const av1Supported = await detectAv1Support();
-
-    const response = await sendBackgroundMessage("estimateMedia", {
-        kind: "platform",
-        url,
-        isFromPopup: options?.isFromPopup,
-        html: options?.html,
-        av1Supported,
-    });
-
-    return unwrapEstimateResponse(response);
-}
-
-export async function requestPageVideoEstimate(
-    video: Pick<PageVideo, "source" | "title">,
-): Promise<MediaEstimate> {
-    if (video.source.kind === "platform-embed") {
-        const av1Supported = await detectAv1Support();
-        const response = await sendBackgroundMessage("estimateMedia", {
-            kind: "platform",
-            url: video.source.url,
-            isFromPopup: true,
-            av1Supported,
-        });
-        return unwrapEstimateResponse(response);
-    }
-
-    const response = await sendBackgroundMessage("estimateMedia", {
-        kind: "generic",
-        source: video.source,
-        ...(video.title ? { title: video.title } : undefined),
-    });
-
-    return unwrapEstimateResponse(response);
-}
-
-export async function requestPlaylistEstimate(
-    url: string,
-    options?: { intent?: "peek" | "start" },
-): Promise<PlaylistEstimate | null> {
-    if (!extractYoutubePlaylistId(url)) {
-        throw new MediaEstimateError("unsupported_url", "Unsupported or non-playlist URL");
-    }
-
-    const av1Supported = await detectAv1Support();
-    const response = await sendBackgroundMessage("estimatePlaylist", {
-        url,
-        ...(options?.intent && { intent: options.intent }),
-        ...(av1Supported !== undefined && { av1Supported }),
-    });
-
-    return unwrapEstimateResponse(response);
-}
 
 export function projectPlaylistSummary(
     estimate: PlaylistEstimate,

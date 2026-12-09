@@ -6,7 +6,8 @@ import type {
     VodMediaEstimate,
 } from "@app-types/platforms.types";
 import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
-import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
+import { projectPlaylistSummary } from "@lib/mediaEstimate";
+import { requestPlaylistEstimate } from "@lib/mediaEstimateClient";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
 import { createEstimatePlaylist } from "@/entrypoints/background/estimatePlaylist";

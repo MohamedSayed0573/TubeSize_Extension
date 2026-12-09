@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { getMediaCache } from "@lib/mediaCache";
-import { requestMediaEstimate } from "@lib/mediaEstimate";
+import { requestMediaEstimate } from "@lib/mediaEstimateClient";
 import { MediaEstimateError } from "@lib/mediaEstimateError";
 
 import { sendBackgroundMessage } from "@/messaging";

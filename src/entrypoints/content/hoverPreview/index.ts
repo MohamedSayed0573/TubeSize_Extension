@@ -1,7 +1,8 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import { formatDisplaySizes } from "@lib/format";
 import { getMediaCache } from "@lib/mediaCache";
-import { requestMediaEstimate, selectHoverPreviewFormats } from "@lib/mediaEstimate";
+import { selectHoverPreviewFormats } from "@lib/mediaEstimate";
+import { requestMediaEstimate } from "@lib/mediaEstimateClient";
 import {
     getMediaEstimateErrorCode,
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
