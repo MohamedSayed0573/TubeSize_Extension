@@ -1,5 +1,5 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
-import { usePlatformWatchReport } from "@hooks/useUsage";
+import { usePlatformWatchReport, useWatchHistoryMetadataBackfill } from "@hooks/useUsage";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
@@ -14,8 +14,15 @@ import { PlatformLogo } from "./platformLogos";
 import VideosTable from "./videosTable";
 import VideosTableSkeleton from "./videosTableSkeleton";
 
-function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope: UsageScope }) {
+export function PlatformUsageContent({
+    platform,
+    scope,
+}: {
+    platform: PlatformId;
+    scope: UsageScope;
+}) {
     const { data: rows, isPending } = usePlatformWatchReport(platform, scope);
+    useWatchHistoryMetadataBackfill(platform, rows);
 
     if (isPending) return <VideosTableSkeleton />;
 
