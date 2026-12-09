@@ -17,6 +17,8 @@ export const LINKS = {
 
 export const STATS = {
     users: "2,000+",
+    chromeRating: "5.0",
+    chromeReviews: "100+",
     stars: 285,
 } as const;
 
@@ -82,6 +84,7 @@ export interface Copy {
     heroSub: string;
     alsoOn: string;
     usersLabel: string;
+    chromeReviewsLabel: string;
     starsLabel: string;
     popupSettings: string;
     popupDashboard: string;
@@ -120,6 +123,7 @@ export const COPY: Record<Lang, Copy> = {
             "See what a YouTube, Twitch, or Kick video will cost before you press play, and track every website's data usage.",
         alsoOn: "Also available on",
         usersLabel: "active users",
+        chromeReviewsLabel: "Chrome reviews",
         starsLabel: "stars on GitHub",
         popupSettings: "Settings",
         popupDashboard: "Dashboard",
@@ -156,6 +160,7 @@ export const COPY: Record<Lang, Copy> = {
         heroSub: "اعرف حجم فيديو يوتيوب وتويتش وكيك قبل ما تشغله، وتابع استهلاك كل موقع.",
         alsoOn: "متاح أيضاً على",
         usersLabel: "مستخدم نشط",
+        chromeReviewsLabel: "تقييم على كروم",
         starsLabel: "نجمة على GitHub",
         popupSettings: "الإعدادات",
         popupDashboard: "لوحة التحكم",
@@ -182,7 +187,7 @@ export const COPY: Record<Lang, Copy> = {
         trust3Title: "مفتوح المصدر (MIT)",
         trust3Body: "الكود المصدري كامل على GitHub لمتصفحات كروميوم وفايرفوكس.",
         builtBy: "تطوير",
-        authorName: "محمد سيد",
+        authorName: "Mohamed Sayed",
         supportKofi: "ادعم المشروع على Ko-fi",
     },
 };
