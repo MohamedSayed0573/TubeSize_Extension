@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import type { MediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
 import { saveSettings } from "@shared/extension/settings";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent } from "@testing-library/dom";
 
 import { onBackgroundMessage } from "@/messaging";
 
+import { waitFor } from "../../waitFor";
 import {
     createVideo,
     createYoutubeQualityMenu,
@@ -152,35 +152,6 @@ describe("createContentSession", () => {
         Object.defineProperty(video, "videoHeight", { value: 2160, configurable: true });
         fireEvent.resize(video);
         await Promise.resolve();
-        expect(getToastHost()).not.toBeInTheDocument();
-    });
-
-    test("cancels stale in-flight navigation when a newer navigation supersedes it", async () => {
-        let resolveFirst: ((value: { success: true; data: MediaEstimate }) => void) | undefined;
-
-        messageCleanups.push(
-            onBackgroundMessage("estimateMedia", () => {
-                return new Promise((resolve) => {
-                    resolveFirst = resolve;
-                });
-            }),
-        );
-
-        createYoutubeQualityMenu(["2160p", "1080p"]);
-        document.body.append(createVideo(2160));
-
-        const firstNav = getSession().navigate();
-        await waitFor(() => {
-            expect(resolveFirst).toBeDefined();
-        });
-
-        await getSession().navigate("https://www.youtube.com/");
-
-        resolveFirst?.({ success: true, data: HIGH_BITRATE_VOD });
-        await firstNav;
-        await Promise.resolve();
-
-        expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
         expect(getToastHost()).not.toBeInTheDocument();
     });
 

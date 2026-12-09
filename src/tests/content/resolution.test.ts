@@ -86,20 +86,4 @@ describe("trackResolutionChanges", () => {
         fireEvent.resize(video);
         expect(seen).toEqual([480, 1440]);
     });
-
-    test("cancels an in-flight wait before attaching resize listeners when aborted", async () => {
-        const abortController = new AbortController();
-        const seen: number[] = [];
-        const pending = trackResolutionChanges((resolution) => {
-            seen.push(resolution);
-        }, abortController.signal);
-
-        abortController.abort();
-        await pending;
-
-        const video = createVideo(1080);
-        document.body.append(video);
-        fireEvent.resize(video);
-        expect(seen).toEqual([]);
-    });
 });

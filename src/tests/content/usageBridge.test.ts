@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -9,6 +8,8 @@ import {
 } from "@/entrypoints/genericObserver.content/observer";
 import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
 import { onBackgroundMessage } from "@/messaging";
+
+import { waitFor } from "../waitFor";
 
 const cleanups: Array<() => void> = [];
 

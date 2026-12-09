@@ -4,8 +4,9 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "all": "bun run prettier:write && bun run --parallel tsc lint:strict knip depcruise test && bun run build",
-        "all:ci": "bun run prettier:check && bun run --parallel tsc lint:strict knip depcruise test && bun run --parallel build build:firefox",
+        "//": "Checks run sequentially because it's faster on lower CPU cores.",
+        "all": "bun run prettier:write && bun run --sequential tsc lint:strict knip depcruise test && bun run build",
+        "all:ci": "bun run prettier:check && bun run --sequential tsc lint:strict knip depcruise test && bun run --sequential build build:firefox",
         "build": "wxt build",
         "build:firefox": "wxt build -b firefox",
         "dev": "wxt",

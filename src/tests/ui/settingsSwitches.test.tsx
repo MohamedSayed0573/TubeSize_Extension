@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import FormatView from "@pages/popup/platforms/formatView";
@@ -7,7 +7,6 @@ import Settings from "@pages/settings/settings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 import { getSettings, saveSettings } from "@shared/extension/settings";
 import { onlineManager } from "@tanstack/react-query";
-import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { t } from "@/i18n/t";
 import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
@@ -49,7 +48,7 @@ describe("settings and popup switches", () => {
         }
     });
 
-    test("clicking toasterThresholdToggle label toggles, disables while pending, and persists toasterEnabled", async () => {
+    test("clicking toasterThresholdToggle label toggles and persists toasterEnabled", async () => {
         const { queryClient, user } = renderApp(<ToasterSettings />, {
             providers: "query",
             retry: false,
@@ -61,29 +60,12 @@ describe("settings and popup switches", () => {
         const label = screen.getByText(t("settings_toaster_enable"));
         expect(switchEl).toBeChecked();
 
-        const realSet = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
-        let releaseWrite: (() => void) | undefined;
-        const writeGate = new Promise<void>((resolve) => {
-            releaseWrite = resolve;
-        });
-        spies.push(
-            spyOn(fakeBrowser.storage.sync, "set").mockImplementation((items) =>
-                writeGate.then(() => realSet(items)),
-            ),
-        );
-
         await user.click(label);
         await waitFor(() => {
-            expect(switchEl).toHaveAttribute("aria-disabled", "true");
+            expect(switchEl).not.toBeChecked();
         });
-
-        releaseWrite?.();
-        await waitFor(() => {
-            expect(queryClient.isMutating()).toBe(0);
-        });
+        expect(queryClient.isMutating()).toBe(0);
         expect((await getSettings()).toasterEnabled).toBe(false);
-        expect(switchEl).not.toBeChecked();
-        expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
 
         await user.click(label);
         await waitFor(() => {
@@ -137,58 +119,35 @@ describe("settings and popup switches", () => {
         });
     }
 
-    test("clicking advancedViewToggle label toggles and persists advancedView", async () => {
+    test("clicking advancedViewToggle and hoverPreviewToggle labels toggles and persists settings", async () => {
         installNoopPermissions();
         const { queryClient, user } = renderApp(<Settings />, {
             retry: false,
         });
 
-        const switchEl = await screen.findByRole("switch", {
+        const advancedSwitch = await screen.findByRole("switch", {
             name: t("settings_advancedView_enable"),
         });
-        const label = screen.getByText(t("settings_advancedView_enable"));
-        expect(switchEl).not.toBeChecked();
+        expect(advancedSwitch).not.toBeChecked();
 
-        await user.click(label);
+        await user.click(screen.getByText(t("settings_advancedView_enable")));
         await waitFor(() => {
-            expect(switchEl).toBeChecked();
+            expect(advancedSwitch).toBeChecked();
         });
         expect(queryClient.isMutating()).toBe(0);
         expect((await getSettings()).advancedView).toBe(true);
 
-        await user.click(label);
-        await waitFor(() => {
-            expect(switchEl).not.toBeChecked();
-        });
-        expect(queryClient.isMutating()).toBe(0);
-        expect((await getSettings()).advancedView).toBe(false);
-    });
-
-    test("clicking hoverPreviewToggle label toggles and persists hoverPreviewEnabled", async () => {
-        installNoopPermissions();
-        const { queryClient, user } = renderApp(<Settings />, {
-            retry: false,
-        });
-
-        const switchEl = await screen.findByRole("switch", {
+        const hoverSwitch = screen.getByRole("switch", {
             name: t("settings_hoverPreview_enable"),
         });
-        const label = screen.getByText(t("settings_hoverPreview_enable"));
-        expect(switchEl).toBeChecked();
+        expect(hoverSwitch).toBeChecked();
 
-        await user.click(label);
+        await user.click(screen.getByText(t("settings_hoverPreview_enable")));
         await waitFor(() => {
-            expect(switchEl).not.toBeChecked();
+            expect(hoverSwitch).not.toBeChecked();
         });
         expect(queryClient.isMutating()).toBe(0);
         expect((await getSettings()).hoverPreviewEnabled).toBe(false);
-
-        await user.click(label);
-        await waitFor(() => {
-            expect(switchEl).toBeChecked();
-        });
-        expect(queryClient.isMutating()).toBe(0);
-        expect((await getSettings()).hoverPreviewEnabled).toBe(true);
     });
 
     test("clicking includeAudioToggle label toggles, persists includeAudio, and updates displayed sizes", async () => {

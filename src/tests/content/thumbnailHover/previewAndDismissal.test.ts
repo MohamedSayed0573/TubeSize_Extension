@@ -2,11 +2,12 @@ import { describe, expect, jest, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import { saveMediaCache } from "@shared/extension/mediaCache";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent } from "@testing-library/dom";
 
 import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
 import { savePopupPrefs } from "@/ui/popupPrefs";
 
+import { waitFor } from "../../waitFor";
 import {
     createVideoCard,
     dispatchPointer,

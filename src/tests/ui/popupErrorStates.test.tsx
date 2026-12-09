@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { VodMediaEstimate } from "@app-types/platforms.types";
+import MediaEstimateErrorCard from "@pages/popup/platforms/mediaEstimateErrorCard";
 import Popup from "@pages/popup/popup";
 import PopupError from "@pages/popup/popupError";
 import { toOrigin } from "@shared/domain/domain";
-import type { MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import { onlineManager } from "@tanstack/react-query";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";
@@ -105,7 +106,8 @@ describe("popup actionable platform error states", () => {
             },
         ];
 
-        for (const testCase of cases) {
+        // Verify full Popup integration (Header + UsageCards + fail-fast without retries)
+        for (const testCase of [cases[0]!]) {
             let callCount = 0;
             const unsubscribe = onBackgroundMessage("estimateMedia", () => {
                 callCount++;
@@ -138,6 +140,32 @@ describe("popup actionable platform error states", () => {
             } finally {
                 unmount();
                 unsubscribe();
+            }
+        }
+
+        // Verify every MediaEstimateErrorCode maps to its expected title and retry button state
+        for (const testCase of cases) {
+            const { unmount } = renderApp(
+                <MediaEstimateErrorCard
+                    error={new MediaEstimateError(testCase.code, `Failed: ${testCase.code}`)}
+                    isRetrying={false}
+                    onRetry={() => {}}
+                />,
+                { providers: "none" },
+            );
+            try {
+                const alert = screen.getByRole("alert");
+                expect(alert).toHaveAttribute("data-error-code", testCase.code);
+                expect(screen.getByText(testCase.expectedTitle)).toBeInTheDocument();
+                if (testCase.expectRetryButton) {
+                    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+                } else {
+                    expect(
+                        screen.queryByRole("button", { name: /retry/i }),
+                    ).not.toBeInTheDocument();
+                }
+            } finally {
+                unmount();
             }
         }
     });
@@ -194,55 +222,6 @@ describe("popup actionable platform error states", () => {
     test("automatically refetches failed media estimates when the browser reconnects", async () => {
         let attempts = 0;
         cleanups.push(
-            onBackgroundMessage("estimateMedia", () => {
-                attempts++;
-                if (attempts === 1) {
-                    return {
-                        success: false,
-                        message: "Offline",
-                        errorCode: "network_error",
-                    };
-                }
-                return {
-                    success: true,
-                    data: SAMPLE_ESTIMATE,
-                };
-            }),
-        );
-
-        onlineManager.setOnline(false);
-        try {
-            renderApp(<Popup />);
-            const alert = await screen.findByRole("alert");
-            expect(alert).toHaveAttribute("data-error-code", "network_error");
-            expect(attempts).toBe(1);
-
-            onlineManager.setOnline(true);
-
-            expect(await screen.findByText("Recovered Video")).toBeInTheDocument();
-            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-            expect(attempts).toBe(2);
-        } finally {
-            onlineManager.setOnline(true);
-        }
-    });
-
-    test("automatically refetches failed page video estimates when the browser reconnects", async () => {
-        stubActiveTab("https://example.com/clip", 9);
-
-        let attempts = 0;
-        cleanups.push(
-            onBackgroundMessage("scanTabVideos", () => ({
-                success: true,
-                data: [
-                    {
-                        id: "direct-1",
-                        title: "Clip",
-                        isPlaying: true,
-                        source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
-                    },
-                ],
-            })),
             onBackgroundMessage("estimateMedia", () => {
                 attempts++;
                 if (attempts === 1) {

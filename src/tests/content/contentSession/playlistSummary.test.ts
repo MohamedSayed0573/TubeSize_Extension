@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
-import { waitFor } from "@testing-library/dom";
 
 import { onBackgroundMessage } from "@/messaging";
 
+import { waitFor } from "../../waitFor";
 import { setupContentSessionHarness } from "./helpers";
 
 const ESTIMATE: PlaylistEstimate = JSON.parse(
