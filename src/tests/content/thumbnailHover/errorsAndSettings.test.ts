@@ -1,7 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import { saveMediaCache } from "@lib/mediaCache";
-import { saveSettings } from "@lib/settings";
+import { saveMediaCache } from "@shared/extension/mediaCache";
+import { saveSettings } from "@shared/extension/settings";
 import { waitFor } from "@testing-library/dom";
 
 import {

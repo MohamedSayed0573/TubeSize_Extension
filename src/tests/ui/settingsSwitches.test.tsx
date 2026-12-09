@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { getPopupPrefs, savePopupPrefs } from "@lib/popupPrefs";
-import { getSettings, saveSettings } from "@lib/settings";
 import FormatView from "@pages/popup/platforms/formatView";
 import DownloadTrackingSettings from "@pages/settings/downloadTrackingSettings";
 import Settings from "@pages/settings/settings";
 import ToasterSettings from "@pages/settings/toasterSettings";
+import { getSettings, saveSettings } from "@shared/extension/settings";
 import { onlineManager } from "@tanstack/react-query";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { t } from "@/i18n/t";
+import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
 
 import { renderApp, screen, waitFor } from "../render";
 

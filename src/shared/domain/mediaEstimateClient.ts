@@ -1,8 +1,8 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
 import type { PageVideo } from "@app-types/types";
-import { getAv1Support } from "@lib/codecSupport";
-import { isMediaEstimateErrorCode, MediaEstimateError } from "@lib/mediaEstimateError";
-import { extractYoutubePlaylistId, parsePlatformMediaUrl } from "@lib/platformUrl";
+import { isMediaEstimateErrorCode, MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { extractYoutubePlaylistId, parsePlatformMediaUrl } from "@shared/domain/platformUrl";
+import { getAv1Support } from "@shared/extension/codecSupport";
 
 import { type BackgroundResponse, sendBackgroundMessage } from "@/messaging";
 

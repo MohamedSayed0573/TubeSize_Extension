@@ -1,4 +1,4 @@
-import { getTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
 import {

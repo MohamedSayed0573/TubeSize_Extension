@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 
 import { scopeDepKey, useCurrentDateKey, useLiveDbQuery } from "@hooks/useLiveDbQuery";
 import { usePlatformWatchReport } from "@hooks/useUsage";
-import { toDateKey } from "@lib/dateUtils";
-import { toOrigin } from "@lib/domain";
-import { toVideoKey } from "@lib/platformUrl";
+import { toOrigin } from "@shared/domain/domain";
+import { toVideoKey } from "@shared/domain/platformUrl";
+import { toDateKey } from "@shared/utils/dateUtils";
 
 import {
     addSiteUsage,

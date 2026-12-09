@@ -2,7 +2,7 @@ import {
     type OptionalPermissionsApi,
     hasOptionalPermission,
     watchOptionalPermission,
-} from "@lib/optionalPermissions";
+} from "@shared/extension/optionalPermissions";
 
 import { clearDownloadCheckpoints, type commitDownloadProgress } from "@/db";
 

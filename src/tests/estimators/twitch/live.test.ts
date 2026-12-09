@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { getMediaCache } from "@lib/mediaCache";
-import type { ParsedTwitchMedia } from "@lib/platformUrl";
+import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
+import { getMediaCache } from "@shared/extension/mediaCache";
 
 import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
 

@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { setTrackingEnabled } from "@lib/trackingPolicy";
+import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";

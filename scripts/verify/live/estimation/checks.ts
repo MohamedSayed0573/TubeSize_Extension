@@ -1,4 +1,4 @@
-import { probeContentLength } from "../../../../src/lib/mediaFetch";
+import { probeContentLength } from "../../../../src/entrypoints/background/media";
 import { formatSiBytes } from "../../cli/shared";
 import { assertWithinTolerance, PROBE_TIMEOUT_MS } from "../shared";
 import { InconclusiveError, type LiveCheck } from "../types";

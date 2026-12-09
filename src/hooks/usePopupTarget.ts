@@ -1,6 +1,6 @@
 import type { PageVideo } from "@app-types/types";
-import { getActiveTab } from "@lib/browser";
-import { type ParsedPlatformMedia, parsePlatformUrl } from "@lib/platformUrl";
+import { type ParsedPlatformMedia, parsePlatformUrl } from "@shared/domain/platformUrl";
+import { getActiveTab } from "@shared/extension/browser";
 import { useQuery } from "@tanstack/react-query";
 
 import { sendBackgroundMessage } from "@/messaging";

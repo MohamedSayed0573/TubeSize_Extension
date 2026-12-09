@@ -1,5 +1,5 @@
-import { isFirefox } from "@lib/browser";
-import { getTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { isFirefox } from "@shared/extension/browser";
 
 import { MAX_SAFE_BYTES } from "@/db";
 

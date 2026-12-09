@@ -6,9 +6,10 @@ import type {
     VideoCodec,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import { parseAudioCodec, parseVideoCodec } from "@lib/mediaCodecs";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import * as cheerio from "cheerio";
+
+import { parseAudioCodec, parseVideoCodec } from "@/entrypoints/background/media/mediaCodecs";
 
 const ISO_DURATION_REGEX =
     /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;

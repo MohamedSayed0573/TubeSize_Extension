@@ -91,7 +91,7 @@ export default defineConfig({
         "@components": "src/components",
         "@styles": "src/styles",
         "@pages": "src/pages",
-        "@lib": "src/lib",
+        "@shared": "src/shared",
         "@tests": "src/tests",
         "@assets": "src/assets",
         "@hooks": "src/hooks",

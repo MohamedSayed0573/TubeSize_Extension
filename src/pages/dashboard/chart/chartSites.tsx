@@ -1,9 +1,9 @@
 import type { SiteKey } from "@app-types/types";
-import CONFIG from "@lib/constants";
-import { getSiteKey } from "@lib/domain";
-import { formatBytes } from "@lib/format";
-import { buildSitePath } from "@lib/routes";
-import { aggregateSitesUsage } from "@lib/usageAggregation";
+import { getSiteKey } from "@shared/domain/domain";
+import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
+import { buildSitePath } from "@shared/extension/routes";
+import CONFIG from "@shared/utils/constants";
+import { formatBytes } from "@shared/utils/format";
 import { useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 

@@ -5,8 +5,8 @@ import {
     formatBitrate,
     formatBytes,
     formatRate,
-} from "@lib/format";
-import { cn } from "@lib/utils";
+} from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { AudioLines } from "lucide-react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

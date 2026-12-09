@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { usePagination } from "@hooks/usePagination";
-import { toDateKey } from "@lib/dateUtils";
-import { toOrigin } from "@lib/domain";
-import { formatBytes } from "@lib/format";
-import type { PlatformWatchRow, SiteDailyUsageEntry } from "@lib/usageAggregation";
 import VideosTable from "@pages/dashboard/platform/videosTable";
 import AllSitesTable from "@pages/dashboard/scope/allSitesTable";
 import DailyUsageTable from "@pages/dashboard/scope/dailyUsageTable";
+import { toOrigin } from "@shared/domain/domain";
+import type { PlatformWatchRow, SiteDailyUsageEntry } from "@shared/domain/usageAggregation";
+import { toDateKey } from "@shared/utils/dateUtils";
+import { formatBytes } from "@shared/utils/format";
 
 import type { SiteUsage } from "@/db";
 

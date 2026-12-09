@@ -4,7 +4,7 @@ import {
     removeOptionalPermission,
     requestOptionalPermission,
     watchOptionalPermission,
-} from "@lib/optionalPermissions";
+} from "@shared/extension/optionalPermissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 

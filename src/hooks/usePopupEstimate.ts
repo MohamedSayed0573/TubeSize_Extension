@@ -1,7 +1,7 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
-import { formatEstimateHeader, type HeaderViewData } from "@lib/mediaEstimate";
-import { requestMediaEstimate, requestPageVideoEstimate } from "@lib/mediaEstimateClient";
+import { formatEstimateHeader, type HeaderViewData } from "@shared/domain/mediaEstimate";
+import { requestMediaEstimate, requestPageVideoEstimate } from "@shared/domain/mediaEstimateClient";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 

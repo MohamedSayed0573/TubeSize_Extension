@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { getTrackingEnabled, setTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
+import {
+    getTrackingEnabled,
+    setTrackingEnabled,
+    watchTrackingEnabled,
+} from "@shared/domain/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 
 describe("trackingPolicy", () => {

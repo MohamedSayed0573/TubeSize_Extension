@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, jest, spyOn } from "bun:test";
 
-import { toOrigin } from "@lib/domain";
-import type { OptionalPermissionsApi } from "@lib/optionalPermissions";
+import { toOrigin } from "@shared/domain/domain";
+import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { Dexie, type Table } from "dexie";
 

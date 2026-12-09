@@ -1,5 +1,5 @@
 import { Skeleton } from "@components/ui/skeleton";
-import { buildRangePath } from "@lib/routes";
+import { buildRangePath } from "@shared/extension/routes";
 import { Link } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";

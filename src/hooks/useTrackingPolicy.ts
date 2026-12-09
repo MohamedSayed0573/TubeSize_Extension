@@ -1,4 +1,8 @@
-import { getTrackingEnabled, setTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
+import {
+    getTrackingEnabled,
+    setTrackingEnabled,
+    watchTrackingEnabled,
+} from "@shared/domain/trackingPolicy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 

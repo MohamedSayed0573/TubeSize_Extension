@@ -1,4 +1,4 @@
-import { buildExtensionPagePath, type ExtensionPageTarget } from "@lib/routes";
+import { buildExtensionPagePath, type ExtensionPageTarget } from "@shared/extension/routes";
 
 export function chromeNavigate(target: ExtensionPageTarget | undefined) {
     if (!target) return;

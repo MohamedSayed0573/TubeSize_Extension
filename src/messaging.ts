@@ -5,7 +5,10 @@ import type {
     EstimatePlaylistMessage,
     PageVideo,
 } from "@app-types/types";
-import { isMediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import {
+    isMediaEstimateError,
+    type MediaEstimateErrorCode,
+} from "@shared/domain/mediaEstimateError";
 import {
     defineExtensionMessaging,
     type ExtensionMessage,

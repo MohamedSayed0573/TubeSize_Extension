@@ -1,4 +1,4 @@
-import type CONFIG from "@lib/constants";
+import type CONFIG from "@shared/utils/constants";
 
 type Brand<T, Name extends string> = T & { readonly __brand: Name };
 

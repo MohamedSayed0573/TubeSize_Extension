@@ -1,8 +1,8 @@
 import Spinner from "@components/spinner";
 import { usePopupPlaylist } from "@hooks/usePopupPlaylist";
 import type { PopupTarget } from "@hooks/usePopupTarget";
-import { formatDisplaySizes } from "@lib/format";
-import { projectPlaylistSummary } from "@lib/mediaEstimate";
+import { projectPlaylistSummary } from "@shared/domain/mediaEstimate";
+import { formatDisplaySizes } from "@shared/utils/format";
 import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
 

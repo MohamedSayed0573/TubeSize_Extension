@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { getAv1Support, getCachedAv1Support } from "@lib/codecSupport";
+import { getAv1Support, getCachedAv1Support } from "@shared/extension/codecSupport";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 function mockDecodingInfo(result: { supported: boolean; powerEfficient: boolean }) {

@@ -1,4 +1,4 @@
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { z } from "zod";
 
 const SIGN_IN_PLAYABILITY_STATUSES = new Set([

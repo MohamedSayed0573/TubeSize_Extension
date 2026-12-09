@@ -1,5 +1,5 @@
 import type { DateKey, UsageScope } from "@app-types/types";
-import { getDateKey } from "@lib/dateUtils";
+import { getDateKey } from "@shared/utils/dateUtils";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 

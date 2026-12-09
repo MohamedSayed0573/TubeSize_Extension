@@ -1,7 +1,7 @@
 import {
     HOVER_PREVIEW_VISIBLE_ERROR_CODES,
     type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
+} from "@shared/domain/mediaEstimateError";
 
 export const NEGATIVE_CACHE_TTL_MS = 5 * 60_000;
 export const RATE_LIMIT_COOLDOWN_MS = 5 * 60_000;

@@ -1,5 +1,7 @@
 import type { LiveMediaFormat, MediaEstimate } from "@app-types/platforms.types";
-import CONFIG from "@lib/constants";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
+import CONFIG from "@shared/utils/constants";
+
 import {
     computeSampledBytesPerSecond,
     type HlsMediaSummary,
@@ -8,11 +10,10 @@ import {
     summarizeMediaPlaylist,
     toLiveFormats,
     toVodFormats,
-} from "@lib/hlsParser";
-import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
-import { fetchBoundedText, probeContentLength } from "@lib/mediaFetch";
+} from "@/entrypoints/background/media/hlsParser";
+import { fetchBoundedText, probeContentLength } from "@/entrypoints/background/media/mediaFetch";
 
-export { toVodFormats } from "@lib/hlsParser";
+export { toVodFormats } from "@/entrypoints/background/media/hlsParser";
 
 interface ResolveHlsOptions {
     sampleSegments?: boolean;

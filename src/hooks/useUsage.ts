@@ -5,7 +5,7 @@ import {
     getScopedSiteUsage,
     getSiteDailyUsage,
     getTodayUsageSummary,
-} from "@lib/usage";
+} from "@shared/domain/usage";
 
 import { scopeDepKey, useCurrentDateKey, useLiveDbQuery } from "./useLiveDbQuery";
 

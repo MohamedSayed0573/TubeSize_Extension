@@ -1,6 +1,6 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { formatCodec, formatDisplaySizes } from "@lib/format";
-import { cn } from "@lib/utils";
+import { formatCodec, formatDisplaySizes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n/t";

@@ -5,7 +5,7 @@ import {
     HOVER_PREVIEW_RESOLUTIONS,
     projectEstimateFormats,
     selectHoverPreviewFormats,
-} from "@lib/mediaEstimate";
+} from "@shared/domain/mediaEstimate";
 
 import {
     SAMPLE_KICK_LIVE,

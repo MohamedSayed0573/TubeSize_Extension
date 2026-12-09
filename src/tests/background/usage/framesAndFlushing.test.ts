@@ -1,6 +1,6 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import { toVideoKey } from "@lib/platformUrl";
+import { toVideoKey } from "@shared/domain/platformUrl";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 

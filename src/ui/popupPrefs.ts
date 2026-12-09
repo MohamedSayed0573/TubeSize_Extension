@@ -1,4 +1,4 @@
-import CONFIG from "@lib/constants";
+import CONFIG from "@shared/utils/constants";
 import { storage } from "@wxt-dev/storage";
 
 export type PopupPreferences = {

@@ -1,10 +1,10 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
-import { formatDate } from "@lib/format";
-import { getPlatformDisplayName, isPlatformId } from "@lib/platformUrl";
-import { parseScopeSearch } from "@lib/routes";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
+import { parseScopeSearch } from "@shared/extension/routes";
+import { formatDate } from "@shared/utils/format";
 import { useParams, useSearchParams } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";

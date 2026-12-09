@@ -1,5 +1,5 @@
 import type { Origin } from "@app-types/types";
-import { toOrigin } from "@lib/domain";
+import { toOrigin } from "@shared/domain/domain";
 
 import {
     type DownloadCheckpoint,

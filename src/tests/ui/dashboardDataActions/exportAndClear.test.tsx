@@ -1,10 +1,10 @@
 import { describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 
 import { AlertDestructive } from "@components/alertDestructive";
-import { toVideoKey } from "@lib/platformUrl";
 import ClearUsageButton from "@pages/dashboard/overview/clearUsageButton";
 import { ExportToJsonBtn } from "@pages/dashboard/overview/exportToJsonBtn";
 import { FooterBtns } from "@pages/dashboard/overview/footerBtns";
+import { toVideoKey } from "@shared/domain/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { useState } from "react";
 

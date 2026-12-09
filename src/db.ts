@@ -1,9 +1,9 @@
 import type { DateKey, Origin, PlatformId, VideoContentType, VideoKey } from "@app-types/types";
-import { getDateKey } from "@lib/dateUtils";
-import { DB_NAME, DB_SCHEMA_VERSION, DB_STORES } from "@lib/dbSchema";
-import { toVideoKey } from "@lib/platformUrl";
-import type { SiteUsage } from "@lib/schema";
-import { typedEntries } from "@lib/utils";
+import { DB_NAME, DB_SCHEMA_VERSION, DB_STORES } from "@shared/domain/dbSchema";
+import { toVideoKey } from "@shared/domain/platformUrl";
+import { getDateKey } from "@shared/utils/dateUtils";
+import type { SiteUsage } from "@shared/utils/schema";
+import { typedEntries } from "@shared/utils/utils";
 import { Dexie, type Table } from "dexie";
 
 export type { SiteUsage };

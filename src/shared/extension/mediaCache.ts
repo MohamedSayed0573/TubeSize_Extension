@@ -1,7 +1,7 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PlatformId } from "@app-types/types";
-import CONFIG from "@lib/constants";
-import { getSettings } from "@lib/settings";
+import { getSettings } from "@shared/extension/settings";
+import CONFIG from "@shared/utils/constants";
 import { storage, type StorageItemKey } from "@wxt-dev/storage";
 
 type CachedMediaEntry = {

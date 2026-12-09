@@ -1,5 +1,5 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
-import { clearAllUsage } from "@lib/usage";
+import { clearAllUsage } from "@shared/domain/usage";
 import { useState } from "react";
 
 import { t } from "@/i18n/t";

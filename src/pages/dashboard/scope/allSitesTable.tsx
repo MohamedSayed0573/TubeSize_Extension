@@ -9,11 +9,11 @@ import {
     TableRow,
 } from "@components/ui/table";
 import { usePagination } from "@hooks/usePagination";
-import { isFirefox } from "@lib/browser";
-import type { SiteUsageTotal } from "@lib/domain";
-import { formatBytes } from "@lib/format";
-import { aggregateSitesUsage } from "@lib/usageAggregation";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import type { SiteUsageTotal } from "@shared/domain/domain";
+import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
+import { isFirefox } from "@shared/extension/browser";
+import { formatBytes } from "@shared/utils/format";
 import { Globe } from "lucide-react";
 import { useRef } from "react";
 

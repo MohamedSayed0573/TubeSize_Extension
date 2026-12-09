@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ImportSchema } from "@lib/schema";
+import { ImportSchema } from "@shared/utils/schema";
 
 describe("ImportSchema", () => {
     test("accepts valid site usage exports including empty arrays, ports, zero bytes, and opaque origins", () => {

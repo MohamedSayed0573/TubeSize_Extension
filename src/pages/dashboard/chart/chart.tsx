@@ -1,11 +1,11 @@
 import type { DateKey } from "@app-types/types";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@components/ui/chart";
-import { parseDateKey, toDateKey } from "@lib/dateUtils";
+import { summarizeDailyUsage, type DailySiteUsage } from "@shared/domain/usageAggregation";
 
 import "@styles/chart.css";
-import { formatBytes } from "@lib/format";
-import { buildDatePath } from "@lib/routes";
-import { summarizeDailyUsage, type DailySiteUsage } from "@lib/usageAggregation";
+import { buildDatePath } from "@shared/extension/routes";
+import { parseDateKey, toDateKey } from "@shared/utils/dateUtils";
+import { formatBytes } from "@shared/utils/format";
 import { useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 

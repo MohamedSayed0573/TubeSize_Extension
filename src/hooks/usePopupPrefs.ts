@@ -1,6 +1,7 @@
-import { getPopupPrefs, savePopupPrefs, watchPopupPrefs } from "@lib/popupPrefs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+
+import { getPopupPrefs, savePopupPrefs, watchPopupPrefs } from "@/ui/popupPrefs";
 
 export default function usePopupPrefs() {
     const queryClient = useQueryClient();

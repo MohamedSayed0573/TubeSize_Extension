@@ -1,9 +1,9 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { getCachedAv1Support } from "@lib/codecSupport";
-import CONFIG from "@lib/constants";
-import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@lib/platformUrl";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@shared/domain/platformUrl";
+import { getCachedAv1Support } from "@shared/extension/codecSupport";
+import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
+import CONFIG from "@shared/utils/constants";
 
 import type { VideoMetadataInput } from "@/db";
 

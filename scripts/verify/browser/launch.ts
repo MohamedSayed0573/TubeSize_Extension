@@ -13,8 +13,12 @@ import {
     type WorkerInfo,
 } from "@playwright/test";
 
-import CONFIG from "../../../src/lib/constants";
-import { buildExtensionPagePath, DASHBOARD_ROUTES, POPUP_ROUTES } from "../../../src/lib/routes";
+import {
+    buildExtensionPagePath,
+    DASHBOARD_ROUTES,
+    POPUP_ROUTES,
+} from "../../../src/shared/extension/routes";
+import CONFIG from "../../../src/shared/utils/constants";
 import {
     attachPageListeners,
     createServiceWorkerMonitor,

@@ -1,7 +1,7 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
 import { Button } from "@components/ui/button";
 import { useSiteUsage } from "@hooks/useUsage";
-import { importSiteUsageJson } from "@lib/usage";
+import { importSiteUsageJson } from "@shared/domain/usage";
 
 import { t } from "@/i18n/t";
 

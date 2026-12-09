@@ -1,6 +1,9 @@
-import { requestPlaylistEstimate } from "@lib/mediaEstimateClient";
-import { getMediaEstimateErrorCode, isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
-import { parsePlatformUrl } from "@lib/platformUrl";
+import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import {
+    getMediaEstimateErrorCode,
+    isExpectedMediaEstimateError,
+} from "@shared/domain/mediaEstimateError";
+import { parsePlatformUrl } from "@shared/domain/platformUrl";
 
 import {
     PLAYLIST_SUMMARY_HOST_ID,

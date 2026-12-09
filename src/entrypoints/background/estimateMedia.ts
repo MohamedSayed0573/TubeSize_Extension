@@ -1,7 +1,7 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { parsePlatformMediaUrl } from "@lib/platformUrl";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { parsePlatformMediaUrl } from "@shared/domain/platformUrl";
 
 import { estimateGenericMedia, estimatePlatformMedia } from "./platforms";
 

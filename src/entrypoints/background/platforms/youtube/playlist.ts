@@ -1,7 +1,8 @@
 import type { PlaylistFormatTier, VodMediaEstimate } from "@app-types/platforms.types";
-import type { CachedPlaylistManifestItem } from "@lib/mediaCache";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { fetchBoundedText } from "@lib/mediaFetch";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import type { CachedPlaylistManifestItem } from "@shared/extension/mediaCache";
+
+import { fetchBoundedText } from "@/entrypoints/background/media";
 
 import { extractJsonObject } from "./innertube";
 

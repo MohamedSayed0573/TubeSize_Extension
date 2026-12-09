@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
-import { toDateKey } from "@lib/dateUtils";
-import { getSiteKey, toOrigin } from "@lib/domain";
-import { toVideoKey } from "@lib/platformUrl";
-import { setTrackingEnabled } from "@lib/trackingPolicy";
+import { getSiteKey, toOrigin } from "@shared/domain/domain";
+import { toVideoKey } from "@shared/domain/platformUrl";
+import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import {
     clearAllUsage,
     exportSiteUsageJson,
@@ -13,13 +12,14 @@ import {
     getSiteDailyUsage,
     getTodayUsageSummary,
     importSiteUsageJson,
-} from "@lib/usage";
+} from "@shared/domain/usage";
 import {
     aggregateSitesUsage,
     getUsageNumber,
     summarizeDailyUsage,
     summarizeRangeUsage,
-} from "@lib/usageAggregation";
+} from "@shared/domain/usageAggregation";
+import { toDateKey } from "@shared/utils/dateUtils";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {

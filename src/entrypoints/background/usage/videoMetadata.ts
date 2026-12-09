@@ -1,7 +1,7 @@
 import type { VideoKey } from "@app-types/types";
-import CONFIG from "@lib/constants";
-import { isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
-import { type ParsedPlatformMedia, toVideoKey } from "@lib/platformUrl";
+import { isExpectedMediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { type ParsedPlatformMedia, toVideoKey } from "@shared/domain/platformUrl";
+import CONFIG from "@shared/utils/constants";
 
 import { addVideoMetadata, getVideoMetadataByVideoKey } from "@/db";
 

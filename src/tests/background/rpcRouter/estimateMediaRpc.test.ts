@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { getMediaCache } from "@lib/mediaCache";
-import { requestMediaEstimate } from "@lib/mediaEstimateClient";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { getMediaCache } from "@shared/extension/mediaCache";
 
 import { sendBackgroundMessage } from "@/messaging";
 

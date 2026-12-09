@@ -1,8 +1,8 @@
 import type { DateKey, Origin } from "@app-types/types";
+import { isOrigin } from "@shared/domain/domain";
 import { z } from "zod";
 
 import { isValidDateKey } from "./dateUtils";
-import { isOrigin } from "./domain";
 
 const originSchema = z.string().refine(isOrigin, "Invalid origin");
 

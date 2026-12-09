@@ -1,7 +1,7 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
-import type { ParsedPlatformMedia, ParsedPlatformPlaylist } from "@lib/platformUrl";
-import type { PageHtmlFetcher } from "@lib/utils";
+import type { ParsedPlatformMedia, ParsedPlatformPlaylist } from "@shared/domain/platformUrl";
+import type { PageHtmlFetcher } from "@shared/utils/utils";
 
 import type { VideoMetadataInput } from "@/db";
 

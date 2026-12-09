@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AudioStreamInfo } from "@app-types/platforms.types";
-import { clearMediaCache } from "@lib/mediaCache";
+import { clearMediaCache } from "@shared/extension/mediaCache";
 
 import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
 import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import { savePopupPrefs } from "@lib/popupPrefs";
-import { saveSettings } from "@lib/settings";
 import Popup from "@pages/popup/popup";
+import { saveSettings } from "@shared/extension/settings";
 import userEvent from "@testing-library/user-event";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
+import { savePopupPrefs } from "@/ui/popupPrefs";
 
 import { renderApp, screen, waitFor } from "../render";
 

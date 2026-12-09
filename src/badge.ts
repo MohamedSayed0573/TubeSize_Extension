@@ -1,5 +1,5 @@
-import { formatBadge } from "@lib/format";
-import { getTrackingEnabled } from "@lib/trackingPolicy";
+import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { formatBadge } from "@shared/utils/format";
 
 import { getSiteUsage } from "@/db";
 

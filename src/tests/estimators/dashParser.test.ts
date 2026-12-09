@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseDashManifest } from "@lib/dashParser";
+import { parseDashManifest } from "@/entrypoints/background/media/dashParser";
 
 describe("parseDashManifest", () => {
     test("parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track", () => {

@@ -1,5 +1,5 @@
-import CONFIG from "@lib/constants";
-import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
+import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
+import CONFIG from "@shared/utils/constants";
 
 type FetchFailureKind = "http" | "aborted" | "timeout" | "network";
 

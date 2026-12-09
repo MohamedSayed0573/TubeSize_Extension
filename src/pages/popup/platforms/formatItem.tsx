@@ -1,6 +1,6 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { formatDisplaySizes } from "@lib/format";
-import { cn } from "@lib/utils";
+import { formatDisplaySizes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 
 import { t } from "@/i18n/t";
 

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import CONFIG from "@lib/constants";
-import { getPopupPrefs, savePopupPrefs } from "@lib/popupPrefs";
-import { getSettings, saveSettings } from "@lib/settings";
+import { getSettings, saveSettings } from "@shared/extension/settings";
+import CONFIG from "@shared/utils/constants";
+
+import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
 
 describe("settings", () => {
     test("returns default values when sync storage is empty", async () => {

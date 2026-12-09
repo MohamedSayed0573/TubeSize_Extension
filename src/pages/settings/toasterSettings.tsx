@@ -1,7 +1,7 @@
 import { Slider } from "@components/ui/slider";
 import useSettings from "@hooks/useSettings";
-import CONFIG from "@lib/constants";
-import { cn } from "@lib/utils";
+import CONFIG from "@shared/utils/constants";
+import { cn } from "@shared/utils/utils";
 import { useState } from "react";
 
 import {

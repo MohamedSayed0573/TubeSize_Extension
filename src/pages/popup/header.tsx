@@ -1,6 +1,6 @@
-import { chromeNavigate } from "@lib/browser";
-import type { HeaderViewData } from "@lib/mediaEstimate";
-import { POPUP_ROUTES } from "@lib/routes";
+import type { HeaderViewData } from "@shared/domain/mediaEstimate";
+import { chromeNavigate } from "@shared/extension/browser";
+import { POPUP_ROUTES } from "@shared/extension/routes";
 import { ExternalLink, Settings as SettingsIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 

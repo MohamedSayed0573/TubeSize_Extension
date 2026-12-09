@@ -7,14 +7,14 @@ import type {
     VideoContentType,
     VideoKey,
 } from "@app-types/types";
-import type { SiteUsage } from "@lib/schema";
+import { getLastNDays } from "@shared/utils/dateUtils";
+import type { SiteUsage } from "@shared/utils/schema";
+import { typedEntries } from "@shared/utils/utils";
 
 import type { VideoMetadata, WatchHistory } from "@/db";
 
-import { getLastNDays } from "./dateUtils";
 import { getSiteKey, sumBySite, type SiteUsageTotal } from "./domain";
 import { parseVideoKey } from "./platformUrl";
-import { typedEntries } from "./utils";
 
 export interface DailySiteUsage {
     date: DateKey;

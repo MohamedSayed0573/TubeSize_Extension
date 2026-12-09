@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 import { type BrowserContext, expect, firefox, type Page } from "@playwright/test";
 
-import { DB_NAME, DB_STORE_NAMES } from "../../../src/lib/dbSchema";
+import { DB_NAME, DB_STORE_NAMES } from "../../../src/shared/domain/dbSchema";
 import {
     getFreePort,
     isManagedSessionContext,

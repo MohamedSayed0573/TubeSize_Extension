@@ -8,8 +8,8 @@ import {
     getPlaylistManifestCache,
     saveMediaCache,
     savePlaylistManifestCache,
-} from "@lib/mediaCache";
-import { saveSettings } from "@lib/settings";
+} from "@shared/extension/mediaCache";
+import { saveSettings } from "@shared/extension/settings";
 import { storage } from "@wxt-dev/storage";
 
 const validYoutubeVod: VodMediaEstimate = {

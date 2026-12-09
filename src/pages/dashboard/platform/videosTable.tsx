@@ -1,7 +1,7 @@
 import type { PlatformId } from "@app-types/types";
 import { usePagination } from "@hooks/usePagination";
-import type { PlatformWatchRow } from "@lib/usageAggregation";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { useRef } from "react";
 
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";

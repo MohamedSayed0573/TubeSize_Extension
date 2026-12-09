@@ -3,16 +3,20 @@ import type {
     MediaEstimate,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import { resolveHlsStreams, toVodFormats } from "@lib/hls";
-import { getMediaCache, saveMediaCache } from "@lib/mediaCache";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { fetchJson, fetchText } from "@lib/mediaFetch";
-import { getPlatformDisplayName, isKickVideoUuid, type ParsedKickMedia } from "@lib/platformUrl";
-import type { PageHtmlFetcher } from "@lib/utils";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import {
+    getPlatformDisplayName,
+    isKickVideoUuid,
+    type ParsedKickMedia,
+} from "@shared/domain/platformUrl";
+import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
+import type { PageHtmlFetcher } from "@shared/utils/utils";
 import * as cheerio from "cheerio";
 import { z } from "zod";
 
 import type { VideoMetadataInput } from "@/db";
+import { resolveHlsStreams, toVodFormats } from "@/entrypoints/background/media";
+import { fetchJson, fetchText } from "@/entrypoints/background/media";
 
 const kickPlaybackResponseSchema = z.object({
     playback_url: z

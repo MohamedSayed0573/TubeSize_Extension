@@ -4,7 +4,7 @@ import {
     computeSampledBytesPerSecond,
     parseMasterVariants,
     summarizeMediaPlaylist,
-} from "@lib/hlsParser";
+} from "@/entrypoints/background/media/hlsParser";
 
 describe("hlsParser", () => {
     test("parseMasterVariants deduplicates by resolution keeping highest bandwidth and resolves relative URLs", () => {

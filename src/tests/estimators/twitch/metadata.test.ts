@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ParsedTwitchMedia } from "@lib/platformUrl";
+import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 
 import { fetchTwitchMetadata } from "@/entrypoints/background/platforms/twitch";
 

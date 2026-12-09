@@ -1,9 +1,10 @@
 import type { MediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import type { GenericVideoSource } from "@app-types/types";
-import { estimateGenericDash } from "@lib/dash";
-import { estimateGenericHls } from "@lib/hls";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { probeContentLength } from "@lib/mediaFetch";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+
+import { estimateGenericDash } from "@/entrypoints/background/media";
+import { estimateGenericHls } from "@/entrypoints/background/media";
+import { probeContentLength } from "@/entrypoints/background/media";
 
 export type DirectVideoOptions = {
     title?: string;

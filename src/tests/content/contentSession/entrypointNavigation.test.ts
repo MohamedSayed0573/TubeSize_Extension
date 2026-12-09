@@ -1,8 +1,8 @@
 import { describe, expect, jest, test } from "bun:test";
 
 import type { EstimateMediaMessage } from "@app-types/types";
-import { saveMediaCache } from "@lib/mediaCache";
-import { saveSettings } from "@lib/settings";
+import { saveMediaCache } from "@shared/extension/mediaCache";
+import { saveSettings } from "@shared/extension/settings";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Origin } from "@app-types/types";
-import { getSiteKey, getSiteLabel, isOrigin, sumBySite, toOrigin } from "@lib/domain";
+import { getSiteKey, getSiteLabel, isOrigin, sumBySite, toOrigin } from "@shared/domain/domain";
 
 function originMap(entries: Record<string, number>): Record<Origin, number> {
     const result: Record<Origin, number> = {};
