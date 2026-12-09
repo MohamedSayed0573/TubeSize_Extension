@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from "bun:test";
 import type { EstimateMediaMessage } from "@app-types/types";
 import { saveMediaCache } from "@shared/extension/mediaCache";
 import { saveSettings } from "@shared/extension/settings";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent } from "@testing-library/dom";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import { isSamePageNavigation } from "@/entrypoints/content/contentSession";
@@ -11,6 +11,7 @@ import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
 import contentScript from "@/entrypoints/content/index";
 import { onBackgroundMessage } from "@/messaging";
 
+import { waitFor } from "../../waitFor";
 import {
     createVideo,
     getHoverHost,

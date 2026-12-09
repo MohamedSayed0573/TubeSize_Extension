@@ -5,8 +5,10 @@ import {
     cleanup,
     render as rtlRender,
     renderHook as rtlRenderHook,
+    waitFor as rtlWaitFor,
     type RenderHookOptions,
     type RenderOptions,
+    type waitForOptions,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentType, ReactElement, ReactNode } from "react";
@@ -15,8 +17,14 @@ import { MemoryRouter } from "react-router";
 import { createAppQueryClient } from "@/ui/queryClient";
 
 import { registerGlobalAfterEach } from "./setup";
+import { DEFAULT_WAIT_FOR_INTERVAL_MS } from "./waitFor";
 
-export { act, fireEvent, screen, waitFor } from "@testing-library/react";
+export { act, fireEvent, screen } from "@testing-library/react";
+
+// eslint-disable-next-line no-restricted-syntax -- wraps @testing-library/react waitFor with a shorter default polling interval
+export function waitFor<T>(callback: () => Promise<T> | T, options?: waitForOptions): Promise<T> {
+    return rtlWaitFor(callback, { interval: DEFAULT_WAIT_FOR_INTERVAL_MS, ...options });
+}
 
 const activeQueryClients: QueryClient[] = [];
 

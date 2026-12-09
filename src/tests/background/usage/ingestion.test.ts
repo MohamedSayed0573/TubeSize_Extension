@@ -2,7 +2,6 @@ import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
-import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -15,6 +14,7 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { stubFetch } from "../../fetchStub";
+import { waitFor } from "../../waitFor";
 import {
     interceptTableWriteInTransaction,
     makeCompletedDetails,

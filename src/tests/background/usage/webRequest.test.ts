@@ -2,7 +2,6 @@ import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, setTrackingEnabled } from "@shared/domain/trackingPolicy";
-import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, getAllSiteUsage, getAllWatchHistory } from "@/db";
@@ -10,6 +9,7 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 import { isExtensionUrl } from "@/entrypoints/background/usage/ingestion";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
+import { waitFor } from "../../waitFor";
 import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();

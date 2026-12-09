@@ -2,12 +2,12 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
-import { waitFor } from "@testing-library/dom";
 
 import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";
 import { sendBackgroundMessage } from "@/messaging";
 
 import { stubFetch } from "../../fetchStub";
+import { waitFor } from "../../waitFor";
 import { setupRpcRouterHarness } from "./helpers";
 
 const { cleanups, ensureRpcRouterAttached, setSenderFrameUrl, setSenderTabUrl } =

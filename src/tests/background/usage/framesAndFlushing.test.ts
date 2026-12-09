@@ -1,7 +1,6 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@shared/domain/platformUrl";
-import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { commitUsageBatch, getAllSiteUsage, getAllWatchHistory } from "@/db";
@@ -9,6 +8,7 @@ import { createUsageTracker } from "@/entrypoints/background/usage";
 import { USAGE_FLUSH_INTERVAL_MS } from "@/entrypoints/background/usage/ingestion";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
+import { waitFor } from "../../waitFor";
 import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();

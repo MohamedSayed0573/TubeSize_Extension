@@ -5,7 +5,8 @@ import {
     setTrackingEnabled,
     watchTrackingEnabled,
 } from "@shared/domain/trackingPolicy";
-import { waitFor } from "@testing-library/dom";
+
+import { waitFor } from "../waitFor";
 
 describe("trackingPolicy", () => {
     const cleanups: Array<() => void> = [];

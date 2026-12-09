@@ -2,7 +2,6 @@ import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { saveMediaCache } from "@shared/extension/mediaCache";
 import { saveSettings } from "@shared/extension/settings";
-import { waitFor } from "@testing-library/dom";
 
 import {
     HOVER_DELAY_MS,
@@ -10,6 +9,7 @@ import {
     RATE_LIMIT_COOLDOWN_MS,
 } from "@/entrypoints/content/hoverPreview";
 
+import { waitFor } from "../../waitFor";
 import {
     createVideoCard,
     dispatchPointer,

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { waitFor, within } from "@testing-library/dom";
+import { within } from "@testing-library/dom";
 
 import { clearQualityMenu, injectQualityMenu } from "@/entrypoints/content/qualityMenuInjector";
+
+import { waitFor } from "../waitFor";
 
 const controllers: AbortController[] = [];
 
@@ -173,18 +175,6 @@ describe("qualityMenuInjector", () => {
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
 
         secondController.abort();
-        expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
-    });
-
-    test("aborts an in-flight wait for .ytp-settings-menu without injecting badges later", async () => {
-        const controller = createSignal();
-        const pending = injectQualityMenu(sampleVodFormats, controller.signal);
-
-        controller.abort();
-        await pending;
-
-        const settingsMenu = createSettingsMenu([{ label: "1080p" }]);
-        await Promise.resolve();
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 });

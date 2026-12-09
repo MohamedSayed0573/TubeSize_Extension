@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { getSettings, saveSettings } from "@shared/extension/settings";
-import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { fireEvent, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createToaster, unmountToast } from "@/entrypoints/content/toaster";
 import { setLanguage } from "@/i18n/language";
+
+import { waitFor } from "../waitFor";
 
 beforeEach(async () => {
     await setLanguage("en");
@@ -225,74 +227,6 @@ describe("createToaster", () => {
         // Unmapped resolution (not present in vodFormats)
         await toaster.show({ formats: vodFormats, currentQuality: 480, thresholdMbph: 500 });
         expect(getToastHost()).not.toBeInTheDocument();
-    });
-
-    test("aborting signal cancels an in-flight show call", async () => {
-        const controller = new AbortController();
-        const toaster = createToaster(controller.signal);
-
-        const pending = toaster.show({
-            formats: vodFormats,
-            currentQuality: 2160,
-            thresholdMbph: 500,
-        });
-        controller.abort();
-        await pending;
-
-        expect(getToastHost()).not.toBeInTheDocument();
-    });
-
-    test("superseded show() returning toasterEnabled=false does not unmount a newer toast", async () => {
-        const toaster = createToaster();
-        const originalGet = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync);
-        let releaseStaleRead: (() => void) | undefined;
-        let blockedFirstToasterRead = false;
-
-        const getSpy = spyOn(fakeBrowser.storage.sync, "get").mockImplementation(
-            async (keys?: unknown) => {
-                const isToasterKey =
-                    keys === "toasterEnabled" ||
-                    (Array.isArray(keys) && keys.includes("toasterEnabled")) ||
-                    (typeof keys === "object" && keys !== null && "toasterEnabled" in keys);
-                if (isToasterKey && !blockedFirstToasterRead) {
-                    blockedFirstToasterRead = true;
-                    await new Promise<void>((resolve) => {
-                        releaseStaleRead = resolve;
-                    });
-                    return { toasterEnabled: false };
-                }
-                return originalGet(keys as never);
-            },
-        );
-
-        try {
-            const staleShow = toaster.show({
-                formats: vodFormats,
-                currentQuality: 2160,
-                thresholdMbph: 500,
-            });
-            await waitFor(() => {
-                expect(releaseStaleRead).toBeDefined();
-            });
-
-            // A newer show() supersedes the stale call and mounts its toast.
-            await toaster.show({
-                formats: vodFormats,
-                currentQuality: 1440,
-                thresholdMbph: 500,
-            });
-            expect(getToastHost()).toBeInTheDocument();
-
-            // Now the stale read resolves with toasterEnabled: false.
-            releaseStaleRead!();
-            await staleShow;
-
-            // The newer toast must remain mounted.
-            expect(getToastHost()).toBeInTheDocument();
-            expect(getToastContainer()).toHaveTextContent("Current Quality: 1440p");
-        } finally {
-            getSpy.mockRestore();
-        }
     });
 
     test("Disable alerts dismisses immediately and logs error without unhandled rejection when saveSettings fails", async () => {

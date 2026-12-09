@@ -2,7 +2,6 @@ import { afterEach, describe, expect, jest, setSystemTime, spyOn, test } from "b
 
 import { toOrigin } from "@shared/domain/domain";
 import { getDateKey, getNextLocalMidnightMs } from "@shared/utils/dateUtils";
-import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { storage } from "@wxt-dev/storage";
 
@@ -12,6 +11,8 @@ import {
     scheduleMidnightBadgeRollover,
     setupBackgroundLifecycle,
 } from "@/entrypoints/background/lifecycle";
+
+import { waitFor } from "../waitFor";
 
 function origin(url: string) {
     const parsed = toOrigin(url);
