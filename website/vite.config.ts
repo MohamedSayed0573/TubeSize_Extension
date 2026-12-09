@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
-const DEFAULT_SITE_URL = "https://mohamedsayed0573.github.io/TubeSize_Extension/";
+const DEFAULT_SITE_URL = "https://tubesize.vercel.app/";
 const enEntry = fileURLToPath(new URL("./index.html", import.meta.url));
 const arEntry = fileURLToPath(new URL("./ar/index.html", import.meta.url));
 
