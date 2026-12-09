@@ -43,6 +43,30 @@ describe("getSiteKey", () => {
         expect<string>(getSiteKey("https://notgoogle.com")).toBe("notgoogle.com");
     });
 
+    test("should keep the full host for Microsoft, Amazon, Apple, and Yahoo subdomains", () => {
+        expect<string>(getSiteKey("https://teams.microsoft.com")).toBe("teams.microsoft.com");
+        expect<string>(getSiteKey("https://outlook.live.com")).toBe("outlook.live.com");
+        expect<string>(getSiteKey("https://onedrive.live.com")).toBe("onedrive.live.com");
+        expect<string>(getSiteKey("https://outlook.office.com")).toBe("outlook.office.com");
+        expect<string>(getSiteKey("https://portal.azure.microsoft.com")).toBe(
+            "portal.azure.microsoft.com",
+        );
+        expect<string>(getSiteKey("https://music.amazon.com")).toBe("music.amazon.com");
+        expect<string>(getSiteKey("https://music.amazon.co.uk")).toBe("music.amazon.co.uk");
+        expect<string>(getSiteKey("https://video.amazon.com")).toBe("video.amazon.com");
+        expect<string>(getSiteKey("https://console.aws.amazon.com")).toBe("console.aws.amazon.com");
+        expect<string>(getSiteKey("https://music.apple.com")).toBe("music.apple.com");
+        expect<string>(getSiteKey("https://tv.apple.com")).toBe("tv.apple.com");
+        expect<string>(getSiteKey("https://mail.yahoo.com")).toBe("mail.yahoo.com");
+        expect<string>(getSiteKey("https://finance.yahoo.com")).toBe("finance.yahoo.com");
+    });
+
+    test("should collapse the www prefix onto the apex of multi-product suites", () => {
+        expect<string>(getSiteKey("https://www.amazon.com")).toBe("amazon.com");
+        expect<string>(getSiteKey("https://www.music.amazon.com")).toBe("music.amazon.com");
+        expect<string>(getSiteKey("https://www.microsoft.com")).toBe("microsoft.com");
+    });
+
     test("should fall back to the origin when there is no domain name", () => {
         expect<string>(getSiteKey("http://127.0.0.1:8080")).toBe("http://127.0.0.1:8080");
         expect<string>(getSiteKey("http://localhost:3000")).toBe("http://localhost:3000");
@@ -66,6 +90,23 @@ describe("getSiteLabel", () => {
         expect(getSiteLabel("https://www.google.com")).toBe("Google");
         expect(getSiteLabel("https://google.co.uk")).toBe("Google");
         expect(getSiteLabel("https://unknown-product.google.com")).toBe("Google");
+    });
+
+    test("should name Microsoft, Amazon, Apple, and Yahoo products", () => {
+        expect(getSiteLabel("https://teams.microsoft.com")).toBe("Microsoft Teams");
+        expect(getSiteLabel("https://outlook.office.com")).toBe("Outlook");
+        expect(getSiteLabel("https://outlook.live.com")).toBe("Outlook");
+        expect(getSiteLabel("https://portal.azure.microsoft.com")).toBe("Microsoft Azure");
+        expect(getSiteLabel("https://console.aws.amazon.com")).toBe("AWS");
+        expect(getSiteLabel("https://music.amazon.com")).toBe("Amazon Music");
+        expect(getSiteLabel("https://tv.apple.com")).toBe("Apple TV+");
+        expect(getSiteLabel("https://mail.yahoo.com")).toBe("Yahoo Mail");
+    });
+
+    test("should fall back to the suite label for unknown subdomains", () => {
+        expect(getSiteLabel("https://unknown.amazon.com")).toBe("Amazon");
+        expect(getSiteLabel("https://unknown.microsoft.com")).toBe("Microsoft");
+        expect(getSiteLabel("https://unknown.yahoo.com")).toBe("Yahoo");
     });
 
     test("should use the short name for regular sites", () => {
@@ -103,6 +144,63 @@ describe("sumBySite", () => {
                 site: getSiteKey("https://maps.google.com"),
                 bytes: 4,
                 origin: toOrigin("https://maps.google.com")!,
+            },
+        ]);
+    });
+
+    test("should split Amazon subdomains while merging www with the apex domain", () => {
+        const totals = sumBySite(
+            originMap({
+                "https://www.amazon.com": 1,
+                "https://amazon.com": 2,
+                "https://music.amazon.com": 4,
+                "https://primevideo.amazon.com": 8,
+            }),
+        );
+
+        expect([...totals.values()].toSorted((a, b) => a.site.localeCompare(b.site))).toEqual([
+            {
+                site: getSiteKey("https://www.amazon.com"),
+                bytes: 3,
+                origin: toOrigin("https://www.amazon.com")!,
+            },
+            {
+                site: getSiteKey("https://music.amazon.com"),
+                bytes: 4,
+                origin: toOrigin("https://music.amazon.com")!,
+            },
+            {
+                site: getSiteKey("https://primevideo.amazon.com"),
+                bytes: 8,
+                origin: toOrigin("https://primevideo.amazon.com")!,
+            },
+        ]);
+    });
+
+    test("should split Microsoft suite subdomains", () => {
+        const totals = sumBySite(
+            originMap({
+                "https://teams.microsoft.com": 2,
+                "https://outlook.office.com": 3,
+                "https://outlook.live.com": 5,
+            }),
+        );
+
+        expect([...totals.values()].toSorted((a, b) => a.site.localeCompare(b.site))).toEqual([
+            {
+                site: getSiteKey("https://outlook.live.com"),
+                bytes: 5,
+                origin: toOrigin("https://outlook.live.com")!,
+            },
+            {
+                site: getSiteKey("https://outlook.office.com"),
+                bytes: 3,
+                origin: toOrigin("https://outlook.office.com")!,
+            },
+            {
+                site: getSiteKey("https://teams.microsoft.com"),
+                bytes: 2,
+                origin: toOrigin("https://teams.microsoft.com")!,
             },
         ]);
     });

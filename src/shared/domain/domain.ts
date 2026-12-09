@@ -7,38 +7,132 @@ function capitalize(str: string): string {
     return `${str[0]?.toUpperCase() ?? ""}${str.slice(1)}`;
 }
 
-const GOOGLE_PRODUCT_NAMES: Record<string, string> = {
-    accounts: "Google Account",
-    ads: "Google Ads",
-    analytics: "Google Analytics",
-    books: "Google Books",
-    calendar: "Google Calendar",
-    chat: "Google Chat",
-    classroom: "Google Classroom",
-    cloud: "Google Cloud",
-    contacts: "Google Contacts",
-    docs: "Google Docs",
-    drive: "Google Drive",
-    earth: "Google Earth",
-    forms: "Google Forms",
-    gemini: "Google Gemini",
-    groups: "Google Groups",
-    keep: "Google Keep",
-    mail: "Gmail",
-    maps: "Google Maps",
-    meet: "Google Meet",
-    news: "Google News",
-    notebooklm: "NotebookLM",
-    photos: "Google Photos",
-    play: "Google Play",
-    scholar: "Google Scholar",
-    sheets: "Google Sheets",
-    sites: "Google Sites",
-    slides: "Google Slides",
-    store: "Google Store",
-    translate: "Google Translate",
-    voice: "Google Voice",
-    workspace: "Google Workspace",
+interface MultiProductSuite {
+    defaultLabel: string;
+    products: Record<string, string>;
+}
+
+const MULTI_PRODUCT_SUITES: Record<string, MultiProductSuite> = {
+    google: {
+        defaultLabel: "Google",
+        products: {
+            accounts: "Google Account",
+            ads: "Google Ads",
+            analytics: "Google Analytics",
+            books: "Google Books",
+            calendar: "Google Calendar",
+            chat: "Google Chat",
+            classroom: "Google Classroom",
+            cloud: "Google Cloud",
+            contacts: "Google Contacts",
+            docs: "Google Docs",
+            drive: "Google Drive",
+            earth: "Google Earth",
+            forms: "Google Forms",
+            gemini: "Google Gemini",
+            groups: "Google Groups",
+            keep: "Google Keep",
+            mail: "Gmail",
+            maps: "Google Maps",
+            meet: "Google Meet",
+            news: "Google News",
+            notebooklm: "NotebookLM",
+            photos: "Google Photos",
+            play: "Google Play",
+            scholar: "Google Scholar",
+            sheets: "Google Sheets",
+            sites: "Google Sites",
+            slides: "Google Slides",
+            store: "Google Store",
+            translate: "Google Translate",
+            voice: "Google Voice",
+            workspace: "Google Workspace",
+        },
+    },
+    microsoft: {
+        defaultLabel: "Microsoft",
+        products: {
+            account: "Microsoft Account",
+            azure: "Microsoft Azure",
+            copilot: "Microsoft Copilot",
+            developer: "Microsoft Developer",
+            docs: "Microsoft Docs",
+            learn: "Microsoft Learn",
+            onedrive: "OneDrive",
+            outlook: "Outlook",
+            store: "Microsoft Store",
+            support: "Microsoft Support",
+            teams: "Microsoft Teams",
+        },
+    },
+    live: {
+        defaultLabel: "Live",
+        products: {
+            account: "Microsoft Account",
+            calendar: "Outlook Calendar",
+            onedrive: "OneDrive",
+            outlook: "Outlook",
+            people: "Microsoft Contacts",
+            teams: "Microsoft Teams",
+        },
+    },
+    office: {
+        defaultLabel: "Microsoft Office",
+        products: {
+            excel: "Microsoft Excel",
+            forms: "Microsoft Forms",
+            onedrive: "OneDrive",
+            onenote: "OneNote",
+            outlook: "Outlook",
+            powerpoint: "Microsoft PowerPoint",
+            teams: "Microsoft Teams",
+            word: "Microsoft Word",
+        },
+    },
+    amazon: {
+        defaultLabel: "Amazon",
+        products: {
+            advertising: "Amazon Ads",
+            aws: "AWS",
+            developer: "Amazon Developer",
+            kindle: "Kindle",
+            luna: "Amazon Luna",
+            music: "Amazon Music",
+            pay: "Amazon Pay",
+            photos: "Amazon Photos",
+            primevideo: "Prime Video",
+            read: "Kindle",
+            sellercentral: "Amazon Seller Central",
+            video: "Prime Video",
+        },
+    },
+    apple: {
+        defaultLabel: "Apple",
+        products: {
+            account: "Apple Account",
+            apps: "App Store",
+            books: "Apple Books",
+            developer: "Apple Developer",
+            maps: "Apple Maps",
+            music: "Apple Music",
+            news: "Apple News",
+            podcasts: "Apple Podcasts",
+            store: "Apple Store",
+            support: "Apple Support",
+            tv: "Apple TV+",
+        },
+    },
+    yahoo: {
+        defaultLabel: "Yahoo",
+        products: {
+            finance: "Yahoo Finance",
+            mail: "Yahoo Mail",
+            news: "Yahoo News",
+            shopping: "Yahoo Shopping",
+            sports: "Yahoo Sports",
+            weather: "Yahoo Weather",
+        },
+    },
 };
 
 function getHostname(value: string) {
@@ -63,17 +157,20 @@ function getOriginWithoutSuffix(origin: string) {
     return websiteName ? capitalize(websiteName) : origin;
 }
 
-function getGoogleSubdomainHost(url: string) {
+function getSuiteSubdomainMatch(url: string) {
     const hostname = getHostname(url);
     if (!hostname) return;
 
     const host = stripWww(hostname);
-    if (!getSubdomain(host) || getDomainWithoutSuffix(host) !== "google") return;
+    if (!getSubdomain(host)) return;
 
-    return host;
+    const suite = MULTI_PRODUCT_SUITES[getDomainWithoutSuffix(host) ?? ""];
+    if (!suite) return;
+
+    return { host, suite };
 }
 
-function getGoogleProduct(host: string) {
+function getSuiteProduct(host: string) {
     return getSubdomain(host)?.split(".").findLast(Boolean) ?? "";
 }
 
@@ -98,14 +195,14 @@ export function toOrigin(url: string): Origin | undefined {
 
 export function getSiteKey(url: Origin | string): SiteKey {
     // eslint-disable-next-line typescript/no-unsafe-type-assertion -- branded SiteKey constructor
-    return (getGoogleSubdomainHost(url) ?? getOriginDomain(url)) as SiteKey;
+    return (getSuiteSubdomainMatch(url)?.host ?? getOriginDomain(url)) as SiteKey;
 }
 
 export function getSiteLabel(url: Origin | SiteKey | string) {
-    const host = getGoogleSubdomainHost(url);
-    if (!host) return getOriginWithoutSuffix(url);
+    const match = getSuiteSubdomainMatch(url);
+    if (!match) return getOriginWithoutSuffix(url);
 
-    return GOOGLE_PRODUCT_NAMES[getGoogleProduct(host)] ?? "Google";
+    return match.suite.products[getSuiteProduct(match.host)] ?? match.suite.defaultLabel;
 }
 
 export interface SiteUsageTotal {
