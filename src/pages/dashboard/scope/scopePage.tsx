@@ -3,7 +3,7 @@ import { useSiteUsage } from "@hooks/useUsage";
 import { getLastNDays } from "@lib/dateUtils";
 import { formatDate } from "@lib/format";
 import { parseScopeParam } from "@lib/routes";
-import { getUsageNumber } from "@lib/usage";
+import { getUsageNumber } from "@lib/usageAggregation";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";

@@ -5,7 +5,7 @@ import { parseDateKey, toDateKey } from "@lib/dateUtils";
 import "@styles/chart.css";
 import { formatBytes } from "@lib/format";
 import { buildDatePath } from "@lib/routes";
-import { summarizeDailyUsage, type DailySiteUsage } from "@lib/usage";
+import { summarizeDailyUsage, type DailySiteUsage } from "@lib/usageAggregation";
 import { useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 

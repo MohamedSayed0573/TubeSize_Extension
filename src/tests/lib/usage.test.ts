@@ -5,7 +5,6 @@ import { getSiteKey, toOrigin } from "@lib/domain";
 import { toVideoKey } from "@lib/platformUrl";
 import { setTrackingEnabled } from "@lib/trackingPolicy";
 import {
-    aggregateSitesUsage,
     clearAllUsage,
     exportSiteUsageJson,
     getPlatformUsageTotals,
@@ -13,11 +12,14 @@ import {
     getScopedSiteUsage,
     getSiteDailyUsage,
     getTodayUsageSummary,
-    getUsageNumber,
     importSiteUsageJson,
+} from "@lib/usage";
+import {
+    aggregateSitesUsage,
+    getUsageNumber,
     summarizeDailyUsage,
     summarizeRangeUsage,
-} from "@lib/usage";
+} from "@lib/usageAggregation";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {

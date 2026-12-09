@@ -12,7 +12,7 @@ import { usePagination } from "@hooks/usePagination";
 import { isFirefox } from "@lib/browser";
 import type { SiteUsageTotal } from "@lib/domain";
 import { formatBytes } from "@lib/format";
-import { aggregateSitesUsage } from "@lib/usage";
+import { aggregateSitesUsage } from "@lib/usageAggregation";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
 import { Globe } from "lucide-react";
 import { useRef } from "react";
