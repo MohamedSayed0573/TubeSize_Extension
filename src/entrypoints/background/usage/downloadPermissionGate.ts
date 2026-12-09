@@ -1,0 +1,86 @@
+import {
+    type OptionalPermissionsApi,
+    hasOptionalPermission,
+    watchOptionalPermission,
+} from "@lib/optionalPermissions";
+
+import { clearDownloadCheckpoints, type commitDownloadProgress } from "@/db";
+
+import type { DownloadWebRequestCandidate } from "./downloadReconciler";
+import { createDownloadTracker, type DownloadApi, type DownloadTracker } from "./downloadTracker";
+
+export interface DownloadTrackingDeps {
+    downloads?: DownloadApi | null;
+    permissions?: OptionalPermissionsApi;
+    isTrackingEnabled?: () => Promise<boolean> | boolean;
+    commitProgress?: typeof commitDownloadProgress;
+}
+
+export interface DownloadTrackingHandle {
+    isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
+    whenIdle(): Promise<void>;
+    stop(): void;
+}
+
+export function startDownloadTracking(deps: DownloadTrackingDeps = {}): DownloadTrackingHandle {
+    if (deps.downloads === null) {
+        return {
+            isDownloadRequest: () => false,
+            whenIdle: async () => {},
+            stop: () => {},
+        };
+    }
+
+    let activeTracker: DownloadTracker | undefined;
+    let isStopped = false;
+
+    const getDownloadsApi = (): DownloadApi | undefined =>
+        deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
+
+    const syncDownloads = (granted: boolean) => {
+        if (isStopped) return;
+        if (granted) {
+            if (activeTracker) return;
+            const api = getDownloadsApi();
+            if (!api) return;
+            activeTracker = createDownloadTracker({
+                downloads: api,
+                isTrackingEnabled: deps.isTrackingEnabled,
+                commitProgress: deps.commitProgress,
+            });
+            return;
+        }
+        activeTracker?.dispose();
+        activeTracker = undefined;
+        void clearDownloadCheckpoints().catch((err: unknown) => {
+            console.error("Failed to clear download checkpoints:", err);
+        });
+    };
+
+    const unwatchPermission = watchOptionalPermission("downloads", syncDownloads, deps.permissions);
+
+    const initialCheck = (async () => {
+        let granted = false;
+        try {
+            granted = await hasOptionalPermission("downloads", deps.permissions);
+        } catch (err) {
+            console.error('Failed to check optional "downloads" permission:', err);
+        }
+        if (!isStopped) syncDownloads(granted);
+    })();
+
+    return {
+        isDownloadRequest: (details) => activeTracker?.isDownloadRequest(details) ?? false,
+        async whenIdle() {
+            await initialCheck;
+            await activeTracker?.whenIdle();
+        },
+        stop() {
+            if (isStopped) return;
+            isStopped = true;
+            unwatchPermission();
+            activeTracker?.dispose();
+            activeTracker = undefined;
+        },
+    };
+}

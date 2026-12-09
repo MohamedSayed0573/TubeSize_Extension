@@ -1,15 +1,9 @@
-import {
-    type OptionalPermissionsApi,
-    hasOptionalPermission,
-    watchOptionalPermission,
-} from "@lib/optionalPermissions";
 import { getTrackingEnabled } from "@lib/trackingPolicy";
 
 import { refreshUsageBadge } from "@/badge";
 import {
     type DownloadCheckpoint,
     type DownloadCommitBatch,
-    clearDownloadCheckpoints,
     commitDownloadProgress,
     getDownloadCheckpoints,
 } from "@/db";
@@ -39,110 +33,19 @@ export interface DownloadApi {
     search: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>;
 }
 
-export interface DownloadTrackingDeps {
-    downloads?: DownloadApi | null;
-    permissions?: OptionalPermissionsApi;
-    isTrackingEnabled?: () => Promise<boolean> | boolean;
-    commitProgress?: typeof commitDownloadProgress;
-}
-
-export interface DownloadTrackingHandle {
-    isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
-    whenIdle(): Promise<void>;
-    stop(): void;
-}
-
-export function startDownloadTracking(deps: DownloadTrackingDeps = {}): DownloadTrackingHandle {
-    if (deps.downloads === null) {
-        return {
-            isDownloadRequest: () => false,
-            whenIdle: async () => {},
-            stop: () => {},
-        };
-    }
-
-    let activeTracker: DownloadTracker | undefined;
-    let readyPromise: Promise<void> | undefined;
-    let isStopped = false;
-    let permissionsEpoch = 0;
-
-    const getDownloadsApi = (): DownloadApi | undefined =>
-        deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
-
-    const syncDownloads = (granted: boolean) => {
-        if (isStopped) return;
-        if (granted) {
-            if (activeTracker) return;
-            const api = getDownloadsApi();
-            if (!api) return;
-            activeTracker = createDownloadTracker({
-                downloads: api,
-                isTrackingEnabled: deps.isTrackingEnabled,
-                commitProgress: deps.commitProgress,
-            });
-            return;
-        }
-        activeTracker?.dispose();
-        activeTracker = undefined;
-        void clearDownloadCheckpoints().catch((err: unknown) => {
-            console.error("Failed to clear download checkpoints:", err);
-        });
-    };
-
-    // Attach listeners synchronously so MV3 wakeups don't miss download events.
-    if (getDownloadsApi()) {
-        syncDownloads(true);
-    }
-    const unwatchPermission = watchOptionalPermission(
-        "downloads",
-        (granted) => {
-            permissionsEpoch += 1;
-            syncDownloads(granted);
-        },
-        deps.permissions,
-    );
-    const startupEpoch = permissionsEpoch;
-    readyPromise = (async () => {
-        let granted = false;
-        try {
-            granted = await hasOptionalPermission("downloads", deps.permissions);
-        } catch (err) {
-            console.error('Failed to check optional "downloads" permission:', err);
-        }
-        if (isStopped || permissionsEpoch !== startupEpoch) return;
-        syncDownloads(granted);
-    })();
-
-    return {
-        isDownloadRequest: (details) => activeTracker?.isDownloadRequest(details) ?? false,
-        async whenIdle() {
-            await readyPromise;
-            await activeTracker?.whenIdle();
-        },
-        stop() {
-            if (isStopped) return;
-            isStopped = true;
-            unwatchPermission();
-            readyPromise = undefined;
-            activeTracker?.dispose();
-            activeTracker = undefined;
-        },
-    };
-}
-
-interface DownloadTrackerDeps {
+export interface DownloadTrackerDeps {
     downloads?: DownloadApi;
     isTrackingEnabled?: () => Promise<boolean> | boolean;
     commitProgress?: typeof commitDownloadProgress;
 }
 
-interface DownloadTracker {
+export interface DownloadTracker {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
     dispose(): void;
 }
 
-function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
+export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracker {
     const downloads: DownloadApi = deps.downloads ?? chrome.downloads;
     const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
     const persistProgress = deps.commitProgress ?? commitDownloadProgress;

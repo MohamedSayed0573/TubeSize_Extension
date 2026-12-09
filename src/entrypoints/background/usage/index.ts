@@ -5,11 +5,8 @@ import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
 import { refreshUsageBadge } from "@/badge";
 import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 
-import {
-    type DownloadApi,
-    type DownloadTrackingHandle,
-    startDownloadTracking,
-} from "./downloadTracker";
+import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
+import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
