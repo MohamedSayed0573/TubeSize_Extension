@@ -336,6 +336,7 @@ module.exports = {
                     "^src/ui/popupPrefs\\.ts$",
                     "^src/shared/domain/trackingPolicy\\.ts$",
                     "^src/shared/extension/mediaCache\\.ts$",
+                    "^src/shared/extension/twitchClientId\\.ts$",
                     "^src/shared/extension/codecSupport\\.ts$",
                     "^src/hooks/useChangelogNotice\\.ts$",
                 ],

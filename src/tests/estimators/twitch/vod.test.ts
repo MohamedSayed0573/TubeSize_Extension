@@ -29,7 +29,11 @@ describe("estimateTwitch (vod)", () => {
                             value: '{"token":"vod"}',
                             signature: "vod-signature",
                         },
-                        video: { lengthSeconds: 3600 },
+                        video: {
+                            lengthSeconds: 3600,
+                            title: "Ranked grind to Radiant",
+                            owner: { login: "hivise", displayName: "Hivise" },
+                        },
                     },
                 });
             }
@@ -52,6 +56,9 @@ describe("estimateTwitch (vod)", () => {
         expect(first).toEqual({
             platform: "twitch",
             contentType: "vod",
+            title: "Ranked grind to Radiant",
+            channelName: "hivise",
+            channelUrl: "https://www.twitch.tv/hivise",
             durationSeconds: 3600,
             formats: [
                 {
@@ -251,5 +258,59 @@ describe("estimateTwitch (vod)", () => {
             name: "MediaEstimateError",
             code: "rate_limited",
         });
+    });
+
+    test("falls back to owner displayName and omits title fields when absent", async () => {
+        stubFetch(async (input) => {
+            if (input.toString() === "https://gql.twitch.tv/gql") {
+                return Response.json({
+                    data: {
+                        videoPlaybackAccessToken: { value: "tok", signature: "sig" },
+                        video: {
+                            lengthSeconds: 600,
+                            owner: { displayName: "Hivise" },
+                        },
+                    },
+                });
+            }
+            if (input.toString() === "https://www.twitch.tv/videos/8888") {
+                return new Response('clientId = "vod-client-id"', { status: 200 });
+            }
+            return new Response(MASTER_M3U8, { status: 200 });
+        });
+
+        const withDisplayName = await estimateTwitch({
+            kind: "media",
+            platform: "twitch",
+            contentType: "vod",
+            mediaId: "8888",
+        });
+
+        expect(withDisplayName).toMatchObject({ channelName: "Hivise" });
+        expect(withDisplayName).not.toHaveProperty("title");
+        expect(withDisplayName).not.toHaveProperty("channelUrl");
+
+        stubFetch(async (input) => {
+            if (input.toString() === "https://gql.twitch.tv/gql") {
+                return Response.json({
+                    data: {
+                        videoPlaybackAccessToken: { value: "tok", signature: "sig" },
+                        video: { lengthSeconds: 600 },
+                    },
+                });
+            }
+            return new Response(MASTER_M3U8, { status: 200 });
+        });
+
+        const withoutOwner = await estimateTwitch({
+            kind: "media",
+            platform: "twitch",
+            contentType: "vod",
+            mediaId: "9999",
+        });
+
+        expect(withoutOwner).not.toHaveProperty("title");
+        expect(withoutOwner).not.toHaveProperty("channelName");
+        expect(withoutOwner).not.toHaveProperty("channelUrl");
     });
 });

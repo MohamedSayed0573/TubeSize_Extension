@@ -1498,6 +1498,14 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
     });
 
     await context.route("https://gql.twitch.tv/**", async (route) => {
+        if (route.request().headers()["client-id"] === "stale-client-id") {
+            return await route.fulfill({
+                status: 400,
+                contentType: "text/plain",
+                body: 'The "Client-ID" header is invalid.',
+            });
+        }
+
         let body: {
             variables?: { isLive?: boolean; isVod?: boolean; login?: string };
         } = {};
@@ -1517,7 +1525,11 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                             value: '{"vod":true}',
                             signature: "vod-sig",
                         },
-                        video: { lengthSeconds: 3600 },
+                        video: {
+                            lengthSeconds: 3600,
+                            title: "Ranked grind to Radiant",
+                            owner: { login: "hivise", displayName: "Hivise" },
+                        },
                     },
                 }),
             });
@@ -1616,6 +1628,7 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 body: JSON.stringify({
                     source: "https://kick-hls.mock.invalid/vod/master.m3u8",
                     livestream: { duration: 3_600_000 },
+                    title: "Late night variety",
                 }),
             });
         }
@@ -1628,6 +1641,7 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                         slug: "c7093a5c-demo-vod",
                         source: "https://kick-hls.mock.invalid/vod/master.m3u8",
                         duration: 1_800_000,
+                        session_title: "Ranked grind to Radiant",
                     },
                 ]),
             });

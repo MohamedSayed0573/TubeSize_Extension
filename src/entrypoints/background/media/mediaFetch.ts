@@ -159,24 +159,25 @@ function classifyFetchFailure(
     }
 
     const { status } = failure;
+    const details = { cause: failure.error, status };
     if (status === 401 || status === 403) {
-        return new MediaEstimateError(overrides?.forbiddenCode ?? "restricted_content", message, {
-            cause: failure.error,
-        });
+        return new MediaEstimateError(
+            overrides?.forbiddenCode ?? "restricted_content",
+            message,
+            details,
+        );
     }
     if (status === 404 || status === 410) {
-        return new MediaEstimateError(overrides?.notFoundCode ?? "unavailable", message, {
-            cause: failure.error,
-        });
+        return new MediaEstimateError(overrides?.notFoundCode ?? "unavailable", message, details);
     }
     if (status === 429) {
-        return new MediaEstimateError("rate_limited", message, { cause: failure.error });
+        return new MediaEstimateError("rate_limited", message, details);
     }
     if (status !== undefined && status >= 500) {
-        return new MediaEstimateError("network_error", message, { cause: failure.error });
+        return new MediaEstimateError("network_error", message, details);
     }
 
-    return new MediaEstimateError("unknown", message, { cause: failure.error });
+    return new MediaEstimateError("unknown", message, details);
 }
 
 async function readResponseText(response: Response, messagePrefix: string): Promise<string> {

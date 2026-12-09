@@ -46,13 +46,24 @@ export function isMediaEstimateErrorCode(value: unknown): value is MediaEstimate
     return typeof value === "string" && ERROR_CODE_SET.has(value);
 }
 
+export type MediaEstimateErrorOptions = ErrorOptions & {
+    /** HTTP status for failures classified from a response, when known. */
+    status?: number;
+};
+
 export class MediaEstimateError extends Error {
     readonly code: MediaEstimateErrorCode;
+    readonly status?: number;
 
-    constructor(code: MediaEstimateErrorCode, message: string, options?: ErrorOptions) {
+    constructor(
+        code: MediaEstimateErrorCode,
+        message: string,
+        options?: MediaEstimateErrorOptions,
+    ) {
         super(message, options);
         this.name = "MediaEstimateError";
         this.code = code;
+        if (options?.status !== undefined) this.status = options.status;
     }
 }
 

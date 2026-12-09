@@ -32,6 +32,7 @@ const kickChannelVideosResponseSchema = z.array(
         slug: z.string(),
         source: z.string().nullable(),
         duration: z.number(),
+        session_title: z.string().nullish(),
     }),
 );
 
@@ -43,6 +44,7 @@ const kickVideoResponseSchema = z.object({
             duration: z.number(),
         })
         .nullable(),
+    title: z.string().nullish(),
 });
 
 async function getKickHtml(url: string): Promise<string> {
@@ -144,7 +146,13 @@ async function estimateKickLive(
 // (c7093a5c-some-title) while older ones use the video UUID. UUID videos can
 // be fetched directly from the video API, which works for VODs of any age.
 
-async function getKickVodByUuid(mediaId: string): Promise<{ source: string; durationMs: number }> {
+type ResolvedKickVod = {
+    source: string;
+    durationMs: number;
+    title?: string;
+};
+
+async function getKickVodByUuid(mediaId: string): Promise<ResolvedKickVod> {
     const video = await fetchJson(
         `https://kick.com/api/v1/video/${mediaId}`,
         kickVideoResponseSchema,
@@ -160,14 +168,21 @@ async function getKickVodByUuid(mediaId: string): Promise<{ source: string; dura
     if (video.livestream == null) {
         throw new MediaEstimateError("unavailable", "Kick VOD duration not found");
     }
-    return { source: video.source, durationMs: video.livestream.duration };
+    return {
+        source: video.source,
+        durationMs: video.livestream.duration,
+        ...(video.title ? { title: video.title } : {}),
+    };
 }
 
 // The videos API lists each VOD with its source master.m3u8 and duration (ms),
 // so slug-based VODs don't need the HTML page. Note: this endpoint ignores
 // pagination parameters (offset/limit/cursor) and returns the channel's full
 // public VOD list, so only VODs present in that list can be resolved this way.
-async function findKickVodInChannelVideos(channelName: string, mediaId: string) {
+async function findKickVodInChannelVideos(
+    channelName: string,
+    mediaId: string,
+): Promise<ResolvedKickVod> {
     const videos = await fetchJson(
         `https://kick.com/api/v2/channels/${channelName}/videos`,
         kickChannelVideosResponseSchema,
@@ -181,7 +196,11 @@ async function findKickVodInChannelVideos(channelName: string, mediaId: string) 
     if (!video?.source) {
         throw new MediaEstimateError("unavailable", "Kick VOD not found in channel videos");
     }
-    return { source: video.source, durationMs: video.duration };
+    return {
+        source: video.source,
+        durationMs: video.duration,
+        ...(video.session_title ? { title: video.session_title } : {}),
+    };
 }
 
 async function estimateKickVod(
@@ -194,7 +213,7 @@ async function estimateKickVod(
     }
 
     const channelName = rawChannelName || undefined;
-    let vod: { source: string; durationMs: number };
+    let vod: ResolvedKickVod;
     if (isKickVideoUuid(mediaId)) {
         vod = await getKickVodByUuid(mediaId);
     } else if (channelName) {
@@ -213,17 +232,18 @@ async function estimateKickVod(
 
     const durationSeconds = Math.round(durationMs / 1000);
     const streams = await resolveHlsStreams(source);
+    const title = vod.title ?? channelName;
 
     const estimate: VodMediaEstimate = {
         platform: "kick",
         contentType: "vod",
+        ...(title ? { title } : {}),
         ...(channelName
             ? {
-                  title: channelName,
                   channelName,
                   channelUrl: `https://kick.com/${channelName}`,
               }
-            : undefined),
+            : {}),
         durationSeconds,
         formats: toVodFormats(streams, durationSeconds),
     };

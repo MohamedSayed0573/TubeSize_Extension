@@ -320,4 +320,64 @@ describe("estimateKick (vod)", () => {
             }),
         ).rejects.toThrow("No playlists found in master M3U8");
     });
+
+    test("uses the session title for slug VODs and the API title for UUID VODs", async () => {
+        const slug = "c7093a5c-session-title-vod";
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url === "https://kick.com/api/v2/channels/xqc/videos") {
+                return Response.json([
+                    {
+                        slug,
+                        source: "https://cdn.kick.example/slug-master.m3u8",
+                        duration: 90_600,
+                        session_title: "Ranked grind to Radiant",
+                    },
+                ]);
+            }
+            if (url === "https://cdn.kick.example/slug-master.m3u8") {
+                return new Response(MASTER_M3U8, { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const slugEstimate = await estimateKick({
+            kind: "media",
+            platform: "kick",
+            contentType: "vod",
+            mediaId: slug,
+            channelName: "xqc",
+        });
+
+        expect(slugEstimate).toMatchObject({
+            title: "Ranked grind to Radiant",
+            channelName: "xqc",
+        });
+
+        const uuid = "33333333-2222-3333-4444-555555555555";
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url === `https://kick.com/api/v1/video/${uuid}`) {
+                return Response.json({
+                    source: "https://cdn.kick.example/uuid-master.m3u8",
+                    livestream: { duration: 600_000 },
+                    title: "Late night variety",
+                });
+            }
+            if (url === "https://cdn.kick.example/uuid-master.m3u8") {
+                return new Response(MASTER_M3U8, { status: 200 });
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const uuidEstimate = await estimateKick({
+            kind: "media",
+            platform: "kick",
+            contentType: "vod",
+            mediaId: uuid,
+        });
+
+        expect(uuidEstimate).toMatchObject({ title: "Late night variety" });
+        expect(uuidEstimate).not.toHaveProperty("channelName");
+    });
 });
