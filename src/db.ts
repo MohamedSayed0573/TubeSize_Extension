@@ -22,7 +22,6 @@ export interface VideoMetadata {
     thumbnailUrl: string;
     contentType?: VideoContentType;
     url?: string;
-    fetchedAt?: number;
 }
 
 export type VideoMetadataInput = Omit<VideoMetadata, "videoKey"> & {

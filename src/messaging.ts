@@ -47,9 +47,7 @@ interface BackgroundProtocolMap {
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
-    backfillVideoMetadata(
-        data: BackfillVideoMetadataMessage,
-    ): BackgroundResponse<{ attempted: number; updated: number }>;
+    backfillVideoMetadata(data: BackfillVideoMetadataMessage): BackgroundResponse<null>;
 }
 
 interface TabProtocolMap {

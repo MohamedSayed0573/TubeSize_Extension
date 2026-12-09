@@ -1,5 +1,5 @@
 import type { PlatformId, SiteKey, UsageScope } from "@app-types/types";
-import { isVideoKey } from "@shared/domain/platformUrl";
+import { isVideoKey, toVideoKey } from "@shared/domain/platformUrl";
 import {
     getPlatformUsageTotals,
     getPlatformWatchReport,
@@ -7,8 +7,7 @@ import {
     getSiteDailyUsage,
     getTodayUsageSummary,
 } from "@shared/domain/usage";
-import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
-import { collectBackfillVideoKeys } from "@shared/domain/videoMetadataPolicy";
+import { isMetadataMissingOrInvalid, type PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { useEffect } from "react";
 
 import { sendBackgroundMessage } from "@/messaging";
@@ -42,16 +41,17 @@ export function usePlatformWatchReport(platform: PlatformId, scope: UsageScope) 
     );
 }
 
-/**
- * Asks the background to back-fill rows whose metadata is missing or whose
- * livestream metadata has gone stale. `useLiveDbQuery` re-renders once the
- * background writes the recovered records.
- */
 export function useWatchHistoryMetadataBackfill(
     platform: PlatformId,
-    rows: readonly PlatformWatchRow[] | undefined,
+    rows: readonly PlatformWatchRow[],
 ): void {
-    const keys = collectBackfillVideoKeys(platform, rows ?? []);
+    const keys = [
+        ...new Set(
+            rows
+                .filter((row) => isMetadataMissingOrInvalid(row))
+                .map((row) => toVideoKey(platform, row.mediaId)),
+        ),
+    ];
     const keySignature = keys.join("\0");
 
     useEffect(() => {

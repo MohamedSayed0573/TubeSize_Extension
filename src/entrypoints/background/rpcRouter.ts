@@ -13,9 +13,7 @@ interface RpcHandlers {
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
-    backfillVideoMetadata: (
-        videoKeys: VideoKey[],
-    ) => Promise<{ attempted: number; updated: number }>;
+    backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 
 export function attachRpcRouter(handlers: RpcHandlers): void {

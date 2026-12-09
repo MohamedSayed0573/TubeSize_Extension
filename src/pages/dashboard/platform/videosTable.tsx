@@ -1,5 +1,6 @@
 import type { PlatformId } from "@app-types/types";
 import { usePagination } from "@hooks/usePagination";
+import { useWatchHistoryMetadataBackfill } from "@hooks/useUsage";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { useRef } from "react";
@@ -18,6 +19,7 @@ export default function VideosTable({
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const pagination = usePagination(rows);
+    useWatchHistoryMetadataBackfill(platform, pagination.pageItems);
 
     return (
         <div ref={containerRef} className="flex flex-1 flex-col justify-between">

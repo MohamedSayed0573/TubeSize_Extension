@@ -10,7 +10,7 @@ import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
-export { backfillWatchHistoryMetadata } from "./videoMetadata";
+export { backfillVideoMetadata } from "./videoMetadata";
 
 export interface UsageTrackerDeps {
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;

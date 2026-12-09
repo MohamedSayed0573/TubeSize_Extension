@@ -7,7 +7,7 @@ import { estimateMedia } from "@/entrypoints/background/estimateMedia";
 import { estimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
 import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
 import { attachRpcRouter } from "@/entrypoints/background/rpcRouter";
-import { backfillWatchHistoryMetadata, createUsageTracker } from "@/entrypoints/background/usage";
+import { backfillVideoMetadata, createUsageTracker } from "@/entrypoints/background/usage";
 
 export function setupRpcRouterHarness() {
     const cleanups: Array<() => void> = [];
@@ -25,12 +25,7 @@ export function setupRpcRouterHarness() {
             estimatePlaylist,
             addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
             scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
-            backfillVideoMetadata: async (videoKeys) => {
-                const { attempted, updated } = await backfillWatchHistoryMetadata({
-                    videoKeys,
-                });
-                return { attempted, updated };
-            },
+            backfillVideoMetadata: (videoKeys) => backfillVideoMetadata(videoKeys),
         });
         isAttached = true;
         const rootListener = addListenerSpy.mock.calls[0]?.[0];
