@@ -75,6 +75,7 @@ export async function requestMediaEstimate(
     const av1Supported = await detectAv1Support();
 
     const response = await sendBackgroundMessage("estimateMedia", {
+        kind: "platform",
         url,
         isFromPopup: options?.isFromPopup,
         html: options?.html,
@@ -90,6 +91,7 @@ export async function requestPageVideoEstimate(
     if (video.source.kind === "platform-embed") {
         const av1Supported = await detectAv1Support();
         const response = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
             url: video.source.url,
             isFromPopup: true,
             av1Supported,
@@ -98,12 +100,9 @@ export async function requestPageVideoEstimate(
     }
 
     const response = await sendBackgroundMessage("estimateMedia", {
-        url: video.source.url,
-        isFromPopup: true,
-        generic: {
-            ...video.source,
-            ...(video.title ? { title: video.title } : undefined),
-        },
+        kind: "generic",
+        source: video.source,
+        ...(video.title ? { title: video.title } : undefined),
     });
 
     return unwrapEstimateResponse(response);

@@ -102,7 +102,7 @@ describe("content script entrypoint", () => {
         messageCleanups.push(
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 requests.push(data);
-                if (data.url.includes("twitch.tv")) {
+                if (data.kind === "platform" && data.url.includes("twitch.tv")) {
                     return { success: true, data: SAMPLE_TWITCH_LIVE };
                 }
                 return { success: true, data: HIGH_BITRATE_VOD };
@@ -145,7 +145,10 @@ describe("content script entrypoint", () => {
             await waitFor(() => {
                 expect(requests).toHaveLength(2);
             });
-            expect(requests[1]?.url).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+            expect(requests[1]).toMatchObject({
+                kind: "platform",
+                url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            });
 
             invalidate();
             expect(getToastHost()).not.toBeInTheDocument();

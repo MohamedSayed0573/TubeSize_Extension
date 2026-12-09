@@ -71,7 +71,8 @@ describe("popup target resolution and page video switcher", () => {
                 data: [directVideo],
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
-                expect(data.generic?.kind).toBe("direct");
+                expect(data.kind).toBe("generic");
+                if (data.kind === "generic") expect(data.source.kind).toBe("direct");
                 const estimate: MediaEstimate = {
                     platform: "generic",
                     contentType: "vod",
@@ -124,8 +125,10 @@ describe("popup target resolution and page video switcher", () => {
                 data: [pausedEmbed],
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
-                expect(data.url).toBe("https://youtube.com/watch?v=yaodD79Q4iE");
-                expect(data.generic).toBeUndefined();
+                expect(data.kind).toBe("platform");
+                if (data.kind === "platform") {
+                    expect(data.url).toBe("https://youtube.com/watch?v=yaodD79Q4iE");
+                }
                 return {
                     success: true,
                     data: {
@@ -236,21 +239,22 @@ describe("popup target resolution and page video switcher", () => {
                 data: videos,
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
-                estimatedUrls.push(data.url);
-                if (data.url.endsWith("broken.mp4")) {
+                if (data.kind !== "generic") throw new Error("Expected generic request");
+                estimatedUrls.push(data.source.url);
+                if (data.source.url.endsWith("broken.mp4")) {
                     return {
                         success: false,
                         message: "403 Forbidden",
                         errorCode: "unavailable",
                     };
                 }
-                const sizeBytes = data.url.endsWith("clip-1.mp4") ? 25_000_000 : 60_000_000;
+                const sizeBytes = data.source.url.endsWith("clip-1.mp4") ? 25_000_000 : 60_000_000;
                 return {
                     success: true,
                     data: {
                         platform: "generic",
                         contentType: "vod",
-                        title: data.generic?.title,
+                        title: data.title,
                         durationSeconds: 0,
                         formats: [
                             {
@@ -340,7 +344,8 @@ describe("popup target resolution and page video switcher", () => {
                 };
             }),
             onBackgroundMessage("estimateMedia", ({ data }) => {
-                expect(data.generic?.kind).toBe("hls");
+                expect(data.kind).toBe("generic");
+                if (data.kind === "generic") expect(data.source.kind).toBe("hls");
                 return {
                     success: true,
                     data: {

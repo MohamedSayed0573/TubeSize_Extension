@@ -50,24 +50,28 @@ describe("requestMediaEstimate", () => {
 
         expect(received).toEqual([
             {
+                kind: "platform",
                 url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 isFromPopup: undefined,
                 html: "<script>var ytInitialPlayerResponse = {};</script>",
                 av1Supported: undefined,
             },
             {
+                kind: "platform",
                 url: "https://www.twitch.tv/shroud",
                 isFromPopup: false,
                 html: undefined,
                 av1Supported: undefined,
             },
             {
+                kind: "platform",
                 url: "https://kick.com/xqc/videos/vod-123",
                 isFromPopup: undefined,
                 html: undefined,
                 av1Supported: undefined,
             },
             {
+                kind: "platform",
                 url: "https://kick.com/video/11111111-2222-3333-4444-555555555555",
                 isFromPopup: undefined,
                 html: undefined,
@@ -243,14 +247,13 @@ describe("formatEstimateHeader", () => {
         expect(estimate).toEqual(genericEstimate);
         expect(received).toEqual([
             {
-                url: "https://cdn.example.com/clip.mp4",
-                isFromPopup: true,
-                generic: {
+                kind: "generic",
+                source: {
                     kind: "direct",
                     url: "https://cdn.example.com/clip.mp4",
                     videoHeight: 720,
-                    title: "Clip",
                 },
+                title: "Clip",
             },
         ]);
     });
