@@ -1,4 +1,5 @@
 import type { GenericVideoSource, PageVideo } from "@app-types/types";
+import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
 
 import { classifyManifestUrl, type ObservedMedia } from "./manifestObserver";
@@ -279,7 +280,10 @@ function collectFrameCandidates(
                     source: { kind: "platform-embed", url: embedded.canonicalUrl },
                     title: iframe.title,
                     isPlaying: playerState?.isPlaying ?? false,
-                    currentResolution: playerState?.videoHeight,
+                    currentResolution: resolveNominalResolution(
+                        playerState?.videoWidth,
+                        playerState?.videoHeight,
+                    ),
                 },
                 {
                     frameId: frame.frameId,

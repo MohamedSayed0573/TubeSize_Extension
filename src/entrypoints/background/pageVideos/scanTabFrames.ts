@@ -8,6 +8,7 @@ export type ScannedVideo = {
     currentSrc?: string;
     sources: Array<{ url: string; type?: string }>;
     durationSeconds?: number;
+    videoWidth?: number;
     videoHeight?: number;
     isPlaying: boolean;
     title?: string;
@@ -83,6 +84,7 @@ export function scanFrameDom(): FrameDomScan {
                     sources,
                     durationSeconds:
                         Number.isFinite(duration) && duration > 0 ? duration : undefined,
+                    videoWidth: element.videoWidth || undefined,
                     videoHeight: element.videoHeight || undefined,
                     isPlaying: !element.paused && !element.ended && element.readyState > 2,
                     title:

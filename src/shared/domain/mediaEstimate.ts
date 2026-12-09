@@ -103,6 +103,27 @@ export function projectEstimateFormats(
 
 export const HOVER_PREVIEW_RESOLUTIONS = [1080, 720, 480, 360] as const;
 
+const STANDARD_RESOLUTIONS = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320] as const;
+const STANDARD_RESOLUTION_SNAP_PX = 2;
+
+export function resolveNominalResolution(
+    width: number | undefined,
+    height: number | undefined,
+): number | undefined {
+    if (height === undefined || !Number.isFinite(height) || height <= 0) return undefined;
+    if (width === undefined || !Number.isFinite(width) || width <= 0) return Math.round(height);
+
+    const shortSide = Math.min(width, height);
+    const longSide = Math.max(width, height);
+    const equivalent16x9Height = Math.round((longSide * 9) / 16);
+    const nominal = Math.max(Math.round(shortSide), equivalent16x9Height);
+
+    const snapped = STANDARD_RESOLUTIONS.find(
+        (tier) => Math.abs(nominal - tier) <= STANDARD_RESOLUTION_SNAP_PX,
+    );
+    return snapped ?? nominal;
+}
+
 export function selectHoverPreviewFormats(estimate: MediaEstimate): DisplayFormat[] {
     const projected = projectEstimateFormats(estimate);
     const selected: DisplayFormat[] = [];
