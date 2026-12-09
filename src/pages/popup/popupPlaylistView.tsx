@@ -1,18 +1,13 @@
 import Spinner from "@components/spinner";
+import { usePopupPlaylist } from "@hooks/usePopupPlaylist";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { formatDisplaySizes } from "@lib/format";
-import {
-    formatPlaylistHeader,
-    projectPlaylistSummary,
-    requestPlaylistEstimate,
-} from "@lib/mediaEstimate";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { projectPlaylistSummary } from "@lib/mediaEstimate";
 import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import usePopupPrefs from "@/hooks/usePopupPrefs";
 import { t } from "@/i18n/t";
 
 import Header from "./header";
@@ -25,39 +20,20 @@ export function PopupPlaylistView({
 }: {
     target: Extract<PopupTarget, { kind: "youtube-playlist" }>;
 }) {
-    const queryClient = useQueryClient();
-    const queryKey = ["playlistEstimate", target.tabUrl] as const;
-    const query = useQuery({
-        queryKey,
-        queryFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "peek" }),
-        staleTime: 0,
-        retry: false,
-        refetchOnReconnect: true,
-    });
-    const start = useMutation({
-        mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
-        onSuccess: (est) => queryClient.setQueryData(queryKey, est),
-    });
-    const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
-
-    const activeError = start.isError ? start.error : query.isError ? query.error : null;
-    const estimate = query.data ?? null;
+    const state = usePopupPlaylist(target);
 
     let content: ReactNode;
-    if (activeError !== null) {
+    if (state.status === "error") {
         content = (
             <MediaEstimateErrorCard
-                error={activeError}
-                isRetrying={start.isPending || query.isFetching}
-                onRetry={() => {
-                    start.reset();
-                    start.mutate();
-                }}
+                error={state.error}
+                isRetrying={state.isRetrying}
+                onRetry={state.retry}
             />
         );
-    } else if (query.isPending || start.isPending || (estimate && popupPrefsQuery.isPending)) {
+    } else if (state.status === "loading") {
         content = <Spinner />;
-    } else if (!estimate) {
+    } else if (state.status === "idle") {
         content = (
             <div
                 data-popup-playlist=""
@@ -67,7 +43,7 @@ export function PopupPlaylistView({
                 <ListVideo className="size-5 text-teal-400" aria-hidden="true" />
                 <button
                     type="button"
-                    onClick={() => start.mutate()}
+                    onClick={state.start}
                     className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-600"
                 >
                     {t("playlist_estimateButton")}
@@ -76,13 +52,13 @@ export function PopupPlaylistView({
             </div>
         );
     } else {
-        if (popupPrefsQuery.isError) throw popupPrefsQuery.error;
-        const includeAudio = popupPrefsQuery.data?.includeAudio ?? true;
-        const { formats, noteText } = projectPlaylistSummary(estimate, { includeAudio });
+        const { formats, noteText } = projectPlaylistSummary(state.estimate, {
+            includeAudio: state.includeAudio,
+        });
 
         content = (
             <div data-popup-playlist="" className="flex flex-col gap-1.5">
-                {estimate.hasAudio && (
+                {state.estimate.hasAudio && (
                     <FieldGroup className="rounded-lg border border-teal-950 bg-stone-800 px-3 py-1.5">
                         <Field orientation="horizontal">
                             <FieldLabel
@@ -95,11 +71,9 @@ export function PopupPlaylistView({
                                 id="includeAudioToggle"
                                 size="sm"
                                 className="cursor-pointer"
-                                checked={includeAudio}
-                                disabled={updateMutation.isPending}
-                                onCheckedChange={(checked) =>
-                                    updateMutation.mutate({ includeAudio: checked })
-                                }
+                                checked={state.includeAudio}
+                                disabled={state.isUpdatingAudio}
+                                onCheckedChange={state.setIncludeAudio}
                             />
                         </Field>
                     </FieldGroup>
@@ -135,9 +109,7 @@ export function PopupPlaylistView({
 
     return (
         <>
-            <Header
-                header={formatPlaylistHeader(estimate, { includeDuration: activeError === null })}
-            />
+            <Header header={state.header} />
             <PopupViewContainer tabUrl={target.tabUrl}>{content}</PopupViewContainer>
         </>
     );
