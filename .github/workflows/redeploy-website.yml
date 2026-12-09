@@ -1,0 +1,23 @@
+name: Weekly Website Redeploy
+
+on:
+    schedule:
+        - cron: "0 0 * * 0"
+    workflow_dispatch:
+
+permissions: {}
+
+jobs:
+    redeploy:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Trigger Vercel Deploy Hook
+              env:
+                  VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+              run: |
+                  if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+                      echo "VERCEL_DEPLOY_HOOK_URL secret is not set; skipping redeploy."
+                      exit 0
+                  fi
+                  curl -fsSL -X POST "$VERCEL_DEPLOY_HOOK_URL"
+                  echo ""
