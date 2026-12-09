@@ -48,21 +48,19 @@ function createToast({
     return div(
         { class: "container", lang: language, dir: language === "ar" ? "rtl" : "ltr" },
         div({ class: "title" }, t("toast_title")),
+        div({ class: "headline" }, t("toast_body", [currentQuality, thresholdMbph])),
         div(
-            { class: "toast" },
-            t("toast_body", [currentQuality, thresholdMbph]),
-            div(
-                span({ class: "current-quality" }, t("toast_currentQuality", [currentQuality])),
-                div(
-                    { class: "toast-inner" },
-                    format.kind === "vod"
-                        ? span(t("toast_totalUsage", [formatBytes(format.sizeBytes)]))
-                        : null,
-                    span(t("toast_perHourUsage", [formatRate(format.sizePerSecondBytes, "hour")])),
-                ),
+            { class: format.kind === "vod" ? "metrics metrics-vod" : "metrics" },
+            span({ class: "metric" }, t("toast_currentQuality", [currentQuality])),
+            span(
+                { class: "metric" },
+                t("toast_perHourUsage", [formatRate(format.sizePerSecondBytes, "hour")]),
             ),
-            span({ class: "settings-hint" }, t("toast_settingsHint")),
+            format.kind === "vod"
+                ? span({ class: "metric" }, t("toast_totalUsage", [formatBytes(format.sizeBytes)]))
+                : null,
         ),
+        span({ class: "settings-hint" }, t("toast_settingsHint")),
         div(
             { class: "actions" },
             button({ class: "firstBtn", onclick: okOnClick }, createIcon(Check), t("toast_ok")),
