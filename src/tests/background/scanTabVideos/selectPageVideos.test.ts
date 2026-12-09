@@ -344,4 +344,31 @@ describe("selectPageVideos", () => {
             },
         ]);
     });
+
+    test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {
+        const mainFrame = makeFrame({
+            frameUrl: "https://blog.example.com/post",
+            iframes: [
+                {
+                    url: "https://www.youtube.com/embed/yaodD79Q4iE",
+                    title: "Ultrawide Trailer",
+                },
+            ],
+        });
+        const embedFrame = makeFrame({
+            frameId: 5,
+            frameUrl: "https://www.youtube.com/embed/yaodD79Q4iE",
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://www.youtube.com/internal",
+                    videoWidth: 1920,
+                    videoHeight: 804,
+                    isPlaying: true,
+                }),
+            ],
+        });
+
+        const [video] = selectPageVideos([mainFrame, embedFrame], []);
+        expect(video?.currentResolution).toBe(1080);
+    });
 });

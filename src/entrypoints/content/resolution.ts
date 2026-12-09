@@ -1,3 +1,5 @@
+import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
+
 import { waitForElement } from "@/entrypoints/content/dom";
 
 export async function getCurrentResolution(signal?: AbortSignal): Promise<number | undefined> {
@@ -5,7 +7,7 @@ export async function getCurrentResolution(signal?: AbortSignal): Promise<number
         signal,
         predicate: (element) => element.videoHeight > 0,
     });
-    return video?.videoHeight;
+    return video ? resolveNominalResolution(video.videoWidth, video.videoHeight) : undefined;
 }
 
 export async function trackResolutionChanges(
@@ -21,7 +23,7 @@ export async function trackResolutionChanges(
     let lastResolution: number | undefined;
     const handleResize = () => {
         if (signal.aborted) return;
-        const resolution = video.videoHeight;
+        const resolution = resolveNominalResolution(video.videoWidth, video.videoHeight);
         if (!resolution || resolution === lastResolution) return;
         lastResolution = resolution;
         onResolutionChange(resolution);
