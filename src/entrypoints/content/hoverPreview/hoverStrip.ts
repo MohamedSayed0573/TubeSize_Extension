@@ -3,6 +3,8 @@ import van from "vanjs-core";
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
+import { mountShadowHost, unmountShadowHost } from "../shadowHost";
+
 import hoverStripCss from "@styles/hoverStrip.css?inline";
 
 export type HoverStripTier = {
@@ -16,7 +18,7 @@ export type HoverStripView =
     | { kind: "note"; text: string };
 
 const HOST_ID = "TubeSize-Hover-Host";
-const { div, span, style } = van.tags;
+const { div, span } = van.tags;
 const STRIP_GAP_PX = 6;
 const VIEWPORT_MARGIN_PX = 8;
 export const YOUTUBE_HEADER_CLEARANCE_PX = 64;
@@ -100,20 +102,13 @@ function createStripElement(view: HoverStripView): HTMLDivElement {
 export function renderHoverStrip(view: HoverStripView, anchorRect: DOMRect): void {
     if (!document.body) return;
 
-    let host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`);
-    if (!host) {
-        host = div({
-            id: HOST_ID,
-            style: "position:fixed;pointer-events:none;z-index:2147483647",
-        });
-        document.body.append(host);
-    }
-
-    const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-    const styleEl = shadowRoot.querySelector("style") ?? style(hoverStripCss);
-
     const strip = createStripElement(view);
-    shadowRoot.replaceChildren(styleEl, strip);
+    const host = mountShadowHost({
+        id: HOST_ID,
+        css: hoverStripCss,
+        content: strip,
+        hostStyle: "position:fixed;pointer-events:none;z-index:2147483647",
+    });
 
     const measured = strip.getBoundingClientRect();
     const stripSize = {
@@ -144,5 +139,5 @@ export function renderHoverStrip(view: HoverStripView, anchorRect: DOMRect): voi
 }
 
 export function unmountHoverStrip(): void {
-    document.querySelector(`#${HOST_ID}`)?.remove();
+    unmountShadowHost(HOST_ID);
 }

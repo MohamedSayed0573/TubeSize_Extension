@@ -6,10 +6,12 @@ import van from "vanjs-core";
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
+import { mountShadowHost, unmountShadowHost } from "./shadowHost";
+
 import toastCss from "@styles/toast.css?inline";
 
 const HOST_ID = "TubeSize-Toast-Host";
-const { button, div, span, style } = van.tags;
+const { button, div, span } = van.tags;
 
 type ToastOptions = {
     currentQuality: number;
@@ -55,7 +57,7 @@ function createToast({
 }
 
 export function unmountToast() {
-    document.querySelector(`#${HOST_ID}`)?.remove();
+    unmountShadowHost(HOST_ID);
 }
 
 function mountToast(
@@ -67,23 +69,15 @@ function mountToast(
     dismiss: () => void,
     disable: () => void,
 ) {
-    let host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`);
-    if (!host) {
-        host = div({ id: HOST_ID });
-        document.body.append(host);
-    }
-
-    const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-    const styleEl = shadowRoot.querySelector("style") ?? style(toastCss);
-
-    shadowRoot.replaceChildren(
-        styleEl,
-        createToast({
+    mountShadowHost({
+        id: HOST_ID,
+        css: toastCss,
+        content: createToast({
             ...options,
             okOnClick: dismiss,
             disableOnClick: disable,
         }),
-    );
+    });
 }
 
 type ShowToastOptions = {

@@ -13,12 +13,14 @@ import van from "vanjs-core";
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
+import { mountShadowHost, unmountShadowHost } from "./shadowHost";
+
 import playlistSummaryCss from "@styles/playlistSummary.css?inline";
 
 const HOST_ID = "TubeSize-Playlist-Host";
 const ANCHOR_SEL =
     "yt-page-header-view-model yt-flexible-actions-view-model, ytd-playlist-header-renderer .play-menu";
-const { button, div, p, section, span, style } = van.tags;
+const { button, div, p, section, span } = van.tags;
 
 const isVisible = (e: Element) =>
     e.isConnected &&
@@ -51,7 +53,7 @@ function isLightHeader(anchor: Element): boolean {
 }
 
 export function unmountPlaylistSummary(): void {
-    document.querySelector(`#${HOST_ID}`)?.remove();
+    unmountShadowHost(HOST_ID);
 }
 
 export function createYoutubePlaylistSummaryController() {
@@ -119,12 +121,6 @@ export function createYoutubePlaylistSummaryController() {
     const render = () => {
         const anchor = activeUrl ? findAnchor() : null;
         if (!anchor) return;
-        const host = document.querySelector<HTMLDivElement>(`#${HOST_ID}`) ?? div({ id: HOST_ID });
-        if (host.previousElementSibling !== anchor) anchor.insertAdjacentElement("afterend", host);
-
-        const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-        const styleEl = root.querySelector("style") ?? style(playlistSummaryCss);
-        if (styleEl.textContent !== playlistSummaryCss) styleEl.textContent = playlistSummaryCss;
 
         const lang = getLanguage();
         let body: HTMLElement | HTMLElement[];
@@ -179,7 +175,16 @@ export function createYoutubePlaylistSummaryController() {
             },
             body,
         );
-        root.replaceChildren(styleEl, card);
+        mountShadowHost({
+            id: HOST_ID,
+            css: playlistSummaryCss,
+            content: card,
+            attach: (host) => {
+                if (host.previousElementSibling !== anchor) {
+                    anchor.insertAdjacentElement("afterend", host);
+                }
+            },
+        });
     };
 
     return {
