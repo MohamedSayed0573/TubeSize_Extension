@@ -2,12 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { VodMediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
-import {
-    formatEstimateHeader,
-    projectEstimateFormats,
-    requestMediaEstimate,
-    requestPageVideoEstimate,
-} from "@lib/mediaEstimate";
+import { formatEstimateHeader, projectEstimateFormats } from "@lib/mediaEstimate";
+import { requestMediaEstimate, requestPageVideoEstimate } from "@lib/mediaEstimateClient";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 
 import { setLanguage } from "@/i18n/language";

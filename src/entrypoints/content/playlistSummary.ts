@@ -1,6 +1,7 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import { formatDisplaySizes } from "@lib/format";
-import { projectPlaylistSummary, requestPlaylistEstimate } from "@lib/mediaEstimate";
+import { projectPlaylistSummary } from "@lib/mediaEstimate";
+import { requestPlaylistEstimate } from "@lib/mediaEstimateClient";
 import {
     getMediaEstimateErrorCode,
     isExpectedMediaEstimateError,

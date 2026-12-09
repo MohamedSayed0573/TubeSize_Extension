@@ -1,10 +1,7 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
-import {
-    formatPlaylistHeader,
-    type HeaderViewData,
-    requestPlaylistEstimate,
-} from "@lib/mediaEstimate";
+import { formatPlaylistHeader, type HeaderViewData } from "@lib/mediaEstimate";
+import { requestPlaylistEstimate } from "@lib/mediaEstimateClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import usePopupPrefs from "./usePopupPrefs";

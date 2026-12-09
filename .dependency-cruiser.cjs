@@ -377,6 +377,7 @@ module.exports = {
                     "^src/lib/format\\.ts$",
                     "^src/lib/mediaCache\\.ts$",
                     "^src/lib/mediaEstimate\\.ts$",
+                    "^src/lib/mediaEstimateClient\\.ts$",
                     "^src/lib/mediaEstimateError\\.ts$",
                     "^src/lib/platformUrl\\.ts$",
                     "^src/lib/settings\\.ts$",
@@ -478,6 +479,18 @@ module.exports = {
             },
             to: {
                 path: "^src/messaging\\.ts$",
+            },
+        },
+        {
+            name: "no-media-estimate-client-in-ui",
+            severity: "error",
+            comment:
+                "UI layouts, pages, and components must not call media estimate RPCs directly; go through @hooks/* and keep views on pure @lib/mediaEstimate.",
+            from: {
+                path: "^src/(?:layouts|pages|components)/",
+            },
+            to: {
+                path: "^src/lib/mediaEstimateClient\\.ts$",
             },
         },
         {

@@ -1,5 +1,6 @@
 import type { PlatformId } from "@app-types/types";
-import { projectEstimateFormats, requestMediaEstimate } from "@lib/mediaEstimate";
+import { projectEstimateFormats } from "@lib/mediaEstimate";
+import { requestMediaEstimate } from "@lib/mediaEstimateClient";
 import { isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
 import { parsePlatformUrl } from "@lib/platformUrl";
 import { getSettings } from "@lib/settings";
