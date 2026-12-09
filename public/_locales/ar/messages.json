@@ -704,7 +704,7 @@
         }
     },
     "toast_settingsHint": {
-        "message": "يمكنك إعادة تفعيل هذا التنبيه أو تعديل الحد في أي وقت من الإعدادات.",
+        "message": "يمكنك إعادة تفعيل هذا التنبيه أو تعديل الحد الأدنى في أي وقت من الإعدادات.",
         "description": "Hint about re-enabling the alert or adjusting the threshold in Settings"
     },
     "toast_ok": {
