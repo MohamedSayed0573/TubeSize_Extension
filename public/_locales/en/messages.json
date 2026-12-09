@@ -669,6 +669,10 @@
         "message": "OK",
         "description": "Toast OK button"
     },
+    "toast_snooze": {
+        "message": "Snooze 24h",
+        "description": "Toast button to hide high usage alerts for 24 hours"
+    },
     "toast_disableAlerts": {
         "message": "Disable alerts",
         "description": "Toast button to disable high usage alerts"

@@ -20,6 +20,11 @@ const SETTINGS_ITEMS = {
     }),
 } satisfies { [K in keyof SettingsMap]: { getValue(): Promise<SettingsMap[K]> } };
 
+// Device-scoped, expires on its own, so it stays out of the synced SettingsMap.
+const TOASTER_SNOOZED_UNTIL = storage.defineItem<number>("local:toasterSnoozedUntil", {
+    fallback: 0,
+});
+
 export async function getSettings(): Promise<SettingsMap> {
     const [toasterEnabled, toasterThreshold, cacheTTL, advancedView, hoverPreviewEnabled] =
         await Promise.all([
@@ -44,6 +49,9 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
 
     if (settings.toasterEnabled !== undefined) {
         updates.push(SETTINGS_ITEMS.toasterEnabled.setValue(settings.toasterEnabled));
+        if (settings.toasterEnabled) {
+            updates.push(TOASTER_SNOOZED_UNTIL.setValue(0));
+        }
     }
     if (settings.toasterThreshold !== undefined) {
         updates.push(SETTINGS_ITEMS.toasterThreshold.setValue(settings.toasterThreshold));
@@ -59,6 +67,14 @@ export async function saveSettings(settings: Partial<SettingsMap>): Promise<void
     }
 
     await Promise.all(updates);
+}
+
+export async function isToasterSnoozed(now = Date.now()): Promise<boolean> {
+    return now < (await TOASTER_SNOOZED_UNTIL.getValue());
+}
+
+export async function snoozeToaster(now = Date.now()): Promise<void> {
+    await TOASTER_SNOOZED_UNTIL.setValue(now + CONFIG.TOASTER_SNOOZE_MS);
 }
 
 export function watchSettings(callback: () => void): () => void {

@@ -1,6 +1,12 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { getSettings, saveSettings } from "@shared/extension/settings";
+import {
+    getSettings,
+    isToasterSnoozed,
+    saveSettings,
+    snoozeToaster,
+} from "@shared/extension/settings";
 import { formatBytes, formatRate, megabytesPerHour } from "@shared/utils/format";
+import { BellOff, Check, Clock, createElement, type IconNode } from "lucide";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
@@ -13,11 +19,19 @@ import toastCss from "@styles/toast.css?inline";
 const HOST_ID = "TubeSize-Toast-Host";
 const { button, div, span } = van.tags;
 
+function createIcon(icon: IconNode): SVGElement {
+    return createElement(icon, {
+        class: "btn-icon",
+        "aria-hidden": "true",
+    });
+}
+
 type ToastOptions = {
     currentQuality: number;
     thresholdMbph: number;
     format: DisplayFormat;
     okOnClick: () => void;
+    snoozeOnClick: () => void;
     disableOnClick: () => void;
 };
 
@@ -26,6 +40,7 @@ function createToast({
     thresholdMbph,
     format,
     okOnClick,
+    snoozeOnClick,
     disableOnClick,
 }: ToastOptions): HTMLElement {
     const language = getLanguage();
@@ -50,8 +65,9 @@ function createToast({
         ),
         div(
             { class: "actions" },
-            button({ class: "firstBtn", onclick: okOnClick }, t("toast_ok")),
-            button({ onclick: disableOnClick }, t("toast_disableAlerts")),
+            button({ class: "firstBtn", onclick: okOnClick }, createIcon(Check), t("toast_ok")),
+            button({ onclick: snoozeOnClick }, createIcon(Clock), t("toast_snooze")),
+            button({ onclick: disableOnClick }, createIcon(BellOff), t("toast_disableAlerts")),
         ),
     );
 }
@@ -67,6 +83,7 @@ function mountToast(
         format: DisplayFormat;
     },
     dismiss: () => void,
+    snooze: () => void,
     disable: () => void,
 ) {
     mountShadowHost({
@@ -75,6 +92,7 @@ function mountToast(
         content: createToast({
             ...options,
             okOnClick: dismiss,
+            snoozeOnClick: snooze,
             disableOnClick: disable,
         }),
     });
@@ -100,6 +118,13 @@ export function createToaster(signal?: AbortSignal): Toaster {
         unmountToast();
     };
 
+    const snooze = () => {
+        dismiss();
+        void snoozeToaster().catch((err: unknown) => {
+            console.error("Failed to snooze usage alerts:", err);
+        });
+    };
+
     const disable = () => {
         disabled = true;
         dismiss();
@@ -122,14 +147,17 @@ export function createToaster(signal?: AbortSignal): Toaster {
                 return;
             }
 
-            const { toasterEnabled } = await getSettings();
+            const [{ toasterEnabled }, snoozed] = await Promise.all([
+                getSettings(),
+                isToasterSnoozed(),
+            ]);
             if (disabled || signal?.aborted || currentShowId !== showId) return;
-            if (!toasterEnabled) {
+            if (!toasterEnabled || snoozed) {
                 unmountToast();
                 return;
             }
 
-            mountToast({ currentQuality, thresholdMbph, format }, dismiss, disable);
+            mountToast({ currentQuality, thresholdMbph, format }, dismiss, snooze, disable);
         } catch (err) {
             if (signal?.aborted || currentShowId !== showId) return;
             console.error("Failed to show usage alert toast:", err);

@@ -87,8 +87,10 @@ button {
     font-family: inherit;
     color: white;
     display: inline-flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
-    padding: 8px 12px;
+    padding: 8px 10px;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px;
@@ -96,6 +98,12 @@ button {
     font-size: 13px;
     font-weight: 600;
     transition: all 0.2s;
+}
+
+.btn-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
 }
 
 button.firstBtn {

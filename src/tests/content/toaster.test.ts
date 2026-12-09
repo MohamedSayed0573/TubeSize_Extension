@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { getSettings, saveSettings } from "@shared/extension/settings";
+import {
+    getSettings,
+    isToasterSnoozed,
+    saveSettings,
+    snoozeToaster,
+} from "@shared/extension/settings";
+import CONFIG from "@shared/utils/constants";
 import { fireEvent, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { fakeBrowser } from "@webext-core/fake-browser";
@@ -202,6 +208,55 @@ describe("createToaster", () => {
 
         const nextToaster = createToaster();
         await nextToaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        expect(getToastHost()).toBeInTheDocument();
+    });
+
+    test("Snooze 24h dismisses, keeps toasterEnabled on, and suppresses alerts on this device for a day", async () => {
+        const user = userEvent.setup();
+        const toaster = createToaster();
+
+        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        const ui = within(getToastContainer());
+        expect(ui.getAllByRole("button").map((btn) => btn.textContent)).toEqual([
+            "OK",
+            "Snooze 24h",
+            "Disable alerts",
+        ]);
+
+        await user.click(ui.getByRole("button", { name: "Snooze 24h" }));
+        expect(getToastHost()).not.toBeInTheDocument();
+        expect((await getSettings()).toasterEnabled).toBe(true);
+        expect(await isToasterSnoozed()).toBe(true);
+
+        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        const nextToaster = createToaster();
+        await nextToaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        expect(getToastHost()).not.toBeInTheDocument();
+    });
+
+    test("shows alerts again once the 24-hour snooze has expired", async () => {
+        await snoozeToaster(Date.now() - CONFIG.TOASTER_SNOOZE_MS - 1);
+
+        const toaster = createToaster();
+        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+
+        expect(getToastHost()).toBeInTheDocument();
+    });
+
+    test("saveSettings leaves an active snooze untouched unless alerts are enabled", async () => {
+        await snoozeToaster();
+
+        await saveSettings({ toasterThreshold: 900 });
+
+        expect(await isToasterSnoozed()).toBe(true);
+
+        await saveSettings({ toasterEnabled: true });
+
+        expect(await isToasterSnoozed()).toBe(false);
+        const toaster = createToaster();
+        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
         expect(getToastHost()).toBeInTheDocument();
     });
 
