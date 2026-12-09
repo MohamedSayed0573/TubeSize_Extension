@@ -6,7 +6,8 @@ import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { addVideoMetadata, getAllSiteUsage, getAllWatchHistory } from "@/db";
-import { createUsageTracker, isExtensionUrl } from "@/entrypoints/background/usage";
+import { createUsageTracker } from "@/entrypoints/background/usage";
+import { isExtensionUrl } from "@/entrypoints/background/usage/ingestion";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";

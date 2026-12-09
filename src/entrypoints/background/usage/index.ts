@@ -5,27 +5,13 @@ import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
 import { refreshUsageBadge } from "@/badge";
 import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 
-import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "./downloadReconciler";
 import {
-    DOWNLOAD_POLL_INTERVAL_MS,
     type DownloadApi,
     type DownloadTrackingHandle,
     startDownloadTracking,
 } from "./downloadTracker";
-import { USAGE_FLUSH_INTERVAL_MS, createUsageIngestion, isExtensionUrl } from "./ingestion";
-import {
-    type CompletedRequestDetails,
-    type GetFrameFn,
-    startWebRequestTracking,
-} from "./webRequest";
-
-export {
-    DOWNLOAD_DEDUP_FINISHED_TTL_MS,
-    DOWNLOAD_POLL_INTERVAL_MS,
-    USAGE_FLUSH_INTERVAL_MS,
-    isExtensionUrl,
-};
-export type { CompletedRequestDetails, DownloadApi };
+import { createUsageIngestion } from "./ingestion";
+import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
 export interface UsageTrackerDeps {
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;

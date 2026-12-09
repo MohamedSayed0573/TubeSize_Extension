@@ -1,7 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
 import { commitDownloadProgress, getAllSiteUsage, getDownloadCheckpoints } from "@/db";
-import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
+import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage/downloadTracker";
 
 import {
     DEFAULT_TIME_ISO,

@@ -6,12 +6,9 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import { Dexie, type Table } from "dexie";
 
 import { clearDatabaseData } from "@/db";
-import {
-    type CompletedRequestDetails,
-    type DownloadApi,
-    type UsageTrackerDeps,
-    createUsageTracker,
-} from "@/entrypoints/background/usage";
+import { type UsageTrackerDeps, createUsageTracker } from "@/entrypoints/background/usage";
+import type { DownloadApi } from "@/entrypoints/background/usage/downloadTracker";
+import type { CompletedRequestDetails } from "@/entrypoints/background/usage/webRequest";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 

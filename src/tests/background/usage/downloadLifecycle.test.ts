@@ -4,7 +4,7 @@ import { setTrackingEnabled } from "@lib/trackingPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
-import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage";
+import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage/downloadTracker";
 
 import {
     DEFAULT_TIME_ISO,
