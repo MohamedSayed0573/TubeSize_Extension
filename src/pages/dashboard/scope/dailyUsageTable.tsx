@@ -10,7 +10,7 @@ import {
 import { usePagination } from "@hooks/usePagination";
 import { formatBytes } from "@lib/format";
 import { buildDatePath } from "@lib/routes";
-import type { SiteDailyUsageEntry } from "@lib/usage";
+import type { SiteDailyUsageEntry } from "@lib/usageAggregation";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
 import { useRef } from "react";
 import { Link } from "react-router";

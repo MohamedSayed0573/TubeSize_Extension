@@ -2,7 +2,7 @@ import type { PlatformId } from "@app-types/types";
 import { formatBytes } from "@lib/format";
 import { buildPlatformVideoUrl, getPlatformDisplayName } from "@lib/platformUrl";
 import { buildDatePath } from "@lib/routes";
-import type { PlatformWatchRow } from "@lib/usage";
+import type { PlatformWatchRow } from "@lib/usageAggregation";
 import { Link } from "react-router";
 
 import { AspectRatio } from "@/components/ui/aspect-ratio";

@@ -3,7 +3,7 @@ import CONFIG from "@lib/constants";
 import { getSiteKey } from "@lib/domain";
 import { formatBytes } from "@lib/format";
 import { buildSitePath } from "@lib/routes";
-import { aggregateSitesUsage } from "@lib/usage";
+import { aggregateSitesUsage } from "@lib/usageAggregation";
 import { useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 

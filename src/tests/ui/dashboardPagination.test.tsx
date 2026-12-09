@@ -4,7 +4,7 @@ import { usePagination } from "@hooks/usePagination";
 import { toDateKey } from "@lib/dateUtils";
 import { toOrigin } from "@lib/domain";
 import { formatBytes } from "@lib/format";
-import type { PlatformWatchRow, SiteDailyUsageEntry } from "@lib/usage";
+import type { PlatformWatchRow, SiteDailyUsageEntry } from "@lib/usageAggregation";
 import VideosTable from "@pages/dashboard/platform/videosTable";
 import AllSitesTable from "@pages/dashboard/scope/allSitesTable";
 import DailyUsageTable from "@pages/dashboard/scope/dailyUsageTable";
