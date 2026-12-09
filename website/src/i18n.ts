@@ -15,12 +15,14 @@ export const LINKS = {
     kofi: "https://ko-fi.com/mohamedsayed253",
 } as const;
 
-export const STATS = {
-    users: "2,000+",
-    chromeRating: "5.0",
-    chromeReviews: "100+",
-    stars: 285,
-} as const;
+declare const TUBESIZE_WEBSITE_STATS: {
+    readonly users: string;
+    readonly chromeRating: string;
+    readonly chromeReviews: string;
+    readonly stars: number;
+};
+
+export const STATS = TUBESIZE_WEBSITE_STATS;
 
 export function assetUrl(path: string): string {
     const base = import.meta.env.BASE_URL || "/";

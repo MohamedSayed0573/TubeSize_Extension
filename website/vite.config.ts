@@ -61,14 +61,113 @@ function siteUrlPlugin(siteUrl: string, isRootPath: boolean): Plugin {
     };
 }
 
-export default defineConfig(({ command, mode }) => {
+const CHROME_EXTENSION_ID = "bdpkcpbkonollfbgcnkknkjdbfpacnoi";
+const GITHUB_REPO = "MohamedSayed0573/TubeSize_Extension";
+
+interface WebsiteStats {
+    users: string;
+    chromeRating: string;
+    chromeReviews: string;
+    stars: number;
+}
+
+const FALLBACK_STATS: WebsiteStats = {
+    users: "2,000+",
+    chromeRating: "5.0",
+    chromeReviews: "100",
+    stars: 285,
+};
+
+async function fetchShieldsValue(url: string): Promise<string | null> {
+    try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) return null;
+        const data: unknown = await res.json();
+        if (typeof data !== "object" || data === null) return null;
+        const value = "value" in data && typeof data.value === "string" ? data.value : null;
+        const message = "message" in data && typeof data.message === "string" ? data.message : null;
+        const raw = value ?? message;
+        return raw && raw.trim().length > 0 ? raw.trim() : null;
+    } catch {
+        return null;
+    }
+}
+
+function parseUsersCount(raw: string | null): string | null {
+    if (!raw) return null;
+    const compact = raw.replace(/,/g, "").trim();
+    const kMatch = /^(\d+(?:\.\d+)?)k$/i.exec(compact);
+    if (kMatch) {
+        return `${Math.round(Number(kMatch[1]) * 1000).toLocaleString("en-US")}+`;
+    }
+    const numMatch = /^(\d+)/.exec(compact);
+    if (numMatch) {
+        return `${Number(numMatch[1]).toLocaleString("en-US")}+`;
+    }
+    return null;
+}
+
+function parseChromeRating(raw: string | null): string | null {
+    if (!raw) return null;
+    const match = /^(\d+(?:\.\d+)?)/.exec(raw);
+    if (!match) return null;
+    const val = Number(match[1]);
+    return Number.isFinite(val) && val > 0 && val <= 5 ? val.toFixed(1) : null;
+}
+
+function parseChromeReviews(raw: string | null): string | null {
+    if (!raw) return null;
+    const match = /^(\d[\d,]*)/.exec(raw);
+    if (!match) return null;
+    const val = Number(match[1]!.replace(/,/g, ""));
+    return Number.isFinite(val) && val > 0 ? val.toLocaleString("en-US") : null;
+}
+
+function parseGitHubStars(raw: string | null): number | null {
+    if (!raw) return null;
+    const compact = raw.replace(/,/g, "").trim();
+    const kMatch = /^(\d+(?:\.\d+)?)k$/i.exec(compact);
+    if (kMatch) {
+        return Math.round(Number(kMatch[1]) * 1000);
+    }
+    const val = Number(compact);
+    return Number.isFinite(val) && val > 0 ? Math.round(val) : null;
+}
+
+async function fetchBuildStats(): Promise<WebsiteStats> {
+    const [usersRaw, ratingRaw, reviewsRaw, starsRaw] = await Promise.all([
+        fetchShieldsValue(
+            `https://img.shields.io/chrome-web-store/users/${CHROME_EXTENSION_ID}.json`,
+        ),
+        fetchShieldsValue(
+            `https://img.shields.io/chrome-web-store/rating/${CHROME_EXTENSION_ID}.json`,
+        ),
+        fetchShieldsValue(
+            `https://img.shields.io/chrome-web-store/rating-count/${CHROME_EXTENSION_ID}.json`,
+        ),
+        fetchShieldsValue(`https://img.shields.io/github/stars/${GITHUB_REPO}.json`),
+    ]);
+
+    return {
+        users: parseUsersCount(usersRaw) ?? FALLBACK_STATS.users,
+        chromeRating: parseChromeRating(ratingRaw) ?? FALLBACK_STATS.chromeRating,
+        chromeReviews: parseChromeReviews(reviewsRaw) ?? FALLBACK_STATS.chromeReviews,
+        stars: parseGitHubStars(starsRaw) ?? FALLBACK_STATS.stars,
+    };
+}
+
+export default defineConfig(async ({ command, mode }) => {
     const env = loadEnv(mode, ".", "VITE_");
     const siteUrl = normalizeSiteUrl(env.VITE_SITE_URL);
     const pathname = new URL(siteUrl).pathname;
     const base = command === "build" ? pathname : "/";
+    const stats = command === "build" ? await fetchBuildStats() : FALLBACK_STATS;
 
     return {
         base,
+        define: {
+            TUBESIZE_WEBSITE_STATS: JSON.stringify(stats),
+        },
         plugins: [react(), tailwindcss(), siteUrlPlugin(siteUrl, pathname === "/")],
         build: {
             rollupOptions: {
