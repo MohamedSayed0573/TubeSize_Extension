@@ -1,12 +1,12 @@
 import type { UsageScope } from "@app-types/types";
 import { useSiteUsage } from "@hooks/useUsage";
-import { getLastNDays } from "@lib/dateUtils";
-import { formatDate } from "@lib/format";
-import { parseScopeParam } from "@lib/routes";
-import { getUsageNumber } from "@lib/usageAggregation";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import { getUsageNumber } from "@shared/domain/usageAggregation";
+import { parseScopeParam } from "@shared/extension/routes";
+import { getLastNDays } from "@shared/utils/dateUtils";
+import { formatDate } from "@shared/utils/format";
 import { useParams } from "react-router";
 
 import { t } from "@/i18n/t";

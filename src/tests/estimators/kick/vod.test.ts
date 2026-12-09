@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { getMediaCache } from "@lib/mediaCache";
+import { getMediaCache } from "@shared/extension/mediaCache";
 
 import { estimateKick } from "@/entrypoints/background/platforms/kick";
 

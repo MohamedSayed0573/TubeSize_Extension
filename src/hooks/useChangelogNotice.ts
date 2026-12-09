@@ -1,4 +1,4 @@
-import { getExtensionVersion } from "@lib/browser";
+import { getExtensionVersion } from "@shared/extension/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storage } from "@wxt-dev/storage";
 

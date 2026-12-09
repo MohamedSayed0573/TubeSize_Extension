@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { toOrigin } from "@lib/domain";
-import { toVideoKey } from "@lib/platformUrl";
+import { toOrigin } from "@shared/domain/domain";
+import { toVideoKey } from "@shared/domain/platformUrl";
 import { waitFor } from "@testing-library/dom";
 
 import { getAllSiteUsage, getAllWatchHistory, getVideoMetadataByVideoKey } from "@/db";

@@ -1,5 +1,5 @@
-import { getNextLocalMidnightMs } from "@lib/dateUtils";
-import { clearMediaCache } from "@lib/mediaCache";
+import { clearMediaCache } from "@shared/extension/mediaCache";
+import { getNextLocalMidnightMs } from "@shared/utils/dateUtils";
 
 import { refreshUsageBadge } from "@/badge";
 

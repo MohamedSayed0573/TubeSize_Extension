@@ -1,4 +1,4 @@
-import { buildPlatformVideoUrl, parsePlatformUrl } from "@lib/platformUrl";
+import { buildPlatformVideoUrl, parsePlatformUrl } from "@shared/domain/platformUrl";
 
 export type YoutubeCardTarget = {
     mediaId: string;

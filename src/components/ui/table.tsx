@@ -1,4 +1,4 @@
-import { cn } from "@lib/utils";
+import { cn } from "@shared/utils/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
     return (

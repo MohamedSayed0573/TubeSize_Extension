@@ -1,7 +1,7 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import Spinner from "@components/spinner";
 import useSettings from "@hooks/useSettings";
-import { projectEstimateFormats } from "@lib/mediaEstimate";
+import { projectEstimateFormats } from "@shared/domain/mediaEstimate";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import usePopupPrefs from "@/hooks/usePopupPrefs";

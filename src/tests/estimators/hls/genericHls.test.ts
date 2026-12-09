@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateGenericHls, toVodFormats } from "@lib/hls";
+import { estimateGenericHls, toVodFormats } from "@/entrypoints/background/media/hls";
 
 import { stubFetch } from "../../fetchStub";
 

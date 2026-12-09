@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { EstimateMediaMessage } from "@app-types/types";
-import { saveSettings } from "@lib/settings";
+import { saveSettings } from "@shared/extension/settings";
 import { fireEvent, waitFor } from "@testing-library/dom";
 
 import { onBackgroundMessage } from "@/messaging";

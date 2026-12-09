@@ -1,8 +1,8 @@
 import { useSiteDailyUsage } from "@hooks/useUsage";
-import { getSiteKey } from "@lib/domain";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import DashboardNotFound from "@pages/dashboard/shared/notFound";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import { getSiteKey } from "@shared/domain/domain";
 import { useParams } from "react-router";
 
 import DailyUsageTable from "./dailyUsageTable";

@@ -1,6 +1,6 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { formatBytes, formatRate, megabytesPerHour } from "@lib/format";
-import { getSettings, saveSettings } from "@lib/settings";
+import { getSettings, saveSettings } from "@shared/extension/settings";
+import { formatBytes, formatRate, megabytesPerHour } from "@shared/utils/format";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";

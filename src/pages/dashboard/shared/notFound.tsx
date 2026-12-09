@@ -1,6 +1,6 @@
 import ButtonLink from "@components/buttonLink";
-import { DASHBOARD_ROUTES } from "@lib/routes";
 import DashboardBanner from "@pages/dashboard/overview/dashboardBanner";
+import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { ArrowLeft } from "lucide-react";
 
 import { t } from "@/i18n/t";

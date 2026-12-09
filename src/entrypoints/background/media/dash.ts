@@ -1,6 +1,10 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { parseDashManifest, type ParseDashOptions } from "@lib/dashParser";
-import { fetchBoundedText } from "@lib/mediaFetch";
+
+import {
+    parseDashManifest,
+    type ParseDashOptions,
+} from "@/entrypoints/background/media/dashParser";
+import { fetchBoundedText } from "@/entrypoints/background/media/mediaFetch";
 
 export type GenericDashOptions = ParseDashOptions & {
     timeoutMs?: number;

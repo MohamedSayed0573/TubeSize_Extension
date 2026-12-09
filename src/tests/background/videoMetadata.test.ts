@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { parsePlatformUrl, toVideoKey } from "@lib/platformUrl";
+import { parsePlatformUrl, toVideoKey } from "@shared/domain/platformUrl";
 
 import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
 import { recordVideoMetadata } from "@/entrypoints/background/usage/videoMetadata";

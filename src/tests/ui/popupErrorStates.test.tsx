@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { VodMediaEstimate } from "@app-types/platforms.types";
-import { toOrigin } from "@lib/domain";
-import type { MediaEstimateErrorCode } from "@lib/mediaEstimateError";
 import Popup from "@pages/popup/popup";
 import PopupError from "@pages/popup/popupError";
+import { toOrigin } from "@shared/domain/domain";
+import type { MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import { onlineManager } from "@tanstack/react-query";
 
 import { addSiteUsage, clearDatabaseData } from "@/db";

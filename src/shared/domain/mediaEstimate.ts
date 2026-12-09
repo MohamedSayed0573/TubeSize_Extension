@@ -5,8 +5,8 @@ import type {
     PlaylistEstimate,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import { humanizeDuration } from "@lib/humanize";
-import { getPlatformDisplayName } from "@lib/platformUrl";
+import { getPlatformDisplayName } from "@shared/domain/platformUrl";
+import { humanizeDuration } from "@shared/utils/humanize";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";

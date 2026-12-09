@@ -1,5 +1,5 @@
 import type { PlatformId, VideoContentType, VideoKey } from "@app-types/types";
-import CONFIG from "@lib/constants";
+import CONFIG from "@shared/utils/constants";
 
 export type ParsedYoutubeMedia = {
     kind: "media";

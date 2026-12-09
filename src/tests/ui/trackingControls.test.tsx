@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { getTrackingEnabled, setTrackingEnabled } from "@lib/trackingPolicy";
 import { TrackingStatusBar } from "@pages/popup/trackingStatusBar";
 import TrackingSettings from "@pages/settings/trackingSettings";
+import { getTrackingEnabled, setTrackingEnabled } from "@shared/domain/trackingPolicy";
 
 import { setLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isValidDateKey, toDateKey } from "@lib/dateUtils";
+import { isValidDateKey, toDateKey } from "@shared/utils/dateUtils";
 
 describe("domain key helpers", () => {
     test("validates DateKey strings and rejects rolled-over calendar dates", () => {

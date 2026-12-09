@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
-import CONFIG from "@lib/constants";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { fetchBoundedText, fetchJson, fetchText } from "@lib/mediaFetch";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import CONFIG from "@shared/utils/constants";
 import { z } from "zod";
+
+import { fetchBoundedText, fetchJson, fetchText } from "@/entrypoints/background/media/mediaFetch";
 
 import { stubFetch } from "../fetchStub";
 

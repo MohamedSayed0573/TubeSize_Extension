@@ -1,4 +1,4 @@
-import { PLATFORM_MATCH_PATTERNS } from "@lib/platformUrl";
+import { PLATFORM_MATCH_PATTERNS } from "@shared/domain/platformUrl";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { initializeLanguage } from "@/i18n/language";

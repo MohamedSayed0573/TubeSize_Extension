@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
-import { getDateKey, toDateKey } from "@lib/dateUtils";
-import { toOrigin } from "@lib/domain";
-import { toVideoKey } from "@lib/platformUrl";
+import { toOrigin } from "@shared/domain/domain";
+import { toVideoKey } from "@shared/domain/platformUrl";
+import { getDateKey, toDateKey } from "@shared/utils/dateUtils";
 import { Dexie, type Table } from "dexie";
 
 import {

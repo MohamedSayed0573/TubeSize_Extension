@@ -2,8 +2,8 @@ import {
     getMediaEstimateErrorCode,
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
     type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
-import { cn } from "@lib/utils";
+} from "@shared/domain/mediaEstimateError";
+import { cn } from "@shared/utils/utils";
 import {
     AlertTriangle,
     Clock,

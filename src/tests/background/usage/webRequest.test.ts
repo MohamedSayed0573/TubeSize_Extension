@@ -1,7 +1,7 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
-import { toVideoKey } from "@lib/platformUrl";
-import { getTrackingEnabled, setTrackingEnabled } from "@lib/trackingPolicy";
+import { toVideoKey } from "@shared/domain/platformUrl";
+import { getTrackingEnabled, setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 

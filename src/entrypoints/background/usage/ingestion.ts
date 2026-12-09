@@ -1,8 +1,12 @@
 import type { Origin, VideoKey } from "@app-types/types";
-import { toOrigin } from "@lib/domain";
-import { type ParsedPlatformMedia, parsePlatformMediaUrl, toVideoKey } from "@lib/platformUrl";
-import { getTrackingEnabled } from "@lib/trackingPolicy";
-import { typedEntries } from "@lib/utils";
+import { toOrigin } from "@shared/domain/domain";
+import {
+    type ParsedPlatformMedia,
+    parsePlatformMediaUrl,
+    toVideoKey,
+} from "@shared/domain/platformUrl";
+import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { typedEntries } from "@shared/utils/utils";
 
 import { refreshUsageBadge } from "@/badge";
 import { MAX_SAFE_BYTES, addSafeBytes, commitUsageBatch } from "@/db";

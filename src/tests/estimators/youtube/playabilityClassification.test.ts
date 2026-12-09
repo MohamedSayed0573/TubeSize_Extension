@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { clearMediaCache } from "@lib/mediaCache";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { clearMediaCache } from "@shared/extension/mediaCache";
 
 import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
 import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";

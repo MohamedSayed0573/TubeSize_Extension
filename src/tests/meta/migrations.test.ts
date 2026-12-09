@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { DB_SCHEMA_VERSION } from "@lib/dbSchema";
+import { DB_SCHEMA_VERSION } from "@shared/domain/dbSchema";
 
 import { MIGRATIONS } from "@/entrypoints/background/migrations";
 

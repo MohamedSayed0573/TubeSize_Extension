@@ -1,9 +1,9 @@
 import type { PlatformId } from "@app-types/types";
-import { projectEstimateFormats } from "@lib/mediaEstimate";
-import { requestMediaEstimate } from "@lib/mediaEstimateClient";
-import { isExpectedMediaEstimateError } from "@lib/mediaEstimateError";
-import { parsePlatformUrl } from "@lib/platformUrl";
-import { getSettings } from "@lib/settings";
+import { projectEstimateFormats } from "@shared/domain/mediaEstimate";
+import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
+import { isExpectedMediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { parsePlatformUrl } from "@shared/domain/platformUrl";
+import { getSettings } from "@shared/extension/settings";
 
 import {
     CONTENT_PLATFORM_HOOKS,

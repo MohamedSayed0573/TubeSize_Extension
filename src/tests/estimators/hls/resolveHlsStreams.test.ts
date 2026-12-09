@@ -1,7 +1,8 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { resolveHlsStreams } from "@lib/hls";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+
+import { resolveHlsStreams } from "@/entrypoints/background/media/hls";
 
 import { stubFetch } from "../../fetchStub";
 import { buildMasterM3u8, MASTER_URL } from "./helpers";

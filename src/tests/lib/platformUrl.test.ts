@@ -13,7 +13,7 @@ import {
     parseVideoKey,
     PLATFORM_MATCH_PATTERNS,
     toVideoKey,
-} from "@lib/platformUrl";
+} from "@shared/domain/platformUrl";
 
 import contentScript from "@/entrypoints/content/index";
 

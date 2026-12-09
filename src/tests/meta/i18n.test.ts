@@ -149,7 +149,7 @@ describe("EN/AR locale parity", () => {
     test("content scripts and shared libs never reference extension-page-only locale prefixes stripped from content.js", () => {
         const contentRelevantFiles = [
             ...collectSourceFiles(path.join(REPO_ROOT, "src/entrypoints/content")),
-            ...collectSourceFiles(path.join(REPO_ROOT, "src/lib")),
+            ...collectSourceFiles(path.join(REPO_ROOT, "src/shared")),
         ];
         const corpus = contentRelevantFiles.map((file) => readFileSync(file, "utf8")).join("\n");
         const strippedKeyRegex =

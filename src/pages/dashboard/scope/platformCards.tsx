@@ -1,9 +1,9 @@
 import type { UsageScope } from "@app-types/types";
 import { usePlatformTotals } from "@hooks/useUsage";
-import { formatBytes } from "@lib/format";
-import { getPlatformDisplayName } from "@lib/platformUrl";
-import { buildPlatformPath } from "@lib/routes";
-import { cn } from "@lib/utils";
+import { getPlatformDisplayName } from "@shared/domain/platformUrl";
+import { buildPlatformPath } from "@shared/extension/routes";
+import { formatBytes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 

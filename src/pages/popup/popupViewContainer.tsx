@@ -1,7 +1,7 @@
 import type { Origin } from "@app-types/types";
 import { useTodayUsageSummary } from "@hooks/useUsage";
-import { getSiteKey, getSiteLabel, toOrigin } from "@lib/domain";
-import { buildRangePath, buildSitePath } from "@lib/routes";
+import { getSiteKey, getSiteLabel, toOrigin } from "@shared/domain/domain";
+import { buildRangePath, buildSitePath } from "@shared/extension/routes";
 
 import { t } from "@/i18n/t";
 

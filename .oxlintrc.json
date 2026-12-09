@@ -212,7 +212,7 @@
                     },
                     {
                         "selector": "NewExpression[callee.name='QueryClient']",
-                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @/ui/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
                     }
                 ],
                 "no-restricted-imports": [
@@ -285,7 +285,7 @@
                     },
                     {
                         "selector": "NewExpression[callee.name='QueryClient']",
-                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @/ui/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
                     }
                 ],
                 "no-restricted-imports": [
@@ -315,7 +315,7 @@
                                 "message": "Content scripts cannot import onBackgroundMessage or sendTabMessage from @/messaging; use sendBackgroundMessage or onTabMessage."
                             },
                             {
-                                "regex": "^(?:@lib|@/lib|(?:\\.\\./)+lib)/platformUrl(?:\\.[cm]?[jt]sx?)?$",
+                                "regex": "^(?:@shared|@/shared|(?:\\.\\./)+shared)/domain/platformUrl(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": ["parsePlatformUrl"],
                                 "message": "Keep src/entrypoints/content/index.ts platform-agnostic; register platform features in src/entrypoints/content/platformHooks.ts (CONTENT_PLATFORM_HOOKS) instead of branching on parsePlatformUrl."
                             }
@@ -346,7 +346,7 @@
             }
         },
         {
-            "files": ["src/lib/**/*.{ts,tsx}"],
+            "files": ["src/shared/**/*.{ts,tsx}"],
             "rules": {
                 "no-restricted-imports": [
                     "error",
@@ -366,7 +366,7 @@
                                     "onTabMessage",
                                     "sendTabMessage"
                                 ],
-                                "message": "src/lib/ runs in shared contexts and may only import sendBackgroundMessage from @/messaging."
+                                "message": "src/shared/ runs in shared contexts and may only import sendBackgroundMessage from @/messaging."
                             }
                         ]
                     }
@@ -374,7 +374,7 @@
             }
         },
         {
-            "files": ["src/lib/queryClient.ts"],
+            "files": ["src/ui/queryClient.ts"],
             "rules": {
                 "no-restricted-syntax": [
                     "error",
@@ -472,11 +472,11 @@
                             },
                             {
                                 "name": "chrome",
-                                "message": "Direct chrome API calls are forbidden in React UI and hooks; route browser APIs through src/lib/ (e.g. @lib/browser, @lib/optionalPermissions) or @/messaging."
+                                "message": "Direct chrome API calls are forbidden in React UI and hooks; route browser APIs through src/shared/ (e.g. @shared/extension/browser, @shared/extension/optionalPermissions) or @/messaging."
                             },
                             {
                                 "name": "browser",
-                                "message": "Direct browser API calls are forbidden in React UI and hooks; route browser APIs through src/lib/ (e.g. @lib/browser, @lib/optionalPermissions) or @/messaging."
+                                "message": "Direct browser API calls are forbidden in React UI and hooks; route browser APIs through src/shared/ (e.g. @shared/extension/browser, @shared/extension/optionalPermissions) or @/messaging."
                             }
                         ],
                         "checkGlobalObject": true
@@ -577,7 +577,7 @@
                     },
                     {
                         "selector": "NewExpression[callee.name='QueryClient']",
-                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @lib/queryClient (or renderApp / renderAppHook from ./render) so tests match production offline networkMode behavior."
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @/ui/queryClient (or renderApp / renderAppHook from ./render) so tests match production offline networkMode behavior."
                     }
                 ]
             }

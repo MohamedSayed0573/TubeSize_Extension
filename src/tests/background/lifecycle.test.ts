@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 
-import { getDateKey, getNextLocalMidnightMs } from "@lib/dateUtils";
-import { toOrigin } from "@lib/domain";
+import { toOrigin } from "@shared/domain/domain";
+import { getDateKey, getNextLocalMidnightMs } from "@shared/utils/dateUtils";
 import { waitFor } from "@testing-library/dom";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { storage } from "@wxt-dev/storage";

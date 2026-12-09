@@ -1,6 +1,6 @@
 import ButtonLink from "@components/buttonLink";
-import { formatBytes } from "@lib/format";
-import { DASHBOARD_ROUTES } from "@lib/routes";
+import { DASHBOARD_ROUTES } from "@shared/extension/routes";
+import { formatBytes } from "@shared/utils/format";
 import { ArrowLeft } from "lucide-react";
 
 import { t } from "@/i18n/t";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateGenericDash } from "@lib/dash";
+import { estimateGenericDash } from "@/entrypoints/background/media/dash";
 
 import { stubFetch } from "../fetchStub";
 

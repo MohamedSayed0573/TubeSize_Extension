@@ -1,5 +1,5 @@
 import { Button } from "@components/ui/button";
-import { exportSiteUsageJson } from "@lib/usage";
+import { exportSiteUsageJson } from "@shared/domain/usage";
 
 import { t } from "@/i18n/t";
 

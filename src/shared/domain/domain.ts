@@ -1,5 +1,5 @@
 import type { Origin, SiteKey } from "@app-types/types";
-import { typedEntries } from "@lib/utils";
+import { typedEntries } from "@shared/utils/utils";
 import { getDomain, getDomainWithoutSuffix, getSubdomain } from "tldts-icann";
 
 function capitalize(str: string): string {

@@ -1,8 +1,8 @@
 import type { UsageRange } from "@app-types/types";
-import { formatBytes } from "@lib/format";
-import { buildRangePath } from "@lib/routes";
-import { summarizeRangeUsage } from "@lib/usageAggregation";
-import { cn } from "@lib/utils";
+import { summarizeRangeUsage } from "@shared/domain/usageAggregation";
+import { buildRangePath } from "@shared/extension/routes";
+import { formatBytes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { Activity, CalendarDays, CalendarRange, Database } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";

@@ -1,8 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { chromeNavigate, faviconURL, originFaviconURL } from "@lib/browser";
-import { toDateKey } from "@lib/dateUtils";
-import { getSiteKey } from "@lib/domain";
+import { getSiteKey } from "@shared/domain/domain";
+import { chromeNavigate, faviconURL, originFaviconURL } from "@shared/extension/browser";
 import {
     buildDatePath,
     buildExtensionPagePath,
@@ -13,7 +12,8 @@ import {
     parseScopeParam,
     parseScopeSearch,
     POPUP_ROUTES,
-} from "@lib/routes";
+} from "@shared/extension/routes";
+import { toDateKey } from "@shared/utils/dateUtils";
 
 function requireDateKey(value: string) {
     const key = toDateKey(value);

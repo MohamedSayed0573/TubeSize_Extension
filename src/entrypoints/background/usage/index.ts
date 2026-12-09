@@ -1,6 +1,6 @@
-import type { OptionalPermissionsApi } from "@lib/optionalPermissions";
-import type { ParsedPlatformMedia } from "@lib/platformUrl";
-import { getTrackingEnabled, watchTrackingEnabled } from "@lib/trackingPolicy";
+import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
+import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
+import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
 
 import { refreshUsageBadge } from "@/badge";
 import type { commitDownloadProgress, commitUsageBatch } from "@/db";

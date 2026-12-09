@@ -1,5 +1,4 @@
 import { AppProviders } from "@layouts/appProviders";
-import { createAppQueryClient } from "@lib/queryClient";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import {
     // eslint-disable-next-line testing-library/no-manual-cleanup -- bun:test has no global afterEach for RTL auto-cleanup
@@ -12,6 +11,8 @@ import {
 import userEvent from "@testing-library/user-event";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router";
+
+import { createAppQueryClient } from "@/ui/queryClient";
 
 import { registerGlobalAfterEach } from "./setup";
 

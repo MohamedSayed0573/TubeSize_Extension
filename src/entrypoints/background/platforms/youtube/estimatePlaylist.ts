@@ -1,17 +1,17 @@
 import type { MediaEstimate, PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
 import {
+    getMediaEstimateErrorCode,
+    MediaEstimateError,
+    type MediaEstimateErrorCode,
+} from "@shared/domain/mediaEstimateError";
+import type { ParsedYoutubePlaylist } from "@shared/domain/platformUrl";
+import {
     type CachedPlaylistManifest,
     getMediaCache,
     getPlaylistManifestCache,
     savePlaylistManifestCache,
-} from "@lib/mediaCache";
-import {
-    getMediaEstimateErrorCode,
-    MediaEstimateError,
-    type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
-import type { ParsedYoutubePlaylist } from "@lib/platformUrl";
+} from "@shared/extension/mediaCache";
 import pLimit from "p-limit";
 
 import { estimateYoutube } from "./estimate";

@@ -1,7 +1,7 @@
 import SiteIcon from "@components/siteIcon";
-import { chromeNavigate } from "@lib/browser";
-import { formatBytes } from "@lib/format";
-import type { ExtensionPageTarget } from "@lib/routes";
+import { chromeNavigate } from "@shared/extension/browser";
+import type { ExtensionPageTarget } from "@shared/extension/routes";
+import { formatBytes } from "@shared/utils/format";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 

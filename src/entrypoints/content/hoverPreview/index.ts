@@ -1,14 +1,14 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { formatDisplaySizes } from "@lib/format";
-import { getMediaCache } from "@lib/mediaCache";
-import { selectHoverPreviewFormats } from "@lib/mediaEstimate";
-import { requestMediaEstimate } from "@lib/mediaEstimateClient";
+import { selectHoverPreviewFormats } from "@shared/domain/mediaEstimate";
+import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
 import {
     getMediaEstimateErrorCode,
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
     type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
-import { getSettings } from "@lib/settings";
+} from "@shared/domain/mediaEstimateError";
+import { getMediaCache } from "@shared/extension/mediaCache";
+import { getSettings } from "@shared/extension/settings";
+import { formatDisplaySizes } from "@shared/utils/format";
 
 import { t } from "@/i18n/t";
 

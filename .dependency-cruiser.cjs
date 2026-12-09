@@ -13,7 +13,7 @@ module.exports = {
         // Tooling scripts and root configs
         {
             from: { path: "^(?:scripts/|wxt\\.config\\.ts$|playwright\\.config\\.ts$)" },
-            to: { path: "^(?:scripts/|src/lib/)" },
+            to: { path: "^(?:scripts/|src/shared/|src/entrypoints/background/media/)" },
         },
 
         // Test suites (folder isolation enforced by no-cross-folder-test-imports)
@@ -25,7 +25,7 @@ module.exports = {
         // Leaf & shared core modules
         {
             from: { path: "^src/types/" },
-            to: { path: "^src/(?:types|lib)/" },
+            to: { path: "^src/(?:types|shared)/" },
         },
         {
             from: { path: "^src/i18n/" },
@@ -33,38 +33,42 @@ module.exports = {
         },
         {
             from: { path: "^src/db\\.ts$" },
-            to: { path: "^src/(?:lib|types)/" },
+            to: { path: "^src/(?:shared|types)/" },
         },
         {
             from: { path: "^src/badge\\.ts$" },
-            to: { path: "^(?:src/db\\.ts$|src/lib/)" },
+            to: { path: "^(?:src/db\\.ts$|src/shared/)" },
         },
         {
             from: { path: "^src/messaging\\.ts$" },
-            to: { path: "^src/(?:lib|types)/" },
+            to: { path: "^src/(?:shared|types)/" },
         },
         {
-            from: { path: "^src/lib/" },
-            to: { path: "^(?:src/(?:lib|types|i18n)/|src/(?:db|badge|messaging)\\.ts$)" },
+            from: { path: "^src/shared/" },
+            to: { path: "^(?:src/(?:shared|types|i18n)/|src/(?:db|badge|messaging)\\.ts$)" },
         },
 
         // React UI layers
         {
+            from: { path: "^src/ui/" },
+            to: { path: "^src/(?:ui|shared|types)/" },
+        },
+        {
             from: { path: "^src/hooks/" },
-            to: { path: "^(?:src/(?:hooks|lib|types|i18n)/|src/(?:badge|messaging)\\.ts$)" },
+            to: { path: "^(?:src/(?:hooks|ui|shared|types|i18n)/|src/(?:badge|messaging)\\.ts$)" },
         },
         {
             from: { path: "^src/components/" },
-            to: { path: "^src/(?:components|hooks|lib|types|i18n)/" },
+            to: { path: "^src/(?:components|hooks|ui|shared|types|i18n)/" },
         },
         {
             from: { path: "^src/layouts/" },
-            to: { path: "^src/(?:layouts|components|hooks|lib|types|i18n)/" },
+            to: { path: "^src/(?:layouts|components|hooks|ui|shared|types|i18n)/" },
         },
         {
             from: { path: "^src/pages/" },
             to: {
-                path: "^(?:src/(?:pages|components|hooks|lib|types|i18n|assets|styles)/|src/db\\.ts$)",
+                path: "^(?:src/(?:pages|components|hooks|ui|shared|types|i18n|assets|styles)/|src/db\\.ts$)",
             },
         },
 
@@ -72,13 +76,13 @@ module.exports = {
         {
             from: { path: "^src/entrypoints/background/" },
             to: {
-                path: "^(?:src/entrypoints/background/|src/(?:lib|types)/|src/(?:db|badge|messaging)\\.ts$)",
+                path: "^(?:src/entrypoints/background/|src/(?:shared|types)/|src/(?:db|badge|messaging)\\.ts$)",
             },
         },
         {
             from: { path: "^src/entrypoints/content/" },
             to: {
-                path: "^(?:src/entrypoints/content/|src/(?:lib|types|i18n|styles)/|src/messaging\\.ts$)",
+                path: "^(?:src/entrypoints/content/|src/(?:shared|types|i18n|styles)/|src/messaging\\.ts$)",
             },
         },
         {
@@ -91,11 +95,13 @@ module.exports = {
         },
         {
             from: { path: "^src/entrypoints/popup/" },
-            to: { path: "^src/(?:entrypoints/popup|pages|layouts|components|lib|styles)/" },
+            to: { path: "^src/(?:entrypoints/popup|pages|layouts|components|ui|shared|styles)/" },
         },
         {
             from: { path: "^src/entrypoints/dashboard/" },
-            to: { path: "^src/(?:entrypoints/dashboard|pages|layouts|components|lib|styles)/" },
+            to: {
+                path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles)/",
+            },
         },
     ],
     forbidden: [
@@ -326,11 +332,11 @@ module.exports = {
                     "^src/i18n/language\\.ts$",
                     "^src/entrypoints/background/migrations\\.ts$",
                     "^src/entrypoints/background/pageVideos/manifestObserver\\.ts$",
-                    "^src/lib/settings\\.ts$",
-                    "^src/lib/popupPrefs\\.ts$",
-                    "^src/lib/trackingPolicy\\.ts$",
-                    "^src/lib/mediaCache\\.ts$",
-                    "^src/lib/codecSupport\\.ts$",
+                    "^src/shared/extension/settings\\.ts$",
+                    "^src/ui/popupPrefs\\.ts$",
+                    "^src/shared/domain/trackingPolicy\\.ts$",
+                    "^src/shared/extension/mediaCache\\.ts$",
+                    "^src/shared/extension/codecSupport\\.ts$",
                     "^src/hooks/useChangelogNotice\\.ts$",
                 ],
             },
@@ -359,28 +365,27 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^src/(?:components|pages|layouts|hooks)/|^src/db\\.ts$|^src/lib/popupPrefs\\.ts$",
+                path: "^src/(?:components|pages|layouts|hooks|ui)/|^src/db\\.ts$",
             },
         },
         {
-            name: "content-scripts-lib-allowlist",
+            name: "content-scripts-shared-allowlist",
             severity: "error",
             comment:
-                "Content scripts may only import explicitly allowlisted content-safe modules from src/lib/ (new src/lib/ modules are blocked by default).",
+                "Content scripts may only import explicitly allowlisted content-safe modules from src/shared/ (new src/shared/ modules are blocked by default).",
             from: {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^src/lib/",
+                path: "^src/shared/",
                 pathNot: [
-                    "^src/lib/dom\\.ts$",
-                    "^src/lib/format\\.ts$",
-                    "^src/lib/mediaCache\\.ts$",
-                    "^src/lib/mediaEstimate\\.ts$",
-                    "^src/lib/mediaEstimateClient\\.ts$",
-                    "^src/lib/mediaEstimateError\\.ts$",
-                    "^src/lib/platformUrl\\.ts$",
-                    "^src/lib/settings\\.ts$",
+                    "^src/shared/utils/format\\.ts$",
+                    "^src/shared/extension/mediaCache\\.ts$",
+                    "^src/shared/domain/mediaEstimate\\.ts$",
+                    "^src/shared/domain/mediaEstimateClient\\.ts$",
+                    "^src/shared/domain/mediaEstimateError\\.ts$",
+                    "^src/shared/domain/platformUrl\\.ts$",
+                    "^src/shared/extension/settings\\.ts$",
                 ],
             },
         },
@@ -419,7 +424,7 @@ module.exports = {
             },
             to: {
                 pathNot: [
-                    "^src/lib/platformUrl\\.ts$",
+                    "^src/shared/domain/platformUrl\\.ts$",
                     "^node_modules/wxt/dist/utils/define-content-script",
                     "^src/i18n/language\\.ts$",
                     "^src/messaging\\.ts$",
@@ -429,15 +434,15 @@ module.exports = {
             },
         },
         {
-            name: "no-upstream-imports-in-lib",
+            name: "no-upstream-imports-in-shared",
             severity: "error",
             comment:
-                "src/lib/ cannot import from components, pages, layouts, hooks, or entrypoints.",
+                "src/shared/ cannot import from components, pages, layouts, hooks, ui, or entrypoints.",
             from: {
-                path: "^src/lib/",
+                path: "^src/shared/",
             },
             to: {
-                path: "^src/(?:components|pages|layouts|hooks|entrypoints)/",
+                path: "^src/(?:components|pages|layouts|hooks|ui|entrypoints)/",
             },
         },
         {
@@ -473,7 +478,7 @@ module.exports = {
             name: "no-messaging-in-ui",
             severity: "error",
             comment:
-                "UI layouts, pages, and components must not import directly from @/messaging; go through @hooks/* or @lib/*.",
+                "UI layouts, pages, and components must not import directly from @/messaging; go through @hooks/* or @shared/*.",
             from: {
                 path: "^src/(?:layouts|pages|components)/",
             },
@@ -485,19 +490,19 @@ module.exports = {
             name: "no-media-estimate-client-in-ui",
             severity: "error",
             comment:
-                "UI layouts, pages, and components must not call media estimate RPCs directly; go through @hooks/* and keep views on pure @lib/mediaEstimate.",
+                "UI layouts, pages, and components must not call media estimate RPCs directly; go through @hooks/* and keep views on pure @shared/domain/mediaEstimate.",
             from: {
                 path: "^src/(?:layouts|pages|components)/",
             },
             to: {
-                path: "^src/lib/mediaEstimateClient\\.ts$",
+                path: "^src/shared/domain/mediaEstimateClient\\.ts$",
             },
         },
         {
             name: "no-runtime-db-in-ui",
             severity: "error",
             comment:
-                "UI layouts, pages, and components must not import values directly from db; go through @hooks/* or @lib/*.",
+                "UI layouts, pages, and components must not import values directly from db; go through @hooks/* or @shared/*.",
             from: {
                 path: "^src/(?:layouts|pages|components)/",
             },
@@ -579,7 +584,7 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks)/|src/(?:db|badge)\\.ts$|src/lib/popupPrefs\\.ts$)",
+                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks|ui)/|src/(?:db|badge)\\.ts$)",
                 reachable: true,
             },
         },
@@ -592,7 +597,7 @@ module.exports = {
                 path: "^src/entrypoints/background/",
             },
             to: {
-                path: "^(?:src/(?:pages|components|layouts|hooks)/|node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts)/)",
+                path: "^(?:src/(?:pages|components|layouts|hooks|ui)/|node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts)/)",
                 reachable: true,
             },
         },

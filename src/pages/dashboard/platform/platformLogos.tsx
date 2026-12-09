@@ -1,5 +1,5 @@
 import type { PlatformId } from "@app-types/types";
-import { cn } from "@lib/utils";
+import { cn } from "@shared/utils/utils";
 
 import { PLATFORM_THEME } from "./platformTheme";
 

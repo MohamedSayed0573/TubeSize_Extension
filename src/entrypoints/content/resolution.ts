@@ -1,4 +1,4 @@
-import { waitForElement } from "@lib/dom";
+import { waitForElement } from "@/entrypoints/content/dom";
 
 export async function getCurrentResolution(signal?: AbortSignal): Promise<number | undefined> {
     const video = await waitForElement<HTMLVideoElement>("video", {

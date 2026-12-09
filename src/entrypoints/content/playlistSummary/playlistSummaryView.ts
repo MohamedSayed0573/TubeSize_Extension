@@ -1,10 +1,10 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
-import { formatDisplaySizes } from "@lib/format";
-import { projectPlaylistSummary } from "@lib/mediaEstimate";
+import { projectPlaylistSummary } from "@shared/domain/mediaEstimate";
 import {
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
     type MediaEstimateErrorCode,
-} from "@lib/mediaEstimateError";
+} from "@shared/domain/mediaEstimateError";
+import { formatDisplaySizes } from "@shared/utils/format";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";

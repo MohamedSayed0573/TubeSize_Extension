@@ -1,5 +1,5 @@
 import type { GenericVideoSource, PageVideo } from "@app-types/types";
-import { parseEmbeddedPlatformUrl } from "@lib/platformUrl";
+import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
 
 import { classifyManifestUrl, type ObservedMedia } from "./manifestObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";

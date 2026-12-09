@@ -5,10 +5,14 @@ import type {
     PlaylistEstimate,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import { clearMediaCache, saveMediaCache, savePlaylistManifestCache } from "@lib/mediaCache";
-import { projectPlaylistSummary } from "@lib/mediaEstimate";
-import { requestPlaylistEstimate } from "@lib/mediaEstimateClient";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
+import { projectPlaylistSummary } from "@shared/domain/mediaEstimate";
+import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import {
+    clearMediaCache,
+    saveMediaCache,
+    savePlaylistManifestCache,
+} from "@shared/extension/mediaCache";
 
 import { createEstimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
 import { createYoutubePlaylistEstimator } from "@/entrypoints/background/platforms/youtube/estimatePlaylist";

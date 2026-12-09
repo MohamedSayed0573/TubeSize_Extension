@@ -1,12 +1,13 @@
 import { AppProviders } from "@layouts/appProviders";
-import { createAppQueryClient } from "@lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 
 import "@styles/popup.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
-import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
+
+import { createAppQueryClient } from "@/ui/queryClient";
 
 import { router } from "./router";
 

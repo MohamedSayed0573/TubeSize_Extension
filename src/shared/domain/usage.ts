@@ -1,4 +1,6 @@
 import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from "@app-types/types";
+import { getLastNDays, isValidDateKey } from "@shared/utils/dateUtils";
+import { typedEntries } from "@shared/utils/utils";
 
 import { refreshUsageBadge } from "@/badge";
 import {
@@ -15,7 +17,6 @@ import {
     type WatchHistory,
 } from "@/db";
 
-import { getLastNDays, isValidDateKey } from "./dateUtils";
 import { isOrigin, sumBySite } from "./domain";
 import { parseVideoKey } from "./platformUrl";
 import {
@@ -27,7 +28,6 @@ import {
     type PlatformWatchRow,
     type SiteDailyUsageReport,
 } from "./usageAggregation";
-import { typedEntries } from "./utils";
 
 type DayKeyQuery = { kind: "all" } | { kind: "days"; days: DateKey[] };
 
@@ -149,7 +149,7 @@ export async function exportSiteUsageJson(): Promise<string | undefined> {
 }
 
 export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]> {
-    const { ImportSchema } = await import("./schema");
+    const { ImportSchema } = await import("@shared/utils/schema");
     const parsed: unknown = JSON.parse(jsonText);
     const result = ImportSchema.safeParse(parsed);
     if (!result.success) {

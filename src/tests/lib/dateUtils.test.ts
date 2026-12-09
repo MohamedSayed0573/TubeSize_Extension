@@ -7,7 +7,7 @@ import {
     isValidDateKey,
     parseDateKey,
     toDateKey,
-} from "@lib/dateUtils";
+} from "@shared/utils/dateUtils";
 
 afterEach(() => {
     setSystemTime();

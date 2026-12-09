@@ -1,4 +1,4 @@
-import { getSettings, saveSettings, watchSettings } from "@lib/settings";
+import { getSettings, saveSettings, watchSettings } from "@shared/extension/settings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 

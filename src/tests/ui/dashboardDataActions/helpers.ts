@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 
-import { toDateKey } from "@lib/dateUtils";
-import { toOrigin } from "@lib/domain";
+import { toOrigin } from "@shared/domain/domain";
+import { toDateKey } from "@shared/utils/dateUtils";
 
 import { clearDatabaseData } from "@/db";
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { getSettings, saveSettings } from "@lib/settings";
+import { getSettings, saveSettings } from "@shared/extension/settings";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { fakeBrowser } from "@webext-core/fake-browser";

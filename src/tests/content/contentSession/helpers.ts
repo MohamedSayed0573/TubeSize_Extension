@@ -1,7 +1,7 @@
 import { afterEach, beforeEach } from "bun:test";
 
 import type { LiveMediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import { saveSettings } from "@lib/settings";
+import { saveSettings } from "@shared/extension/settings";
 
 import { type ContentSession, createContentSession } from "@/entrypoints/content/contentSession";
 import { unmountHoverStrip } from "@/entrypoints/content/hoverPreview/hoverStrip";

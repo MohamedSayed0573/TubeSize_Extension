@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 
 import { type Page, type Worker } from "@playwright/test";
 
-import CONFIG from "../../src/lib/constants";
+import CONFIG from "../../src/shared/utils/constants";
 import {
     clearMediaCacheKeys,
     createToolbarPopupController,

@@ -7,7 +7,8 @@ import type {
     VideoItag,
     VodMediaFormat,
 } from "@app-types/platforms.types";
-import { parseAudioCodec, parseVideoCodec } from "@lib/mediaCodecs";
+
+import { parseAudioCodec, parseVideoCodec } from "@/entrypoints/background/media";
 
 import type { ytInitialPlayerResponse } from "./innertube";
 

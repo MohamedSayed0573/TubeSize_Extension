@@ -1,6 +1,6 @@
 import type { DateKey, PlatformId, SiteKey, UsageRange, UsageScope } from "@app-types/types";
-import CONFIG from "@lib/constants";
-import { isValidDateKey } from "@lib/dateUtils";
+import CONFIG from "@shared/utils/constants";
+import { isValidDateKey } from "@shared/utils/dateUtils";
 
 type DashboardPath = `/${string}`;
 type PopupPath = "/" | "/settings";

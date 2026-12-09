@@ -1,7 +1,8 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
-import { waitForElement } from "@lib/dom";
-import { formatDisplaySizes } from "@lib/format";
+import { formatDisplaySizes } from "@shared/utils/format";
 import van from "vanjs-core";
+
+import { waitForElement } from "@/entrypoints/content/dom";
 
 const SETTINGS_MENU_SELECTOR = ".ytp-settings-menu";
 const PANEL_MENU_SELECTOR = ".ytp-panel-menu";

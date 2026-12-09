@@ -1,5 +1,5 @@
 import type { SettingsMap } from "@app-types/types";
-import CONFIG from "@lib/constants";
+import CONFIG from "@shared/utils/constants";
 import { storage } from "@wxt-dev/storage";
 
 const SETTINGS_ITEMS = {

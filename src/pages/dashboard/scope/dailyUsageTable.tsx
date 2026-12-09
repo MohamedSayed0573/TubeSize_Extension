@@ -8,10 +8,10 @@ import {
     TableRow,
 } from "@components/ui/table";
 import { usePagination } from "@hooks/usePagination";
-import { formatBytes } from "@lib/format";
-import { buildDatePath } from "@lib/routes";
-import type { SiteDailyUsageEntry } from "@lib/usageAggregation";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import type { SiteDailyUsageEntry } from "@shared/domain/usageAggregation";
+import { buildDatePath } from "@shared/extension/routes";
+import { formatBytes } from "@shared/utils/format";
 import { useRef } from "react";
 import { Link } from "react-router";
 

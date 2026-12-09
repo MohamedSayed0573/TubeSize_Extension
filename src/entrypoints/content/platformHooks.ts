@@ -1,6 +1,6 @@
 import type { DisplayFormat } from "@app-types/platforms.types";
 import type { PlatformId } from "@app-types/types";
-import type { EstimateMediaOptions } from "@lib/mediaEstimateClient";
+import type { EstimateMediaOptions } from "@shared/domain/mediaEstimateClient";
 
 import { createThumbnailHoverController } from "./hoverPreview";
 import { createYoutubePlaylistSummaryController } from "./playlistSummary";

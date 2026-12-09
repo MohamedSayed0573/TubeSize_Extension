@@ -1,4 +1,4 @@
-import { POPUP_ROUTES } from "@lib/routes";
+import { POPUP_ROUTES } from "@shared/extension/routes";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 

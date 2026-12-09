@@ -1,6 +1,7 @@
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { fetchText } from "@lib/mediaFetch";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { z } from "zod";
+
+import { fetchText } from "@/entrypoints/background/media";
 
 import { classifyYoutubePlayability, ytPlayabilityStatusSchema } from "./playability";
 

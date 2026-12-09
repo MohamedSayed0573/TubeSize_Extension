@@ -1,6 +1,6 @@
 import { Skeleton } from "@components/ui/skeleton";
-import { DASHBOARD_ROUTES } from "@lib/routes";
-import { cn } from "@lib/utils";
+import { DASHBOARD_ROUTES } from "@shared/extension/routes";
+import { cn } from "@shared/utils/utils";
 import { CalendarDays, Database, Globe, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { NavLink } from "react-router";

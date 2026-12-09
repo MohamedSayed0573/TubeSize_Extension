@@ -1,7 +1,7 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
-import { MediaEstimateError } from "@lib/mediaEstimateError";
-import { parsePlatformUrl, type ParsedPlatformPlaylist } from "@lib/platformUrl";
+import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { parsePlatformUrl, type ParsedPlatformPlaylist } from "@shared/domain/platformUrl";
 
 import { estimatePlatformPlaylist, type PlatformPlaylistContext } from "./platforms";
 
