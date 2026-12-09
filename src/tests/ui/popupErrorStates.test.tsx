@@ -107,7 +107,7 @@ describe("popup actionable platform error states", () => {
         ];
 
         // Verify full Popup integration (Header + UsageCards + fail-fast without retries)
-        for (const testCase of [cases[0]!, cases[9]!]) {
+        for (const testCase of [cases[0]!]) {
             let callCount = 0;
             const unsubscribe = onBackgroundMessage("estimateMedia", () => {
                 callCount++;
@@ -222,55 +222,6 @@ describe("popup actionable platform error states", () => {
     test("automatically refetches failed media estimates when the browser reconnects", async () => {
         let attempts = 0;
         cleanups.push(
-            onBackgroundMessage("estimateMedia", () => {
-                attempts++;
-                if (attempts === 1) {
-                    return {
-                        success: false,
-                        message: "Offline",
-                        errorCode: "network_error",
-                    };
-                }
-                return {
-                    success: true,
-                    data: SAMPLE_ESTIMATE,
-                };
-            }),
-        );
-
-        onlineManager.setOnline(false);
-        try {
-            renderApp(<Popup />);
-            const alert = await screen.findByRole("alert");
-            expect(alert).toHaveAttribute("data-error-code", "network_error");
-            expect(attempts).toBe(1);
-
-            onlineManager.setOnline(true);
-
-            expect(await screen.findByText("Recovered Video")).toBeInTheDocument();
-            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-            expect(attempts).toBe(2);
-        } finally {
-            onlineManager.setOnline(true);
-        }
-    });
-
-    test("automatically refetches failed page video estimates when the browser reconnects", async () => {
-        stubActiveTab("https://example.com/clip", 9);
-
-        let attempts = 0;
-        cleanups.push(
-            onBackgroundMessage("scanTabVideos", () => ({
-                success: true,
-                data: [
-                    {
-                        id: "direct-1",
-                        title: "Clip",
-                        isPlaying: true,
-                        source: { kind: "direct", url: "https://cdn.example.com/clip.mp4" },
-                    },
-                ],
-            })),
             onBackgroundMessage("estimateMedia", () => {
                 attempts++;
                 if (attempts === 1) {

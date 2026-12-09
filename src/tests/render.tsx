@@ -5,6 +5,7 @@ import {
     cleanup,
     render as rtlRender,
     renderHook as rtlRenderHook,
+    screen as rtlScreen,
     waitFor as rtlWaitFor,
     type RenderHookOptions,
     type RenderOptions,
@@ -19,7 +20,28 @@ import { createAppQueryClient } from "@/ui/queryClient";
 import { registerGlobalAfterEach } from "./setup";
 import { DEFAULT_WAIT_FOR_INTERVAL_MS } from "./waitFor";
 
-export { act, fireEvent, screen } from "@testing-library/react";
+export { act, fireEvent } from "@testing-library/react";
+
+export const screen: typeof rtlScreen = new Proxy(rtlScreen, {
+    get(target, prop, receiver) {
+        const value: unknown = Reflect.get(target, prop, receiver);
+        if (
+            typeof prop === "string" &&
+            /^find(?:All)?By/.test(prop) &&
+            typeof value === "function"
+        ) {
+            return (text: unknown, options?: unknown, waitForOptions?: waitForOptions) =>
+                (
+                    value as (
+                        text: unknown,
+                        options?: unknown,
+                        waitForOptions?: waitForOptions,
+                    ) => unknown
+                )(text, options, { interval: DEFAULT_WAIT_FOR_INTERVAL_MS, ...waitForOptions });
+        }
+        return value;
+    },
+});
 
 // eslint-disable-next-line no-restricted-syntax -- wraps @testing-library/react waitFor with a shorter default polling interval
 export function waitFor<T>(callback: () => Promise<T> | T, options?: waitForOptions): Promise<T> {
@@ -27,13 +49,15 @@ export function waitFor<T>(callback: () => Promise<T> | T, options?: waitForOpti
 }
 
 const activeQueryClients: QueryClient[] = [];
+let didRenderReact = false;
 
-registerGlobalAfterEach(async () => {
+registerGlobalAfterEach(() => {
+    if (!didRenderReact && activeQueryClients.length === 0) return;
+    didRenderReact = false;
     cleanup();
     for (const client of activeQueryClients.splice(0)) {
         client.clear();
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 function createTestQueryClient(options: { retry?: boolean; gcTime?: number } = {}): QueryClient {
@@ -93,6 +117,7 @@ export function renderApp(ui: ReactElement, options: RenderAppOptions = {}) {
         ...renderOptions
     } = options;
 
+    didRenderReact = true;
     const user = userEvent.setup();
     const view = rtlRender(ui, {
         wrapper: buildWrapper(providers, queryClient, wrapper),
@@ -126,6 +151,7 @@ export function renderAppHook<Result, Props = undefined>(
         ...hookOptions
     } = options;
 
+    didRenderReact = true;
     const utils = rtlRenderHook(hook, {
         wrapper: buildWrapper(providers, queryClient, wrapper),
         ...hookOptions,

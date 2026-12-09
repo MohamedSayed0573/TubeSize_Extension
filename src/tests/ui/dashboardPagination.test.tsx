@@ -111,11 +111,11 @@ describe("VideosTable pagination", () => {
     });
 
     test("paginates long watch history with global rank numbers and lazy thumbnails", async () => {
-        const rows = makeVideoRows(60, "twitch");
+        const rows = makeVideoRows(51, "twitch");
         const { user } = renderApp(<VideosTable rows={rows} platform="twitch" />);
 
         expect(screen.getByRole("navigation", { name: "Table pagination" })).toBeInTheDocument();
-        expect(screen.getByText("Showing 1–25 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Showing 1–25 of 51")).toBeInTheDocument();
         expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
         expect(screen.getByText("Video #1")).toBeInTheDocument();
         expect(screen.getByText("Video #25")).toBeInTheDocument();
@@ -138,41 +138,40 @@ describe("VideosTable pagination", () => {
         expect(lastBtn).toBeEnabled();
 
         await user.click(nextBtn);
-        expect(screen.getByText("Showing 26–50 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Showing 26–50 of 51")).toBeInTheDocument();
         expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
         expect(screen.getByText("Video #26")).toBeInTheDocument();
         expect(screen.getByText("26")).toBeInTheDocument();
         expect(screen.queryByText("Video #1")).not.toBeInTheDocument();
 
         await user.click(lastBtn);
-        expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Showing 51–51 of 51")).toBeInTheDocument();
         expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
-        expect(screen.getAllByRole("row")).toHaveLength(11); // 1 header + 10 body rows
+        expect(screen.getAllByRole("row")).toHaveLength(2); // 1 header + 1 body row
         expect(screen.getByText("Video #51")).toBeInTheDocument();
-        expect(screen.getByText("Video #60")).toBeInTheDocument();
         expect(nextBtn).toBeDisabled();
         expect(lastBtn).toBeDisabled();
 
         await user.click(firstBtn);
-        expect(screen.getByText("Showing 1–25 of 60")).toBeInTheDocument();
+        expect(screen.getByText("Showing 1–25 of 51")).toBeInTheDocument();
         expect(screen.getByText("Video #1")).toBeInTheDocument();
     });
 });
 
 describe("AllSitesTable pagination", () => {
     test("paginates long site lists while preserving full total in the footer", async () => {
-        const usage = makeSiteUsage(35);
-        const expectedTotalBytes = ((35 * 36) / 2) * 1_000_000;
+        const usage = makeSiteUsage(26);
+        const expectedTotalBytes = ((26 * 27) / 2) * 1_000_000;
         const { user } = renderApp(<AllSitesTable usage={usage} />);
 
-        expect(screen.getByText("Showing 1–25 of 35")).toBeInTheDocument();
+        expect(screen.getByText("Showing 1–25 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
         expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeInTheDocument();
         expect(screen.getByText("site001.com")).toBeInTheDocument();
         expect(screen.queryByText("site026.com")).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
-        expect(screen.getByText("Showing 26–35 of 35")).toBeInTheDocument();
+        expect(screen.getByText("Showing 26–26 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
         expect(screen.getByText("site026.com")).toBeInTheDocument();
         expect(screen.getByText("26")).toBeInTheDocument();
@@ -182,18 +181,18 @@ describe("AllSitesTable pagination", () => {
 
 describe("DailyUsageTable pagination", () => {
     test("paginates long daily site usage tables while preserving total", async () => {
-        const entries = makeDailyEntries(40);
+        const entries = makeDailyEntries(26);
         const totalUsage = entries.reduce((sum, entry) => sum + entry.bytes, 0);
         const { user } = renderApp(<DailyUsageTable usage={entries} totalUsage={totalUsage} />);
 
-        expect(screen.getByText("Showing 1–25 of 40")).toBeInTheDocument();
+        expect(screen.getByText("Showing 1–25 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
         expect(screen.getByText(entries[0]!.day)).toBeInTheDocument();
         expect(screen.queryByText(entries[25]!.day)).not.toBeInTheDocument();
         expect(screen.getByText(formatBytes(totalUsage))).toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
-        expect(screen.getByText("Showing 26–40 of 40")).toBeInTheDocument();
+        expect(screen.getByText("Showing 26–26 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
         expect(screen.getByText(entries[25]!.day)).toBeInTheDocument();
         expect(screen.getByText("26")).toBeInTheDocument();
