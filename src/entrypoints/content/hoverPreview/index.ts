@@ -4,7 +4,6 @@ import { getMediaCache } from "@lib/mediaCache";
 import { requestMediaEstimate, selectHoverPreviewFormats } from "@lib/mediaEstimate";
 import {
     getMediaEstimateErrorCode,
-    HOVER_PREVIEW_VISIBLE_ERROR_CODES,
     MEDIA_ESTIMATE_ERROR_TITLE_KEYS,
     type MediaEstimateErrorCode,
 } from "@lib/mediaEstimateError";
@@ -13,6 +12,11 @@ import { getSettings } from "@lib/settings";
 import { t } from "@/i18n/t";
 
 import {
+    createHoverCooldownGuard,
+    NEGATIVE_CACHE_TTL_MS,
+    RATE_LIMIT_COOLDOWN_MS,
+} from "./hoverCooldown";
+import {
     type HoverStripTier,
     type HoverStripView,
     renderHoverStrip,
@@ -20,6 +24,7 @@ import {
     YOUTUBE_HEADER_CLEARANCE_PX,
 } from "./hoverStrip";
 import {
+    getCardAnchorRect,
     isPointerInsideCardHoverZone,
     isYoutubePreviewOverlay,
     resolveYoutubeCardTarget,
@@ -27,8 +32,7 @@ import {
 } from "./youtubeCardTarget";
 
 export const HOVER_DELAY_MS = 800;
-export const NEGATIVE_CACHE_TTL_MS = 5 * 60_000;
-export const RATE_LIMIT_COOLDOWN_MS = 5 * 60_000;
+export { NEGATIVE_CACHE_TTL_MS, RATE_LIMIT_COOLDOWN_MS };
 
 export type ThumbnailHoverController = {
     dismiss: () => void;
@@ -46,35 +50,8 @@ type HoverState =
     | { phase: "loading"; target: YoutubeCardTarget; requestId: number }
     | { phase: "visible"; target: YoutubeCardTarget };
 
-type NegativeCacheEntry = {
-    code: MediaEstimateErrorCode;
-    expiresAt: number;
-};
-
-function hasVisibleRect(rect: DOMRect): boolean {
-    return rect.width > 0 && rect.height > 0;
-}
-
 function getAnchorRect(target: YoutubeCardTarget): DOMRect | null {
-    if (target.thumbEl.isConnected) {
-        const thumbRect = target.thumbEl.getBoundingClientRect();
-        if (hasVisibleRect(thumbRect)) {
-            if (thumbRect.bottom <= YOUTUBE_HEADER_CLEARANCE_PX && target.titleEl?.isConnected) {
-                const titleRect = target.titleEl.getBoundingClientRect();
-                if (hasVisibleRect(titleRect) && titleRect.bottom > YOUTUBE_HEADER_CLEARANCE_PX) {
-                    return titleRect;
-                }
-            }
-            return thumbRect;
-        }
-    }
-
-    if (target.titleEl?.isConnected) {
-        const titleRect = target.titleEl.getBoundingClientRect();
-        if (hasVisibleRect(titleRect)) return titleRect;
-    }
-
-    return null;
+    return getCardAnchorRect(target, YOUTUBE_HEADER_CLEARANCE_PX);
 }
 
 function formatTierLabel(resolution: number): string {
@@ -103,8 +80,7 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
     let state: HoverState = { phase: "idle" };
     let nextToken = 0;
     let disposed = false;
-    let rateLimitedUntil = 0;
-    const negativeCache = new Map<string, NegativeCacheEntry>();
+    const cooldownGuard = createHoverCooldownGuard();
     const listenerController = new AbortController();
 
     const resetToIdle = (shouldUnmount: boolean) => {
@@ -127,23 +103,6 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
 
     const isLoadingRequest = (requestId: number): boolean =>
         state.phase === "loading" && state.requestId === requestId;
-
-    const readNegativeCache = (mediaId: string): MediaEstimateErrorCode | null => {
-        const entry = negativeCache.get(mediaId);
-        if (!entry) return null;
-        if (entry.expiresAt <= Date.now()) {
-            negativeCache.delete(mediaId);
-            return null;
-        }
-        return entry.code;
-    };
-
-    const writeNegativeCache = (mediaId: string, code: MediaEstimateErrorCode) => {
-        negativeCache.set(mediaId, {
-            code,
-            expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS,
-        });
-    };
 
     const showErrorNote = (
         target: YoutubeCardTarget,
@@ -203,9 +162,7 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
             return;
         }
 
-        const guardErrorCode =
-            readNegativeCache(target.mediaId) ??
-            (rateLimitedUntil > Date.now() ? "rate_limited" : null);
+        const guardErrorCode = cooldownGuard.getBlockedError(target.mediaId);
         if (guardErrorCode) {
             showErrorNote(target, guardErrorCode, initialAnchorRect);
             return;
@@ -234,11 +191,7 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
             state = { phase: "visible", target };
         } catch (err) {
             const code = getMediaEstimateErrorCode(err);
-            if (code === "rate_limited") {
-                rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
-            } else if (HOVER_PREVIEW_VISIBLE_ERROR_CODES.has(code)) {
-                writeNegativeCache(target.mediaId, code);
-            } else {
+            if (!cooldownGuard.recordError(target.mediaId, code)) {
                 if (isLoadingRequest(requestId)) resetToIdle(true);
                 return;
             }

@@ -176,3 +176,32 @@ export function isYoutubePreviewOverlay(node: EventTarget | null): boolean {
     const el = toElement(node);
     return el !== null && el.closest(PREVIEW_OVERLAY_SELECTOR) !== null;
 }
+
+function hasVisibleRect(rect: DOMRect): boolean {
+    return rect.width > 0 && rect.height > 0;
+}
+
+export function getCardAnchorRect(
+    target: YoutubeCardTarget,
+    headerClearancePx: number,
+): DOMRect | null {
+    if (target.thumbEl.isConnected) {
+        const thumbRect = target.thumbEl.getBoundingClientRect();
+        if (hasVisibleRect(thumbRect)) {
+            if (thumbRect.bottom <= headerClearancePx && target.titleEl?.isConnected) {
+                const titleRect = target.titleEl.getBoundingClientRect();
+                if (hasVisibleRect(titleRect) && titleRect.bottom > headerClearancePx) {
+                    return titleRect;
+                }
+            }
+            return thumbRect;
+        }
+    }
+
+    if (target.titleEl?.isConnected) {
+        const titleRect = target.titleEl.getBoundingClientRect();
+        if (hasVisibleRect(titleRect)) return titleRect;
+    }
+
+    return null;
+}
