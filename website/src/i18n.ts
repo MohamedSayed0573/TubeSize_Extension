@@ -1,3 +1,10 @@
+import { createInstance } from "i18next";
+import LanguageDetector from "i18next-browser-languagedetector";
+import { initReactI18next } from "react-i18next";
+
+import ar from "./locales/ar.json";
+import en from "./locales/en.json";
+
 export type Lang = "en" | "ar";
 export type BrowserId = "chrome" | "firefox" | "edge";
 
@@ -29,17 +36,8 @@ export function assetUrl(path: string): string {
     return `${base}${path.replace(/^\//, "")}`;
 }
 
-export function detectInitialLang(): Lang {
-    if (typeof document !== "undefined" && document.documentElement.lang === "ar") {
-        return "ar";
-    }
-    if (
-        typeof window !== "undefined" &&
-        /\/ar(?:\/index\.html|\/)?$/.test(window.location.pathname)
-    ) {
-        return "ar";
-    }
-    return "en";
+export function resolveLang(lng: string | undefined): Lang {
+    return lng?.toLowerCase().startsWith("ar") ? "ar" : "en";
 }
 
 export function langPath(lang: Lang): string {
@@ -79,117 +77,26 @@ export function detectBrowser(): BrowserId {
     return "chrome";
 }
 
-export interface Copy {
-    pageTitle: string;
-    langToggle: string;
-    heroTitle: string;
-    heroSub: string;
-    alsoOn: string;
-    usersLabel: string;
-    chromeReviewsLabel: string;
-    starsLabel: string;
-    popupSettings: string;
-    popupDashboard: string;
-    popupTodayUsage: string;
-    popupCurrent: string;
-    afterTitle: string;
-    afterDesc: string;
-    statToday: string;
-    statWeek: string;
-    statMonth: string;
-    statLifetime: string;
-    viewDetails: string;
-    chartDailyTitle: string;
-    chartSitesTitle: string;
-    byDay: string;
-    bySite: string;
-    daysWord: string;
-    allSites: string;
-    trust1Title: string;
-    trust1Body: string;
-    trust2Title: string;
-    trust2Body: string;
-    trust3Title: string;
-    trust3Body: string;
-    builtBy: string;
-    authorName: string;
-    supportKofi: string;
-}
+const i18n = createInstance();
 
-export const COPY: Record<Lang, Copy> = {
-    en: {
-        pageTitle: "TubeSize — Know where your internet data goes, before and after.",
-        langToggle: "العربية",
-        heroTitle: "Know where your internet data goes, before and after.",
-        heroSub:
-            "See what a YouTube, Twitch, or Kick video will cost before you press play, and track every website's data usage.",
-        alsoOn: "Also available on",
-        usersLabel: "active users",
-        chromeReviewsLabel: "Chrome reviews",
-        starsLabel: "stars on GitHub",
-        popupSettings: "Settings",
-        popupDashboard: "Dashboard",
-        popupTodayUsage: "Today's Usage",
-        popupCurrent: "Current",
-        afterTitle: "After you browse",
-        afterDesc: "See which websites and YouTube videos use the most data over time.",
-        statToday: "Today",
-        statWeek: "Last 7 Days",
-        statMonth: "Last 30 Days",
-        statLifetime: "Lifetime",
-        viewDetails: "View details",
-        chartDailyTitle: "Data Usage Per Day",
-        chartSitesTitle: "Data Usage Per Site",
-        byDay: "By Day",
-        bySite: "By Site",
-        daysWord: "days",
-        allSites: "All Sites",
-        trust1Title: "100% on your device",
-        trust1Body: "Usage totals and watch history stay locally in your browser.",
-        trust2Title: "Works inside YouTube, Twitch & Kick",
-        trust2Body:
-            "Shows estimated sizes right in the player and alerts you before a stream uses too much data.",
-        trust3Title: "MIT open source",
-        trust3Body: "Full source code on GitHub for Chromium and Firefox.",
-        builtBy: "Built by",
-        authorName: "Mohamed Sayed",
-        supportKofi: "Support on Ko-fi",
-    },
-    ar: {
-        pageTitle: "TubeSize — اعرف باقة الإنترنت بتروح فين، قبل وبعد المشاهدة.",
-        langToggle: "English",
-        heroTitle: "اعرف باقة الإنترنت بتروح فين، قبل وبعد المشاهدة.",
-        heroSub: "اعرف حجم فيديو يوتيوب وتويتش وكيك قبل ما تشغله، وتابع استهلاك كل موقع.",
-        alsoOn: "متاح أيضاً على",
-        usersLabel: "مستخدم نشط",
-        chromeReviewsLabel: "تقييم على كروم",
-        starsLabel: "نجمة على GitHub",
-        popupSettings: "الإعدادات",
-        popupDashboard: "لوحة التحكم",
-        popupTodayUsage: "استهلاك اليوم",
-        popupCurrent: "الحالية",
-        afterTitle: "بعد التصفح",
-        afterDesc: "شوف أكتر المواقع وفيديوهات يوتيوب استهلاكاً لبياناتك على مدار الوقت.",
-        statToday: "اليوم",
-        statWeek: "آخر 7 أيام",
-        statMonth: "آخر 30 يوماً",
-        statLifetime: "الإجمالي",
-        viewDetails: "التفاصيل",
-        chartDailyTitle: "استهلاك البيانات يومياً",
-        chartSitesTitle: "استهلاك البيانات لكل موقع",
-        byDay: "حسب اليوم",
-        bySite: "حسب الموقع",
-        daysWord: "يوماً",
-        allSites: "جميع المواقع",
-        trust1Title: "100% على جهازك",
-        trust1Body: "بيانات الاستهلاك وسجل المشاهدة محفوظة محلياً في المتصفح فقط.",
-        trust2Title: "مدمج في يوتيوب وتويتش وكيك",
-        trust2Body:
-            "يعرض الحجم المتوقع داخل المشغّل مباشرة وينبهك قبل ما البث يستهلك بيانات أكتر من اللازم.",
-        trust3Title: "مفتوح المصدر (MIT)",
-        trust3Body: "الكود المصدري كامل على GitHub لمتصفحات كروميوم وفايرفوكس.",
-        builtBy: "تطوير",
-        authorName: "Mohamed Sayed",
-        supportKofi: "ادعم المشروع على Ko-fi",
-    },
-};
+void i18n
+    .use(LanguageDetector)
+    .use(initReactI18next)
+    .init({
+        resources: {
+            en: { translation: en },
+            ar: { translation: ar },
+        },
+        supportedLngs: ["en", "ar"],
+        fallbackLng: "en",
+        load: "languageOnly",
+        interpolation: {
+            escapeValue: false,
+        },
+        detection: {
+            order: ["path", "localStorage", "navigator", "htmlTag"],
+            caches: ["localStorage"],
+        },
+    });
+
+export default i18n;

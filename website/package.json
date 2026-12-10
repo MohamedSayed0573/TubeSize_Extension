@@ -10,8 +10,12 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "i18next": "^27.2.11",
+        "i18next-browser-languagedetector": "^8.3.1",
+        "lucide-react": "^1.89.0",
         "react": "^19.3.1",
-        "react-dom": "^19.3.1"
+        "react-dom": "^19.3.1",
+        "react-i18next": "^18.0.3"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.3.5",

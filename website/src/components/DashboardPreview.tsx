@@ -1,6 +1,6 @@
+import { Activity, Calendar, CalendarRange, Database } from "lucide-react";
 import { useState } from "react";
-
-import type { Copy } from "../i18n";
+import { useTranslation } from "react-i18next";
 
 interface DayEntry {
     label: string;
@@ -100,90 +100,36 @@ const SITES_DATA = [
     { name: "github.com", width: "7%", bytes: "1.2 GB", color: SITE_COLORS[4] },
 ] as const;
 
-export function DashboardPreview({ copy }: { copy: Copy }) {
+export function DashboardPreview() {
+    const { t } = useTranslation();
     const [chartMode, setChartMode] = useState<"daily" | "sites">("daily");
     const [selectedIdx, setSelectedIdx] = useState(3);
     const activeDay = DAYS[selectedIdx] ?? DAYS[3]!;
 
     const stats = [
         {
-            label: copy.statToday,
+            label: t("statToday"),
             value: "1.24 GB",
             badgeClass: "bg-sky-100 text-sky-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-            ),
+            icon: <Calendar className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statWeek,
+            label: t("statWeek"),
             value: "8.62 GB",
             badgeClass: "bg-emerald-100 text-emerald-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                    <line x1="8" y1="14" x2="16" y2="14" />
-                </svg>
-            ),
+            icon: <CalendarRange className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statMonth,
+            label: t("statMonth"),
             value: "34.8 GB",
             badgeClass: "bg-violet-100 text-violet-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                </svg>
-            ),
+            icon: <Activity className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statLifetime,
+            label: t("statLifetime"),
             value: "112.4 GB",
             badgeClass: "bg-amber-100 text-amber-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-                    <path d="M3 12a9 3 0 0 0 18 0" />
-                </svg>
-            ),
+            icon: <Database className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
     ];
 
@@ -212,7 +158,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                 {s.value}
                             </span>
                             <span className="font-mono text-[10px] whitespace-nowrap text-teal-600 underline">
-                                {copy.viewDetails}
+                                {t("viewDetails")}
                             </span>
                         </div>
                     </div>
@@ -224,21 +170,10 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2">
                         <span className="inline-flex size-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-600">
-                            <svg
-                                width="13"
-                                height="13"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.2"
-                                aria-hidden="true"
-                            >
-                                <ellipse cx="12" cy="5" rx="9" ry="3" />
-                                <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-                            </svg>
+                            <Database className="size-3.25" strokeWidth={2.2} aria-hidden="true" />
                         </span>
                         <h3 className="text-sm font-bold text-[#14181f]">
-                            {chartMode === "daily" ? copy.chartDailyTitle : copy.chartSitesTitle}
+                            {chartMode === "daily" ? t("chartDailyTitle") : t("chartSitesTitle")}
                         </h3>
                     </div>
 
@@ -253,7 +188,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                         : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
                                 }
                             >
-                                {copy.byDay}
+                                {t("byDay")}
                             </button>
                             <button
                                 type="button"
@@ -264,13 +199,13 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                         : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
                                 }
                             >
-                                {copy.bySite}
+                                {t("bySite")}
                             </button>
                         </div>
 
                         <span className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[11.5px] whitespace-nowrap text-teal-700">
                             <strong className="font-mono font-bold">14</strong>
-                            <span>{copy.daysWord}</span>
+                            <span>{t("daysWord")}</span>
                         </span>
                     </div>
                 </div>
@@ -312,7 +247,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                             <div className="flex items-center justify-between gap-2 py-0.5">
                                 <span className="flex items-center gap-1.5 text-slate-600">
                                     <span className="size-2.5 shrink-0 rounded-xs bg-[#14181f]" />
-                                    {copy.allSites}
+                                    {t("allSites")}
                                 </span>
                                 <span className="font-mono text-[11px] font-semibold text-[#14181f]">
                                     {activeDay.total}

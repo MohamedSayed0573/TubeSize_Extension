@@ -1,6 +1,6 @@
+import { Play } from "lucide-react";
 import { useState } from "react";
-
-import type { Copy } from "../i18n";
+import { useTranslation } from "react-i18next";
 
 interface FormatOption {
     res: string;
@@ -15,7 +15,8 @@ const FORMATS: readonly FormatOption[] = [
     { res: "360p", size: "92 MB", rate: "2.2 MB/min" },
 ];
 
-export function PopupPreview({ copy }: { copy: Copy }) {
+export function PopupPreview() {
+    const { t } = useTranslation();
     const [selectedRes, setSelectedRes] = useState("1080p");
     const [todayDate] = useState(() => new Date().getDate());
 
@@ -36,10 +37,10 @@ export function PopupPreview({ copy }: { copy: Copy }) {
                 </div>
                 <div className="flex gap-2">
                     <div className="flex flex-1 cursor-pointer items-center justify-center rounded-lg border border-[#dde4ee] bg-slate-100 px-2 py-1.5 text-[11.5px] font-semibold text-slate-800 transition-colors hover:border-teal-600 hover:bg-slate-200/70">
-                        {copy.popupSettings}
+                        {t("popupSettings")}
                     </div>
                     <div className="flex flex-2 cursor-pointer items-center justify-center rounded-lg border border-[#dde4ee] bg-slate-100 px-2 py-1.5 text-[11.5px] font-semibold text-slate-800 transition-colors hover:border-teal-600 hover:bg-slate-200/70">
-                        {copy.popupDashboard}
+                        {t("popupDashboard")}
                     </div>
                 </div>
             </div>
@@ -52,7 +53,7 @@ export function PopupPreview({ copy }: { copy: Copy }) {
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="text-[11px] font-medium text-slate-500">
-                            {copy.popupTodayUsage}
+                            {t("popupTodayUsage")}
                         </span>
                         <span className="text-[12.5px] font-bold text-[#14181f] tabular-nums">
                             1.24
@@ -71,15 +72,7 @@ export function PopupPreview({ copy }: { copy: Copy }) {
 
                 <div className="group flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 transition-colors hover:border-teal-600 hover:bg-slate-100">
                     <div className="flex size-6 shrink-0 items-center justify-center rounded-md bg-red-600">
-                        <svg
-                            width="11"
-                            height="11"
-                            viewBox="0 0 24 24"
-                            fill="#ffffff"
-                            aria-hidden="true"
-                        >
-                            <polygon points="6,4 20,12 6,20" />
-                        </svg>
+                        <Play className="size-2.75 fill-white text-white" aria-hidden="true" />
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col leading-tight">
                         <span className="text-[11px] font-medium text-slate-500">youtube.com</span>
@@ -118,7 +111,7 @@ export function PopupPreview({ copy }: { copy: Copy }) {
                                 <span className="text-[13px] font-bold">{fmt.res}</span>
                                 {isCurrent && (
                                     <span className="rounded-full bg-white/22 px-1.5 py-0.5 text-[9.5px] font-bold text-white">
-                                        {copy.popupCurrent}
+                                        {t("popupCurrent")}
                                     </span>
                                 )}
                             </span>
