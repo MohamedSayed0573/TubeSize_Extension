@@ -38,11 +38,44 @@ function buildSitemapXml(siteUrl: string): string {
     ].join("\n");
 }
 
-function siteUrlPlugin(siteUrl: string, isRootPath: boolean): Plugin {
+function buildSoftwareAppJsonLd(siteUrl: string, stats: WebsiteStats, isArabic: boolean): string {
+    const reviewCount = stats.chromeReviews.replace(/,/g, "");
+    const schema = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: "TubeSize",
+        applicationCategory: "BrowserApplication",
+        operatingSystem: "Chrome, Firefox, Edge",
+        url: isArabic ? `${siteUrl}ar/` : siteUrl,
+        inLanguage: isArabic ? "ar" : "en",
+        description: isArabic
+            ? "اعرف حجم فيديو يوتيوب وتويتش وكيك قبل ما تشغله، وتابع استهلاك كل موقع."
+            : "See what a YouTube, Twitch, or Kick video will cost before you press play, and track every website's data usage.",
+        offers: {
+            "@type": "Offer",
+            price: "0",
+            priceCurrency: "USD",
+        },
+        aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: stats.chromeRating,
+            ratingCount: reviewCount,
+            bestRating: "5",
+            worstRating: "1",
+        },
+    };
+    return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`;
+}
+
+function siteUrlPlugin(siteUrl: string, isRootPath: boolean, stats: WebsiteStats): Plugin {
     return {
         name: "tubesize-site-url",
-        transformIndexHtml(html) {
-            return html.replaceAll("%SITE_URL%", siteUrl);
+        transformIndexHtml(html, ctx) {
+            const isArabic = ctx.path.includes("/ar/");
+            const jsonLd = buildSoftwareAppJsonLd(siteUrl, stats, isArabic);
+            return html
+                .replaceAll("%SITE_URL%", siteUrl)
+                .replace("</head>", `        ${jsonLd}\n    </head>`);
         },
         generateBundle() {
             this.emitFile({
@@ -199,7 +232,7 @@ export default defineConfig(async ({ command, mode }) => {
         define: {
             TUBESIZE_WEBSITE_STATS: JSON.stringify(stats),
         },
-        plugins: [react(), tailwindcss(), siteUrlPlugin(siteUrl, pathname === "/")],
+        plugins: [react(), tailwindcss(), siteUrlPlugin(siteUrl, pathname === "/", stats)],
         build: {
             rollupOptions: {
                 input: {

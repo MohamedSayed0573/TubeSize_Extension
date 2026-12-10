@@ -1,6 +1,6 @@
+import { Activity, Calendar, CalendarRange, Database } from "lucide-react";
 import { useState } from "react";
-
-import type { Copy } from "../i18n";
+import { useTranslation } from "react-i18next";
 
 interface DayEntry {
     label: string;
@@ -100,103 +100,49 @@ const SITES_DATA = [
     { name: "github.com", width: "7%", bytes: "1.2 GB", color: SITE_COLORS[4] },
 ] as const;
 
-export function DashboardPreview({ copy }: { copy: Copy }) {
+export function DashboardPreview() {
+    const { t } = useTranslation();
     const [chartMode, setChartMode] = useState<"daily" | "sites">("daily");
     const [selectedIdx, setSelectedIdx] = useState(3);
     const activeDay = DAYS[selectedIdx] ?? DAYS[3]!;
 
     const stats = [
         {
-            label: copy.statToday,
+            label: t("statToday"),
             value: "1.24 GB",
             badgeClass: "bg-sky-100 text-sky-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-            ),
+            icon: <Calendar className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statWeek,
+            label: t("statWeek"),
             value: "8.62 GB",
             badgeClass: "bg-emerald-100 text-emerald-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                    <line x1="8" y1="14" x2="16" y2="14" />
-                </svg>
-            ),
+            icon: <CalendarRange className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statMonth,
+            label: t("statMonth"),
             value: "34.8 GB",
             badgeClass: "bg-violet-100 text-violet-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                </svg>
-            ),
+            icon: <Activity className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
         {
-            label: copy.statLifetime,
+            label: t("statLifetime"),
             value: "112.4 GB",
             badgeClass: "bg-amber-100 text-amber-600",
-            icon: (
-                <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    aria-hidden="true"
-                >
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-                    <path d="M3 12a9 3 0 0 0 18 0" />
-                </svg>
-            ),
+            icon: <Database className="size-3" strokeWidth={2.2} aria-hidden="true" />,
         },
     ];
 
     return (
-        <div className="rounded-xl border border-[#d8e0ea] bg-white p-4 shadow-[0_8px_24px_-16px_rgba(20,24,31,0.12)]">
+        <div className="rounded-xl border border-[#d8e0ea] bg-white p-4 shadow-[0_8px_24px_-16px_rgba(20,24,31,0.12)] dark:border-slate-700 dark:bg-[#151b23]">
             {/* 4-column StatsRow */}
             <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {stats.map((s) => (
                     <div
                         key={s.label}
-                        className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                        className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/70"
                     >
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold whitespace-nowrap text-teal-700 uppercase">
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold whitespace-nowrap text-teal-700 uppercase dark:text-teal-400">
                             <span
                                 className={`inline-flex size-5 shrink-0 items-center justify-center rounded-md ${s.badgeClass}`}
                             >
@@ -206,13 +152,13 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                         </div>
                         <div className="flex items-baseline justify-between gap-1.5">
                             <span
-                                className="font-mono text-base font-bold whitespace-nowrap text-[#14181f] sm:text-[17px]"
+                                className="font-mono text-base font-bold whitespace-nowrap text-[#14181f] sm:text-[17px] dark:text-slate-100"
                                 dir="ltr"
                             >
                                 {s.value}
                             </span>
-                            <span className="font-mono text-[10px] whitespace-nowrap text-teal-600 underline">
-                                {copy.viewDetails}
+                            <span className="font-mono text-[10px] whitespace-nowrap text-teal-600 underline dark:text-teal-400">
+                                {t("viewDetails")}
                             </span>
                         </div>
                     </div>
@@ -220,57 +166,46 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
             </div>
 
             {/* UsageChartSection */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2">
-                        <span className="inline-flex size-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-600">
-                            <svg
-                                width="13"
-                                height="13"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.2"
-                                aria-hidden="true"
-                            >
-                                <ellipse cx="12" cy="5" rx="9" ry="3" />
-                                <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-                            </svg>
+                        <span className="inline-flex size-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
+                            <Database className="size-3.25" strokeWidth={2.2} aria-hidden="true" />
                         </span>
-                        <h3 className="text-sm font-bold text-[#14181f]">
-                            {chartMode === "daily" ? copy.chartDailyTitle : copy.chartSitesTitle}
+                        <h3 className="text-sm font-bold text-[#14181f] dark:text-slate-100">
+                            {chartMode === "daily" ? t("chartDailyTitle") : t("chartSitesTitle")}
                         </h3>
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <div className="flex rounded-md border border-[#dce4ee] bg-[#edf1f6] p-0.5">
+                        <div className="flex rounded-md border border-[#dce4ee] bg-[#edf1f6] p-0.5 dark:border-slate-700 dark:bg-slate-800">
                             <button
                                 type="button"
                                 onClick={() => setChartMode("daily")}
                                 className={
                                     chartMode === "daily"
-                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
-                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
+                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs dark:bg-slate-700 dark:text-slate-100"
+                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f] dark:text-slate-400 dark:hover:text-slate-100"
                                 }
                             >
-                                {copy.byDay}
+                                {t("byDay")}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setChartMode("sites")}
                                 className={
                                     chartMode === "sites"
-                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs"
-                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f]"
+                                        ? "cursor-pointer rounded-sm bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#14181f] shadow-xs dark:bg-slate-700 dark:text-slate-100"
+                                        : "cursor-pointer rounded-sm px-2.5 py-1 text-[11.5px] font-semibold text-slate-500 hover:text-[#14181f] dark:text-slate-400 dark:hover:text-slate-100"
                                 }
                             >
-                                {copy.bySite}
+                                {t("bySite")}
                             </button>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[11.5px] whitespace-nowrap text-teal-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[11.5px] whitespace-nowrap text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
                             <strong className="font-mono font-bold">14</strong>
-                            <span>{copy.daysWord}</span>
+                            <span>{t("daysWord")}</span>
                         </span>
                     </div>
                 </div>
@@ -280,7 +215,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                         className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_220px]"
                         dir="ltr"
                     >
-                        <div className="flex h-32 items-end gap-2 border-b border-slate-200 px-1 pt-2">
+                        <div className="flex h-32 items-end gap-2 border-b border-slate-200 px-1 pt-2 dark:border-slate-700">
                             {DAYS.map((d, idx) => {
                                 const isSelected = idx === selectedIdx;
                                 return (
@@ -294,12 +229,12 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                         <span
                                             className={
                                                 isSelected
-                                                    ? "w-full rounded-t bg-[#14181f] transition-colors"
-                                                    : "w-full rounded-t bg-slate-300 transition-colors group-hover:bg-[#14181f]"
+                                                    ? "w-full rounded-t bg-[#14181f] transition-colors dark:bg-slate-100"
+                                                    : "w-full rounded-t bg-slate-300 transition-colors group-hover:bg-[#14181f] dark:bg-slate-700 dark:group-hover:bg-slate-100"
                                             }
                                             style={{ height: `${d.pct}%` }}
                                         />
-                                        <span className="pb-1 text-[10px] whitespace-nowrap text-slate-500">
+                                        <span className="pb-1 text-[10px] whitespace-nowrap text-slate-500 dark:text-slate-400">
                                             {d.label}
                                         </span>
                                     </button>
@@ -307,14 +242,16 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                             })}
                         </div>
 
-                        <div className="rounded-xl border border-[#dce4ee] bg-white px-3 py-2.5 text-xs shadow-[0_8px_20px_-10px_rgba(20,24,31,0.15)]">
-                            <div className="mb-1.5 font-bold text-[#14181f]">{activeDay.full}</div>
+                        <div className="rounded-xl border border-[#dce4ee] bg-white px-3 py-2.5 text-xs shadow-[0_8px_20px_-10px_rgba(20,24,31,0.15)] dark:border-slate-700 dark:bg-[#151b23]">
+                            <div className="mb-1.5 font-bold text-[#14181f] dark:text-slate-100">
+                                {activeDay.full}
+                            </div>
                             <div className="flex items-center justify-between gap-2 py-0.5">
-                                <span className="flex items-center gap-1.5 text-slate-600">
-                                    <span className="size-2.5 shrink-0 rounded-xs bg-[#14181f]" />
-                                    {copy.allSites}
+                                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                                    <span className="size-2.5 shrink-0 rounded-xs bg-[#14181f] dark:bg-slate-100" />
+                                    {t("allSites")}
                                 </span>
-                                <span className="font-mono text-[11px] font-semibold text-[#14181f]">
+                                <span className="font-mono text-[11px] font-semibold text-[#14181f] dark:text-slate-100">
                                     {activeDay.total}
                                 </span>
                             </div>
@@ -323,14 +260,14 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                     key={site}
                                     className="flex items-center justify-between gap-2 py-0.5"
                                 >
-                                    <span className="flex min-w-0 items-center gap-1.5 text-slate-600">
+                                    <span className="flex min-w-0 items-center gap-1.5 text-slate-600 dark:text-slate-300">
                                         <span
                                             className="size-2.5 shrink-0 rounded-xs"
                                             style={{ backgroundColor: SITE_COLORS[i] }}
                                         />
                                         <span className="truncate">{site}</span>
                                     </span>
-                                    <span className="font-mono text-[11px] font-semibold text-[#14181f]">
+                                    <span className="font-mono text-[11px] font-semibold text-[#14181f] dark:text-slate-100">
                                         {size}
                                     </span>
                                 </div>
@@ -344,7 +281,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                 key={site.name}
                                 className="grid grid-cols-[104px_1fr_60px] items-center gap-3 text-xs"
                             >
-                                <span className="truncate text-right font-bold text-[#14181f]">
+                                <span className="truncate text-right font-bold text-[#14181f] dark:text-slate-100">
                                     {site.name}
                                 </span>
                                 <div className="flex h-5 items-center">
@@ -353,7 +290,7 @@ export function DashboardPreview({ copy }: { copy: Copy }) {
                                         style={{ width: site.width, backgroundColor: site.color }}
                                     />
                                 </div>
-                                <span className="font-mono text-[11.5px] font-semibold text-slate-600">
+                                <span className="font-mono text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">
                                     {site.bytes}
                                 </span>
                             </div>
