@@ -9,6 +9,14 @@
             content="اعرف حجم فيديو يوتيوب وتويتش وكيك قبل ما تشغله، وتابع استهلاك كل موقع من باقة الإنترنت. مجاني 100% ومحلي على جهازك ومفتوح المصدر."
         />
         <link rel="icon" type="image/png" href="%BASE_URL%favicon.png" />
+        <script>
+            (function () {
+                var t = localStorage.getItem("theme");
+                if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) {
+                    document.documentElement.classList.add("dark");
+                }
+            })();
+        </script>
 
         <!-- Canonical & Hreflang -->
         <link rel="canonical" href="%SITE_URL%ar/" />

@@ -9,6 +9,14 @@
             content="Track how much data every website uses, and see the estimated data cost of a YouTube, Twitch, or Kick video before you press play. Built for people with a monthly data cap."
         />
         <link rel="icon" type="image/png" href="%BASE_URL%favicon.png" />
+        <script>
+            (function () {
+                var t = localStorage.getItem("theme");
+                if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) {
+                    document.documentElement.classList.add("dark");
+                }
+            })();
+        </script>
 
         <!-- Canonical & Hreflang -->
         <link rel="canonical" href="%SITE_URL%" />

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
     --font-sans: "Plus Jakarta Sans", "Noto Kufi Arabic", system-ui, -apple-system, sans-serif;
     --font-arabic: "Noto Kufi Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
@@ -11,6 +13,12 @@
         background-color: #f7f8fa;
         color: #14181f;
         -webkit-font-smoothing: antialiased;
+    }
+
+    html.dark {
+        background-color: #0b0f14;
+        color: #f1f5f9;
+        color-scheme: dark;
     }
 
     html[dir="rtl"] body {

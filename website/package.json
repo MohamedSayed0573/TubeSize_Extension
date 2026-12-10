@@ -10,6 +10,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@vercel/analytics": "^2.0.1",
         "i18next": "^27.2.11",
         "i18next-browser-languagedetector": "^8.3.1",
         "lucide-react": "^1.89.0",
@@ -26,5 +27,8 @@
         "tailwindcss": "^4.3.5",
         "typescript": "^5.9.3",
         "vite": "^8.3.8"
+    },
+    "engines": {
+        "node": "24.x"
     }
 }
