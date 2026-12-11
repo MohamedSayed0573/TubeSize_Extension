@@ -1,3 +1,4 @@
+import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import Spinner from "@components/spinner";
 import { usePopupTarget } from "@hooks/usePopupTarget";
 import useSettings from "@hooks/useSettings";
@@ -15,6 +16,7 @@ export default function Popup() {
     if (state.status === "pending") {
         return (
             <>
+                <PopupNoticeSlot canPromptForReview={false} />
                 <Header />
                 <Spinner />
             </>

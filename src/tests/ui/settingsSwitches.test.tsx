@@ -307,4 +307,26 @@ describe("settings and popup switches", () => {
         for (const cb of removed) cb({ permissions: ["downloads"] });
         await waitFor(() => expect(switchEl).not.toBeChecked());
     });
+
+    test("Settings footer renders GitHub, Support, and Rate TubeSize links", async () => {
+        installNoopPermissions();
+
+        renderApp(<Settings />, {
+            retry: false,
+        });
+
+        const rateLink = await screen.findByRole("link", { name: /Rate TubeSize/ });
+        expect(rateLink).toHaveAttribute(
+            "href",
+            "https://chromewebstore.google.com/detail/tubesize/bdpkcpbkonollfbgcnkknkjdbfpacnoi",
+        );
+        expect(rateLink).toHaveAttribute("target", "_blank");
+        expect(rateLink).toHaveAttribute("rel", "noreferrer");
+        expect(screen.getByAltText("Chrome Web Store")).toHaveAttribute(
+            "src",
+            "icons/chrome-web-store.svg",
+        );
+        expect(screen.getByRole("link", { name: /GitHub/ })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Support Me/ })).toBeInTheDocument();
+    });
 });

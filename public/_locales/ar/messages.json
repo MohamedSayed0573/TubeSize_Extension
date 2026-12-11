@@ -19,6 +19,10 @@
         "message": "ادعمني",
         "description": "Support button label"
     },
+    "common_rateTubeSize": {
+        "message": "قيّم TubeSize",
+        "description": "Link and primary button label to rate TubeSize on its store listing"
+    },
     "common_githubAlt": {
         "message": "أيقونة جيت هب",
         "description": "Alt text for Github icon"
@@ -182,6 +186,28 @@
     "popup_dismissNotice": {
         "message": "إغلاق",
         "description": "Accessible label for dismissing the popup release notice"
+    },
+    "popup_reviewPromptTitle": {
+        "message": "هل يعجبك TubeSize؟",
+        "description": "Review prompt banner heading"
+    },
+    "popup_reviewPromptBody": {
+        "message": "تقييم سريع على $1 يساعد الآخرين في العثور عليه.",
+        "description": "Review prompt banner body naming the browser store",
+        "placeholders": {
+            "store": {
+                "content": "$1",
+                "example": "Chrome Web Store"
+            }
+        }
+    },
+    "popup_reviewPromptLater": {
+        "message": "ذكّرني لاحقًا",
+        "description": "Review prompt button to snooze the prompt for 7 days"
+    },
+    "popup_reviewPromptDismiss": {
+        "message": "لا تسألني مرة أخرى",
+        "description": "Accessible label for permanently dismissing the review prompt"
     },
     "popup_dashboard": {
         "message": "لوحة الاستخدام",

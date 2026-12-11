@@ -1,3 +1,4 @@
+import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import Spinner from "@components/spinner";
 import { usePopupPlaylist } from "@hooks/usePopupPlaylist";
 import type { PopupTarget } from "@hooks/usePopupTarget";
@@ -95,6 +96,7 @@ export function PopupPlaylistView({
 
     return (
         <>
+            <PopupNoticeSlot canPromptForReview={state.status === "ready"} />
             <Header header={state.header} />
             <PopupViewContainer tabUrl={target.tabUrl}>{content}</PopupViewContainer>
         </>

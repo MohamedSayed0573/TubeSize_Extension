@@ -1,15 +1,15 @@
-import useChangelogNotice from "@hooks/useChangelogNotice";
 import { ExternalLink, Sparkles, X } from "lucide-react";
 
 import { t } from "@/i18n/t";
 
 const RELEASES_URL = "https://github.com/MohamedSayed0573/TubeSize_Extension/releases/latest";
 
-export default function ChangelogNotice() {
-    const { version, isNewRelease, dismiss } = useChangelogNotice();
+type Props = {
+    version: string;
+    onDismiss: () => void;
+};
 
-    if (!isNewRelease) return null;
-
+export default function ChangelogNotice({ version, onDismiss }: Props) {
     return (
         <output className="flex items-start gap-2 border-b-2 border-white/8 bg-blue-400/12 px-3 py-2 text-xs">
             <Sparkles className="mt-px size-3.5 shrink-0 text-sky-300" aria-hidden="true" />
@@ -29,7 +29,7 @@ export default function ChangelogNotice() {
             </div>
             <button
                 type="button"
-                onClick={dismiss}
+                onClick={onDismiss}
                 aria-label={t("popup_dismissNotice")}
                 className="ms-auto -me-0.5 shrink-0 rounded-sm p-0.5 text-zinc-400 transition-colors hover:bg-white/8 hover:text-zinc-200"
             >
