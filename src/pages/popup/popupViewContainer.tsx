@@ -1,11 +1,11 @@
 import type { Origin } from "@app-types/types";
+import { AppFooter } from "@components/appFooter";
 import { useTodayUsageSummary } from "@hooks/useUsage";
 import { getSiteKey, getSiteLabel, toOrigin } from "@shared/domain/domain";
 import { buildRangePath, buildSitePath } from "@shared/extension/routes";
 
 import { t } from "@/i18n/t";
 
-import { PopupFooter } from "./popupFooter";
 import PopupUsage from "./popupUsage";
 import { TrackingStatusBar } from "./trackingStatusBar";
 
@@ -63,7 +63,7 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
 
             {children}
 
-            <PopupFooter />
+            <AppFooter compact />
         </div>
     );
 }

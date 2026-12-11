@@ -96,6 +96,9 @@ describe("setupBackgroundLifecycle", () => {
             expect(refreshBadge).toHaveBeenCalledTimes(1);
         });
         expect(snapshotsAtRefresh[0]).toEqual({ cache: null, legacyQualityIds: [399] });
+        expect(await storage.getItem<number>("local:reviewFirstSeenAt")).toBe(
+            new Date(2026, 5, 10, 12, 0, 0).getTime(),
+        );
 
         await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });
         await fakeBrowser.runtime.onInstalled.trigger({

@@ -1,3 +1,4 @@
+import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import { MonitorPlay } from "lucide-react";
 
 import { t } from "@/i18n/t";
@@ -12,6 +13,7 @@ type Props = {
 export function NoVideoView({ tabUrl }: Props) {
     return (
         <>
+            <PopupNoticeSlot canPromptForReview={false} />
             <Header />
             <PopupViewContainer tabUrl={tabUrl}>
                 <div

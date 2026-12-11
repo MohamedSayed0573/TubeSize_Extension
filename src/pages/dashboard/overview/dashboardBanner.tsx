@@ -1,3 +1,5 @@
+import { RateLink } from "@components/rateLink";
+
 import { t } from "@/i18n/t";
 
 export default function DashboardBanner() {
@@ -41,6 +43,9 @@ export default function DashboardBanner() {
                         />
                         {t("common_support")}
                     </a>
+                </div>
+                <div>
+                    <RateLink />
                 </div>
             </div>
         </div>

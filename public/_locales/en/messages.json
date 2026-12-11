@@ -19,6 +19,10 @@
         "message": "Support Me",
         "description": "Support button label"
     },
+    "common_rateTubeSize": {
+        "message": "Rate TubeSize",
+        "description": "Link and primary button label to rate TubeSize on its store listing"
+    },
     "common_githubAlt": {
         "message": "Github Icon",
         "description": "Alt text for Github icon"
@@ -182,6 +186,28 @@
     "popup_dismissNotice": {
         "message": "Dismiss",
         "description": "Accessible label for dismissing the popup release notice"
+    },
+    "popup_reviewPromptTitle": {
+        "message": "Enjoying TubeSize?",
+        "description": "Review prompt banner heading"
+    },
+    "popup_reviewPromptBody": {
+        "message": "A quick rating on the $1 helps others find it.",
+        "description": "Review prompt banner body naming the browser store",
+        "placeholders": {
+            "store": {
+                "content": "$1",
+                "example": "Chrome Web Store"
+            }
+        }
+    },
+    "popup_reviewPromptLater": {
+        "message": "Remind later",
+        "description": "Review prompt button to snooze the prompt for 7 days"
+    },
+    "popup_reviewPromptDismiss": {
+        "message": "Don't ask again",
+        "description": "Accessible label for permanently dismissing the review prompt"
     },
     "popup_dashboard": {
         "message": "Dashboard",

@@ -1,3 +1,4 @@
+import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import { type EstimablePopupTarget, usePopupEstimate } from "@hooks/usePopupEstimate";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -19,6 +20,7 @@ export function PopupEstimateView({ target }: Props) {
 
     return (
         <>
+            <PopupNoticeSlot canPromptForReview={state.status === "ready"} />
             <Header header={header} />
             <PopupViewContainer tabUrl={target.tabUrl}>
                 {switcher && (

@@ -1,4 +1,5 @@
 import { clearMediaCache } from "@shared/extension/mediaCache";
+import { ensureReviewFirstSeenAt } from "@shared/extension/reviewPrompt";
 import { getNextLocalMidnightMs } from "@shared/utils/dateUtils";
 
 import { refreshUsageBadge } from "@/badge";
@@ -40,6 +41,14 @@ export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): vo
                 await clearMediaCache();
             } catch (err) {
                 console.error("Failed to clear caches after install/update", err);
+            }
+
+            if (details.reason === "install") {
+                try {
+                    await ensureReviewFirstSeenAt();
+                } catch (err) {
+                    console.error("Failed to record initial install timestamp", err);
+                }
             }
 
             if (details.reason === "update") {
