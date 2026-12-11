@@ -58,3 +58,17 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 For UI, settings, dashboard, routing, i18n/RTL, storage, or IndexedDB changes, follow [`.agents/skills/verify-tubesize/SKILL.md`](./.agents/skills/verify-tubesize/SKILL.md).
 
 Do not run `bun run verify live` automatically unless the user asks (~150 MB of live internet traffic); ask the user first if live-internet verification would help.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for `MohamedSayed0573/TubeSize_Extension` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
