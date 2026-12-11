@@ -1264,6 +1264,16 @@ function buildMultiVideoPageHtml(): string {
     <button type="button" id="btn-pause-all">Pause All Clips</button>
   </div>
   <output id="multi-status">All clips paused</output>
+  <div style="height:1500px"></div>
+  <video
+    id="clip-3"
+    preload="none"
+    muted
+    playsinline
+    title="Offscreen Clip"
+    src="https://generic-media.mock.invalid/direct/clip-3.mp4"
+    style="width:240px;height:135px;background:#111"
+  ></video>
   <script>
     const statusEl = document.getElementById("multi-status");
     const clip1 = document.getElementById("clip-1");
@@ -1300,6 +1310,7 @@ const DIRECT_VIDEO_SIZES: Record<string, number> = {
     "/direct/clip.mp4": 45_000_000,
     "/direct/clip-1.mp4": 25_000_000,
     "/direct/clip-2.mp4": 60_000_000,
+    "/direct/clip-3.mp4": 10_000_000,
 };
 
 const PLATFORM_ROUTE_PATTERNS = [

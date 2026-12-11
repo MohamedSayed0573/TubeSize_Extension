@@ -73,6 +73,8 @@ describe("scanTabVideos and scanFrameDom", () => {
         const openHost = document.createElement("div");
         const openShadow = openHost.attachShadow({ mode: "open" });
         const openVideo = document.createElement("video");
+        openVideo.getBoundingClientRect = () =>
+            ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }) as DOMRect;
         openVideo.setAttribute("aria-label", "Shadow Clip");
         const source = document.createElement("source");
         source.setAttribute("src", "https://assets.example.com/clips/shadow.mp4");
@@ -100,6 +102,7 @@ describe("scanTabVideos and scanFrameDom", () => {
         try {
             const scan = scanFrameDom();
             expect(scan.pageTitle).toBe("Shadow Page");
+            expect(scan.videos.map((video) => video.viewportRatio)).toEqual([1, 0]);
             expect(scan.iframes).toMatchObject([
                 {
                     url: "https://www.youtube.com/embed/yaodD79Q4iE",

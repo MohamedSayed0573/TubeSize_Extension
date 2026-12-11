@@ -13,6 +13,8 @@ export type ScannedVideo = {
     isPlaying: boolean;
     title?: string;
     order?: number;
+    /** Fraction of the element's area inside the frame viewport (0–1). */
+    viewportRatio?: number;
 };
 
 type FrameDomScan = {
@@ -57,6 +59,20 @@ export function scanFrameDom(): FrameDomScan {
         return cleanTitle(container?.querySelector("figcaption, h1, h2, h3")?.textContent);
     };
 
+    // Feeds keep off-screen players mounted. Report how much of each element is
+    // actually in the viewport so the popup can hide preloads. Picture-in-Picture
+    // reports a tiny or detached rect, so treat it as fully visible.
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- serialized into the page by chrome.scripting
+    const viewportRatio = (element: Element) => {
+        if (element.ownerDocument.pictureInPictureElement === element) return 1;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return 0;
+        const width = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+        const height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+        if (width <= 0 || height <= 0) return 0;
+        return Math.min(1, (width * height) / (rect.width * rect.height));
+    };
+
     const collect = (root: Document | ShadowRoot, depth: number) => {
         for (const element of root.querySelectorAll("*")) {
             if (element instanceof HTMLIFrameElement) {
@@ -92,6 +108,7 @@ export function scanFrameDom(): FrameDomScan {
                         cleanTitle(element.getAttribute("aria-label")) ||
                         nearbyHeading(element),
                     order: nextOrder++,
+                    viewportRatio: viewportRatio(element),
                 });
             }
 

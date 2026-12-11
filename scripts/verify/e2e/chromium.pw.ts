@@ -586,7 +586,8 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5e. Multi-video switcher stays in page order while the second clip plays
+        // 5e. Multi-video switcher stays in page order while the second clip plays;
+        // the off-screen third clip is a preload and stays out of the switcher.
         await navigateMainPage(fixtureTarget("fixture:multi-video"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({

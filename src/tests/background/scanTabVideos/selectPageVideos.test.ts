@@ -11,6 +11,7 @@ describe("selectPageVideos", () => {
             durationSeconds: 30,
             title: "First Clip",
             order: 0,
+            viewportRatio: 0.5,
         });
         const embedIframe = {
             url: "https://www.youtube-nocookie.com/embed/yaodD79Q4iE",
@@ -24,6 +25,7 @@ describe("selectPageVideos", () => {
             isPlaying: true,
             title: "Playing Clip",
             order: 2,
+            viewportRatio: 0.5,
         });
         const embedVideo = makeVideo({
             currentSrc: "blob:https://www.youtube-nocookie.com/internal",
@@ -518,6 +520,145 @@ describe("selectPageVideos", () => {
             [],
         );
         expect(feed.map((video) => video.title)).toEqual([undefined, undefined]);
+    });
+
+    test("keeps viewport or playing videos and drops off-screen preloads", () => {
+        const visibleOnly = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/offscreen.mp4",
+                            viewportRatio: 0,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/visible.mp4",
+                            viewportRatio: 0.8,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/preload.mp4",
+                            viewportRatio: 0.1,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(visibleOnly.map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/visible.mp4",
+        ]);
+
+        const twoVisible = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/top.mp4",
+                            viewportRatio: 0.6,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/bottom.mp4",
+                            viewportRatio: 0.5,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(twoVisible.map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/top.mp4",
+            "direct:https://cdn.example.com/bottom.mp4",
+        ]);
+
+        // Playing off-screen players (e.g. Picture-in-Picture) are never dropped.
+        const playingOffscreen = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/pip.mp4",
+                            isPlaying: true,
+                            viewportRatio: 0,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/visible.mp4",
+                            viewportRatio: 0.7,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(playingOffscreen.map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/pip.mp4",
+            "direct:https://cdn.example.com/visible.mp4",
+        ]);
+    });
+
+    test("falls back to every video when none is visible or playing", () => {
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/a.mp4",
+                            viewportRatio: 0,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/b.mp4",
+                            viewportRatio: 0,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(result.map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/a.mp4",
+            "direct:https://cdn.example.com/b.mp4",
+        ]);
+    });
+
+    test("uses the most visible MSE player for title and resolution", () => {
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    frameUrl: "https://www.instagram.com/reel/1",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/1",
+                            title: "Top reel",
+                            videoHeight: 720,
+                            viewportRatio: 0.3,
+                        }),
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/2",
+                            title: "Active reel",
+                            videoHeight: 1080,
+                            viewportRatio: 0.9,
+                        }),
+                    ],
+                }),
+            ],
+            [
+                makeObserved("https://video.example.com/active-video.mp4", {
+                    kind: "progressive",
+                    track: "video",
+                    mediaGroup: "active",
+                    streamedBytes: 2_000_000,
+                }),
+                makeObserved("https://video.example.com/active-audio.mp4", {
+                    kind: "progressive",
+                    track: "audio",
+                    mediaGroup: "active",
+                    streamedBytes: 300_000,
+                }),
+            ],
+        );
+
+        expect(result).toHaveLength(1);
+        expect(result[0]?.title).toBe("Active reel");
+        expect(result[0]?.currentResolution).toBe(1080);
     });
 
     test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {

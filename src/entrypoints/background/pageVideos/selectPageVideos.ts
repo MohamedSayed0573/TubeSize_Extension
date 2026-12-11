@@ -307,20 +307,46 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
+const MIN_VIEWPORT_RATIO = 0.25;
+
+function viewportRatioOf(video: ScannedVideo): number {
+    return video.viewportRatio ?? 0;
+}
+
+// Feeds preload off-screen players. Keep only videos that are playing or
+// meaningfully in the viewport, but fall back to the full list when nothing
+// qualifies so a paused/offscreen page video still resolves.
+function selectInViewport(videos: readonly ScannedVideo[]): ScannedVideo[] {
+    const relevant = videos.filter(
+        (video) => video.isPlaying || viewportRatioOf(video) >= MIN_VIEWPORT_RATIO,
+    );
+    return relevant.length > 0 ? relevant : [...videos];
+}
+
 // A page title that only repeats the site name ("Facebook", "Instagram") is
 // not a usable video title; the popup shows "<Site> Video" instead.
 function isSiteNameTitle(title: string, frameUrl: string): boolean {
     return title.trim().toLowerCase() === getSiteLabel(frameUrl).trim().toLowerCase();
 }
 
-// In a feed a single page title cannot describe every player, so only the
-// video's own title is used there.
+// In a feed a single page title cannot describe every player, so the page title
+// is only used when the frame holds one video. Off-screen preloads still count:
+// dropping them from the list must not promote a feed's page title.
 function resolveVideoTitle(frame: FrameScanResult, video: ScannedVideo): string | undefined {
     if (video.title) return video.title;
     if (frame.videos.length !== 1) return undefined;
     return frame.pageTitle && !isSiteNameTitle(frame.pageTitle, frame.frameUrl)
         ? frame.pageTitle
         : undefined;
+}
+
+function pickActivePlayer(players: readonly ScannedVideo[]): ScannedVideo {
+    return (
+        players.find((video) => video.isPlaying) ??
+        players.reduce((best, video) =>
+            viewportRatioOf(video) > viewportRatioOf(best) ? video : best,
+        )
+    );
 }
 
 function collectFrameCandidates(
@@ -359,7 +385,8 @@ function collectFrameCandidates(
 
         if (embedFrameIds.has(frame.frameId)) continue;
 
-        for (const video of frame.videos) {
+        const videosInViewport = selectInViewport(frame.videos);
+        for (const video of videosInViewport) {
             const title = resolveVideoTitle(frame, video);
             const playable = findPlayableSource(video, observedByUrl);
 
@@ -438,7 +465,7 @@ function pairMseAndOrphanManifests(
         if (frameGroups.length === 0) {
             const tracks = selectProgressiveCandidates(progressiveByFrame.get(frameId) ?? []);
             if (tracks.length > 0) {
-                const player = framePlayers.find((video) => video.isPlaying) ?? framePlayers[0]!;
+                const player = pickActivePlayer(framePlayers);
                 collector.add(
                     {
                         source: toProgressiveSource(
