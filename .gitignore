@@ -11,6 +11,7 @@ stats/
 coverage/
 .verify-evidence/
 code_review/
+.scratch/
 .release/
 *.tsbuildinfo
 .zed
