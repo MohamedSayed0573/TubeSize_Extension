@@ -15,9 +15,9 @@ export default function useReviewPrompt() {
         queryFn: () => checkReviewPromptEligibility(),
     });
 
-    const hideOptimistically = async () => {
+    const hideOptimistically = () => {
         queryClient.setQueryData<boolean>(REVIEW_PROMPT_QUERY_KEY, false);
-        await queryClient.cancelQueries({ queryKey: REVIEW_PROMPT_QUERY_KEY });
+        void queryClient.cancelQueries({ queryKey: REVIEW_PROMPT_QUERY_KEY });
     };
 
     const doneMutation = useMutation({

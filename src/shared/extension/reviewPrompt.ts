@@ -6,9 +6,13 @@ const reviewFirstSeenAt = storage.defineItem<number>("local:reviewFirstSeenAt");
 const reviewPromptDismissed = storage.defineItem<boolean>("local:reviewPromptDismissed");
 const reviewSnoozeUntil = storage.defineItem<number>("local:reviewSnoozeUntil");
 
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === "number" && Number.isFinite(value);
+}
+
 export async function ensureReviewFirstSeenAt(now: number = Date.now()): Promise<number> {
     const existing = await reviewFirstSeenAt.getValue();
-    if (typeof existing === "number" && Number.isFinite(existing)) {
+    if (isFiniteNumber(existing)) {
         return existing;
     }
 
@@ -26,14 +30,14 @@ export async function checkReviewPromptEligibility(now: number = Date.now()): Pr
 
         if (dismissed === true) return false;
 
-        if (typeof firstSeenAt !== "number" || !Number.isFinite(firstSeenAt)) {
+        if (!isFiniteNumber(firstSeenAt)) {
             await reviewFirstSeenAt.setValue(now);
             return false;
         }
 
         if (now - firstSeenAt < REVIEW_PROMPT_WINDOW_MS) return false;
 
-        if (typeof snoozeUntil === "number" && Number.isFinite(snoozeUntil) && now < snoozeUntil) {
+        if (isFiniteNumber(snoozeUntil) && now < snoozeUntil) {
             return false;
         }
 
@@ -45,8 +49,7 @@ export async function checkReviewPromptEligibility(now: number = Date.now()): Pr
 }
 
 export async function markReviewPromptDone(): Promise<void> {
-    await reviewPromptDismissed.setValue(true);
-    await reviewSnoozeUntil.removeValue();
+    await Promise.all([reviewPromptDismissed.setValue(true), reviewSnoozeUntil.removeValue()]);
 }
 
 export async function snoozeReviewPrompt(now: number = Date.now()): Promise<void> {

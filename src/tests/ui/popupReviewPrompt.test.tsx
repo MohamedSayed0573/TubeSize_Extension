@@ -371,8 +371,8 @@ describe("popup review prompt and footer rate link", () => {
     test("logs storage read failure and keeps prompt hidden without crashing Popup", async () => {
         stubYoutubeEstimate();
         const errorSpy = spyOn(console, "error").mockImplementation(() => {});
-        const storageSpy = spyOn(storage, "getItem").mockRejectedValueOnce(
-            new Error("storage unavailable"),
+        const storageSpy = spyOn(fakeBrowser.storage.local, "get").mockImplementation(() =>
+            Promise.reject(new Error("storage unavailable")),
         );
         cleanups.push(() => errorSpy.mockRestore());
         cleanups.push(() => storageSpy.mockRestore());
@@ -380,6 +380,12 @@ describe("popup review prompt and footer rate link", () => {
         renderApp(<Popup />);
 
         expect(await screen.findByText("1080p")).toBeInTheDocument();
+        await waitFor(() => {
+            expect(errorSpy).toHaveBeenCalledWith(
+                "Failed to check review prompt eligibility",
+                expect.any(Error),
+            );
+        });
         expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
     });
 
