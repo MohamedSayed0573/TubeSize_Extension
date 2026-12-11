@@ -208,6 +208,13 @@ describe("repo file references", () => {
         expect(missingFromAllCi).toEqual([]);
         expect(actualInAllCi.has("build:firefox")).toBe(true);
 
+        // `bun run all` must cover CI, not the other way around: an agent that
+        // only runs the documented command must not skip a CI check.
+        const actualInAll = new Set(
+            extractAllScriptInvocations(allCommand!).map(({ scriptName }) => scriptName),
+        );
+        expect([...actualInAllCi].filter((scriptName) => !actualInAll.has(scriptName))).toEqual([]);
+
         const ciYaml = readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
         const ciRunCommands = [...ciYaml.matchAll(/^\s*run:\s*(.+)$/gm)].map((m) => m[1]!.trim());
         expect(ciRunCommands.some((cmd) => /\bbun\s+run\s+all:ci\b/.test(cmd))).toBe(true);
