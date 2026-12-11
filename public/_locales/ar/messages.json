@@ -241,6 +241,16 @@
         "message": "فيديو",
         "description": "Fallback title for a generic detected video"
     },
+    "popup_siteVideo": {
+        "message": "فيديو $1",
+        "description": "Fallback title for a video detected on a website",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "Facebook"
+            }
+        }
+    },
     "popup_tracking_active": {
         "message": "التتبّع نشط",
         "description": "Status label in the popup when usage tracking is active"

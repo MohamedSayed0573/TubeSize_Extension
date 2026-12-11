@@ -18,6 +18,8 @@ export type ScannedVideo = {
 type FrameDomScan = {
     frameUrl: string;
     pageTitle?: string;
+    /** Page metadata describing the active media, used when the video has no own title. */
+    metadataTitle?: string;
     iframes: ScannedIframe[];
     videos: ScannedVideo[];
 };
@@ -39,6 +41,21 @@ export function scanFrameDom(): FrameDomScan {
         const text = value?.replaceAll(/\s+/g, " ").trim();
         return text ? text.slice(0, MAX_TITLE_LENGTH) : undefined;
     };
+
+    const metaTitle = (key: string) =>
+        cleanTitle(
+            document
+                .querySelector(`meta[property="${key}"], meta[name="${key}"]`)
+                ?.getAttribute("content"),
+        );
+
+    // `og:description` usually carries the clean caption. `og:title` is a last
+    // resort because some sites prefix it with view and reaction counts.
+    const metadataTitle =
+        metaTitle("og:description") ??
+        metaTitle("description") ??
+        metaTitle("og:title") ??
+        metaTitle("twitter:title");
 
     const toAbsoluteUrl = (value: string | null | undefined) => {
         if (!value) return undefined;
@@ -121,6 +138,7 @@ export function scanFrameDom(): FrameDomScan {
     return {
         frameUrl: frameHref,
         pageTitle: cleanTitle(document.title),
+        metadataTitle,
         iframes,
         videos,
     };

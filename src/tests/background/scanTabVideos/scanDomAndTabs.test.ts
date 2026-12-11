@@ -64,6 +64,10 @@ describe("scanTabVideos and scanFrameDom", () => {
 
     test("scanFrameDom collects document iframes and videos inside open and closed shadow roots in DOM order", () => {
         document.title = "Shadow Page";
+        const description = document.createElement("meta");
+        description.setAttribute("property", "og:description");
+        description.setAttribute("content", "  Shadow caption  ");
+        document.head.append(description);
 
         const iframe = document.createElement("iframe");
         iframe.setAttribute("data-src", "https://www.youtube.com/embed/yaodD79Q4iE");
@@ -100,6 +104,7 @@ describe("scanTabVideos and scanFrameDom", () => {
         try {
             const scan = scanFrameDom();
             expect(scan.pageTitle).toBe("Shadow Page");
+            expect(scan.metadataTitle).toBe("Shadow caption");
             expect(scan.iframes).toMatchObject([
                 {
                     url: "https://www.youtube.com/embed/yaodD79Q4iE",

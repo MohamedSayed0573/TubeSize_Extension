@@ -101,6 +101,43 @@ describe("popup target resolution and page video switcher", () => {
         ).not.toBeInTheDocument();
     });
 
+    test("falls back to the site name plus Video when the page video has no title", async () => {
+        stubActiveTab("https://www.facebook.com/reel/1", 42);
+        const directVideo: PageVideo = {
+            id: "direct:https://video.example.com/reel.mp4",
+            source: { kind: "direct", url: "https://video.example.com/reel.mp4" },
+            isPlaying: true,
+        };
+
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: [directVideo],
+            })),
+            onBackgroundMessage("estimateMedia", () => ({
+                success: true,
+                data: {
+                    platform: "generic",
+                    contentType: "vod",
+                    durationSeconds: 0,
+                    formats: [
+                        {
+                            kind: "vod",
+                            resolution: 720,
+                            sizeBytes: 42_000_000,
+                            sizePerSecondBytes: 0,
+                        },
+                    ],
+                },
+            })),
+        );
+
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("Facebook Video")).toBeInTheDocument();
+        expect(screen.queryByText("Video")).not.toBeInTheDocument();
+    });
+
     test("routes paused platform embed through estimateMedia without ever sending getCurrentResolution", async () => {
         stubActiveTab("https://blog.example.com/paused-embed", 42);
         let qualityRequests = 0;

@@ -198,6 +198,33 @@ describe("formatEstimateHeader", () => {
         ).toEqual({ title: "فيديو", duration: undefined });
     });
 
+    test("uses a caller-provided site fallback title for untitled page videos", () => {
+        const generic: VodMediaEstimate = {
+            platform: "generic",
+            contentType: "vod",
+            durationSeconds: 0,
+            formats: [
+                {
+                    kind: "vod",
+                    resolution: 0,
+                    sizeBytes: 5_000_000,
+                    sizePerSecondBytes: 0,
+                },
+            ],
+        };
+
+        expect(formatEstimateHeader(generic, { fallbackTitle: "Facebook Video" })).toEqual({
+            title: "Facebook Video",
+            duration: undefined,
+        });
+        expect(
+            formatEstimateHeader(
+                { ...generic, title: "Reel caption" },
+                { fallbackTitle: "Facebook Video" },
+            ).title,
+        ).toBe("Reel caption");
+    });
+
     test("hides rate when generic VOD sizePerSecondBytes is zero and sends generic payload via requestPageVideoEstimate", async () => {
         const genericEstimate: VodMediaEstimate = {
             platform: "generic",

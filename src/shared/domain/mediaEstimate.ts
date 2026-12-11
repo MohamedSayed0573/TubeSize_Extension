@@ -155,9 +155,13 @@ function formatFallbackTitle(
         : t("popup_platformVideo", [platformName]);
 }
 
-export function formatEstimateHeader(estimate: MediaEstimate): HeaderViewData {
+export function formatEstimateHeader(
+    estimate: MediaEstimate,
+    options: { fallbackTitle?: string } = {},
+): HeaderViewData {
     const language = getLanguage();
-    const fallbackTitle = formatFallbackTitle(estimate.platform, estimate.contentType);
+    const fallbackTitle =
+        options.fallbackTitle ?? formatFallbackTitle(estimate.platform, estimate.contentType);
 
     if (estimate.contentType === "live") {
         return {

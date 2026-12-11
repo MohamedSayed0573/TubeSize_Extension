@@ -306,6 +306,14 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
+// Page metadata describes the active media. In feeds only the playing player
+// should inherit it, so preloaded neighbouring videos stay untitled.
+function resolveVideoTitle(frame: FrameScanResult, video: ScannedVideo): string | undefined {
+    if (video.title) return video.title;
+    if (frame.videos.length === 1) return frame.metadataTitle ?? frame.pageTitle;
+    return video.isPlaying ? frame.metadataTitle : undefined;
+}
+
 function collectFrameCandidates(
     frames: readonly FrameScanResult[],
     embedFrameStates: ReadonlyMap<string, EmbedFrameState>,
@@ -343,7 +351,7 @@ function collectFrameCandidates(
         if (embedFrameIds.has(frame.frameId)) continue;
 
         for (const video of frame.videos) {
-            const title = video.title ?? (frame.videos.length === 1 ? frame.pageTitle : undefined);
+            const title = resolveVideoTitle(frame, video);
             const playable = findPlayableSource(video, observedByUrl);
 
             if (playable === "mse") {

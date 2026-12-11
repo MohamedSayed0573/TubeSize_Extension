@@ -446,6 +446,44 @@ describe("selectPageVideos", () => {
         ]);
     });
 
+    test("uses page metadata for the active video without leaking it to preloaded neighbours", () => {
+        const single = selectPageVideos(
+            [
+                makeFrame({
+                    metadataTitle: "Reel caption",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/clip.mp4",
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(single[0]?.title).toBe("Reel caption");
+
+        const feed = selectPageVideos(
+            [
+                makeFrame({
+                    metadataTitle: "Active reel",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/idle.mp4",
+                            order: 0,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/active.mp4",
+                            isPlaying: true,
+                            order: 1,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(feed.map((video) => video.title)).toEqual([undefined, "Active reel"]);
+    });
+
     test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {
         const mainFrame = makeFrame({
             frameUrl: "https://blog.example.com/post",
