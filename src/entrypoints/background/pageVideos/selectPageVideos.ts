@@ -1,4 +1,5 @@
 import type { GenericVideoSource, PageVideo } from "@app-types/types";
+import { getSiteLabel } from "@shared/domain/domain";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
 
@@ -306,12 +307,20 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
-// Page metadata describes the active media. In feeds only the playing player
-// should inherit it, so preloaded neighbouring videos stay untitled.
+// A page title that only repeats the site name ("Facebook", "Instagram") is
+// not a usable video title; the popup shows "<Site> Video" instead.
+function isSiteNameTitle(title: string, frameUrl: string): boolean {
+    return title.trim().toLowerCase() === getSiteLabel(frameUrl).trim().toLowerCase();
+}
+
+// In a feed a single page title cannot describe every player, so only the
+// video's own title is used there.
 function resolveVideoTitle(frame: FrameScanResult, video: ScannedVideo): string | undefined {
     if (video.title) return video.title;
-    if (frame.videos.length === 1) return frame.metadataTitle ?? frame.pageTitle;
-    return video.isPlaying ? frame.metadataTitle : undefined;
+    if (frame.videos.length !== 1) return undefined;
+    return frame.pageTitle && !isSiteNameTitle(frame.pageTitle, frame.frameUrl)
+        ? frame.pageTitle
+        : undefined;
 }
 
 function collectFrameCandidates(

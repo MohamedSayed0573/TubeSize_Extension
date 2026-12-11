@@ -446,11 +446,29 @@ describe("selectPageVideos", () => {
         ]);
     });
 
-    test("uses page metadata for the active video without leaking it to preloaded neighbours", () => {
-        const single = selectPageVideos(
+    test("prefers the video title, then a meaningful page title, and ignores the bare site name", () => {
+        const titled = selectPageVideos(
             [
                 makeFrame({
-                    metadataTitle: "Reel caption",
+                    frameUrl: "https://www.facebook.com/reel/1",
+                    pageTitle: "Facebook",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/clip.mp4",
+                            title: "Reel caption",
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(titled[0]?.title).toBe("Reel caption");
+
+        const pageTitle = selectPageVideos(
+            [
+                makeFrame({
+                    frameUrl: "https://blog.example.com/post",
+                    pageTitle: "How to size a video",
                     videos: [
                         makeVideo({
                             currentSrc: "https://cdn.example.com/clip.mp4",
@@ -460,12 +478,30 @@ describe("selectPageVideos", () => {
             ],
             [],
         );
-        expect(single[0]?.title).toBe("Reel caption");
+        expect(pageTitle[0]?.title).toBe("How to size a video");
 
+        const siteName = selectPageVideos(
+            [
+                makeFrame({
+                    frameUrl: "https://www.facebook.com/reel/1",
+                    pageTitle: "Facebook",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/clip.mp4",
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(siteName[0]?.title).toBeUndefined();
+
+        // A feed's single page title cannot describe every player.
         const feed = selectPageVideos(
             [
                 makeFrame({
-                    metadataTitle: "Active reel",
+                    frameUrl: "https://www.facebook.com/reel/1",
+                    pageTitle: "Feed page",
                     videos: [
                         makeVideo({
                             currentSrc: "https://cdn.example.com/idle.mp4",
@@ -481,7 +517,7 @@ describe("selectPageVideos", () => {
             ],
             [],
         );
-        expect(feed.map((video) => video.title)).toEqual([undefined, "Active reel"]);
+        expect(feed.map((video) => video.title)).toEqual([undefined, undefined]);
     });
 
     test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {
