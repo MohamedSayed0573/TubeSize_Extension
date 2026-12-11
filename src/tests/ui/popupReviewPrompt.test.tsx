@@ -253,6 +253,43 @@ describe("popup review prompt and footer rate link", () => {
         expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
     });
 
+    test("waits for Changelog Notice check to resolve before showing Review Prompt", async () => {
+        await storage.setItem("local:lastSeenVersion", "3.0.9");
+        await storage.setItem("local:reviewFirstSeenAt", BASE_TIME - 8 * DAY_MS);
+        stubYoutubeEstimate();
+
+        const realGet = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local) as (
+            keys?: string | string[] | Record<string, unknown> | null,
+        ) => Promise<Record<string, unknown>>;
+        let releaseChangelogRead: (() => void) | undefined;
+        const changelogGate = new Promise<void>((resolve) => {
+            releaseChangelogRead = resolve;
+        });
+
+        const getSpy = spyOn(fakeBrowser.storage.local, "get").mockImplementation(((
+            keys?: string | string[] | Record<string, unknown> | null,
+        ) => {
+            const isLastSeenRead =
+                keys === "lastSeenVersion" ||
+                (Array.isArray(keys) && keys.includes("lastSeenVersion")) ||
+                (typeof keys === "object" && keys !== null && "lastSeenVersion" in keys);
+            if (isLastSeenRead) {
+                return changelogGate.then(() => realGet(keys));
+            }
+            return realGet(keys);
+        }) as typeof fakeBrowser.storage.local.get);
+        cleanups.push(() => getSpy.mockRestore());
+
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("1080p")).toBeInTheDocument();
+        expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
+
+        releaseChangelogRead?.();
+        expect(await screen.findByText("New release v3.1.0")).toBeInTheDocument();
+        expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
+    });
+
     test("clicking Rate TubeSize in the prompt links to Chrome Web Store and hides permanently", async () => {
         await storage.setItem("local:reviewFirstSeenAt", BASE_TIME - 8 * DAY_MS);
         stubYoutubeEstimate();

@@ -42,6 +42,7 @@ export default function useChangelogNotice() {
 
     return {
         version,
+        isPending: query.isPending,
         isNewRelease: query.data ?? false,
         dismiss: () => {
             dismissMutation.mutate();

@@ -15,7 +15,7 @@ export function PopupNoticeSlot({ canPromptForReview }: Props) {
         return <ChangelogNotice version={changelog.version} onDismiss={changelog.dismiss} />;
     }
 
-    if (canPromptForReview && review.isEligible) {
+    if (!changelog.isPending && canPromptForReview && review.isEligible) {
         return (
             <ReviewPrompt
                 onRate={review.rate}
