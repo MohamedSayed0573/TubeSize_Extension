@@ -345,6 +345,107 @@ describe("selectPageVideos", () => {
         ]);
     });
 
+    test("pairs a source-less MSE player with ranked progressive tracks", () => {
+        const frames = [
+            makeFrame({
+                frameUrl: "https://www.facebook.com/reel/1",
+                videos: [
+                    makeVideo({
+                        durationSeconds: 1051,
+                        videoWidth: 1280,
+                        videoHeight: 720,
+                        isPlaying: true,
+                        title: "Reel",
+                    }),
+                ],
+            }),
+        ];
+        const observed = [
+            makeObserved("https://video.example.com/t/audio.mp4?bytestart=0&byteend=1", {
+                kind: "progressive",
+                track: "audio",
+                mediaGroup: "reel-1",
+                hits: 7,
+                streamedBytes: 234_769,
+            }),
+            makeObserved("https://video.example.com/t/preview-b.mp4", {
+                kind: "progressive",
+                track: "video",
+                mediaGroup: "other-reel",
+                hits: 2,
+                streamedBytes: 202_842,
+            }),
+            makeObserved("https://video.example.com/t/video.mp4?bytestart=0&byteend=1", {
+                kind: "progressive",
+                track: "video",
+                mediaGroup: "reel-1",
+                hits: 5,
+                streamedBytes: 1_645_742,
+            }),
+            makeObserved("https://video.example.com/t/preview-a.mp4", {
+                kind: "progressive",
+                track: "video",
+                mediaGroup: "other-reel",
+                hits: 2,
+                streamedBytes: 202_404,
+            }),
+        ];
+
+        expect(selectPageVideos(frames, observed)).toEqual([
+            {
+                id: "direct:https://video.example.com/t/video.mp4?bytestart=0&byteend=1",
+                source: {
+                    kind: "direct",
+                    url: "https://video.example.com/t/video.mp4?bytestart=0&byteend=1",
+                    additionalUrls: ["https://video.example.com/t/audio.mp4?bytestart=0&byteend=1"],
+                    durationSeconds: 1051,
+                    videoHeight: 720,
+                },
+                title: "Reel",
+                isPlaying: true,
+                currentResolution: 720,
+            },
+        ]);
+    });
+
+    test("keeps one direct candidate when the same progressive file is also a <video> source", () => {
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/clip.mp4",
+                            durationSeconds: 45,
+                            videoHeight: 720,
+                            isPlaying: true,
+                        }),
+                    ],
+                }),
+            ],
+            [
+                makeObserved("https://cdn.example.com/clip.mp4", {
+                    kind: "progressive",
+                    hits: 3,
+                    streamedBytes: 900,
+                }),
+            ],
+        );
+
+        expect(result).toEqual([
+            {
+                id: "direct:https://cdn.example.com/clip.mp4",
+                isPlaying: true,
+                currentResolution: 720,
+                source: {
+                    kind: "direct",
+                    url: "https://cdn.example.com/clip.mp4",
+                    durationSeconds: 45,
+                    videoHeight: 720,
+                },
+            },
+        ]);
+    });
+
     test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {
         const mainFrame = makeFrame({
             frameUrl: "https://blog.example.com/post",

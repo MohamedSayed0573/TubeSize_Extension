@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
+import { createManifestObserver } from "@/entrypoints/background/pageVideos/manifestObserver";
 
 import { fakeWebRequest, installFakeWebRequest } from "../../fakeWebRequest";
 import {
@@ -25,7 +26,7 @@ afterEach(() => {
 });
 
 describe("createPageVideoDiscovery", () => {
-    test("observes HLS and DASH manifests while ignoring direct video, errors, extension URLs, and tabless requests", async () => {
+    test("observes HLS and DASH manifests while ignoring errors, extension URLs, tabless requests, and progressive media without a player", async () => {
         const discovery = createPageVideoDiscovery();
         cleanups.push(discovery.start());
 
@@ -69,11 +70,91 @@ describe("createPageVideoDiscovery", () => {
         ]);
     });
 
+    test("coalesces progressive media byte ranges by path and records response volume", async () => {
+        const observer = createManifestObserver();
+        cleanups.push(observer.start());
+
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                type: "media",
+                url: "https://video.example.com/track/video.mp4?bytestart=0&byteend=99",
+                responseHeaders: [
+                    { name: "Content-Type", value: "video/mp4" },
+                    { name: "Content-Length", value: "100" },
+                ],
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                type: "media",
+                url: "https://video.example.com/track/video.mp4?bytestart=100&byteend=399",
+                responseHeaders: [
+                    { name: "Content-Type", value: "video/mp4" },
+                    { name: "Content-Length", value: "300" },
+                ],
+            }),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                type: "xmlhttprequest",
+                url: "https://video.example.com/track/audio.mp4",
+                responseHeaders: [
+                    { name: "Content-Type", value: "audio/mp4" },
+                    { name: "Content-Length", value: "75" },
+                ],
+            }),
+        );
+        const efg = encodeURIComponent(
+            btoa(JSON.stringify({ vencode_tag: "dash_heaac_vbr3_audio", video_id: 42 })),
+        );
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                type: "media",
+                url: `https://video.example.com/track/meta-audio.mp4?efg=${efg}&bytestart=0`,
+                responseHeaders: [
+                    { name: "Content-Type", value: "video/mp4" },
+                    { name: "Content-Length", value: "50" },
+                ],
+            }),
+        );
+        // Adaptive-streaming segments belong to a manifest, not to progressive tracks.
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                type: "media",
+                url: "https://video.example.com/track/segment.m4s",
+                responseHeaders: [{ name: "Content-Type", value: "video/iso.segment" }],
+            }),
+        );
+
+        expect(await observer.getManifests(1)).toMatchObject([
+            {
+                kind: "progressive",
+                url: "https://video.example.com/track/video.mp4?bytestart=100&byteend=399",
+                hits: 2,
+                streamedBytes: 400,
+            },
+            {
+                kind: "progressive",
+                url: "https://video.example.com/track/audio.mp4",
+                track: "audio",
+                hits: 1,
+                streamedBytes: 75,
+            },
+            {
+                kind: "progressive",
+                track: "audio",
+                mediaGroup: "42",
+                hits: 1,
+                streamedBytes: 50,
+            },
+        ]);
+    });
+
     test("deduplicates URLs, enforces per-tab bounds, and clears on main-frame navigation", async () => {
         const discovery = createPageVideoDiscovery();
         cleanups.push(discovery.start());
 
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 40; i++) {
             fakeWebRequest.onCompleted.trigger(
                 makeCompletedDetails({
                     tabId: 1,
@@ -81,18 +162,18 @@ describe("createPageVideoDiscovery", () => {
                 }),
             );
         }
-        // Re-observing s0 refreshes its recency so s1 becomes the oldest entry evicted by s20.
+        // Re-observing s0 refreshes its recency so s1 becomes the oldest entry evicted by s40.
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s0/master.m3u8" }),
         );
         fakeWebRequest.onCompleted.trigger(
-            makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s20/master.m3u8" }),
+            makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s40/master.m3u8" }),
         );
 
         const urls = (await discovery.scanTab(1)).map((video) => video.source.url);
-        expect(urls).toHaveLength(20);
+        expect(urls).toHaveLength(40);
         expect(urls).toContain("https://cdn.example.com/s0/master.m3u8");
-        expect(urls).toContain("https://cdn.example.com/s20/master.m3u8");
+        expect(urls).toContain("https://cdn.example.com/s40/master.m3u8");
         expect(urls).not.toContain("https://cdn.example.com/s1/master.m3u8");
 
         fakeWebRequest.onBeforeRequest.trigger(

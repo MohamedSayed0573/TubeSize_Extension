@@ -1,12 +1,22 @@
 import { storage as wxtStorage } from "@wxt-dev/storage";
 
-type ObservedMediaKind = "hls" | "dash";
+export type ManifestMediaKind = "hls" | "dash";
+type ObservedMediaKind = ManifestMediaKind | "progressive";
+type ProgressiveTrackRole = "video" | "audio";
 
 export type ObservedMedia = {
     kind: ObservedMediaKind;
     url: string;
     frameId: number;
     observedAt: number;
+    /** Completed responses seen for this URL. Progressive tracks reuse one URL per byte range. */
+    hits?: number;
+    /** Sum of the observed response `Content-Length` headers, used to rank progressive tracks. */
+    streamedBytes?: number;
+    /** Role of a progressive track; split players serve video and audio as separate files. */
+    track?: ProgressiveTrackRole;
+    /** Provider-specific media identity, used to ignore preloads of other videos. */
+    mediaGroup?: string;
 };
 
 type ObservedRequestDetails = Pick<
@@ -21,10 +31,27 @@ export type ManifestObserver = {
     getManifests(tabId: number): Promise<ObservedMedia[]>;
 };
 
-const MAX_ENTRIES_PER_TAB = 20;
+const MAX_ENTRIES_PER_TAB = 40;
 const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
 const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
+
+// Progressive media is served as one file per track (often split by byte ranges),
+// so URL paths identify a track while query strings carry the range offsets.
+const PROGRESSIVE_MEDIA_EXTENSIONS = new Set([
+    ".mp4",
+    ".m4a",
+    ".m4v",
+    ".mov",
+    ".webm",
+    ".mp3",
+    ".ogg",
+    ".oga",
+    ".ogv",
+]);
+// Adaptive-streaming segments already belong to an HLS/DASH manifest.
+const MEDIA_SEGMENT_EXTENSIONS = new Set([".m4s", ".ts", ".aac", ".cmfv", ".cmfa"]);
+const AUDIO_MEDIA_EXTENSIONS = new Set([".m4a", ".mp3", ".oga", ".ogg"]);
 
 const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
     "session:manifestObserver",
@@ -39,17 +66,26 @@ function stripHash(url: string): string {
     return hashIndex === -1 ? url : url.slice(0, hashIndex);
 }
 
-function getContentType(details: ObservedRequestDetails): string | undefined {
+function getResponseHeader(details: ObservedRequestDetails, name: string): string | undefined {
     const header = details.responseHeaders?.find(
-        (candidate) => candidate.name.toLowerCase() === "content-type",
+        (candidate) => candidate.name.toLowerCase() === name,
     );
-    return header?.value?.split(";", 1)[0]?.trim().toLowerCase() || undefined;
+    return header?.value;
+}
+
+function getContentType(details: ObservedRequestDetails): string | undefined {
+    return getResponseHeader(details, "content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+}
+
+function getContentLength(details: ObservedRequestDetails): number | undefined {
+    const value = Number(getResponseHeader(details, "content-length"));
+    return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
 }
 
 export function classifyManifestUrl(
     url: URL,
     contentType: string | undefined,
-): ObservedMediaKind | undefined {
+): ManifestMediaKind | undefined {
     const pathname = url.pathname.toLowerCase();
     const mimeType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
     if (pathname.endsWith(".m3u8") || mimeType?.includes("mpegurl")) return "hls";
@@ -57,11 +93,93 @@ export function classifyManifestUrl(
     return undefined;
 }
 
+/**
+ * Progressive media is a single file per track, played through plain HTTP byte
+ * ranges (with or without a `Range` header). MSE-based players such as Meta's
+ * expose no usable `<video src>`, so these responses are the only URL evidence.
+ */
+function classifyProgressiveMedia(url: URL, contentType: string | undefined): boolean {
+    const pathname = url.pathname.toLowerCase();
+    const extension = pathname.slice(pathname.lastIndexOf("."));
+    if (MEDIA_SEGMENT_EXTENSIONS.has(extension)) return false;
+
+    const mimeType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
+    if (mimeType) {
+        if (mimeType.includes("mpegurl") || mimeType === "application/dash+xml") return false;
+        if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) return true;
+    }
+    return PROGRESSIVE_MEDIA_EXTENSIONS.has(extension);
+}
+
+// Meta (Facebook/Instagram) encodes track role and video id in the `efg` query
+// parameter as base64 JSON (`vencode_tag` includes "audio" for audio tracks).
+function readEmbeddedTrackMetadata(
+    url: URL,
+): { track: ProgressiveTrackRole; mediaGroup?: string } | undefined {
+    const raw = url.searchParams.get("efg");
+    if (!raw) return undefined;
+    try {
+        const padding = Math.max(0, (4 - (raw.length % 4)) % 4);
+        const padded = raw + "=".repeat(padding);
+        const parsed: unknown = JSON.parse(atob(padded));
+        if (typeof parsed !== "object" || parsed === null) return undefined;
+        const tag =
+            "vencode_tag" in parsed && typeof parsed.vencode_tag === "string"
+                ? parsed.vencode_tag
+                : "";
+        const videoId = "video_id" in parsed ? parsed.video_id : undefined;
+        return {
+            track: /audio/i.test(tag) ? "audio" : "video",
+            ...(typeof videoId === "string" || typeof videoId === "number"
+                ? { mediaGroup: String(videoId) }
+                : undefined),
+        };
+    } catch {
+        return undefined;
+    }
+}
+
+function classifyProgressiveTrack(
+    url: URL,
+    contentType: string | undefined,
+): { track: ProgressiveTrackRole; mediaGroup?: string } {
+    const embedded = readEmbeddedTrackMetadata(url);
+    if (embedded) return embedded;
+
+    const pathname = url.pathname.toLowerCase();
+    const extension = pathname.slice(pathname.lastIndexOf("."));
+    const isAudio = contentType?.startsWith("audio/") || AUDIO_MEDIA_EXTENSIONS.has(extension);
+    return { track: isAudio ? "audio" : "video" };
+}
+
+function entryIdentity(entry: ObservedMedia): string {
+    if (entry.kind !== "progressive") return entry.url;
+    try {
+        const parsed = new URL(entry.url);
+        return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+        return entry.url;
+    }
+}
+
 function upsertEntry(entries: readonly ObservedMedia[], entry: ObservedMedia): ObservedMedia[] {
-    const next = entries.filter(
-        (candidate) => candidate.frameId !== entry.frameId || candidate.url !== entry.url,
+    const identity = entryIdentity(entry);
+    const index = entries.findIndex(
+        (candidate) => candidate.frameId === entry.frameId && entryIdentity(candidate) === identity,
     );
-    next.push(entry);
+    const next = entries.filter((_, candidateIndex) => candidateIndex !== index);
+    if (index === -1) {
+        next.push(entry);
+    } else {
+        const existing = entries[index]!;
+        next.push({
+            ...existing,
+            url: entry.url,
+            observedAt: entry.observedAt,
+            hits: (existing.hits ?? 0) + (entry.hits ?? 1),
+            streamedBytes: (existing.streamedBytes ?? 0) + (entry.streamedBytes ?? 0),
+        });
+    }
     return next.slice(-MAX_ENTRIES_PER_TAB);
 }
 
@@ -135,7 +253,10 @@ export function createManifestObserver(): ManifestObserver {
         }
         if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
-        const kind = classifyManifestUrl(url, getContentType(details));
+        const contentType = getContentType(details);
+        const kind =
+            classifyManifestUrl(url, contentType) ??
+            (classifyProgressiveMedia(url, contentType) ? "progressive" : undefined);
         if (!kind) return;
 
         record(details.tabId, {
@@ -143,6 +264,13 @@ export function createManifestObserver(): ManifestObserver {
             url: url.href,
             frameId: details.frameId,
             observedAt: Date.now(),
+            ...(kind === "progressive"
+                ? {
+                      ...classifyProgressiveTrack(url, contentType),
+                      hits: 1,
+                      streamedBytes: getContentLength(details) ?? 0,
+                  }
+                : undefined),
         });
     }
 

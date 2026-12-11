@@ -66,6 +66,8 @@ type PageVideoSource =
     | {
           kind: "direct";
           url: string;
+          /** Extra progressive tracks (for example a separate audio file) summed into the total. */
+          additionalUrls?: string[];
           durationSeconds?: number;
           videoHeight?: number;
       };

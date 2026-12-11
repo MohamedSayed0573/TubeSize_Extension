@@ -82,6 +82,56 @@ describe("estimateDirectVideo", () => {
         expect(fromRange.formats[0]?.sizeBytes).toBe(18_000_000);
     });
 
+    test("sums a separate audio track for progressive MSE media", async () => {
+        const audioUrl = "https://cdn.example.com/clips/sample-audio.mp4";
+        const sizes = new Map([
+            [VIDEO_URL, 34_488_563],
+            [audioUrl, 7_148_154],
+        ]);
+        stubFetch((input) => {
+            const size = sizes.get(String(input));
+            return size === undefined
+                ? new Response(null, { status: 404 })
+                : new Response(null, {
+                      status: 200,
+                      headers: { "content-length": String(size) },
+                  });
+        });
+
+        const estimate = await estimateDirectVideo({
+            kind: "direct",
+            url: VIDEO_URL,
+            additionalUrls: [audioUrl],
+            durationSeconds: 1051,
+            videoHeight: 720,
+        });
+
+        expect(estimate.formats[0]).toMatchObject({
+            resolution: 720,
+            sizeBytes: 41_636_717,
+        });
+        expect(estimate.durationSeconds).toBe(1051);
+    });
+
+    test("keeps the primary track when additional progressive probes fail", async () => {
+        stubFetch((input) =>
+            String(input) === VIDEO_URL
+                ? new Response(null, {
+                      status: 200,
+                      headers: { "content-length": "12000000" },
+                  })
+                : new Response(null, { status: 403 }),
+        );
+
+        const estimate = await estimateDirectVideo({
+            kind: "direct",
+            url: VIDEO_URL,
+            additionalUrls: ["https://cdn.example.com/clips/broken-audio.mp4"],
+        });
+
+        expect(estimate.formats[0]?.sizeBytes).toBe(12_000_000);
+    });
+
     test("throws MediaEstimateError no_formats when direct file size cannot be determined", async () => {
         stubFetch(() => new Response(null, { status: 403 }));
         await expect(estimateDirectVideo({ kind: "direct", url: VIDEO_URL })).rejects.toMatchObject(

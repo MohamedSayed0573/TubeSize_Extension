@@ -57,7 +57,9 @@ function isRelatedHlsManifest(primaryUrl: string, candidateUrl: string): boolean
     return candidate.dir.startsWith(primary.dir);
 }
 
-function groupObservedManifests(manifests: readonly ObservedMedia[]): ManifestGroup[] {
+function groupObservedManifests(
+    manifests: readonly (ObservedMedia & { kind: "hls" | "dash" })[],
+): ManifestGroup[] {
     const ordered = manifests.toSorted((a, b) => a.observedAt - b.observedAt);
     const groups: ManifestGroup[] = [];
     let nextId = 0;
@@ -139,6 +141,48 @@ function toGenericSource(
     return { kind, url, ...(durationSeconds ? { durationSeconds } : undefined) };
 }
 
+// Progressive MSE players split video and audio into separate files with no
+// manifest. The estimator probes both candidates and sums their sizes.
+function toProgressiveSource(
+    trackUrls: readonly string[],
+    video: ScannedVideo | undefined,
+): GenericVideoSource {
+    const [url, ...additionalUrls] = trackUrls;
+    const durationSeconds = video?.durationSeconds;
+    return {
+        kind: "direct",
+        url: url!,
+        ...(additionalUrls.length > 0 ? { additionalUrls } : undefined),
+        ...(durationSeconds ? { durationSeconds } : undefined),
+        ...(video?.videoHeight ? { videoHeight: video.videoHeight } : undefined),
+    };
+}
+
+function rankProgressiveTracks(tracks: readonly ObservedMedia[]): ObservedMedia[] {
+    return [...tracks].toSorted((a, b) => {
+        const streamed = (b.streamedBytes ?? 0) - (a.streamedBytes ?? 0);
+        if (streamed !== 0) return streamed;
+        const hits = (b.hits ?? 1) - (a.hits ?? 1);
+        if (hits !== 0) return hits;
+        return b.observedAt - a.observedAt;
+    });
+}
+
+// Pick the dominant video track plus its separate audio track. Preloads of
+// neighbouring videos are ignored when the provider exposes a media identity.
+function selectProgressiveCandidates(tracks: readonly ObservedMedia[]): ObservedMedia[] {
+    const ranked = rankProgressiveTracks(tracks);
+    const largest = ranked[0];
+    if (!largest) return [];
+
+    const grouped = largest.mediaGroup
+        ? ranked.filter((track) => track.mediaGroup === largest.mediaGroup)
+        : ranked;
+    const video = grouped.find((track) => track.track !== "audio") ?? grouped[0]!;
+    const audio = grouped.find((track) => track.track === "audio" && track.url !== video.url);
+    return audio ? [video, audio] : [video];
+}
+
 function findPlayableSource(
     video: ScannedVideo,
     observedByUrl: ReadonlyMap<string, ObservedMedia>,
@@ -161,9 +205,12 @@ function findPlayableSource(
             hasBlob = true;
             continue;
         }
-        const kind =
-            observedByUrl.get(candidate.url)?.kind ??
-            classifySourceUrl(candidate.url, candidate.type);
+        const observed = observedByUrl.get(candidate.url);
+        const kind = observed
+            ? observed.kind === "progressive"
+                ? "direct"
+                : observed.kind
+            : classifySourceUrl(candidate.url, candidate.type);
         if (kind) return { url: candidate.url, kind };
     }
     return hasBlob ? "mse" : undefined;
@@ -265,6 +312,7 @@ function collectFrameCandidates(
     embedFrameIds: ReadonlySet<number>,
     observedByUrl: ReadonlyMap<string, ObservedMedia>,
     manifestGroups: readonly ManifestGroup[],
+    progressiveByFrame: ReadonlyMap<number, ObservedMedia[]>,
     collector: CandidateCollector,
 ) {
     const claimedGroupIds = new Set<number>();
@@ -304,7 +352,20 @@ function collectFrameCandidates(
                 pendingMseByFrame.set(frame.frameId, list);
                 continue;
             }
-            if (!playable) continue;
+            if (!playable) {
+                // Meta-style players leave `src`/`currentSrc` empty and feed the
+                // element through Media Source Extensions. Only claim such a
+                // player when progressive tracks were actually observed.
+                if (
+                    progressiveByFrame.has(frame.frameId) &&
+                    (video.isPlaying || video.durationSeconds !== undefined)
+                ) {
+                    const list = pendingMseByFrame.get(frame.frameId) ?? [];
+                    list.push({ ...video, title });
+                    pendingMseByFrame.set(frame.frameId, list);
+                }
+                continue;
+            }
 
             if (playable.kind === "hls" || playable.kind === "dash") {
                 for (const group of manifestGroups) {
@@ -348,6 +409,7 @@ function collectFrameCandidates(
 function pairMseAndOrphanManifests(
     pendingMseByFrame: ReadonlyMap<number, ScannedVideo[]>,
     manifestGroups: readonly ManifestGroup[],
+    progressiveByFrame: ReadonlyMap<number, ObservedMedia[]>,
     claimedGroupIds: Set<number>,
     collector: CandidateCollector,
 ) {
@@ -355,6 +417,30 @@ function pairMseAndOrphanManifests(
         const frameGroups = manifestGroups.filter(
             (group) => group.frameId === frameId && !claimedGroupIds.has(group.id),
         );
+
+        if (frameGroups.length === 0) {
+            const tracks = selectProgressiveCandidates(progressiveByFrame.get(frameId) ?? []);
+            if (tracks.length > 0) {
+                const player = framePlayers.find((video) => video.isPlaying) ?? framePlayers[0]!;
+                collector.add(
+                    {
+                        source: toProgressiveSource(
+                            tracks.map((track) => track.url),
+                            player,
+                        ),
+                        title: player.title,
+                        isPlaying: player.isPlaying,
+                        currentResolution: player.videoHeight,
+                    },
+                    {
+                        frameId,
+                        order: player.order,
+                    },
+                );
+            }
+            continue;
+        }
+
         for (const { player, group } of pairPlayersWithGroups(framePlayers, frameGroups)) {
             claimedGroupIds.add(group.id);
             collector.add(
@@ -398,8 +484,19 @@ export function selectPageVideos(
     const collector = createCandidateCollector();
     const { embedFrameStates, embedFrameIds } = indexEmbedFrames(frames);
 
-    const manifests = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
+    const manifests = observedMedia.filter(
+        (entry): entry is ObservedMedia & { kind: "hls" | "dash" } =>
+            entry.kind !== "progressive" && !embedFrameIds.has(entry.frameId),
+    );
     const manifestGroups = groupObservedManifests(manifests);
+
+    const progressiveByFrame = new Map<number, ObservedMedia[]>();
+    for (const entry of observedMedia) {
+        if (entry.kind !== "progressive" || embedFrameIds.has(entry.frameId)) continue;
+        const tracks = progressiveByFrame.get(entry.frameId) ?? [];
+        tracks.push(entry);
+        progressiveByFrame.set(entry.frameId, tracks);
+    }
 
     const observedByUrl = new Map<string, ObservedMedia>();
     for (const entry of observedMedia) {
@@ -415,10 +512,17 @@ export function selectPageVideos(
         embedFrameIds,
         observedByUrl,
         manifestGroups,
+        progressiveByFrame,
         collector,
     );
 
-    pairMseAndOrphanManifests(pendingMseByFrame, manifestGroups, claimedGroupIds, collector);
+    pairMseAndOrphanManifests(
+        pendingMseByFrame,
+        manifestGroups,
+        progressiveByFrame,
+        claimedGroupIds,
+        collector,
+    );
 
     return collector.toSortedVideos();
 }
