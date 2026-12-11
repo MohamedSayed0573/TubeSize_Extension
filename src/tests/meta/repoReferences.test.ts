@@ -174,6 +174,15 @@ describe("repo file references", () => {
         expect(missing).toEqual([]);
     });
 
+    test("test scripts isolate every suite so browser mocks cannot leak across files", () => {
+        const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
+            scripts?: Record<string, string>;
+        };
+        const scripts = pkg.scripts ?? {};
+        expect(scripts.test).toContain("--isolate");
+        expect(scripts["test:coverage"]).toContain("--isolate");
+    });
+
     test(".github/workflows/ci.yml runs every check in package.json#all via all:ci", () => {
         const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
             scripts?: Record<string, string>;
