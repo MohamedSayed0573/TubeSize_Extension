@@ -17,6 +17,8 @@ export type ObservedMedia = {
     track?: ProgressiveTrackRole;
     /** Provider-specific media identity, used to ignore preloads of other videos. */
     mediaGroup?: string;
+    /** Provider-reported media duration, used to match tracks to the active player. */
+    durationSeconds?: number;
 };
 
 type ObservedRequestDetails = Pick<
@@ -113,9 +115,13 @@ function classifyProgressiveMedia(url: URL, contentType: string | undefined): bo
 
 // Meta (Facebook/Instagram) encodes track role and video id in the `efg` query
 // parameter as base64 JSON (`vencode_tag` includes "audio" for audio tracks).
-function readEmbeddedTrackMetadata(
-    url: URL,
-): { track: ProgressiveTrackRole; mediaGroup?: string } | undefined {
+type TrackMetadata = {
+    track: ProgressiveTrackRole;
+    mediaGroup?: string;
+    durationSeconds?: number;
+};
+
+function readEmbeddedTrackMetadata(url: URL): TrackMetadata | undefined {
     const raw = url.searchParams.get("efg");
     if (!raw) return undefined;
     try {
@@ -128,10 +134,14 @@ function readEmbeddedTrackMetadata(
                 ? parsed.vencode_tag
                 : "";
         const videoId = "video_id" in parsed ? parsed.video_id : undefined;
+        const duration = "duration_s" in parsed ? Number(parsed.duration_s) : undefined;
         return {
             track: /audio/i.test(tag) ? "audio" : "video",
             ...(typeof videoId === "string" || typeof videoId === "number"
                 ? { mediaGroup: String(videoId) }
+                : undefined),
+            ...(duration !== undefined && Number.isFinite(duration) && duration > 0
+                ? { durationSeconds: duration }
                 : undefined),
         };
     } catch {
@@ -139,10 +149,7 @@ function readEmbeddedTrackMetadata(
     }
 }
 
-function classifyProgressiveTrack(
-    url: URL,
-    contentType: string | undefined,
-): { track: ProgressiveTrackRole; mediaGroup?: string } {
+function classifyProgressiveTrack(url: URL, contentType: string | undefined): TrackMetadata {
     const embedded = readEmbeddedTrackMetadata(url);
     if (embedded) return embedded;
 
@@ -178,6 +185,8 @@ function upsertEntry(entries: readonly ObservedMedia[], entry: ObservedMedia): O
             observedAt: entry.observedAt,
             hits: (existing.hits ?? 0) + (entry.hits ?? 1),
             streamedBytes: (existing.streamedBytes ?? 0) + (entry.streamedBytes ?? 0),
+            mediaGroup: existing.mediaGroup ?? entry.mediaGroup,
+            durationSeconds: existing.durationSeconds ?? entry.durationSeconds,
         });
     }
     return next.slice(-MAX_ENTRIES_PER_TAB);

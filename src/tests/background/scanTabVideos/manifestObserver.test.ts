@@ -105,7 +105,13 @@ describe("createPageVideoDiscovery", () => {
             }),
         );
         const efg = encodeURIComponent(
-            btoa(JSON.stringify({ vencode_tag: "dash_heaac_vbr3_audio", video_id: 42 })),
+            btoa(
+                JSON.stringify({
+                    vencode_tag: "dash_heaac_vbr3_audio",
+                    video_id: 42,
+                    duration_s: 1051,
+                }),
+            ),
         );
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
@@ -144,6 +150,7 @@ describe("createPageVideoDiscovery", () => {
                 kind: "progressive",
                 track: "audio",
                 mediaGroup: "42",
+                durationSeconds: 1051,
                 hits: 1,
                 streamedBytes: 50,
             },

@@ -169,16 +169,34 @@ function rankProgressiveTracks(tracks: readonly ObservedMedia[]): ObservedMedia[
     });
 }
 
+const DURATION_MATCH_TOLERANCE_SECONDS = 1;
+
 // Pick the dominant video track plus its separate audio track. Preloads of
 // neighbouring videos are ignored when the provider exposes a media identity.
-function selectProgressiveCandidates(tracks: readonly ObservedMedia[]): ObservedMedia[] {
+// The most-streamed group can belong to a reel the user already scrolled past,
+// so a provider duration matching the active player wins over raw byte totals.
+function selectProgressiveCandidates(
+    tracks: readonly ObservedMedia[],
+    player: ScannedVideo | undefined,
+): ObservedMedia[] {
     const ranked = rankProgressiveTracks(tracks);
-    const largest = ranked[0];
+    const playerDuration = player?.durationSeconds;
+    const durationMatched =
+        playerDuration === undefined
+            ? []
+            : ranked.filter(
+                  (track) =>
+                      track.durationSeconds !== undefined &&
+                      Math.abs(track.durationSeconds - playerDuration) <=
+                          DURATION_MATCH_TOLERANCE_SECONDS,
+              );
+    const candidates = durationMatched.length > 0 ? durationMatched : ranked;
+    const largest = candidates[0];
     if (!largest) return [];
 
     const grouped = largest.mediaGroup
-        ? ranked.filter((track) => track.mediaGroup === largest.mediaGroup)
-        : ranked;
+        ? candidates.filter((track) => track.mediaGroup === largest.mediaGroup)
+        : candidates;
     const video = grouped.find((track) => track.track !== "audio") ?? grouped[0]!;
     const audio = grouped.find((track) => track.track === "audio" && track.url !== video.url);
     return audio ? [video, audio] : [video];
@@ -463,9 +481,12 @@ function pairMseAndOrphanManifests(
         );
 
         if (frameGroups.length === 0) {
-            const tracks = selectProgressiveCandidates(progressiveByFrame.get(frameId) ?? []);
+            const player = pickActivePlayer(framePlayers);
+            const tracks = selectProgressiveCandidates(
+                progressiveByFrame.get(frameId) ?? [],
+                player,
+            );
             if (tracks.length > 0) {
-                const player = pickActivePlayer(framePlayers);
                 collector.add(
                     {
                         source: toProgressiveSource(

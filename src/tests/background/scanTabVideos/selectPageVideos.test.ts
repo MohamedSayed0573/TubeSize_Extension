@@ -661,6 +661,73 @@ describe("selectPageVideos", () => {
         expect(result[0]?.currentResolution).toBe(1080);
     });
 
+    test("matches the MSE track group to the visible player after scrolling back to it", () => {
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/visible",
+                            durationSeconds: 30,
+                            title: "Reel One",
+                            videoHeight: 720,
+                            viewportRatio: 0.9,
+                        }),
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/previous",
+                            durationSeconds: 90,
+                            title: "Reel Two",
+                            viewportRatio: 0,
+                        }),
+                    ],
+                }),
+            ],
+            [
+                // The previously watched reel streamed far more bytes overall.
+                makeObserved("https://video.example.com/two-video.mp4", {
+                    kind: "progressive",
+                    track: "video",
+                    mediaGroup: "two",
+                    durationSeconds: 90,
+                    hits: 20,
+                    streamedBytes: 9_000_000,
+                }),
+                makeObserved("https://video.example.com/two-audio.mp4", {
+                    kind: "progressive",
+                    track: "audio",
+                    mediaGroup: "two",
+                    durationSeconds: 90,
+                    hits: 20,
+                    streamedBytes: 1_000_000,
+                }),
+                makeObserved("https://video.example.com/one-video.mp4", {
+                    kind: "progressive",
+                    track: "video",
+                    mediaGroup: "one",
+                    durationSeconds: 30,
+                    hits: 3,
+                    streamedBytes: 700_000,
+                }),
+                makeObserved("https://video.example.com/one-audio.mp4", {
+                    kind: "progressive",
+                    track: "audio",
+                    mediaGroup: "one",
+                    durationSeconds: 30,
+                    hits: 3,
+                    streamedBytes: 80_000,
+                }),
+            ],
+        );
+
+        expect(result).toHaveLength(1);
+        expect(result[0]?.title).toBe("Reel One");
+        expect(result[0]?.source).toMatchObject({
+            kind: "direct",
+            url: "https://video.example.com/one-video.mp4",
+            additionalUrls: ["https://video.example.com/one-audio.mp4"],
+        });
+    });
+
     test("resolves nominal tier for cropped embedded YouTube videos from videoWidth and videoHeight", () => {
         const mainFrame = makeFrame({
             frameUrl: "https://blog.example.com/post",
