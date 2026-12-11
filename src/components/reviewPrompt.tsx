@@ -28,12 +28,12 @@ export default function ReviewPrompt({ onRate, onRemindLater, onDismiss }: Props
                     WebkitMaskPosition: "center",
                 }}
             />
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="font-medium text-sky-200">{t("popup_reviewPromptTitle")}</span>
                 <p className="text-[11px] leading-snug text-zinc-300">
                     {t("popup_reviewPromptBody", [store.name])}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[11.5px] whitespace-nowrap">
                     <a
                         href={store.url}
                         target="_blank"

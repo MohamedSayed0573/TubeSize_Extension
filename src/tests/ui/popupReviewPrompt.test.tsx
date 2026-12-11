@@ -301,14 +301,14 @@ describe("popup review prompt and footer rate link", () => {
         expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
     });
 
-    test("Remind me later snoozes for 7 days and repeats without limit", async () => {
+    test("Remind later snoozes for 7 days and repeats without limit", async () => {
         await storage.setItem("local:reviewFirstSeenAt", BASE_TIME - 8 * DAY_MS);
         stubYoutubeEstimate();
 
         {
             const { user, unmount } = renderApp(<Popup />);
             expect(await screen.findByText("Enjoying TubeSize?")).toBeInTheDocument();
-            await user.click(screen.getByRole("button", { name: "Remind me later" }));
+            await user.click(screen.getByRole("button", { name: "Remind later" }));
 
             await waitFor(() => {
                 expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
@@ -330,7 +330,7 @@ describe("popup review prompt and footer rate link", () => {
         {
             const { user, unmount } = renderApp(<Popup />);
             expect(await screen.findByText("Enjoying TubeSize?")).toBeInTheDocument();
-            await user.click(screen.getByRole("button", { name: "Remind me later" }));
+            await user.click(screen.getByRole("button", { name: "Remind later" }));
             await waitFor(() => {
                 expect(screen.queryByText("Enjoying TubeSize?")).not.toBeInTheDocument();
             });

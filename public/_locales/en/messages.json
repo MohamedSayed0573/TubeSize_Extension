@@ -202,7 +202,7 @@
         }
     },
     "popup_reviewPromptLater": {
-        "message": "Remind me later",
+        "message": "Remind later",
         "description": "Review prompt button to snooze the prompt for 7 days"
     },
     "popup_reviewPromptDismiss": {
