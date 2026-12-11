@@ -63,7 +63,7 @@ Do not run `bun run verify live` automatically unless the user asks (~150 MB of 
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `MohamedSayed0573/TubeSize_Extension` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown files under `.scratch/<feature-slug>/` (not GitHub Issues). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
