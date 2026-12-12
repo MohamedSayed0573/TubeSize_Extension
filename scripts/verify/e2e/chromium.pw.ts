@@ -633,6 +633,20 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                 ],
             });
         });
+
+        // 5f. A photo post with only an off-screen preloaded clip resolves to no video.
+        await navigateMainPage(fixtureTarget("fixture:photo-post"));
+        await withToolbarPopup(async (popupPage) => {
+            await assertPopupSettles({
+                popupPage,
+                requireResolutionLabel: false,
+                requiredPatterns: [],
+            });
+            await expect(
+                popupPage.locator('[data-popup-state="no-video"]'),
+                "Photo post should not advertise its off-screen preload as a page video.",
+            ).toBeVisible();
+        });
     });
 
     test("settings-and-rtl", async ({ mainPage, serviceWorker, extId, navigateMainPage }) => {

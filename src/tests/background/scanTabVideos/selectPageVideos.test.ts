@@ -595,7 +595,7 @@ describe("selectPageVideos", () => {
         ]);
     });
 
-    test("falls back to every video when none is visible or playing", () => {
+    test("drops off-screen preloads when nothing is visible or playing", () => {
         const result = selectPageVideos(
             [
                 makeFrame({
@@ -613,10 +613,71 @@ describe("selectPageVideos", () => {
             ],
             [],
         );
+        expect(result).toEqual([]);
+    });
+
+    test("keeps a paused page video that only partly touches the viewport", () => {
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/paused.mp4",
+                            title: "Paused Clip",
+                            viewportRatio: 0.1,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
         expect(result.map((video) => video.id)).toEqual([
-            "direct:https://cdn.example.com/a.mp4",
-            "direct:https://cdn.example.com/b.mp4",
+            "direct:https://cdn.example.com/paused.mp4",
         ]);
+    });
+
+    test("shows no page video on a photo post whose videos are all off-screen", () => {
+        // Instagram keeps neighbouring feed/reel players mounted off-screen and
+        // Meta preloads their progressive tracks. A photo post with no player in
+        // the viewport must resolve to nothing instead of the preloaded tracks.
+        const result = selectPageVideos(
+            [
+                makeFrame({
+                    frameUrl: "https://www.instagram.com/p/photo/",
+                    videos: [
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/previous",
+                            durationSeconds: 30,
+                            title: "Previous Reel",
+                            viewportRatio: 0,
+                        }),
+                        makeVideo({
+                            currentSrc: "blob:https://www.instagram.com/next",
+                            durationSeconds: 12,
+                            title: "Next Reel",
+                            viewportRatio: 0,
+                        }),
+                    ],
+                }),
+            ],
+            [
+                makeObserved("https://video.example.com/previous-video.mp4", {
+                    kind: "progressive",
+                    track: "video",
+                    mediaGroup: "previous",
+                    durationSeconds: 30,
+                    streamedBytes: 9_000_000,
+                }),
+                makeObserved("https://video.example.com/previous-audio.mp4", {
+                    kind: "progressive",
+                    track: "audio",
+                    mediaGroup: "previous",
+                    durationSeconds: 30,
+                    streamedBytes: 1_000_000,
+                }),
+            ],
+        );
+        expect(result).toEqual([]);
     });
 
     test("uses the most visible MSE player for title and resolution", () => {

@@ -332,13 +332,16 @@ function viewportRatioOf(video: ScannedVideo): number {
 }
 
 // Feeds preload off-screen players. Keep only videos that are playing or
-// meaningfully in the viewport, but fall back to the full list when nothing
-// qualifies so a paused/offscreen page video still resolves.
+// meaningfully in the viewport. When nothing qualifies, keep paused players
+// that still touch the viewport so a paused page video resolves, but drop the
+// fully off-screen preloads a feed or photo post leaves mounted: otherwise a
+// post with no video on screen reports one of its neighbours.
 function selectInViewport(videos: readonly ScannedVideo[]): ScannedVideo[] {
     const relevant = videos.filter(
         (video) => video.isPlaying || viewportRatioOf(video) >= MIN_VIEWPORT_RATIO,
     );
-    return relevant.length > 0 ? relevant : [...videos];
+    if (relevant.length > 0) return relevant;
+    return videos.filter((video) => video.viewportRatio === undefined || video.viewportRatio > 0);
 }
 
 // A page title that only repeats the site name ("Facebook", "Instagram") is

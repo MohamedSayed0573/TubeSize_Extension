@@ -32,6 +32,7 @@ const FIXTURE_TARGETS = [
     "fixture:generic-dash",
     "fixture:generic-direct",
     "fixture:multi-video",
+    "fixture:photo-post",
 ] as const;
 
 export type FixtureTarget = (typeof FIXTURE_TARGETS)[number];
@@ -95,6 +96,8 @@ export function resolveFixtureTarget(
             return { url: "https://video-blog.mock.invalid/direct-video", viewport };
         case "fixture:multi-video":
             return { url: "https://video-blog.mock.invalid/multi-video", viewport };
+        case "fixture:photo-post":
+            return { url: "https://video-blog.mock.invalid/photo-post", viewport };
     }
 }
 
@@ -1306,6 +1309,37 @@ function buildMultiVideoPageHtml(): string {
 </html>`;
 }
 
+// Mirrors a photo post in a feed: the visible media is an image and the only
+// <video> element is an off-screen preload of a neighbouring post.
+function buildPhotoPostPageHtml(): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <title>Photo Post</title>
+</head>
+<body>
+  <h1>Photo Post</h1>
+  <img
+    alt="A landscape photograph"
+    src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1280' height='720'%3E%3Crect width='1280' height='720' fill='%2327272a'/%3E%3C/svg%3E"
+    style="display:block;width:100%;height:720px;object-fit:cover"
+  />
+  <div style="height:1500px"></div>
+  <video
+    id="preloaded-clip"
+    preload="none"
+    muted
+    playsinline
+    title="Preloaded Clip"
+    src="https://generic-media.mock.invalid/direct/clip-3.mp4"
+    style="width:240px;height:135px;background:#111"
+  ></video>
+</body>
+</html>`;
+}
+
 const DIRECT_VIDEO_SIZES: Record<string, number> = {
     "/direct/clip.mp4": 45_000_000,
     "/direct/clip-1.mp4": 25_000_000,
@@ -1793,6 +1827,9 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 break;
             case "/multi-video":
                 body = buildMultiVideoPageHtml();
+                break;
+            case "/photo-post":
+                body = buildPhotoPostPageHtml();
                 break;
             default:
                 return await route.fulfill({ status: 404, body: "Not found" });
