@@ -8,9 +8,12 @@ import { PopupViewContainer } from "./popupViewContainer";
 
 type Props = {
     tabUrl?: string;
+    /** `offscreen` when the page mounts videos but none is in the viewport. */
+    reason?: "offscreen";
 };
 
-export function NoVideoView({ tabUrl }: Props) {
+export function NoVideoView({ tabUrl, reason }: Props) {
+    const offscreen = reason === "offscreen";
     return (
         <>
             <PopupNoticeSlot canPromptForReview={false} />
@@ -18,6 +21,7 @@ export function NoVideoView({ tabUrl }: Props) {
             <PopupViewContainer tabUrl={tabUrl}>
                 <div
                     data-popup-state="no-video"
+                    data-popup-reason={reason}
                     className="flex flex-col items-center gap-1.5 px-1.5 pt-3 pb-1.5 text-center"
                 >
                     <div
@@ -27,10 +31,10 @@ export function NoVideoView({ tabUrl }: Props) {
                         <MonitorPlay className="size-3.5 shrink-0 text-zinc-300" />
                     </div>
                     <div className="text-[12.5px] font-semibold text-neutral-50">
-                        {t("popup_noVideo_title")}
+                        {t(offscreen ? "popup_offscreenVideo_title" : "popup_noVideo_title")}
                     </div>
                     <p className="max-w-[202px] text-[11px] leading-relaxed text-zinc-400">
-                        {t("popup_noVideo_body")}
+                        {t(offscreen ? "popup_offscreenVideo_body" : "popup_noVideo_body")}
                     </p>
                 </div>
             </PopupViewContainer>

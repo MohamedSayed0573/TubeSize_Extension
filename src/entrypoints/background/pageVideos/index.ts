@@ -1,12 +1,12 @@
-import type { PageVideo } from "@app-types/types";
+import type { PageVideoScan } from "@app-types/types";
 
 import { createManifestObserver } from "./manifestObserver";
 import { scanTabFrames } from "./scanTabFrames";
-import { selectPageVideos } from "./selectPageVideos";
+import { scanPageVideos } from "./selectPageVideos";
 
 export type PageVideoDiscovery = {
     start(): () => void;
-    scanTab(tabId: number): Promise<PageVideo[]>;
+    scanTab(tabId: number): Promise<PageVideoScan>;
 };
 
 export function createPageVideoDiscovery(): PageVideoDiscovery {
@@ -17,7 +17,7 @@ export function createPageVideoDiscovery(): PageVideoDiscovery {
         async scanTab(tabId) {
             const frames = await scanTabFrames(tabId);
             const observedMedia = await observer.getManifests(tabId);
-            return selectPageVideos(frames, observedMedia);
+            return scanPageVideos(frames, observedMedia);
         },
     };
 }

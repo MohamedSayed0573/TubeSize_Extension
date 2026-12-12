@@ -66,6 +66,8 @@ type PageVideoSource =
     | {
           kind: "direct";
           url: string;
+          /** Extra progressive tracks (for example a separate audio file) summed into the total. */
+          additionalUrls?: string[];
           durationSeconds?: number;
           videoHeight?: number;
       };
@@ -78,6 +80,12 @@ export type PageVideo = {
     title?: string;
     isPlaying: boolean;
     currentResolution?: number;
+};
+
+/** Result of a tab scan: the listable videos plus whether only off-screen ones exist. */
+export type PageVideoScan = {
+    videos: PageVideo[];
+    hasOffscreenVideo: boolean;
 };
 
 export type VideoContentType = "live" | "vod";

@@ -1,10 +1,12 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
+import { getSiteLabel } from "@shared/domain/domain";
 import { formatEstimateHeader, type HeaderViewData } from "@shared/domain/mediaEstimate";
 import { requestMediaEstimate, requestPageVideoEstimate } from "@shared/domain/mediaEstimateClient";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { t } from "@/i18n/t";
 import { sendTabMessage } from "@/messaging";
 
 export type EstimablePopupTarget = Extract<PopupTarget, { kind: "platform-video" | "page-videos" }>;
@@ -110,7 +112,15 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
     };
 
     const switcher = videoCount > 1 ? { index: activeIndex, count: videoCount, step } : undefined;
-    const fallbackHeader = activeVideo?.title ? { title: activeVideo.title } : undefined;
+    const siteFallbackTitle =
+        target.kind === "page-videos" && target.tabUrl
+            ? t("popup_siteVideo", [getSiteLabel(target.tabUrl)])
+            : undefined;
+    const fallbackHeader = activeVideo?.title
+        ? { title: activeVideo.title }
+        : siteFallbackTitle
+          ? { title: siteFallbackTitle }
+          : undefined;
 
     if (activeError !== null) {
         return {
@@ -132,7 +142,7 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
     }
 
     return {
-        header: formatEstimateHeader(estimate),
+        header: formatEstimateHeader(estimate, { fallbackTitle: siteFallbackTitle }),
         switcher,
         status: "ready",
         estimate,

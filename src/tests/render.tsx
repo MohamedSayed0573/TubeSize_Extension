@@ -18,7 +18,7 @@ import { MemoryRouter } from "react-router";
 import { createAppQueryClient } from "@/ui/queryClient";
 
 import { registerGlobalAfterEach } from "./setup";
-import { DEFAULT_WAIT_FOR_INTERVAL_MS } from "./waitFor";
+import { DEFAULT_WAIT_FOR_INTERVAL_MS, DEFAULT_WAIT_FOR_TIMEOUT_MS } from "./waitFor";
 
 export { act, fireEvent } from "@testing-library/react";
 
@@ -37,7 +37,11 @@ export const screen: typeof rtlScreen = new Proxy(rtlScreen, {
                         options?: unknown,
                         waitForOptions?: waitForOptions,
                     ) => unknown
-                )(text, options, { interval: DEFAULT_WAIT_FOR_INTERVAL_MS, ...waitForOptions });
+                )(text, options, {
+                    interval: DEFAULT_WAIT_FOR_INTERVAL_MS,
+                    timeout: DEFAULT_WAIT_FOR_TIMEOUT_MS,
+                    ...waitForOptions,
+                });
         }
         return value;
     },
@@ -45,7 +49,11 @@ export const screen: typeof rtlScreen = new Proxy(rtlScreen, {
 
 // eslint-disable-next-line no-restricted-syntax -- wraps @testing-library/react waitFor with a shorter default polling interval
 export function waitFor<T>(callback: () => Promise<T> | T, options?: waitForOptions): Promise<T> {
-    return rtlWaitFor(callback, { interval: DEFAULT_WAIT_FOR_INTERVAL_MS, ...options });
+    return rtlWaitFor(callback, {
+        interval: DEFAULT_WAIT_FOR_INTERVAL_MS,
+        timeout: DEFAULT_WAIT_FOR_TIMEOUT_MS,
+        ...options,
+    });
 }
 
 const activeQueryClients: QueryClient[] = [];

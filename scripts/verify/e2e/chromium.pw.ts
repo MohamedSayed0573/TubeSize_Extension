@@ -586,7 +586,8 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5e. Multi-video switcher stays in page order while the second clip plays
+        // 5e. Multi-video switcher stays in page order while the second clip plays;
+        // the off-screen third clip is a preload and stays out of the switcher.
         await navigateMainPage(fixtureTarget("fixture:multi-video"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
@@ -631,6 +632,24 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                     { label: "page order counter 2 / 2", pattern: /2 \/ 2/ },
                 ],
             });
+        });
+
+        // 5f. A photo post with only an off-screen preloaded clip resolves to no video.
+        await navigateMainPage(fixtureTarget("fixture:photo-post"));
+        await withToolbarPopup(async (popupPage) => {
+            await assertPopupSettles({
+                popupPage,
+                requireResolutionLabel: false,
+                requiredPatterns: [],
+            });
+            await expect(
+                popupPage.locator('[data-popup-state="no-video"][data-popup-reason="offscreen"]'),
+                "Photo post should not advertise its off-screen preload as a page video.",
+            ).toBeVisible();
+            await expect(
+                popupPage.getByText("Scroll to a video", { exact: true }),
+                "Photo post should prompt the user to scroll to a video.",
+            ).toBeVisible();
         });
     });
 

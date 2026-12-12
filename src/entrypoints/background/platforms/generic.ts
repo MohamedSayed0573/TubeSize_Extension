@@ -10,14 +10,47 @@ export type DirectVideoOptions = {
     title?: string;
 };
 
+const PROGRESSIVE_EXTRA_MIN_BYTES = 64 * 1024;
+
+async function probeDirectTrackSize(url: string): Promise<number | undefined> {
+    return probeContentLength(url, {
+        credentials: "include",
+        tryHead: true,
+    });
+}
+
+/**
+ * MSE-based players expose separate progressive files (typically one video and
+ * one audio track). Discovery names the dominant track plus its audio track;
+ * every successfully probed extra track is part of the same media item.
+ */
+async function sumDirectTrackSizes(
+    source: Extract<GenericVideoSource, { kind: "direct" }>,
+): Promise<number | undefined> {
+    const urls = [...new Set([source.url, ...(source.additionalUrls ?? [])])];
+    const probed = (
+        await Promise.all(
+            urls.map(async (url) => ({ url, sizeBytes: await probeDirectTrackSize(url) })),
+        )
+    ).filter((track): track is { url: string; sizeBytes: number } => track.sizeBytes !== undefined);
+
+    if (probed.length === 0) return undefined;
+    if (probed.length === 1) return probed[0]!.sizeBytes;
+
+    const primary =
+        probed.find((track) => track.url === urls[0]) ??
+        probed.toSorted((a, b) => b.sizeBytes - a.sizeBytes)[0]!;
+    const extras = probed.filter(
+        (track) => track.url !== primary.url && track.sizeBytes >= PROGRESSIVE_EXTRA_MIN_BYTES,
+    );
+    return extras.reduce((total, track) => total + track.sizeBytes, primary.sizeBytes);
+}
+
 export async function estimateDirectVideo(
     source: Extract<GenericVideoSource, { kind: "direct" }>,
     options: DirectVideoOptions = {},
 ): Promise<VodMediaEstimate> {
-    const sizeBytes = await probeContentLength(source.url, {
-        credentials: "include",
-        tryHead: true,
-    });
+    const sizeBytes = await sumDirectTrackSizes(source);
     if (sizeBytes === undefined) {
         throw new MediaEstimateError("no_formats", "Could not determine direct video file size");
     }

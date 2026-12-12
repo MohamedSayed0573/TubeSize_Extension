@@ -241,6 +241,16 @@
         "message": "فيديو",
         "description": "Fallback title for a generic detected video"
     },
+    "popup_siteVideo": {
+        "message": "فيديو $1",
+        "description": "Fallback title for a video detected on a website",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "Facebook"
+            }
+        }
+    },
     "popup_tracking_active": {
         "message": "التتبّع نشط",
         "description": "Status label in the popup when usage tracking is active"
@@ -272,6 +282,14 @@
     "popup_noVideo_body": {
         "message": "افتح فيديو أو بثًا لرؤية تقدير استهلاك البيانات.",
         "description": "Popup guidance shown when the active tab has no video or stream to estimate"
+    },
+    "popup_offscreenVideo_title": {
+        "message": "مرّر إلى فيديو",
+        "description": "Popup heading shown when the active tab has videos but none of them is in the viewport"
+    },
+    "popup_offscreenVideo_body": {
+        "message": "تحتوي هذه الصفحة على فيديوهات، لكن لا يوجد أي منها على الشاشة حاليًا.",
+        "description": "Popup guidance shown when the active tab has only off-screen videos to estimate"
     },
     "popup_videoSwitcher_label": {
         "message": "الفيديوهات المكتشفة",

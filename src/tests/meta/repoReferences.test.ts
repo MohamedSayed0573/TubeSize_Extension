@@ -47,6 +47,8 @@ function extractDocReferences(markdown: string): string[] {
         const token = match[1]?.trim();
         if (!token || /\s/.test(token)) continue;
         const cleaned = token.replace(/^\.\//, "").split("#")[0] ?? "";
+        // Placeholders such as `.scratch/<feature-slug>/` are not literal paths.
+        if (cleaned.includes("<") || cleaned.includes(">")) continue;
         const slash = cleaned.indexOf("/");
         if (slash > 0 && TOP_LEVEL_DIRS.has(cleaned.slice(0, slash))) {
             refs.add(cleaned);
@@ -172,6 +174,15 @@ describe("repo file references", () => {
         expect(missing).toEqual([]);
     });
 
+    test("test scripts isolate every suite so browser mocks cannot leak across files", () => {
+        const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
+            scripts?: Record<string, string>;
+        };
+        const scripts = pkg.scripts ?? {};
+        expect(scripts.test).toContain("--isolate");
+        expect(scripts["test:coverage"]).toContain("--isolate");
+    });
+
     test(".github/workflows/ci.yml runs every check in package.json#all via all:ci", () => {
         const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
             scripts?: Record<string, string>;
@@ -196,6 +207,13 @@ describe("repo file references", () => {
             .filter((scriptName) => !actualInAllCi.has(scriptName));
         expect(missingFromAllCi).toEqual([]);
         expect(actualInAllCi.has("build:firefox")).toBe(true);
+
+        // `bun run all` must cover CI, not the other way around: an agent that
+        // only runs the documented command must not skip a CI check.
+        const actualInAll = new Set(
+            extractAllScriptInvocations(allCommand!).map(({ scriptName }) => scriptName),
+        );
+        expect([...actualInAllCi].filter((scriptName) => !actualInAll.has(scriptName))).toEqual([]);
 
         const ciYaml = readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
         const ciRunCommands = [...ciYaml.matchAll(/^\s*run:\s*(.+)$/gm)].map((m) => m[1]!.trim());
