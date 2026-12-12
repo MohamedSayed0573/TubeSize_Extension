@@ -284,11 +284,11 @@
         "description": "Popup guidance shown when the active tab has no video or stream to estimate"
     },
     "popup_offscreenVideo_title": {
-        "message": "Video not in view",
+        "message": "Scroll to a video",
         "description": "Popup heading shown when the active tab has videos but none of them is in the viewport"
     },
     "popup_offscreenVideo_body": {
-        "message": "Scroll a video into view to see its estimated data usage.",
+        "message": "This page has videos, but none are on screen right now.",
         "description": "Popup guidance shown when the active tab has only off-screen videos to estimate"
     },
     "popup_videoSwitcher_label": {

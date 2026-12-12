@@ -647,7 +647,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                 "Photo post should not advertise its off-screen preload as a page video.",
             ).toBeVisible();
             await expect(
-                popupPage.getByText("Video not in view", { exact: true }),
+                popupPage.getByText("Scroll to a video", { exact: true }),
                 "Photo post should prompt the user to scroll to a video.",
             ).toBeVisible();
         });

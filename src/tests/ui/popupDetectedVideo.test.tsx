@@ -68,9 +68,9 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        expect(await screen.findByText("Video not in view")).toBeInTheDocument();
+        expect(await screen.findByText("Scroll to a video")).toBeInTheDocument();
         expect(
-            screen.getByText("Scroll a video into view to see its estimated data usage."),
+            screen.getByText("This page has videos, but none are on screen right now."),
         ).toBeInTheDocument();
         expect(screen.queryByText("No video found")).not.toBeInTheDocument();
         expect(await screen.findByText("Tracking active")).toBeInTheDocument();
