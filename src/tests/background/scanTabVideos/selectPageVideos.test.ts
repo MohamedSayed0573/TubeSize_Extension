@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { selectPageVideos } from "@/entrypoints/background/pageVideos/selectPageVideos";
+import {
+    scanPageVideos,
+    selectPageVideos,
+} from "@/entrypoints/background/pageVideos/selectPageVideos";
 
 import { makeFrame, makeObserved, makeVideo } from "./helpers";
 
@@ -814,5 +817,55 @@ describe("selectPageVideos", () => {
 
         const [video] = selectPageVideos([mainFrame, embedFrame], []);
         expect(video?.currentResolution).toBe(1080);
+    });
+});
+
+describe("scanPageVideos", () => {
+    test("flags off-screen videos when no video is in the viewport", () => {
+        const scan = scanPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/preloaded.mp4",
+                            viewportRatio: 0,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(scan).toEqual({ videos: [], hasOffscreenVideo: true });
+    });
+
+    test("does not flag off-screen videos when a visible one is listed", () => {
+        const scan = scanPageVideos(
+            [
+                makeFrame({
+                    videos: [
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/visible.mp4",
+                            viewportRatio: 0.8,
+                        }),
+                        makeVideo({
+                            currentSrc: "https://cdn.example.com/preloaded.mp4",
+                            viewportRatio: 0,
+                        }),
+                    ],
+                }),
+            ],
+            [],
+        );
+        expect(scan.videos.map((video) => video.id)).toEqual([
+            "direct:https://cdn.example.com/visible.mp4",
+        ]);
+        expect(scan.hasOffscreenVideo).toBe(false);
+    });
+
+    test("reports no video when the page mounts none", () => {
+        expect(scanPageVideos([makeFrame()], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+        });
     });
 });

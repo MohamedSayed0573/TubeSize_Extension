@@ -643,8 +643,12 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                 requiredPatterns: [],
             });
             await expect(
-                popupPage.locator('[data-popup-state="no-video"]'),
+                popupPage.locator('[data-popup-state="no-video"][data-popup-reason="offscreen"]'),
                 "Photo post should not advertise its off-screen preload as a page video.",
+            ).toBeVisible();
+            await expect(
+                popupPage.getByText("Video not in view", { exact: true }),
+                "Photo post should prompt the user to scroll to a video.",
             ).toBeVisible();
         });
     });

@@ -36,7 +36,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [],
+                data: { videos: [], hasOffscreenVideo: false },
             })),
         );
 
@@ -57,6 +57,25 @@ describe("popup target resolution and page video switcher", () => {
         expect(await screen.findByText("التتبّع نشط")).toBeInTheDocument();
     });
 
+    test("prompts the user to scroll when videos exist only off-screen", async () => {
+        stubActiveTab("https://www.instagram.com/p/photo/", 42);
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [], hasOffscreenVideo: true },
+            })),
+        );
+
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("Video not in view")).toBeInTheDocument();
+        expect(
+            screen.getByText("Scroll a video into view to see its estimated data usage."),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("No video found")).not.toBeInTheDocument();
+        expect(await screen.findByText("Tracking active")).toBeInTheDocument();
+    });
+
     test("renders a single page video without a switcher and displays Video fallback instead of 0p", async () => {
         stubActiveTab("https://example.com/clip", 42);
         const directVideo: PageVideo = {
@@ -68,7 +87,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [directVideo],
+                data: { videos: [directVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("generic");
@@ -112,7 +131,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [directVideo],
+                data: { videos: [directVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", () => ({
                 success: true,
@@ -159,7 +178,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [pausedEmbed],
+                data: { videos: [pausedEmbed], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("platform");
@@ -216,7 +235,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [embedVideo],
+                data: { videos: [embedVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", () => ({
                 success: true,
@@ -273,7 +292,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: videos,
+                data: { videos, hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 if (data.kind !== "generic") throw new Error("Expected generic request");
@@ -366,18 +385,21 @@ describe("popup target resolution and page video switcher", () => {
                 scannedTabIds.push(data.tabId);
                 return {
                     success: true,
-                    data: [
-                        {
-                            id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
-                            source: {
-                                kind: "hls",
-                                url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                    data: {
+                        videos: [
+                            {
+                                id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                source: {
+                                    kind: "hls",
+                                    url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                },
+                                title: "Featured Stream",
+                                isPlaying: true,
+                                currentResolution: 1080,
                             },
-                            title: "Featured Stream",
-                            isPlaying: true,
-                            currentResolution: 1080,
-                        },
-                    ],
+                        ],
+                        hasOffscreenVideo: false,
+                    },
                 };
             }),
             onBackgroundMessage("estimateMedia", ({ data }) => {

@@ -1,4 +1,4 @@
-import type { PageVideo } from "@app-types/types";
+import type { PageVideo, PageVideoScan } from "@app-types/types";
 import { type ParsedPlatformMedia, parsePlatformUrl } from "@shared/domain/platformUrl";
 import { getActiveTab } from "@shared/extension/browser";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ export type PopupTarget =
     | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
     | { kind: "youtube-playlist"; tabId?: number; tabUrl: string; playlistId: string }
     | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
-    | { kind: "no-video"; tabUrl?: string };
+    | { kind: "no-video"; tabUrl?: string; reason?: "offscreen" };
 
 export type PopupTargetState = { status: "pending" } | { status: "ready"; target: PopupTarget };
 
@@ -38,7 +38,9 @@ export function usePopupTarget(): PopupTargetState {
             const response = await sendBackgroundMessage("scanTabVideos", {
                 tabId: tabId!,
             });
-            return response.success ? response.data : [];
+            return response.success
+                ? response.data
+                : ({ videos: [], hasOffscreenVideo: false } satisfies PageVideoScan);
         },
         enabled: shouldScanTab,
         retry: false,
@@ -82,7 +84,7 @@ export function usePopupTarget(): PopupTargetState {
         return { status: "pending" };
     }
 
-    const videos = scanQuery.data ?? [];
+    const videos = scanQuery.data?.videos ?? [];
     if (videos.length > 0) {
         return {
             status: "ready",
@@ -96,6 +98,10 @@ export function usePopupTarget(): PopupTargetState {
 
     return {
         status: "ready",
-        target: { kind: "no-video", tabUrl },
+        target: {
+            kind: "no-video",
+            tabUrl,
+            ...(scanQuery.data?.hasOffscreenVideo ? { reason: "offscreen" as const } : undefined),
+        },
     };
 }

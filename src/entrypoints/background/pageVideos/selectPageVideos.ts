@@ -1,4 +1,4 @@
-import type { GenericVideoSource, PageVideo } from "@app-types/types";
+import type { GenericVideoSource, PageVideo, PageVideoScan } from "@app-types/types";
 import { getSiteLabel } from "@shared/domain/domain";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
@@ -336,7 +336,11 @@ function viewportRatioOf(video: ScannedVideo): number {
 // that still touch the viewport so a paused page video resolves, but drop the
 // fully off-screen preloads a feed or photo post leaves mounted: otherwise a
 // post with no video on screen reports one of its neighbours.
-function selectInViewport(videos: readonly ScannedVideo[]): ScannedVideo[] {
+function selectInViewport(
+    videos: readonly ScannedVideo[],
+    includeOffscreen: boolean,
+): ScannedVideo[] {
+    if (includeOffscreen) return [...videos];
     const relevant = videos.filter(
         (video) => video.isPlaying || viewportRatioOf(video) >= MIN_VIEWPORT_RATIO,
     );
@@ -378,6 +382,7 @@ function collectFrameCandidates(
     manifestGroups: readonly ManifestGroup[],
     progressiveByFrame: ReadonlyMap<number, ObservedMedia[]>,
     collector: CandidateCollector,
+    includeOffscreen: boolean,
 ) {
     const claimedGroupIds = new Set<number>();
     const pendingMseByFrame = new Map<number, ScannedVideo[]>();
@@ -406,7 +411,7 @@ function collectFrameCandidates(
 
         if (embedFrameIds.has(frame.frameId)) continue;
 
-        const videosInViewport = selectInViewport(frame.videos);
+        const videosInViewport = selectInViewport(frame.videos, includeOffscreen);
         for (const video of videosInViewport) {
             const title = resolveVideoTitle(frame, video);
             const playable = findPlayableSource(video, observedByUrl);
@@ -545,9 +550,10 @@ function pairMseAndOrphanManifests(
     }
 }
 
-export function selectPageVideos(
+function collectPageVideos(
     frames: readonly FrameScanResult[],
     observedMedia: readonly ObservedMedia[],
+    includeOffscreen: boolean,
 ): PageVideo[] {
     const collector = createCandidateCollector();
     const { embedFrameStates, embedFrameIds } = indexEmbedFrames(frames);
@@ -582,6 +588,7 @@ export function selectPageVideos(
         manifestGroups,
         progressiveByFrame,
         collector,
+        includeOffscreen,
     );
 
     pairMseAndOrphanManifests(
@@ -593,4 +600,23 @@ export function selectPageVideos(
     );
 
     return collector.toSortedVideos();
+}
+
+export function selectPageVideos(
+    frames: readonly FrameScanResult[],
+    observedMedia: readonly ObservedMedia[],
+): PageVideo[] {
+    return collectPageVideos(frames, observedMedia, false);
+}
+
+export function scanPageVideos(
+    frames: readonly FrameScanResult[],
+    observedMedia: readonly ObservedMedia[],
+): PageVideoScan {
+    const videos = selectPageVideos(frames, observedMedia);
+    if (videos.length > 0) return { videos, hasOffscreenVideo: false };
+    return {
+        videos: [],
+        hasOffscreenVideo: collectPageVideos(frames, observedMedia, true).length > 0,
+    };
 }

@@ -46,20 +46,23 @@ describe("scanTabVideos and scanFrameDom", () => {
         const detected = await discovery.scanTab(42);
         restoreLive();
 
-        expect(detected).toMatchObject([
-            {
-                title: "Live Page",
-                isPlaying: true,
-                source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
-            },
-        ]);
+        expect(detected).toMatchObject({
+            videos: [
+                {
+                    title: "Live Page",
+                    isPlaying: true,
+                    source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
+                },
+            ],
+            hasOffscreenVideo: false,
+        });
 
         cleanups.push(
             stubScriptingExecuteScript(async () => {
                 throw new Error("Cannot access a chrome:// URL");
             }),
         );
-        expect(await discovery.scanTab(99)).toEqual([]);
+        expect(await discovery.scanTab(99)).toEqual({ videos: [], hasOffscreenVideo: false });
     });
 
     test("scanFrameDom collects document iframes and videos inside open and closed shadow roots in DOM order", () => {

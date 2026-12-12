@@ -82,6 +82,12 @@ export type PageVideo = {
     currentResolution?: number;
 };
 
+/** Result of a tab scan: the listable videos plus whether only off-screen ones exist. */
+export type PageVideoScan = {
+    videos: PageVideo[];
+    hasOffscreenVideo: boolean;
+};
+
 export type VideoContentType = "live" | "vod";
 
 export type UsageRange = (typeof CONFIG.RANGES)[number];

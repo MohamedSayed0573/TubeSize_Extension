@@ -63,7 +63,7 @@ describe("createPageVideoDiscovery", () => {
         );
         fakeWebRequest.onCompleted.trigger(makeCompletedDetails({ tabId: -1 }));
 
-        expect(await discovery.scanTab(1)).toMatchObject([
+        expect((await discovery.scanTab(1)).videos).toMatchObject([
             { source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" } },
             { source: { kind: "hls", url: "https://cdn.example.com/stream/playlist" } },
             { source: { kind: "dash", url: "https://cdn.example.com/dash/manifest.mpd" } },
@@ -177,7 +177,7 @@ describe("createPageVideoDiscovery", () => {
             makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s40/master.m3u8" }),
         );
 
-        const urls = (await discovery.scanTab(1)).map((video) => video.source.url);
+        const urls = (await discovery.scanTab(1)).videos.map((video) => video.source.url);
         expect(urls).toHaveLength(40);
         expect(urls).toContain("https://cdn.example.com/s0/master.m3u8");
         expect(urls).toContain("https://cdn.example.com/s40/master.m3u8");
@@ -190,7 +190,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://example.com/2",
             }),
         );
-        expect(await discovery.scanTab(1)).toEqual([]);
+        expect((await discovery.scanTab(1)).videos).toEqual([]);
     });
 
     test("persists observations across worker restarts and honors pre-hydration clear", async () => {
@@ -206,7 +206,7 @@ describe("createPageVideoDiscovery", () => {
         stop1();
 
         const secondWorker = createPageVideoDiscovery();
-        expect(await secondWorker.scanTab(7)).toMatchObject([
+        expect((await secondWorker.scanTab(7)).videos).toMatchObject([
             { source: { kind: "hls", url: "https://cdn.example.com/a/master.m3u8" } },
         ]);
 
@@ -219,8 +219,8 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://example.com/next",
             }),
         );
-        expect(await thirdWorker.scanTab(7)).toEqual([]);
-        expect(await thirdWorker.scanTab(8)).toHaveLength(1);
+        expect((await thirdWorker.scanTab(7)).videos).toEqual([]);
+        expect((await thirdWorker.scanTab(8)).videos).toHaveLength(1);
     });
 
     test("start() registers filtered webRequest + tabs listeners, handles frame/tab clears, and detaches on teardown", async () => {
@@ -273,7 +273,7 @@ describe("createPageVideoDiscovery", () => {
             }),
         );
 
-        expect((await discovery.scanTab(tabId)).map((video) => video.source.url)).toEqual([
+        expect((await discovery.scanTab(tabId)).videos.map((video) => video.source.url)).toEqual([
             "https://cdn.example.com/main/master.m3u8",
             "https://cdn.example.com/sub5/stream.mpd",
             "https://cdn.example.com/sub6/playlist",
@@ -287,7 +287,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "chrome-extension://extension-id/embed.html",
             }),
         );
-        expect(await discovery.scanTab(tabId)).toHaveLength(3);
+        expect((await discovery.scanTab(tabId)).videos).toHaveLength(3);
 
         fakeWebRequest.onBeforeRequest.trigger(
             makeBeforeRequestDetails({
@@ -297,7 +297,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://player.example.com/next",
             }),
         );
-        expect((await discovery.scanTab(tabId)).map((video) => video.source.url)).toEqual([
+        expect((await discovery.scanTab(tabId)).videos.map((video) => video.source.url)).toEqual([
             "https://cdn.example.com/main/master.m3u8",
             "https://cdn.example.com/sub6/playlist",
         ]);
@@ -310,7 +310,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://example.com/other",
             }),
         );
-        expect(await discovery.scanTab(tabId)).toEqual([]);
+        expect((await discovery.scanTab(tabId)).videos).toEqual([]);
 
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
@@ -319,12 +319,12 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://cdn.example.com/repopulated/master.m3u8",
             }),
         );
-        expect(await discovery.scanTab(tabId)).toHaveLength(1);
+        expect((await discovery.scanTab(tabId)).videos).toHaveLength(1);
         await fakeBrowser.tabs.onRemoved.trigger(tabId, {
             windowId: tab.windowId ?? 1,
             isWindowClosing: false,
         });
-        expect(await discovery.scanTab(tabId)).toEqual([]);
+        expect((await discovery.scanTab(tabId)).videos).toEqual([]);
 
         stop();
         stop();
@@ -340,7 +340,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://cdn.example.com/after-stop/master.m3u8",
             }),
         );
-        expect(await discovery.scanTab(tabId)).toEqual([]);
+        expect((await discovery.scanTab(tabId)).videos).toEqual([]);
     });
 
     test("start() clears manifests on SPA URL changes while preserving them across initial commit and hash jumps", async () => {
@@ -367,28 +367,28 @@ describe("createPageVideoDiscovery", () => {
         );
 
         await fakeBrowser.tabs.onUpdated.trigger(tabId, { status: "complete" }, tab);
-        expect(await discovery.scanTab(tabId)).toHaveLength(1);
+        expect((await discovery.scanTab(tabId)).videos).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/shroud" },
             tab,
         );
-        expect(await discovery.scanTab(tabId)).toHaveLength(1);
+        expect((await discovery.scanTab(tabId)).videos).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/shroud#chat" },
             tab,
         );
-        expect(await discovery.scanTab(tabId)).toHaveLength(1);
+        expect((await discovery.scanTab(tabId)).videos).toHaveLength(1);
 
         await fakeBrowser.tabs.onUpdated.trigger(
             tabId,
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await discovery.scanTab(tabId)).toEqual([]);
+        expect((await discovery.scanTab(tabId)).videos).toEqual([]);
     });
 
     test("start() clears hydrated manifests on the first SPA URL change after a worker restart", async () => {
@@ -412,7 +412,7 @@ describe("createPageVideoDiscovery", () => {
                 url: "https://usher.ttvnw.net/api/channel/hls/shroud.m3u8",
             }),
         );
-        expect(await discovery1.scanTab(tabId)).toHaveLength(1);
+        expect((await discovery1.scanTab(tabId)).videos).toHaveLength(1);
         stop1();
 
         const discovery2 = createPageVideoDiscovery();
@@ -423,7 +423,7 @@ describe("createPageVideoDiscovery", () => {
             { url: "https://www.twitch.tv/directory" },
             tab,
         );
-        expect(await discovery2.scanTab(tabId)).toEqual([]);
+        expect((await discovery2.scanTab(tabId)).videos).toEqual([]);
     });
 
     test("observes requests and pairs them with scanned MSE frames", async () => {
@@ -463,7 +463,7 @@ describe("createPageVideoDiscovery", () => {
             ]),
         );
 
-        expect(await discovery.scanTab(tabId)).toMatchObject([
+        expect((await discovery.scanTab(tabId)).videos).toMatchObject([
             {
                 title: "Detected Stream",
                 isPlaying: true,

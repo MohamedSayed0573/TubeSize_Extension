@@ -2,7 +2,7 @@ import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types
 import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
-    PageVideo,
+    PageVideoScan,
     VideoKey,
 } from "@app-types/types";
 
@@ -12,7 +12,7 @@ interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
-    scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
+    scanTabVideos: (tabId: number) => Promise<PageVideoScan>;
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 

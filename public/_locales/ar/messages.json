@@ -283,6 +283,14 @@
         "message": "افتح فيديو أو بثًا لرؤية تقدير استهلاك البيانات.",
         "description": "Popup guidance shown when the active tab has no video or stream to estimate"
     },
+    "popup_offscreenVideo_title": {
+        "message": "الفيديو خارج مجال الرؤية",
+        "description": "Popup heading shown when the active tab has videos but none of them is in the viewport"
+    },
+    "popup_offscreenVideo_body": {
+        "message": "مرّر إلى فيديو في هذه الصفحة لرؤية تقدير استهلاك البيانات.",
+        "description": "Popup guidance shown when the active tab has only off-screen videos to estimate"
+    },
     "popup_videoSwitcher_label": {
         "message": "الفيديوهات المكتشفة",
         "description": "Accessible group label for the multi-video switcher bar in the popup"
