@@ -1,12 +1,15 @@
-import type { LiveMediaFormat, MediaEstimate } from "@app-types/platforms.types";
+import type { LiveMediaFormat, MediaEstimate, VodMediaFormat } from "@app-types/platforms.types";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
+import pLimit from "p-limit";
 
 import {
     computeSampledBytesPerSecond,
     type HlsMediaSummary,
     type HlsVariant,
     parseMasterVariants,
+    planVodSizing,
+    SHORT_VOD_MAX_SEGMENTS,
     summarizeMediaPlaylist,
     toLiveFormats,
     toVodFormats,
@@ -14,6 +17,8 @@ import {
 import { fetchBoundedText, probeContentLength } from "@/entrypoints/background/media/mediaFetch";
 
 export { toVodFormats } from "@/entrypoints/background/media/hlsParser";
+
+const VOD_PROBE_CONCURRENCY = 6;
 
 interface ResolveHlsOptions {
     sampleSegments?: boolean;
@@ -155,6 +160,140 @@ function toPositiveDuration(value: number | undefined): number | undefined {
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+function toManifestVodFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
+    const sizePerSecondBytes = variant.bandwidth / 8;
+    return {
+        kind: "vod",
+        resolution: variant.resolution,
+        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
+        sizePerSecondBytes,
+    };
+}
+
+async function probeVodSegments(
+    segments: ReadonlyArray<{ duration: number; url: string }>,
+    limit: ReturnType<typeof pLimit>,
+    timeoutMs?: number,
+): Promise<Array<{ duration: number; size: number | undefined }>> {
+    return Promise.all(
+        segments.map((segment) =>
+            limit(async () => ({
+                duration: segment.duration,
+                size: await probeContentLength(segment.url, {
+                    credentials: "include",
+                    ...(timeoutMs !== undefined && { timeoutMs }),
+                }),
+            })),
+        ),
+    );
+}
+
+async function estimateVodVariantFormat(
+    variant: HlsVariant,
+    summary: HlsMediaSummary,
+    durationSeconds: number,
+    limit: ReturnType<typeof pLimit>,
+    timeoutMs?: number,
+): Promise<VodMediaFormat> {
+    const plan = planVodSizing(variant, summary);
+
+    switch (plan.kind) {
+        case "exact-byterange":
+            return {
+                kind: "vod",
+                resolution: variant.resolution,
+                sizeBytes: plan.sizeBytes,
+                sizePerSecondBytes: plan.sizeBytes / durationSeconds,
+            };
+
+        case "probe-all": {
+            const samples = await probeVodSegments(plan.segments, limit, timeoutMs);
+            if (samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
+                const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
+                return {
+                    kind: "vod",
+                    resolution: variant.resolution,
+                    sizeBytes: totalBytes,
+                    sizePerSecondBytes: totalBytes / durationSeconds,
+                };
+            }
+            const rate = computeSampledBytesPerSecond(samples);
+            if (rate > 0) {
+                return {
+                    kind: "vod",
+                    resolution: variant.resolution,
+                    sizeBytes: Math.round(rate * durationSeconds),
+                    sizePerSecondBytes: rate,
+                };
+            }
+            return toManifestVodFormat(variant, durationSeconds);
+        }
+
+        case "sample-segments": {
+            const samples = await probeVodSegments(plan.segments, limit, timeoutMs);
+            const rate = computeSampledBytesPerSecond(samples);
+            if (rate > 0) {
+                return {
+                    kind: "vod",
+                    resolution: variant.resolution,
+                    sizeBytes: Math.round(rate * durationSeconds),
+                    sizePerSecondBytes: rate,
+                };
+            }
+            return toManifestVodFormat(variant, durationSeconds);
+        }
+
+        case "manifest-bandwidth":
+            return toManifestVodFormat(variant, durationSeconds);
+    }
+}
+
+async function estimateGenericVodFormats(
+    sortedVariants: readonly HlsVariant[],
+    firstVariant: HlsVariant,
+    firstMedia: HlsMediaSummary,
+    durationSeconds: number,
+    mediaFetchOptions: FetchManifestOptions,
+    timeoutMs?: number,
+): Promise<VodMediaFormat[]> {
+    const limit = pLimit(VOD_PROBE_CONCURRENCY);
+    const shouldInspectAllVariants =
+        firstMedia.byteRangeTotalBytes !== undefined ||
+        firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
+
+    const formats = await Promise.all(
+        sortedVariants.map(async (variant): Promise<VodMediaFormat> => {
+            if (variant === firstVariant) {
+                return estimateVodVariantFormat(
+                    variant,
+                    firstMedia,
+                    durationSeconds,
+                    limit,
+                    timeoutMs,
+                );
+            }
+
+            if (
+                !variant.url ||
+                (!shouldInspectAllVariants && variant.bandwidthTrust !== "unverified")
+            ) {
+                return toManifestVodFormat(variant, durationSeconds);
+            }
+
+            let summary: HlsMediaSummary;
+            try {
+                summary = await fetchMediaSummary(variant.url, mediaFetchOptions);
+            } catch {
+                return toManifestVodFormat(variant, durationSeconds);
+            }
+
+            return estimateVodVariantFormat(variant, summary, durationSeconds, limit, timeoutMs);
+        }),
+    );
+
+    return formats.toSorted((a, b) => b.resolution - a.resolution);
+}
+
 export async function estimateGenericHls(
     url: string,
     options: GenericHlsOptions = {},
@@ -178,17 +317,18 @@ export async function estimateGenericHls(
     const explicitDuration = toPositiveDuration(options.durationSeconds);
     const liveFormats = toLiveFormats(sortedVariants);
 
-    const firstVariantUrl = sortedVariants.find((variant) => variant.url !== "")?.url;
-    if (firstVariantUrl) {
+    const firstVariant = sortedVariants.find((variant) => variant.url !== "");
+    if (firstVariant) {
+        const mediaFetchOptions: FetchManifestOptions = {
+            init: { cache: "no-store", credentials: "include" },
+            timeoutMs: options.timeoutMs,
+            maxBytes: options.maxManifestBytes,
+            fetchErrorPrefix: "Error fetching media playlist M3U8",
+            readErrorPrefix: "Error reading media playlist M3U8",
+        };
         try {
-            const mediaSummary = await fetchMediaSummary(firstVariantUrl, {
-                init: { cache: "no-store", credentials: "include" },
-                timeoutMs: options.timeoutMs,
-                maxBytes: options.maxManifestBytes,
-                fetchErrorPrefix: "Error fetching media playlist M3U8",
-                readErrorPrefix: "Error reading media playlist M3U8",
-            });
-            if (!mediaSummary.isVod) {
+            const firstMedia = await fetchMediaSummary(firstVariant.url, mediaFetchOptions);
+            if (!firstMedia.isVod) {
                 return {
                     platform: "generic",
                     contentType: "live",
@@ -196,14 +336,22 @@ export async function estimateGenericHls(
                     formats: liveFormats,
                 };
             }
-            const duration = explicitDuration ?? mediaSummary.durationSeconds;
+            const duration = explicitDuration ?? firstMedia.durationSeconds;
             if (duration > 0) {
+                const formats = await estimateGenericVodFormats(
+                    sortedVariants,
+                    firstVariant,
+                    firstMedia,
+                    duration,
+                    mediaFetchOptions,
+                    options.timeoutMs,
+                );
                 return {
                     platform: "generic",
                     contentType: "vod",
                     ...titleMeta,
                     durationSeconds: duration,
-                    formats: toVodFormats(liveFormats, duration),
+                    formats,
                 };
             }
         } catch {
