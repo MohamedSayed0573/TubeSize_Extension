@@ -14,7 +14,7 @@ import {
     type ObservedManifest,
     type ObservedMedia,
     type ObservedProgressiveTrack,
-} from "./manifestObserver";
+} from "./mediaObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";
 
 type GenericKind = GenericVideoSource["kind"];
