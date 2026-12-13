@@ -46,20 +46,24 @@ describe("scanTabVideos and scanFrameDom", () => {
         const detected = await discovery.scanTab(42);
         restoreLive();
 
-        expect(detected).toMatchObject([
-            {
-                title: "Live Page",
-                isPlaying: true,
-                source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
-            },
-        ]);
+        expect(detected).toEqual({
+            hasOffscreenVideo: false,
+            videos: [
+                {
+                    id: "hls:https://cdn.example.com/live/master.m3u8",
+                    title: "Live Page",
+                    isPlaying: true,
+                    source: { kind: "hls", url: "https://cdn.example.com/live/master.m3u8" },
+                },
+            ],
+        });
 
         cleanups.push(
             stubScriptingExecuteScript(async () => {
                 throw new Error("Cannot access a chrome:// URL");
             }),
         );
-        expect(await discovery.scanTab(99)).toEqual([]);
+        expect(await discovery.scanTab(99)).toEqual({ videos: [], hasOffscreenVideo: false });
     });
 
     test("scanFrameDom collects document iframes and videos inside open and closed shadow roots in DOM order", () => {
@@ -130,5 +134,56 @@ describe("scanTabVideos and scanFrameDom", () => {
                 value: originalDom,
             });
         }
+    });
+
+    test("scanFrameDom reports viewport intersection ratio and hasLoadedMedia for source-less MSE videos", () => {
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+        Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+
+        const visibleVideo = document.createElement("video");
+        visibleVideo.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                top: 0,
+                right: 400,
+                bottom: 200,
+                width: 400,
+                height: 200,
+            }) as DOMRect;
+        Object.defineProperty(visibleVideo, "readyState", { configurable: true, value: 2 });
+
+        const offscreenVideo = document.createElement("video");
+        offscreenVideo.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                top: 1200,
+                right: 400,
+                bottom: 1400,
+                width: 400,
+                height: 200,
+            }) as DOMRect;
+
+        const partialIframe = document.createElement("iframe");
+        partialIframe.setAttribute("data-src", "https://www.youtube.com/embed/yaodD79Q4iE");
+        partialIframe.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                top: 700,
+                right: 400,
+                bottom: 900,
+                width: 400,
+                height: 200,
+            }) as DOMRect;
+
+        document.body.append(visibleVideo, offscreenVideo, partialIframe);
+
+        const scan = scanFrameDom();
+        expect(scan.videos).toMatchObject([
+            { hasLoadedMedia: true, viewportRatio: 1 },
+            { hasLoadedMedia: false, viewportRatio: 0 },
+        ]);
+        expect(scan.iframes).toMatchObject([
+            { url: "https://www.youtube.com/embed/yaodD79Q4iE", viewportRatio: 0.5 },
+        ]);
     });
 });

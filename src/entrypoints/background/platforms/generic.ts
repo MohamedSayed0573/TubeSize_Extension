@@ -1,4 +1,4 @@
-import type { MediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
+import type { AudioStreamInfo, MediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import type { GenericVideoSource } from "@app-types/types";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 
@@ -10,30 +10,41 @@ export type DirectVideoOptions = {
     title?: string;
 };
 
+function isPositiveFinite(value: number | undefined): value is number {
+    return value !== undefined && Number.isFinite(value) && value > 0;
+}
+
+// Reuses a size observed from Content-Range before probing the network.
+async function resolveTrackSize(url: string, knownSizeBytes: number | undefined) {
+    if (isPositiveFinite(knownSizeBytes)) return knownSizeBytes;
+    return probeContentLength(url, { credentials: "include", tryHead: true });
+}
+
 export async function estimateDirectVideo(
     source: Extract<GenericVideoSource, { kind: "direct" }>,
     options: DirectVideoOptions = {},
 ): Promise<VodMediaEstimate> {
-    const sizeBytes = await probeContentLength(source.url, {
-        credentials: "include",
-        tryHead: true,
-    });
+    const [sizeBytes, audioSizeBytes] = await Promise.all([
+        resolveTrackSize(source.url, source.sizeBytes),
+        source.audio ? resolveTrackSize(source.audio.url, source.audio.sizeBytes) : undefined,
+    ]);
     if (sizeBytes === undefined) {
         throw new MediaEstimateError("no_formats", "Could not determine direct video file size");
     }
 
-    const durationSeconds =
-        source.durationSeconds !== undefined &&
-        Number.isFinite(source.durationSeconds) &&
-        source.durationSeconds > 0
-            ? source.durationSeconds
-            : 0;
-    const resolution =
-        source.videoHeight !== undefined &&
-        Number.isFinite(source.videoHeight) &&
-        source.videoHeight > 0
-            ? Math.round(source.videoHeight)
-            : 0;
+    const durationSeconds = isPositiveFinite(source.durationSeconds) ? source.durationSeconds : 0;
+    const resolution = isPositiveFinite(source.videoHeight) ? Math.round(source.videoHeight) : 0;
+    const audio: AudioStreamInfo | undefined = isPositiveFinite(audioSizeBytes)
+        ? {
+              formatId: 0,
+              sizeBytes: audioSizeBytes,
+              bytesPerSecond: durationSeconds > 0 ? audioSizeBytes / durationSeconds : 0,
+              ...(durationSeconds > 0
+                  ? { bitrate: Math.round((audioSizeBytes * 8) / durationSeconds) }
+                  : undefined),
+              itags: [],
+          }
+        : undefined;
 
     return {
         platform: "generic",
@@ -48,6 +59,7 @@ export async function estimateDirectVideo(
                 sizePerSecondBytes: durationSeconds > 0 ? sizeBytes / durationSeconds : 0,
             },
         ],
+        ...(audio ? { audio } : undefined),
     };
 }
 

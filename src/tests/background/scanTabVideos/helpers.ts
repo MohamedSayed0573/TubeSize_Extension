@@ -1,4 +1,7 @@
-import type { ObservedMedia } from "@/entrypoints/background/pageVideos/manifestObserver";
+import type {
+    ObservedManifest,
+    ObservedProgressiveTrack,
+} from "@/entrypoints/background/pageVideos/manifestObserver";
 import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabFrames";
 
 type ScannedVideo = FrameScanResult["videos"][number];
@@ -83,13 +86,27 @@ export function makeFrame(overrides: Partial<FrameScanResult> = {}): FrameScanRe
 
 export function makeObserved(
     url: string,
-    overrides: Partial<Omit<ObservedMedia, "url">> = {},
-): ObservedMedia {
+    overrides: Partial<Omit<ObservedManifest, "url">> = {},
+): ObservedManifest {
     return {
         kind: url.endsWith(".mpd") ? "dash" : "hls",
         url,
         frameId: 0,
         observedAt: 1,
+        ...overrides,
+    };
+}
+
+export function makeProgressiveTrack(
+    url: string,
+    overrides: Partial<Omit<ObservedProgressiveTrack, "url">> = {},
+): ObservedProgressiveTrack {
+    return {
+        kind: "progressive-video",
+        url,
+        frameId: 0,
+        observedAt: 1,
+        observedBytes: 500_000,
         ...overrides,
     };
 }

@@ -2,6 +2,7 @@ type ScannedIframe = {
     url: string;
     title?: string;
     order?: number;
+    viewportRatio?: number;
 };
 
 export type ScannedVideo = {
@@ -11,8 +12,10 @@ export type ScannedVideo = {
     videoWidth?: number;
     videoHeight?: number;
     isPlaying: boolean;
+    hasLoadedMedia?: boolean;
     title?: string;
     order?: number;
+    viewportRatio?: number;
 };
 
 type FrameDomScan = {
@@ -31,6 +34,8 @@ export function scanFrameDom(): FrameDomScan {
     const MAX_TITLE_LENGTH = 200;
     const frameHref = window.location.href;
     const resolveBaseHref = document.baseURI || frameHref;
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const iframes: ScannedIframe[] = [];
     const videos: ScannedVideo[] = [];
     let nextOrder = 0;
@@ -52,6 +57,17 @@ export function scanFrameDom(): FrameDomScan {
         }
     };
 
+    // Fraction of the element's box inside this frame's viewport (0..1).
+    const viewportRatio = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        const area = rect.width * rect.height;
+        if (!(area > 0)) return 0;
+        const visibleWidth = Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0);
+        const visibleHeight = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+        if (visibleWidth <= 0 || visibleHeight <= 0) return 0;
+        return Math.min(1, (visibleWidth * visibleHeight) / area);
+    };
+
     const nearbyHeading = (element: Element) => {
         const container = element.closest("figure, article, section");
         return cleanTitle(container?.querySelector("figcaption, h1, h2, h3")?.textContent);
@@ -68,6 +84,7 @@ export function scanFrameDom(): FrameDomScan {
                         url,
                         title: cleanTitle(element.title),
                         order: nextOrder++,
+                        viewportRatio: viewportRatio(element),
                     });
                 }
             } else if (element instanceof HTMLVideoElement) {
@@ -87,11 +104,17 @@ export function scanFrameDom(): FrameDomScan {
                     videoWidth: element.videoWidth || undefined,
                     videoHeight: element.videoHeight || undefined,
                     isPlaying: !element.paused && !element.ended && element.readyState > 2,
+                    hasLoadedMedia:
+                        element.readyState > 0 ||
+                        element.videoWidth > 0 ||
+                        element.videoHeight > 0 ||
+                        (Number.isFinite(duration) && duration > 0),
                     title:
                         cleanTitle(element.title) ||
                         cleanTitle(element.getAttribute("aria-label")) ||
                         nearbyHeading(element),
                     order: nextOrder++,
+                    viewportRatio: viewportRatio(element),
                 });
             }
 

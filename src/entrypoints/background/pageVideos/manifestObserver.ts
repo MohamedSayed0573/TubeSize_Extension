@@ -1,13 +1,25 @@
 import { storage as wxtStorage } from "@wxt-dev/storage";
 
-type ObservedMediaKind = "hls" | "dash";
+type ManifestKind = "hls" | "dash";
+type ProgressiveTrackKind = "progressive-video" | "progressive-audio";
 
-export type ObservedMedia = {
-    kind: ObservedMediaKind;
+export type ObservedManifest = {
+    kind: ManifestKind;
     url: string;
     frameId: number;
     observedAt: number;
 };
+
+export type ObservedProgressiveTrack = {
+    kind: ProgressiveTrackKind;
+    url: string;
+    frameId: number;
+    observedAt: number;
+    observedBytes: number;
+    totalBytes?: number;
+};
+
+export type ObservedMedia = ObservedManifest | ObservedProgressiveTrack;
 
 type ObservedRequestDetails = Pick<
     chrome.webRequest.OnCompletedDetails,
@@ -18,13 +30,21 @@ type PersistedTabManifests = Array<[number, ObservedMedia[]]>;
 
 export type ManifestObserver = {
     start(): () => void;
-    getManifests(tabId: number): Promise<ObservedMedia[]>;
+    getObservedMedia(tabId: number): Promise<ObservedMedia[]>;
 };
 
-const MAX_ENTRIES_PER_TAB = 20;
+// Manifests and progressive tracks are capped separately so a burst of
+// progressive chunks never evicts the manifest that takes precedence over them.
+const MAX_ENTRIES_PER_KIND_PER_TAB = 20;
 const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
 const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
+const SEGMENT_PATH_PATTERN = /\.(?:ts|m4s|m4i|vtt)$/;
+const BYTE_RANGE_QUERY_PARAMS = new Set(["bytestart", "byteend", "range"]);
+const MIN_UNRANGED_TRACK_BYTES: Record<ProgressiveTrackKind, number> = {
+    "progressive-video": 100_000,
+    "progressive-audio": 16_000,
+};
 
 const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
     "session:manifestObserver",
@@ -39,17 +59,33 @@ function stripHash(url: string): string {
     return hashIndex === -1 ? url : url.slice(0, hashIndex);
 }
 
+function getHeader(details: ObservedRequestDetails, name: string): string | undefined {
+    return details.responseHeaders?.find((candidate) => candidate.name.toLowerCase() === name)
+        ?.value;
+}
+
 function getContentType(details: ObservedRequestDetails): string | undefined {
-    const header = details.responseHeaders?.find(
-        (candidate) => candidate.name.toLowerCase() === "content-type",
-    );
-    return header?.value?.split(";", 1)[0]?.trim().toLowerCase() || undefined;
+    return getHeader(details, "content-type")?.split(";", 1)[0]?.trim().toLowerCase() || undefined;
+}
+
+function parsePositiveInteger(value: string | undefined): number | undefined {
+    if (!value || !/^\d+$/.test(value)) return undefined;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function parseContentRangeTotal(value: string | undefined): number | undefined {
+    return parsePositiveInteger(/^bytes\s+\d+-\d+\/(\d+)$/i.exec(value?.trim() ?? "")?.[1]);
+}
+
+export function isManifest(entry: ObservedMedia): entry is ObservedManifest {
+    return entry.kind === "hls" || entry.kind === "dash";
 }
 
 export function classifyManifestUrl(
     url: URL,
     contentType: string | undefined,
-): ObservedMediaKind | undefined {
+): ManifestKind | undefined {
     const pathname = url.pathname.toLowerCase();
     const mimeType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
     if (pathname.endsWith(".m3u8") || mimeType?.includes("mpegurl")) return "hls";
@@ -57,12 +93,85 @@ export function classifyManifestUrl(
     return undefined;
 }
 
+function classifyProgressiveTrack(
+    url: URL,
+    contentType: string | undefined,
+): ProgressiveTrackKind | undefined {
+    if (!contentType || contentType === "video/mp2t") return undefined;
+    if (SEGMENT_PATH_PATTERN.test(url.pathname.toLowerCase())) return undefined;
+    if (contentType.startsWith("video/")) return "progressive-video";
+    if (contentType.startsWith("audio/")) return "progressive-audio";
+    return undefined;
+}
+
+// Rewrites the raw query string (instead of URLSearchParams) so signed URLs
+// keep their exact encoding. Returns whether any byte-range param was removed.
+function stripByteRangeParams(url: URL): boolean {
+    const pairs = url.search.slice(1).split("&");
+    const kept = pairs.filter((pair) => {
+        const rawKey = pair.split("=", 1)[0] ?? "";
+        let key = rawKey;
+        try {
+            key = decodeURIComponent(rawKey);
+        } catch {
+            // Keep the raw key when it is not valid percent-encoding.
+        }
+        return !BYTE_RANGE_QUERY_PARAMS.has(key.toLowerCase());
+    });
+    if (kept.length === pairs.length) return false;
+    url.search = kept.join("&");
+    return true;
+}
+
+function observeProgressiveTrack(
+    details: ObservedRequestDetails,
+    url: URL,
+    contentType: string | undefined,
+): Omit<ObservedProgressiveTrack, "frameId" | "observedAt"> | undefined {
+    const kind = classifyProgressiveTrack(url, contentType);
+    if (!kind) return undefined;
+
+    const contentRange = getHeader(details, "content-range");
+    const totalBytes = parseContentRangeTotal(contentRange);
+    const chunkBytes = parsePositiveInteger(getHeader(details, "content-length")?.trim());
+    const hasRangeQuery = stripByteRangeParams(url);
+    const minBytes = MIN_UNRANGED_TRACK_BYTES[kind];
+
+    // A known total settles it; otherwise a ranged transfer or a large chunk qualifies.
+    const qualifies =
+        totalBytes === undefined
+            ? (details.statusCode === 206 && contentRange !== undefined) ||
+              hasRangeQuery ||
+              (chunkBytes ?? 0) >= minBytes
+            : totalBytes >= minBytes;
+    if (!qualifies) return undefined;
+
+    return {
+        kind,
+        url: url.href,
+        observedBytes: chunkBytes ?? 0,
+        ...(totalBytes === undefined ? undefined : { totalBytes }),
+    };
+}
+
+function mergeEntry(existing: ObservedMedia | undefined, entry: ObservedMedia): ObservedMedia {
+    if (!existing || isManifest(entry) || existing.kind !== entry.kind) return entry;
+    const totalBytes = entry.totalBytes ?? existing.totalBytes;
+    return {
+        ...entry,
+        observedBytes: existing.observedBytes + entry.observedBytes,
+        ...(totalBytes === undefined ? undefined : { totalBytes }),
+    };
+}
+
 function upsertEntry(entries: readonly ObservedMedia[], entry: ObservedMedia): ObservedMedia[] {
-    const next = entries.filter(
-        (candidate) => candidate.frameId !== entry.frameId || candidate.url !== entry.url,
-    );
-    next.push(entry);
-    return next.slice(-MAX_ENTRIES_PER_TAB);
+    const isSameTrack = (candidate: ObservedMedia) =>
+        candidate.frameId === entry.frameId && candidate.url === entry.url;
+    const merged = mergeEntry(entries.find(isSameTrack), entry);
+    const next = [...entries.filter((candidate) => !isSameTrack(candidate)), merged];
+    const sameCategory = next.filter((candidate) => isManifest(candidate) === isManifest(merged));
+    const overflow = new Set(sameCategory.slice(0, -MAX_ENTRIES_PER_KIND_PER_TAB));
+    return overflow.size > 0 ? next.filter((candidate) => !overflow.has(candidate)) : next;
 }
 
 export function createManifestObserver(): ManifestObserver {
@@ -76,7 +185,7 @@ export function createManifestObserver(): ManifestObserver {
         if (!Array.isArray(raw)) return;
         for (const [tabId, entries] of raw) {
             if (entries.length > 0) {
-                tabs.set(tabId, entries.slice(-MAX_ENTRIES_PER_TAB));
+                tabs.set(tabId, entries);
             }
         }
     }
@@ -135,12 +244,15 @@ export function createManifestObserver(): ManifestObserver {
         }
         if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
-        const kind = classifyManifestUrl(url, getContentType(details));
-        if (!kind) return;
+        const contentType = getContentType(details);
+        const manifestKind = classifyManifestUrl(url, contentType);
+        const observed = manifestKind
+            ? { kind: manifestKind, url: url.href }
+            : observeProgressiveTrack(details, url, contentType);
+        if (!observed) return;
 
         record(details.tabId, {
-            kind,
-            url: url.href,
+            ...observed,
             frameId: details.frameId,
             observedAt: Date.now(),
         });
@@ -207,7 +319,7 @@ export function createManifestObserver(): ManifestObserver {
             stopListening = stop;
             return stop;
         },
-        async getManifests(tabId) {
+        async getObservedMedia(tabId) {
             await ensureHydrated();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },

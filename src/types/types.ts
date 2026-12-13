@@ -68,7 +68,14 @@ type PageVideoSource =
           url: string;
           durationSeconds?: number;
           videoHeight?: number;
+          sizeBytes?: number;
+          audio?: ProgressiveAudioTrack;
       };
+
+export type ProgressiveAudioTrack = {
+    url: string;
+    sizeBytes?: number;
+};
 
 export type GenericVideoSource = Exclude<PageVideoSource, { kind: "platform-embed" }>;
 
@@ -78,6 +85,11 @@ export type PageVideo = {
     title?: string;
     isPlaying: boolean;
     currentResolution?: number;
+};
+
+export type PageVideoScan = {
+    videos: PageVideo[];
+    hasOffscreenVideo: boolean;
 };
 
 export type VideoContentType = "live" | "vod";
