@@ -15,6 +15,54 @@ export interface RuntimeIssue {
     message: string;
 }
 
+export interface PageIssueFilterContext {
+    pageUrl: string;
+    extId: string;
+    message: string;
+    locationUrl?: string;
+    isFixtureRouteActive?: boolean;
+}
+
+function isLocalOrMockFixtureUrl(url: string): boolean {
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
+        const host = parsed.hostname.toLowerCase();
+        return (
+            host === "127.0.0.1" ||
+            host === "localhost" ||
+            host === "::1" ||
+            host === "[::1]" ||
+            host.endsWith(".mock.invalid")
+        );
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * Decides whether a `pageerror` or `console.error` event should be recorded as a runtime issue
+ * when external-site noise filtering is enabled (interactive sessions).
+ *
+ * Keeps all extension pages, content-script errors/stacks (`chrome-extension://<extId>/`),
+ * local fixture server pages, `.mock.invalid` pages, and active platform fixture routes;
+ * drops unrelated third-party console noise on live external `http(s)://` sites.
+ */
+export function shouldRecordPageIssue(ctx: PageIssueFilterContext): boolean {
+    const extOriginPrefix = `chrome-extension://${ctx.extId}/`;
+    if (ctx.pageUrl.startsWith(extOriginPrefix)) return true;
+    if (ctx.message.includes(extOriginPrefix)) return true;
+    if (ctx.locationUrl?.startsWith(extOriginPrefix)) return true;
+    if (ctx.isFixtureRouteActive) return true;
+    if (isLocalOrMockFixtureUrl(ctx.pageUrl)) return true;
+    return false;
+}
+
+export interface AttachPageListenersOptions {
+    filterExternalPageIssues?: boolean;
+    isFixtureRouteActive?: () => boolean;
+}
+
 const attachedPages = new WeakSet<Page>();
 const contextRestoreDownloads = new WeakMap<BrowserContext, () => Promise<void>>();
 
@@ -35,20 +83,41 @@ async function restoreDownloadBehavior(context: BrowserContext): Promise<void> {
     await contextRestoreDownloads.get(context)?.();
 }
 
-export function attachPageListeners(p: Page, extId: string, issues: RuntimeIssue[]): void {
+export function attachPageListeners(
+    p: Page,
+    extId: string,
+    issues: RuntimeIssue[],
+    options?: AttachPageListenersOptions,
+): void {
     if (attachedPages.has(p)) return;
     attachedPages.add(p);
 
-    p.on("pageerror", (err) =>
+    const filterExternal = Boolean(options?.filterExternalPageIssues);
+    const shouldRecord = (message: string, locationUrl?: string): boolean => {
+        if (!filterExternal) return true;
+        return shouldRecordPageIssue({
+            pageUrl: p.url(),
+            extId,
+            message,
+            locationUrl,
+            isFixtureRouteActive: options?.isFixtureRouteActive?.(),
+        });
+    };
+
+    p.on("pageerror", (err) => {
+        const message = err.stack ?? err.message;
+        if (!shouldRecord(message)) return;
         issues.push({
             source: "page",
             level: "exception",
-            message: err.stack ?? err.message,
-        }),
-    );
+            message,
+        });
+    });
     p.on("console", (m) => {
-        if (m.type() === "error")
-            issues.push({ source: "page", level: "error", message: m.text() });
+        if (m.type() !== "error") return;
+        const message = m.text();
+        if (!shouldRecord(message, m.location().url)) return;
+        issues.push({ source: "page", level: "error", message });
     });
     p.on("requestfailed", (req) => {
         const err = req.failure()?.errorText ?? "unknown";

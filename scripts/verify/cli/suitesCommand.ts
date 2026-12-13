@@ -32,11 +32,26 @@ import {
     type SetExitCode,
 } from "./shared";
 
+export function buildSmokePlaywrightArgs(opts: {
+    playwrightBin: string;
+    browser: BrowserTarget;
+    json: boolean;
+    grep?: string;
+}): string[] {
+    const project = opts.browser === "firefox" ? "firefox" : "chromium";
+    const args = [opts.playwrightBin, "test", `--project=${project}`];
+    if (opts.json) args.push("--reporter=json");
+    const trimmedGrep = opts.grep?.trim();
+    if (trimmedGrep) args.push("--grep", trimmedGrep);
+    return args;
+}
+
 async function runSmokeCommand(opts: {
     browser: BrowserTarget;
     build: boolean;
     timeoutMs: number;
     json: boolean;
+    grep?: string;
 }): Promise<number> {
     const isFirefox = opts.browser === "firefox";
     const preflight = ensureVerifyPrereqs({
@@ -49,10 +64,13 @@ async function runSmokeCommand(opts: {
     const { extDir } = preflight;
 
     const fixturePort = await getFreePort();
-    const project = isFirefox ? "firefox" : "chromium";
     const playwrightBin = join(ROOT, "node_modules", ".bin", "playwright");
-    const args = [playwrightBin, "test", `--project=${project}`];
-    if (opts.json) args.push("--reporter=json");
+    const args = buildSmokePlaywrightArgs({
+        playwrightBin,
+        browser: opts.browser,
+        json: opts.json,
+        grep: opts.grep,
+    });
 
     const run = Bun.spawnSync({
         cmd: args,
@@ -262,7 +280,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
     program
         .command("smoke")
         .description(
-            "End-to-end offline runtime smoke suite via Playwright Test (8 flows on Chrome, 5 on Firefox MV3 via RDP)",
+            "End-to-end offline runtime smoke suite via Playwright Test (10 flows on Chrome, 5 on Firefox MV3 via RDP)",
         )
         .option(
             "--browser <browser>",
@@ -271,12 +289,17 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
             "chrome",
         )
         .option("--build", "Rebuild extension before running", false)
+        .option(
+            "-g, --grep <pattern>",
+            "Only run smoke tests matching this Playwright test title pattern",
+        )
         .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
         .option("--json", "Emit JSON report", false)
         .action(
             async (opts: {
                 browser: BrowserTarget;
                 build: boolean;
+                grep?: string;
                 timeout: number;
                 json: boolean;
             }) => {
@@ -284,6 +307,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
                     await runSmokeCommand({
                         browser: opts.browser,
                         build: opts.build,
+                        grep: opts.grep,
                         timeoutMs: opts.timeout,
                         json: opts.json,
                     }),

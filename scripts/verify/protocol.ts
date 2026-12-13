@@ -98,8 +98,21 @@ export const DownloadRequestSchema = LocatorQuerySchema.extend({
     outDir: z.string().min(1).default("."),
 });
 
-export const ScreenshotRequestSchema = z.object({
+export const ScreenshotRequestSchema = LocatorQuerySchema.extend({
     path: z.string().min(1),
+    fullPage: z.boolean().default(false),
+}).superRefine((data, ctx) => {
+    const hasTarget = Boolean(
+        data.selector || data.role || data.label || data.text || data.frame !== undefined,
+    );
+    if (data.fullPage && hasTarget) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["fullPage"],
+            message:
+                "Cannot combine --full-page with a locator or --frame target. Use either --full-page or an element/--frame locator.",
+        });
+    }
 });
 
 export const SeedRequestSchema = z.object({

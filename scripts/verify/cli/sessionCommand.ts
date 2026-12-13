@@ -31,12 +31,16 @@ import {
 export function registerSessionCommands(program: Command, setExitCode: SetExitCode): void {
     program
         .command("start")
-        .description("Launch isolated Playwright session")
-        .option("--target <target>", "Initial target page/route", "daily")
+        .description("Launch isolated Playwright session (auto-stops any prior session)")
+        .option(
+            "--target <target>",
+            "Initial tab route (--target popup opens a tab; use 'popup open' for toolbar popup)",
+            "daily",
+        )
         .option("--seed <mode>", "Seed mode (full|heavy|empty)", "full")
         .option("--lang <lang>", "Initial UI language (en|ar)", "en")
         .option("--prev-version <version>", "Seed lastSeenVersion for changelog testing")
-        .option("--build", "Rebuild extension before starting", false)
+        .option("--build", "Rebuild extension and restart session", false)
         .option("--timeout <ms>", "Startup timeout in ms", parsePositiveIntOption, 40_000)
         .action(
             async (opts: {
@@ -143,7 +147,7 @@ export function registerSessionCommands(program: Command, setExitCode: SetExitCo
     program
         .command("goto <target>")
         .description(
-            "Navigate (popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL)",
+            "Navigate main tab & close popup (popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL)",
         )
         .action(async (target: string) => {
             const data = await call("/goto", { target });
@@ -399,17 +403,39 @@ export function registerSessionCommands(program: Command, setExitCode: SetExitCo
             setExitCode(errs.length > 0 || data.page?.hasErrorBoundary ? 1 : 0);
         });
 
-    program
-        .command("screenshot [path]")
-        .description("Capture 2x PNG screenshot (default: .verify-evidence/<timestamp>.png)")
-        .action(async (outPath: string | undefined) => {
-            const stamp = new Date()
-                .toISOString()
-                .replaceAll(":", "-")
-                .replace(/\.\d+Z$/, "Z");
-            const dest = outPath ? resolve(outPath) : join(EVIDENCE_DIR, `${stamp}.png`);
-            await call("/screenshot", { path: dest });
-            out(`Screenshot → ${relative(ROOT, dest)}`);
-            setExitCode(0);
+    addLocatorOptions(
+        program
+            .command("screenshot [path]")
+            .description(
+                "Capture 2x PNG screenshot of viewport, --full-page, or matched element/frame (default: .verify-evidence/<timestamp>.png)",
+            )
+            .option(
+                "--full-page",
+                "Capture the full scrollable page instead of the viewport",
+                false,
+            ),
+    ).action(async (outPath: string | undefined, opts: LocatorOpts & { fullPage: boolean }) => {
+        const hasTarget = Boolean(
+            opts.selector || opts.role || opts.label || opts.text || opts.frame !== undefined,
+        );
+        if (opts.fullPage && hasTarget) {
+            out(
+                "FAIL: Cannot combine --full-page with a locator or --frame target. Use either --full-page or an element/--frame locator.",
+            );
+            setExitCode(1);
+            return;
+        }
+        const stamp = new Date()
+            .toISOString()
+            .replaceAll(":", "-")
+            .replace(/\.\d+Z$/, "Z");
+        const dest = outPath ? resolve(outPath) : join(EVIDENCE_DIR, `${stamp}.png`);
+        await call("/screenshot", {
+            path: dest,
+            fullPage: opts.fullPage,
+            ...toLocatorPayload(opts),
         });
+        out(`Screenshot → ${relative(ROOT, dest)}`);
+        setExitCode(0);
+    });
 }
