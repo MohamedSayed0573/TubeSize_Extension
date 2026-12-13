@@ -19,9 +19,17 @@
         "message": "Support Me",
         "description": "Support button label"
     },
+    "common_supportShort": {
+        "message": "Support",
+        "description": "Compact support label where footer space is limited"
+    },
     "common_rateTubeSize": {
         "message": "Rate TubeSize",
         "description": "Link and primary button label to rate TubeSize on its store listing"
+    },
+    "common_rateShort": {
+        "message": "Rate",
+        "description": "Compact label for the rate link where footer space is limited"
     },
     "common_githubAlt": {
         "message": "Github Icon",

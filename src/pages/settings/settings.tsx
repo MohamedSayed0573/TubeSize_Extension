@@ -53,7 +53,7 @@ export default function Settings() {
             </div>
 
             <FieldSeparator />
-            <AppFooter />
+            <AppFooter compact />
         </>
     );
 }

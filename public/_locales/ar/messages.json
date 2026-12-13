@@ -19,9 +19,17 @@
         "message": "ادعمني",
         "description": "Support button label"
     },
+    "common_supportShort": {
+        "message": "دعم",
+        "description": "Compact support label where footer space is limited"
+    },
     "common_rateTubeSize": {
         "message": "قيّم TubeSize",
         "description": "Link and primary button label to rate TubeSize on its store listing"
+    },
+    "common_rateShort": {
+        "message": "قيّم",
+        "description": "Compact label for the rate link where footer space is limited"
     },
     "common_githubAlt": {
         "message": "أيقونة جيت هب",
