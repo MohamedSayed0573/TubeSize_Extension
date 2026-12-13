@@ -21,6 +21,10 @@ module.exports = {
             from: { path: "^src/tests/" },
             to: { path: "^(?:src/|public/)" },
         },
+        {
+            from: { path: "^src/tests/verify/" },
+            to: { path: "^scripts/verify/" },
+        },
 
         // Leaf & shared core modules
         {

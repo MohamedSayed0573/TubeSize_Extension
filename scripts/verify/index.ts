@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { registerInspectCommands } from "./cli/inspectCommand";
 import { registerPerfCommand } from "./cli/perfCommand";
 import { registerSessionCommands } from "./cli/sessionCommand";
 import { registerSuitesCommands } from "./cli/suitesCommand";
@@ -22,6 +23,7 @@ async function main(): Promise<number> {
 
     registerSuitesCommands(program, setExitCode);
     registerSessionCommands(program, setExitCode);
+    registerInspectCommands(program, setExitCode);
     registerPerfCommand(program, setExitCode);
 
     if (process.argv.length <= 2) {

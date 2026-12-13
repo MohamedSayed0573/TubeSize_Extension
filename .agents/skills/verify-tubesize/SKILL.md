@@ -97,8 +97,11 @@ bun run all
 bun run verify status                                         # Check active session URL, surface, dir, and error count
 bun run verify goto <target>                                  # popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL
 bun run verify popup [open|close]                             # Open or close the real toolbar popup targeting the active tab
-bun run verify snapshot [path.aria.txt] [--selector <css>] [--quiet]  # Print/save ARIA tree of active surface (popup or tab)
-bun run verify click --role button --name "Settings"          # Also supports --label, --text, --selector, --exact, --nth <n>
+bun run verify snapshot [path.aria.txt] [--selector <css>] [--frame <target>] [--quiet]  # Print/save ARIA tree (supports child iframe targeting)
+bun run verify frames [--json]                                # List all frames, child iframes, and <video>/<audio> states
+bun run verify media <play|pause|mute|unmute|seek> [--frame <target>] [--nth <n>] [--time <sec>] [--muted]
+bun run verify network [--filter <substr>] [--type <type>] [--include-blobs] [--manifests] [--clear] [--limit <n>] [--json]  # Audit wire bytes vs TubeSize DB
+bun run verify click --role button --name "Settings"          # Also supports --label, --text, --selector, --frame <index|url>, --exact, --nth <n>
 bun run verify hover [locator]                                # Hover an element (tooltips, chart bars)
 bun run verify fill --role textbox --name "Search" --value "Python"
 bun run verify press ArrowRight --repeat 5                    # Press a key N times (default 1)
@@ -166,5 +169,7 @@ bun run verify stop
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
+- [scripts/verify/frameMedia.ts](../../../scripts/verify/frameMedia.ts) — Frame target resolution (`--frame`), cross-frame `<iframe>` / `<video>` / `<audio>` inspection (`frames`), and playback control (`media`).
+- [scripts/verify/networkRecorder.ts](../../../scripts/verify/networkRecorder.ts) — Bounded context-level HTTP response recorder (using `req.sizes()` / headers, never `resp.body()` on binary media, plus `<= 64 KB` HLS/DASH manifest capture) and TubeSize IndexedDB byte-reconciliation (`network`). Kept across `goto` navigations; cleared by `network --clear` or `seed`.
 - [scripts/verify/server.ts](../../../scripts/verify/server.ts) — Detached localhost HTTP server keeping the Playwright session warm between CLI commands and attaching to toolbar popups via `chrome.action.openPopup()`.
 - [scripts/verify/live/index.ts](../../../scripts/verify/live/index.ts) — Extensible real-website validation suite (`bun run verify live`, opt-in only) built on a feature-agnostic runner (`runner.ts`, `types.ts`, `shared.ts`) with vertical feature slices (`estimation/` for embedded Twitch on `multitwitch.tv`, generic HLS, generic DASH, direct HTML5 video, and custom `--url`; `usage/` for live VDO.Ninja WebRTC + WebSocket accounting).

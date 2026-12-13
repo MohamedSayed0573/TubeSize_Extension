@@ -12,7 +12,7 @@ This directory is the maintained source for verifying every user-facing behavior
 
 ## Driving conventions
 
-- Prefer accessible ARIA handles from `bun run verify snapshot` (`--role` + `--name`) over CSS selectors or coordinates.
+- Prefer accessible ARIA handles from `bun run verify snapshot` (`--role` + `--name`) over CSS selectors or coordinates. Use `bun run verify frames` and `--frame <index|url-substring>` to inspect and interact with cross-origin iframes, `bun run verify media <play|pause|mute|unmute|seek>` to control `<video>`/`<audio>` playback, and `bun run verify network` to reconcile wire HTTP bytes against TubeSize's IndexedDB usage totals.
 - Trigger user interactions with real Playwright commands (`click`, `hover`, `fill`, `press`, `goto`, `popup open|close`, `wait`, `upload`, `download`); never mutate internal storage/DB directly to simulate a user action.
 - Use `fixture:*` targets to exercise TubeSize's real built MV3 content scripts, background parsers, badge, toaster, quality menu injector, and real toolbar popup offline without bot checks or external network flakiness.
 - Use `bun run verify popup open` when the active tab is a `fixture:*` page so `chrome.action.openPopup()` opens the real toolbar popup bound to that active tab; use `bun run verify popup close` before switching tabs if needed (`goto` also closes the popup automatically).

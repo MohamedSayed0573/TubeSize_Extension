@@ -144,6 +144,7 @@ export async function runStop(quiet = false): Promise<number> {
 
 const PositiveIntSchema = z.coerce.number().int().positive();
 const NonNegativeIntSchema = z.coerce.number().int().nonnegative();
+const NonNegativeNumberSchema = z.coerce.number().finite().nonnegative();
 
 export function parsePositiveIntOption(raw: string): number {
     const parsed = PositiveIntSchema.safeParse(raw);
@@ -157,6 +158,14 @@ export function parseNonNegativeIntOption(raw: string): number {
     const parsed = NonNegativeIntSchema.safeParse(raw);
     if (!parsed.success) {
         throw new InvalidArgumentError(`must be a non-negative integer (got "${raw}").`);
+    }
+    return parsed.data;
+}
+
+export function parseNonNegativeNumberOption(raw: string): number {
+    const parsed = NonNegativeNumberSchema.safeParse(raw);
+    if (!parsed.success) {
+        throw new InvalidArgumentError(`must be a non-negative number (got "${raw}").`);
     }
     return parsed.data;
 }
@@ -175,6 +184,7 @@ export interface LocatorOpts {
     label?: string;
     text?: string;
     selector?: string;
+    frame?: string;
     exact?: boolean;
     nth?: number;
 }
@@ -186,6 +196,7 @@ export function addLocatorOptions(cmd: Command): Command {
         .option("--label <label>", "Form label locator")
         .option("--text <text>", "Text content locator")
         .option("--selector <css>", "CSS selector locator")
+        .option("--frame <target>", "Target iframe by 0-based index or URL/name substring")
         .option("--exact", "Require exact text/label/name match", false)
         .option("--nth <n>", "0-based match index", parseNonNegativeIntOption);
 }
@@ -197,6 +208,7 @@ export function toLocatorPayload(opts: LocatorOpts): Record<string, unknown> {
         label: opts.label,
         text: opts.text,
         selector: opts.selector,
+        frame: opts.frame,
         exact: Boolean(opts.exact),
         nth: opts.nth,
     };
