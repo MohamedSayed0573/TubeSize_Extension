@@ -29,7 +29,8 @@ What `start` does:
 - Launches `chromium.launchPersistentContext` (`channel: "chromium"`, `headless: true` for Playwright Chromium, or `--headless=new` for custom `CHROME_PATH`) with an ephemeral profile (`ts-verify-*` under a short safe `TMPDIR`), `--remote-debugging-port` on an ephemeral port (for real toolbar popup attachment via `chrome.action.openPopup()`), `acceptDownloads: true`, and `--disable-extensions-except=.output/chrome-mv3 --load-extension=.output/chrome-mv3`.
 - **Readiness criteria:** waits for the MV3 background service worker (`chrome-extension://<extId>/background.js`) to come online, seeds IndexedDB via the service worker (`full` = 14 deterministic days + 6 video metadata records, or `empty`), sets `chrome.storage.sync.language` (and optional `lastSeenVersion` when `--prev-version` is passed), opens the initial target, and waits until content renders with no `[data-slot="skeleton"]` or `.animate-spin` elements and `document.fonts.ready` settles.
 - **Network-boundary fixtures (`fixture:*`):** `fixture:usage-site` and `fixture:realtime-call` are served locally by `scripts/verify/server.ts` over real HTTP and WebSocket (`/__fixture__/*`); platform targets (`fixture:youtube-*`, `fixture:twitch-*`, `fixture:kick-*`, `fixture:google-drive`) install Playwright `context.route(...)` handlers so 100% of TubeSize's real built MV3 content scripts, background service worker parsers, IndexedDB writers, badge updater, quality menu injector, toaster, and popup execute offline without bot checks or external network flakiness. Routes are removed again on the next live (`http`/`https`) `goto`, so a later live-site check never receives fixture HTML.
-- **Isolation:** Uses an ephemeral profile and ephemeral localhost ports (`127.0.0.1:0`), never touching the user's personal browser. One active session runs at a time; calling `start` again cleanly stops any prior session first.
+- **Isolation & restarts:** Uses an ephemeral profile and ephemeral localhost ports (`127.0.0.1:0`), never touching the user's personal browser. One active session runs at a time; calling `start` (or `start --build` after code edits) cleanly stops any prior session first — no separate `bun run verify stop` is needed. Note that `--target popup` opens `popup.html` as a browser tab; to inspect the real 240px toolbar popup bound to an active tab, start on that tab/fixture and run `bun run verify popup open`.
+- **External-site console noise filtering:** Interactive sessions automatically ignore unrelated third-party `console.error` / `pageerror` noise on live external `http(s)://` sites while still failing strictly (`exit 1`) on extension pages (`chrome-extension://<extId>/*`), popup, MV3 service worker, extension network errors, content-script stacks/locations (`chrome-extension://<extId>/`), and all `fixture:*` pages.
 
 ## Doctor & Smoke
 
@@ -49,18 +50,21 @@ bun run verify doctor [--browser chrome|firefox]
 Run `smoke` for a fast automated end-to-end check across TubeSize's core runtime flows (also enforced in CI):
 
 ```bash
-bun run verify smoke [--browser chrome|firefox] [--build] [--timeout <ms>] [--json]
+bun run verify smoke [--browser chrome|firefox] [--build] [-g|--grep <pattern>] [--timeout <ms>] [--json]
 ```
 
-`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (7 deterministic flows), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage + `chrome.downloads` + `blob:` skip, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 7 Chromium flows are:
+`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (10 deterministic flows; pass `-g <pattern>` / `--grep <pattern>` to run a single flow while iterating), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage + `chrome.downloads` + `blob:` skip, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 10 Chromium flows are:
 
 1. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, `chrome.downloads` file download with `DownloadDedup`, and `blob:` download skip) + toolbar badge (`"570K"` → `"770K"`).
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
-4. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
-5. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
-6. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
-7. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
+4. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
+5. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
+6. `twitch-client-id-cache` — Twitch GQL client-ID discovery and storage cache reuse.
+7. `twitch-and-kick-vod-titles` — Twitch and Kick VOD title resolution and caching.
+8. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
+9. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
+10. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
 
 Run `live` to validate TubeSize features against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
 
@@ -95,7 +99,7 @@ bun run all
 
 ```bash
 bun run verify status                                         # Check active session URL, surface, dir, and error count
-bun run verify goto <target>                                  # popup|settings|daily|sites|today|week|month|lifetime|date:*|platform:*|site:*|fixture:*|URL
+bun run verify goto <target>                                  # Navigate main tab & close popup (to toggle Settings without leaving a video tab, use 'popup open' -> click "Settings" -> click "Back")
 bun run verify popup [open|close]                             # Open or close the real toolbar popup targeting the active tab
 bun run verify snapshot [path.aria.txt] [--selector <css>] [--frame <target>] [--quiet]  # Print/save ARIA tree (supports child iframe targeting)
 bun run verify frames [--json]                                # List all frames, child iframes, and <video>/<audio> states
@@ -112,7 +116,7 @@ bun run verify reload                                         # Reload active su
 bun run verify seed <full|heavy|empty> [--lang en|ar]         # Re-seed IndexedDB (full=14d, heavy=90d, empty=0d) / language
 bun run verify state [--json]                                 # URL, surface, badge, dir, IndexedDB, chrome.storage, errors
 bun run verify perf <bundle|popup|dashboard|memory|all> [opts] # Measure bundle size, popup latency, dashboard load, and memory (--target, --runs, --cached, --seed, --json, --save)
-bun run verify screenshot .verify-evidence/<name>.png         # Capture 2x PNG proof of active surface (popup or tab)
+bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG of viewport, full scrollable page (--full-page), or auto-scrolled element/frame (--selector/--role/--frame)
 ```
 
 ### Fixture Targets
@@ -165,7 +169,7 @@ bun run verify stop
 - [scripts/verify/index.ts](../../../scripts/verify/index.ts) — CLI entrypoint (`bun run verify --help`), with subcommand modules under `scripts/verify/cli/`.
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
 - [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`) and Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`).
-- [scripts/verify/e2e/](../../../scripts/verify/e2e/) — Playwright Test smoke suites (`chromium.pw.ts` with 8 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox]` or `bunx playwright test`.
+- [scripts/verify/e2e/](../../../scripts/verify/e2e/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.

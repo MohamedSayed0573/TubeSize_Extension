@@ -110,8 +110,11 @@ async function main() {
             }
         });
 
+        let platformRoutesInstalled = false;
         const browser = await launchExtension(ctl, extDir, launchTimeoutMs, {
             enableCdp: true,
+            filterExternalPageIssues: true,
+            isFixtureRouteActive: () => platformRoutesInstalled,
         });
         const { extId, issues, context, serviceWorker, cdpPort } = browser;
         const networkRecorder = createNetworkRecorder(context);
@@ -128,7 +131,6 @@ async function main() {
                   defaultTimeoutMs: 4000,
               })
             : null;
-        let platformRoutesInstalled = false;
         let initialReady = false;
         let lastActivity = Date.now();
         let requestStop!: () => void;
@@ -474,13 +476,28 @@ async function main() {
                     }
                     if (path === "/screenshot") {
                         const page = activePage();
-                        const { path: targetPath } = ScreenshotRequestSchema.parse(body);
-                        const dest = resolve(targetPath);
+                        const query = ScreenshotRequestSchema.parse(body);
+                        const dest = resolve(query.path);
                         mkdirSync(dirname(dest), { recursive: true });
-                        await page.screenshot({ path: dest });
+                        let frameUrl: string | undefined;
+                        if (hasLocatorArg(query)) {
+                            if (query.frame !== undefined) {
+                                frameUrl = resolveTargetFrame(page, query.frame).frame.url();
+                            }
+                            await locate(page, query).screenshot({ path: dest, timeout: 5000 });
+                        } else if (query.frame !== undefined) {
+                            const resolvedFrame = resolveTargetFrame(page, query.frame);
+                            frameUrl = resolvedFrame.frame.url();
+                            await resolvedFrame.frame
+                                .locator("body")
+                                .screenshot({ path: dest, timeout: 5000 });
+                        } else {
+                            await page.screenshot({ path: dest, fullPage: query.fullPage });
+                        }
                         return Response.json({
                             ok: true,
                             path: dest,
+                            frameUrl,
                             surface: popupController?.activePage ? "popup" : "tab",
                             page: await readPageSummary(page),
                         });

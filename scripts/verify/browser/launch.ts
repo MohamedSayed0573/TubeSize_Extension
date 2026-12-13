@@ -284,7 +284,12 @@ export async function launchExtension(
     ctl: ManagedLifecycle,
     extDir: string,
     timeoutMs = 30_000,
-    options?: { enableCdp?: boolean; extraArgs?: string[] },
+    options?: {
+        enableCdp?: boolean;
+        extraArgs?: string[];
+        filterExternalPageIssues?: boolean;
+        isFixtureRouteActive?: () => boolean;
+    },
 ): Promise<ChromiumExtensionSession> {
     const promise = launchExtensionImpl(extDir, timeoutMs, options);
     return isManagedSessionContext(ctl) ? await ctl.trackLaunch(promise) : await promise;
@@ -293,7 +298,12 @@ export async function launchExtension(
 async function launchExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
-    options?: { enableCdp?: boolean; extraArgs?: string[] },
+    options?: {
+        enableCdp?: boolean;
+        extraArgs?: string[];
+        filterExternalPageIssues?: boolean;
+        isFixtureRouteActive?: () => boolean;
+    },
 ): Promise<ChromiumExtensionSession> {
     const absExt = resolve(extDir);
     const chromePath = findChromiumExecutable();
@@ -374,8 +384,16 @@ async function launchExtensionImpl(
             }));
         await serviceWorkerMonitor.attachExisting();
 
-        for (const p of launchedContext.pages()) attachPageListeners(p, extId, issues);
-        launchedContext.on("page", (p) => attachPageListeners(p, extId, issues));
+        const listenerOpts = options?.filterExternalPageIssues
+            ? {
+                  filterExternalPageIssues: true,
+                  isFixtureRouteActive: options.isFixtureRouteActive,
+              }
+            : undefined;
+        for (const p of launchedContext.pages()) {
+            attachPageListeners(p, extId, issues, listenerOpts);
+        }
+        launchedContext.on("page", (p) => attachPageListeners(p, extId, issues, listenerOpts));
         const page = launchedContext.pages()[0] ?? (await launchedContext.newPage());
 
         return {

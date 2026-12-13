@@ -1,4 +1,4 @@
-export { createToolbarPopupController, type RuntimeIssue } from "./cdp";
+export { createToolbarPopupController, type RuntimeIssue, shouldRecordPageIssue } from "./cdp";
 export {
     type ChromiumExtensionSession,
     clearMediaCacheKeys,
