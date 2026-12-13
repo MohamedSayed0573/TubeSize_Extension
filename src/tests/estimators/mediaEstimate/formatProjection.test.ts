@@ -107,6 +107,26 @@ describe("projectEstimateFormats", () => {
             },
         ]);
     });
+
+    test("sets hideRate on VODs shorter than 60 seconds and keeps it off at 60 seconds or longer", () => {
+        const [shortVod] = projectEstimateFormats({
+            ...SAMPLE_YOUTUBE_VOD,
+            durationSeconds: 59,
+        });
+        expect(shortVod?.hideRate).toBe(true);
+
+        const [exactMinuteVod] = projectEstimateFormats({
+            ...SAMPLE_YOUTUBE_VOD,
+            durationSeconds: 60,
+        });
+        expect(exactMinuteVod?.hideRate).toBeUndefined();
+
+        const [shortTwitchClip] = projectEstimateFormats({
+            ...SAMPLE_TWITCH_VOD,
+            durationSeconds: 30,
+        });
+        expect(shortTwitchClip?.hideRate).toBe(true);
+    });
 });
 
 describe("selectHoverPreviewFormats", () => {

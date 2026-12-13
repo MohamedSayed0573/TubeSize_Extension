@@ -15,6 +15,8 @@ export type FormatProjectionOptions = {
     includeAudio?: boolean;
 };
 
+const MIN_RATE_DURATION_SECONDS = 60;
+
 export type HeaderViewData = {
     title: string;
     duration?: string;
@@ -47,6 +49,8 @@ export function projectPlaylistSummary(
             total > 0 && tier.videoCount < total
                 ? t("playlist_partialTier", [tier.videoCount, total])
                 : undefined;
+        const hideRate =
+            tier.durationSeconds < MIN_RATE_DURATION_SECONDS || sizePerSecondBytes <= 0;
         return {
             kind: "vod",
             key: tier.resolution,
@@ -56,7 +60,7 @@ export function projectPlaylistSummary(
             sizePerSecondBytes,
             resolutionLabel: tier.resolution > 0 ? `${tier.resolution}p` : t("common_video"),
             ...(partialLabel !== undefined && { partialLabel }),
-            ...(sizePerSecondBytes <= 0 && { hideRate: true }),
+            ...(hideRate && { hideRate: true }),
         };
     });
 
@@ -83,7 +87,10 @@ export function projectEstimateFormats(
     if (estimate.contentType === "vod") {
         return estimate.formats.map((format) => {
             const totalRate = format.sizePerSecondBytes + audioBytesPerSecond;
-            const hideRate = Boolean(estimate.isShorts) || totalRate <= 0;
+            const hideRate =
+                Boolean(estimate.isShorts) ||
+                estimate.durationSeconds < MIN_RATE_DURATION_SECONDS ||
+                totalRate <= 0;
             return {
                 ...format,
                 key: format.formatId ?? format.resolution,
