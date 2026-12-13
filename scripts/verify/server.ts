@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { type Locator, type Page } from "@playwright/test";
+import { type Frame, type Locator, type Page } from "@playwright/test";
 
 import {
     createToolbarPopupController,
@@ -22,6 +22,8 @@ import {
     uninstallPlatformRoutes,
     upgradeFixtureWebSocket,
 } from "./fixtures";
+import { controlMedia, inspectFrames, resolveTargetFrame } from "./frameMedia";
+import { createNetworkRecorder, filterNetworkEntries, summarizeNetwork } from "./networkRecorder";
 import { measureDashboardPerf, measureMemoryPerf, measurePopupPerf } from "./perf";
 import {
     DownloadRequestSchema,
@@ -30,6 +32,8 @@ import {
     LangSchema,
     type LocatorQuery,
     LocatorQuerySchema,
+    MediaRequestSchema,
+    NetworkRequestSchema,
     PerfDashboardRequestSchema,
     PerfPopupRequestSchema,
     PopupRequestSchema,
@@ -45,16 +49,18 @@ import {
 import { applySeed, inspectDb, type SeedMode } from "./seed";
 
 function locate(page: Page, q: LocatorQuery): Locator {
+    const root: Page | Frame =
+        q.frame !== undefined ? resolveTargetFrame(page, q.frame).frame : page;
     const { exact, nth } = q;
     let base: Locator;
-    if (q.selector) base = page.locator(q.selector);
+    if (q.selector) base = root.locator(q.selector);
     else if (q.role)
-        base = page.getByRole(
+        base = root.getByRole(
             q.role as Parameters<Page["getByRole"]>[0],
             q.name !== undefined ? { name: q.name, exact } : undefined,
         );
-    else if (q.label) base = page.getByLabel(q.label, { exact });
-    else if (q.text) base = page.getByText(q.text, { exact });
+    else if (q.label) base = root.getByLabel(q.label, { exact });
+    else if (q.text) base = root.getByText(q.text, { exact });
     else throw new Error("Specify --role [--name], --label, --text, or --selector.");
     return base.nth(nth);
 }
@@ -108,6 +114,8 @@ async function main() {
             enableCdp: true,
         });
         const { extId, issues, context, serviceWorker, cdpPort } = browser;
+        const networkRecorder = createNetworkRecorder(context);
+        ctl.registerCleanup(() => networkRecorder.detach());
 
         let mainPage: Page = browser.page;
         const popupController = cdpPort
@@ -268,15 +276,67 @@ async function main() {
                     }
                     if (path === "/snapshot") {
                         const page = activePage();
-                        const { selector } = SnapshotRequestSchema.parse(body);
+                        const { selector, frame } = SnapshotRequestSchema.parse(body);
+                        const resolvedFrame =
+                            frame !== undefined ? resolveTargetFrame(page, frame) : null;
+                        const root = resolvedFrame ? resolvedFrame.frame : page;
                         const target = selector
-                            ? page.locator(selector).first()
-                            : page.locator("body");
+                            ? root.locator(selector).first()
+                            : root.locator("body");
                         return Response.json({
                             ok: true,
                             surface: popupController?.activePage ? "popup" : "tab",
+                            frameUrl: resolvedFrame?.frame.url(),
                             aria: await target.ariaSnapshot(),
                             page: await readPageSummary(page),
+                            issues,
+                        });
+                    }
+                    if (path === "/frames") {
+                        const page = activePage();
+                        const frames = await inspectFrames(page);
+                        return Response.json({
+                            ok: true,
+                            surface: popupController?.activePage ? "popup" : "tab",
+                            page: await readPageSummary(page),
+                            frames,
+                            issues,
+                        });
+                    }
+                    if (path === "/media") {
+                        const before = issues.length;
+                        const page = activePage();
+                        const mediaReq = MediaRequestSchema.parse(body);
+                        const media = await controlMedia(page, mediaReq);
+                        return Response.json({
+                            ok: true,
+                            ready: true,
+                            surface: popupController?.activePage ? "popup" : "tab",
+                            page: await readPageSummary(page),
+                            media,
+                            newIssues: issues.slice(before),
+                        });
+                    }
+                    if (path === "/network") {
+                        const page = activePage();
+                        const networkReq = NetworkRequestSchema.parse(body);
+                        if (networkReq.clear) {
+                            networkRecorder.clear();
+                        }
+                        const db = await inspectDb(serviceWorker);
+                        const recorded = networkRecorder.getEntries();
+                        const summary = summarizeNetwork(recorded, db.totalBytes, db.todayUsage);
+                        const filtered = filterNetworkEntries(recorded, networkReq);
+                        return Response.json({
+                            ok: true,
+                            surface: popupController?.activePage ? "popup" : "tab",
+                            page: await readPageSummary(page),
+                            network: {
+                                cleared: networkReq.clear,
+                                totalMatched: filtered.totalMatched,
+                                summary,
+                                entries: filtered.entries,
+                            },
                             issues,
                         });
                     }
@@ -433,6 +493,7 @@ async function main() {
                                 nextLang,
                             );
                         }
+                        networkRecorder.clear();
                         const db = await applySeed(serviceWorker, mode);
                         const before = issues.length;
                         const page = activePage();

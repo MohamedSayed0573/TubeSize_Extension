@@ -173,32 +173,47 @@ export function registerSessionCommands(program: Command, setExitCode: SetExitCo
         .command("snapshot [file]")
         .description("Print ARIA tree (optionally scoped or saved to a file)")
         .option("--selector <css>", "Scope ARIA snapshot to a CSS selector")
+        .option("--frame <target>", "Target iframe by 0-based index or URL/name substring")
         .option("-q, --quiet", "Suppress stdout tree when saving to a file", false)
-        .action(async (file: string | undefined, opts: { selector?: string; quiet: boolean }) => {
-            const data = await call("/snapshot", { selector: opts.selector });
-            const aria = data.aria ?? "";
-            if (file) {
-                const dest = resolve(file);
-                mkdirSync(dirname(dest), { recursive: true });
-                const content = `${aria}\n`;
-                writeFileSync(dest, content);
-                let lines = aria ? 1 : 0;
-                for (let idx = aria.indexOf("\n"); idx !== -1; idx = aria.indexOf("\n", idx + 1)) {
-                    lines += 1;
+        .action(
+            async (
+                file: string | undefined,
+                opts: { selector?: string; frame?: string; quiet: boolean },
+            ) => {
+                const data = await call("/snapshot", {
+                    selector: opts.selector,
+                    frame: opts.frame,
+                });
+                const aria = data.aria ?? "";
+                if (file) {
+                    const dest = resolve(file);
+                    mkdirSync(dirname(dest), { recursive: true });
+                    const content = `${aria}\n`;
+                    writeFileSync(dest, content);
+                    let lines = aria ? 1 : 0;
+                    for (
+                        let idx = aria.indexOf("\n");
+                        idx !== -1;
+                        idx = aria.indexOf("\n", idx + 1)
+                    ) {
+                        lines += 1;
+                    }
+                    const bytes = Buffer.byteLength(content, "utf8");
+                    out(`# Saved → ${relative(ROOT, dest)} (${lines} lines, ${bytes} B)`);
+                    if (opts.quiet) {
+                        setExitCode(0);
+                        return;
+                    }
                 }
-                const bytes = Buffer.byteLength(content, "utf8");
-                out(`# Saved → ${relative(ROOT, dest)} (${lines} lines, ${bytes} B)`);
-                if (opts.quiet) {
-                    setExitCode(0);
-                    return;
-                }
-            }
-            const scope = opts.selector ? ` selector=${opts.selector}` : "";
-            out(
-                `# ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}${scope})\n${aria}`,
-            );
-            setExitCode(0);
-        });
+                const frameScope = opts.frame ? ` frame=${data.frameUrl ?? opts.frame}` : "";
+                const selectorScope = opts.selector ? ` selector=${opts.selector}` : "";
+                const scope = `${frameScope}${selectorScope}`;
+                out(
+                    `# ${data.page?.url} (surface=${data.surface}, dir=${data.page?.dir}${scope})\n${aria}`,
+                );
+                setExitCode(0);
+            },
+        );
 
     addLocatorOptions(program.command("click").description("Click an element")).action(
         async (opts: LocatorOpts) => {
