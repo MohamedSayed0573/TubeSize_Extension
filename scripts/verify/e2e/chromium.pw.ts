@@ -586,7 +586,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5e. Multi-video switcher stays in page order while the second clip plays
+        // 5e. Multi-video switcher moves the playing clip to 1 / 2 while keeping page order for idle clips
         await navigateMainPage(fixtureTarget("fixture:multi-video"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
@@ -615,22 +615,48 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
                 popupPage,
-                requireResolutionLabel: false,
                 requiredPatterns: [
-                    { label: "first clip still first in page order", pattern: /First Clip/ },
-                    { label: "page order counter 1 / 2", pattern: /1 \/ 2/ },
+                    { label: "playing clip first", pattern: /Second Clip/ },
+                    { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
+                    { label: "60 MB probed size", pattern: /60 MB/ },
+                    { label: "playing-first counter 1 / 2", pattern: /1 \/ 2/ },
                 ],
             });
             await popupPage.getByRole("button", { name: "Next video" }).click();
             await assertPopupSettles({
                 popupPage,
+                requireResolutionLabel: false,
                 requiredPatterns: [
-                    { label: "playing clip title", pattern: /Second Clip/ },
-                    { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
-                    { label: "60 MB probed size", pattern: /60 MB/ },
-                    { label: "page order counter 2 / 2", pattern: /2 \/ 2/ },
+                    { label: "idle first clip second", pattern: /First Clip/ },
+                    { label: "25 MB probed size", pattern: /25 MB/ },
+                    { label: "playing-first counter 2 / 2", pattern: /2 \/ 2/ },
                 ],
             });
+        });
+
+        // 5f. Progressive MSE video+audio with off-screen preload filtered out and scrolled-away empty state
+        await navigateMainPage(fixtureTarget("fixture:generic-progressive-mse"));
+        await expect(mainPage.locator("#mse-status")).toContainText(
+            "Progressive MSE tracks loaded",
+        );
+        await withToolbarPopup(async (popupPage) => {
+            await assertPopupSettles({
+                popupPage,
+                requireResolutionLabel: false,
+                requiredPatterns: [
+                    { label: "progressive MSE title", pattern: /Progressive MSE Reel/ },
+                    { label: "combined 32 MB size (28 MB video + 4 MB audio)", pattern: /32 MB/ },
+                ],
+            });
+            await expect(
+                popupPage.getByRole("navigation", { name: "Detected videos" }),
+            ).toHaveCount(0);
+        });
+
+        await mainPage.evaluate(() => window.scrollTo(0, 1100));
+        await withToolbarPopup(async (popupPage) => {
+            await expect(popupPage.locator("[data-popup-state='offscreen-video']")).toBeVisible();
+            await expect(popupPage.getByText("Scroll to a video")).toBeVisible();
         });
     });
 

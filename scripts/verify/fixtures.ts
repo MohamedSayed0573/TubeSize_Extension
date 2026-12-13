@@ -31,6 +31,7 @@ const FIXTURE_TARGETS = [
     "fixture:generic-hls",
     "fixture:generic-dash",
     "fixture:generic-direct",
+    "fixture:generic-progressive-mse",
     "fixture:multi-video",
 ] as const;
 
@@ -93,6 +94,8 @@ export function resolveFixtureTarget(
             return { url: "https://video-blog.mock.invalid/dash-player", viewport };
         case "fixture:generic-direct":
             return { url: "https://video-blog.mock.invalid/direct-video", viewport };
+        case "fixture:generic-progressive-mse":
+            return { url: "https://video-blog.mock.invalid/progressive-mse", viewport };
         case "fixture:multi-video":
             return { url: "https://video-blog.mock.invalid/multi-video", viewport };
     }
@@ -1296,10 +1299,72 @@ function buildMultiVideoPageHtml(): string {
 </html>`;
 }
 
+function buildGenericProgressiveMsePageHtml(): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <title>Progressive MSE Feed</title>
+</head>
+<body style="margin:0;padding:16px">
+  <h1>Progressive MSE Feed</h1>
+  <video
+    id="mse-visible"
+    muted
+    playsinline
+    title="Progressive MSE Reel"
+    style="display:block;width:320px;height:180px;background:#111"
+  ></video>
+  <output id="mse-status">Loading progressive MSE...</output>
+  <div id="feed-spacer" style="height:2400px"></div>
+  <video
+    id="mse-offscreen"
+    preload="none"
+    title="Offscreen Preload"
+    src="https://generic-media.mock.invalid/direct/clip-offscreen.mp4"
+    style="display:block;width:320px;height:180px;background:#111"
+  ></video>
+  <script>
+    (async () => {
+      const video = document.getElementById("mse-visible");
+      const ms = new MediaSource();
+      video.src = URL.createObjectURL(ms);
+      await fetch("https://generic-media.mock.invalid/progressive/reel-video.mp4", {
+        headers: { Range: "bytes=0-65535" },
+      }).then((r) => r.arrayBuffer());
+      await fetch("https://generic-media.mock.invalid/progressive/reel-audio.m4a", {
+        headers: { Range: "bytes=0-16383" },
+      }).then((r) => r.arrayBuffer());
+      const out = document.getElementById("mse-status");
+      if (out) out.textContent = "Progressive MSE tracks loaded";
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 const DIRECT_VIDEO_SIZES: Record<string, number> = {
     "/direct/clip.mp4": 45_000_000,
     "/direct/clip-1.mp4": 25_000_000,
     "/direct/clip-2.mp4": 60_000_000,
+    "/direct/clip-offscreen.mp4": 15_000_000,
+};
+
+const PROGRESSIVE_TRACKS: Record<
+    string,
+    { contentType: string; totalBytes: number; chunkBytes: number }
+> = {
+    "/progressive/reel-video.mp4": {
+        contentType: "video/mp4",
+        totalBytes: 28_000_000,
+        chunkBytes: 65_536,
+    },
+    "/progressive/reel-audio.m4a": {
+        contentType: "audio/mp4",
+        totalBytes: 4_000_000,
+        chunkBytes: 16_384,
+    },
 };
 
 const PLATFORM_ROUTE_PATTERNS = [
@@ -1780,6 +1845,9 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
             case "/direct-video":
                 body = buildGenericDirectPageHtml();
                 break;
+            case "/progressive-mse":
+                body = buildGenericProgressiveMsePageHtml();
+                break;
             case "/multi-video":
                 body = buildMultiVideoPageHtml();
                 break;
@@ -1827,6 +1895,19 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 contentType: "application/dash+xml",
                 headers: corsHeaders,
                 body: buildGenericDashMpd(),
+            });
+        }
+        const progressiveTrack = PROGRESSIVE_TRACKS[url.pathname];
+        if (progressiveTrack) {
+            return await route.fulfill({
+                status: 206,
+                headers: {
+                    ...corsHeaders,
+                    "content-type": progressiveTrack.contentType,
+                    "content-range": `bytes 0-${progressiveTrack.chunkBytes - 1}/${progressiveTrack.totalBytes}`,
+                    "content-length": String(progressiveTrack.chunkBytes),
+                },
+                body: Buffer.alloc(progressiveTrack.chunkBytes),
             });
         }
         const directSize = DIRECT_VIDEO_SIZES[url.pathname];
