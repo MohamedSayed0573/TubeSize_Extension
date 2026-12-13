@@ -151,6 +151,7 @@ describe("scanTabVideos and scanFrameDom", () => {
                 height: 200,
             }) as DOMRect;
         Object.defineProperty(visibleVideo, "readyState", { configurable: true, value: 2 });
+        Object.defineProperty(visibleVideo, "mediaKeys", { configurable: true, value: {} });
 
         const offscreenVideo = document.createElement("video");
         offscreenVideo.getBoundingClientRect = () =>
@@ -179,8 +180,8 @@ describe("scanTabVideos and scanFrameDom", () => {
 
         const scan = scanFrameDom();
         expect(scan.videos).toMatchObject([
-            { hasLoadedMedia: true, viewportRatio: 1 },
-            { hasLoadedMedia: false, viewportRatio: 0 },
+            { hasLoadedMedia: true, hasMediaKeys: true, viewportRatio: 1 },
+            { hasLoadedMedia: false, hasMediaKeys: false, viewportRatio: 0 },
         ]);
         expect(scan.iframes).toMatchObject([
             { url: "https://www.youtube.com/embed/yaodD79Q4iE", viewportRatio: 0.5 },

@@ -538,4 +538,71 @@ describe("selectPageVideos", () => {
             { source: { kind: "hls", url: "https://cdn.example.com/master.m3u8" } },
         ]);
     });
+
+    test("flags hasProtectedVideo only when an unestimable visible or playing DRM video is present", () => {
+        const drmFrame = makeFrame({
+            frameUrl: "https://stream.example.com/watch",
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/drm",
+                    isPlaying: true,
+                    hasMediaKeys: true,
+                    viewportRatio: 1,
+                }),
+            ],
+        });
+
+        // Opaque DRM player (no manifest or progressive track) flags hasProtectedVideo.
+        expect(selectPageVideos([drmFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+            hasProtectedVideo: true,
+        });
+
+        // Standard DRM manifest (e.g. DASH with ContentProtection) still estimates normally.
+        const withDashManifest = selectPageVideos(
+            [drmFrame],
+            [makeObserved("https://cdn.example.com/drm.mpd", { kind: "dash", observedAt: 10 })],
+        );
+        expect(withDashManifest.videos).toHaveLength(1);
+        expect(withDashManifest.hasProtectedVideo).toBeUndefined();
+
+        // Off-screen paused DRM video does not flag hasProtectedVideo.
+        const offscreenDrmFrame = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/offscreen-drm",
+                    isPlaying: false,
+                    hasMediaKeys: true,
+                    viewportRatio: 0,
+                }),
+            ],
+        });
+        expect(selectPageVideos([offscreenDrmFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+        });
+
+        // Visible DRM video takes priority over an off-screen estimable neighbor.
+        const mixedFrame = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/drm",
+                    isPlaying: false,
+                    hasMediaKeys: true,
+                    viewportRatio: 0.8,
+                }),
+                makeVideo({
+                    sources: [{ url: "https://cdn.example.com/offscreen.mp4" }],
+                    isPlaying: false,
+                    viewportRatio: 0,
+                }),
+            ],
+        });
+        expect(selectPageVideos([mixedFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+            hasProtectedVideo: true,
+        });
+    });
 });

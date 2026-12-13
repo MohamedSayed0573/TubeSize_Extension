@@ -90,6 +90,7 @@ export type PageVideo = {
 export type PageVideoScan = {
     videos: PageVideo[];
     hasOffscreenVideo: boolean;
+    hasProtectedVideo?: boolean;
 };
 
 export type VideoContentType = "live" | "vod";

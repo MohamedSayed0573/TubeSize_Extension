@@ -477,4 +477,35 @@ describe("popup target resolution and page video switcher", () => {
         // Toggling Include audio off switches row size to video-only 10 MB
         expect(await screen.findByText("10 MB")).toBeInTheDocument();
     });
+
+    test("renders localized protected-video state when an unestimable DRM video is detected", async () => {
+        stubActiveTab("https://stream.example.com/watch/123", 42);
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [], hasOffscreenVideo: false, hasProtectedVideo: true },
+            })),
+        );
+
+        const { unmount } = renderApp(<Popup />);
+
+        expect(await screen.findByText("DRM-protected video")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "This video uses DRM protection, so TubeSize can't estimate its data usage.",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("No video found")).not.toBeInTheDocument();
+
+        unmount();
+        await setLanguage("ar");
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("فيديو محمي بـ DRM")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "هذا الفيديو محمي بتقنية DRM، لذلك لا يمكن لـ TubeSize تقدير استهلاك بياناته.",
+            ),
+        ).toBeInTheDocument();
+    });
 });

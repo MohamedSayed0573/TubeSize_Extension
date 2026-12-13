@@ -658,6 +658,28 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             await expect(popupPage.locator("[data-popup-state='offscreen-video']")).toBeVisible();
             await expect(popupPage.getByText("Scroll to a video")).toBeVisible();
         });
+
+        // 5g. Unestimable DRM-protected video (EME MediaKeys attached, no readable manifest/tracks)
+        await mainPage.evaluate(async () => {
+            document.body.replaceChildren();
+            window.scrollTo(0, 0);
+            const video = document.createElement("video");
+            video.style.width = "480px";
+            video.style.height = "270px";
+            document.body.append(video);
+            const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [
+                {
+                    initDataTypes: ["cenc"],
+                    videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }],
+                },
+            ]);
+            const keys = await access.createMediaKeys();
+            await video.setMediaKeys(keys);
+        });
+        await withToolbarPopup(async (popupPage) => {
+            await expect(popupPage.locator("[data-popup-state='protected-video']")).toBeVisible();
+            await expect(popupPage.getByText("DRM-protected video")).toBeVisible();
+        });
     });
 
     test("settings-and-rtl", async ({ mainPage, serviceWorker, extId, navigateMainPage }) => {

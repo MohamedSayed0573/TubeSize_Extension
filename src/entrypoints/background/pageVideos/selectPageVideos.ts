@@ -582,5 +582,20 @@ export function selectPageVideos(
     }
 
     const videos = collector.toSortedVideos();
-    return { videos, hasOffscreenVideo: videos.length === 0 && shown.length < eligible.length };
+    const hasProtectedVideo =
+        videos.length === 0 &&
+        frames.some(
+            (frame) =>
+                !embedFrameIds.has(frame.frameId) &&
+                frame.videos.some(
+                    (video) =>
+                        video.hasMediaKeys && (video.isPlaying || (video.viewportRatio ?? 1) > 0),
+                ),
+        );
+    return {
+        videos,
+        hasOffscreenVideo:
+            videos.length === 0 && !hasProtectedVideo && shown.length < eligible.length,
+        ...(hasProtectedVideo ? { hasProtectedVideo: true } : undefined),
+    };
 }

@@ -5,11 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 
 import { sendBackgroundMessage } from "@/messaging";
 
+export type NoVideoReason = "no-video" | "offscreen-video" | "protected-video";
+
 export type PopupTarget =
     | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
     | { kind: "youtube-playlist"; tabId?: number; tabUrl: string; playlistId: string }
     | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
-    | { kind: "no-video"; tabUrl?: string; hasOffscreenVideo?: boolean };
+    | { kind: "no-video"; tabUrl?: string; reason?: NoVideoReason };
 
 export type PopupTargetState = { status: "pending" } | { status: "ready"; target: PopupTarget };
 
@@ -94,12 +96,18 @@ export function usePopupTarget(): PopupTargetState {
         };
     }
 
+    const reason: NoVideoReason = scanQuery.data?.hasProtectedVideo
+        ? "protected-video"
+        : scanQuery.data?.hasOffscreenVideo
+          ? "offscreen-video"
+          : "no-video";
+
     return {
         status: "ready",
         target: {
             kind: "no-video",
             tabUrl,
-            hasOffscreenVideo: scanQuery.data?.hasOffscreenVideo ?? false,
+            reason,
         },
     };
 }
