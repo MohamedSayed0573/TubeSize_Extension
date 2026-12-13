@@ -163,6 +163,28 @@ describe("youtubePlaylist parsing & aggregation", () => {
                 (f) => f.sizeBytes,
             ),
         ).toEqual([100e6, 90e6, 20e6]);
+
+        const shortPlaylist = projectPlaylistSummary({
+            ...playlistEstimate,
+            durationSeconds: 45,
+            formats: [
+                {
+                    resolution: 1080,
+                    videoCount: 1,
+                    durationSeconds: 45,
+                    videoSizeBytes: 5e6,
+                    audioSizeBytes: 1e6,
+                },
+                {
+                    resolution: 720,
+                    videoCount: 1,
+                    durationSeconds: 60,
+                    videoSizeBytes: 4e6,
+                    audioSizeBytes: 1e6,
+                },
+            ],
+        });
+        expect(shortPlaylist.formats.map((f) => f.hideRate)).toEqual([true, undefined]);
     });
 });
 
