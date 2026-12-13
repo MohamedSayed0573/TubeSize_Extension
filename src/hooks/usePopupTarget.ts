@@ -9,7 +9,7 @@ export type PopupTarget =
     | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
     | { kind: "youtube-playlist"; tabId?: number; tabUrl: string; playlistId: string }
     | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
-    | { kind: "no-video"; tabUrl?: string };
+    | { kind: "no-video"; tabUrl?: string; hasOffscreenVideo?: boolean };
 
 export type PopupTargetState = { status: "pending" } | { status: "ready"; target: PopupTarget };
 
@@ -38,7 +38,7 @@ export function usePopupTarget(): PopupTargetState {
             const response = await sendBackgroundMessage("scanTabVideos", {
                 tabId: tabId!,
             });
-            return response.success ? response.data : [];
+            return response.success ? response.data : undefined;
         },
         enabled: shouldScanTab,
         retry: false,
@@ -82,7 +82,7 @@ export function usePopupTarget(): PopupTargetState {
         return { status: "pending" };
     }
 
-    const videos = scanQuery.data ?? [];
+    const videos = scanQuery.data?.videos ?? [];
     if (videos.length > 0) {
         return {
             status: "ready",
@@ -96,6 +96,10 @@ export function usePopupTarget(): PopupTargetState {
 
     return {
         status: "ready",
-        target: { kind: "no-video", tabUrl },
+        target: {
+            kind: "no-video",
+            tabUrl,
+            hasOffscreenVideo: scanQuery.data?.hasOffscreenVideo ?? false,
+        },
     };
 }

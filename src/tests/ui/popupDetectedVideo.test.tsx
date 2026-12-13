@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PageVideo } from "@app-types/types";
 import Popup from "@pages/popup/popup";
+import { saveSettings } from "@shared/extension/settings";
+import userEvent from "@testing-library/user-event";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
@@ -36,7 +38,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [],
+                data: { videos: [], hasOffscreenVideo: false },
             })),
         );
 
@@ -68,7 +70,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [directVideo],
+                data: { videos: [directVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("generic");
@@ -122,7 +124,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [pausedEmbed],
+                data: { videos: [pausedEmbed], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("platform");
@@ -179,7 +181,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [embedVideo],
+                data: { videos: [embedVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", () => ({
                 success: true,
@@ -236,7 +238,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: videos,
+                data: { videos: videos, hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 if (data.kind !== "generic") throw new Error("Expected generic request");
@@ -329,18 +331,21 @@ describe("popup target resolution and page video switcher", () => {
                 scannedTabIds.push(data.tabId);
                 return {
                     success: true,
-                    data: [
-                        {
-                            id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
-                            source: {
-                                kind: "hls",
-                                url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                    data: {
+                        hasOffscreenVideo: false,
+                        videos: [
+                            {
+                                id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                source: {
+                                    kind: "hls",
+                                    url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                },
+                                title: "Featured Stream",
+                                isPlaying: true,
+                                currentResolution: 1080,
                             },
-                            title: "Featured Stream",
-                            isPlaying: true,
-                            currentResolution: 1080,
-                        },
-                    ],
+                        ],
+                    },
                 };
             }),
             onBackgroundMessage("estimateMedia", ({ data }) => {
@@ -369,5 +374,107 @@ describe("popup target resolution and page video switcher", () => {
         expect(await screen.findByText("Featured Stream")).toBeInTheDocument();
         expect(screen.getByText("Current")).toBeInTheDocument();
         expect(scannedTabIds).toEqual([77]);
+    });
+
+    test("renders localized offscreen-video state when mounted videos exist only outside the viewport", async () => {
+        stubActiveTab("https://www.facebook.com/feed", 42);
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [], hasOffscreenVideo: true },
+            })),
+        );
+
+        const { unmount } = renderApp(<Popup />);
+
+        expect(await screen.findByText("Scroll to a video")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "Videos on this page are off-screen. Scroll one into view to see its estimated data usage.",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("No video found")).not.toBeInTheDocument();
+
+        unmount();
+        await setLanguage("ar");
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("مرّر إلى فيديو")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "مقاطع الفيديو في هذه الصفحة خارج الشاشة. مرّر حتى يظهر أحدها لرؤية تقدير استهلاك البيانات.",
+            ),
+        ).toBeInTheDocument();
+    });
+
+    test("displays site-aware '<Site> Video' fallback title and supports Advanced View audio toggle for progressive MSE pairs", async () => {
+        await saveSettings({ advancedView: true });
+        cleanups.push(() => {
+            void saveSettings({ advancedView: false });
+        });
+
+        stubActiveTab("https://www.facebook.com/watch", 42);
+        const progressiveVideo: PageVideo = {
+            id: "direct:https://cdn.example.com/reel-video.mp4",
+            source: {
+                kind: "direct",
+                url: "https://cdn.example.com/reel-video.mp4",
+                durationSeconds: 100,
+                videoHeight: 1080,
+                sizeBytes: 10_000_000,
+                audio: {
+                    url: "https://cdn.example.com/reel-audio.m4a",
+                    sizeBytes: 2_000_000,
+                },
+            },
+            isPlaying: true,
+            currentResolution: 1080,
+        };
+
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [progressiveVideo], hasOffscreenVideo: false },
+            })),
+            onBackgroundMessage("estimateMedia", () => ({
+                success: true,
+                data: {
+                    platform: "generic",
+                    contentType: "vod",
+                    durationSeconds: 100,
+                    formats: [
+                        {
+                            kind: "vod",
+                            resolution: 1080,
+                            sizeBytes: 10_000_000,
+                            sizePerSecondBytes: 100_000,
+                        },
+                    ],
+                    audio: {
+                        formatId: 0,
+                        sizeBytes: 2_000_000,
+                        bytesPerSecond: 20_000,
+                        bitrate: 160_000,
+                        itags: [],
+                    },
+                },
+            })),
+        );
+
+        const user = userEvent.setup();
+        renderApp(<Popup />);
+
+        // Untitled generic video falls back to "<Site> Video"
+        expect(await screen.findByText("Facebook Video")).toBeInTheDocument();
+        // Combined video (10 MB) + audio (2 MB) = 12 MB with Include audio enabled by default
+        expect(await screen.findByText("12 MB")).toBeInTheDocument();
+        // Separate audio row in Advanced View
+        expect(screen.getByText("2 MB")).toBeInTheDocument();
+
+        const includeAudioSwitch = screen.getByRole("switch", { name: /include audio/i });
+        await user.click(includeAudioSwitch);
+
+        // Toggling Include audio off switches row size to video-only 10 MB
+        expect(await screen.findByText("10 MB")).toBeInTheDocument();
     });
 });
