@@ -178,10 +178,16 @@ describe("hlsParser", () => {
             "seg1.m4s",
             "#EXT-X-ENDLIST",
         ].join("\n");
-        expect(
-            summarizeMediaPlaylist(mixedM3u8, "https://cdn.example.com/vod/index.m3u8", 10)
-                .byteRangeTotalBytes,
-        ).toBeUndefined();
+        const mixedSummary = summarizeMediaPlaylist(
+            mixedM3u8,
+            "https://cdn.example.com/vod/index.m3u8",
+            10,
+        );
+        expect(mixedSummary.byteRangeTotalBytes).toBeUndefined();
+        expect(mixedSummary.segments).toEqual([
+            { duration: 4, url: "https://cdn.example.com/vod/seg0.m4s", byteRangeLength: 50_000 },
+            { duration: 4, url: "https://cdn.example.com/vod/seg1.m4s" },
+        ]);
 
         expect(
             summarizeMediaPlaylist("#EXTM3U\n#EXT-X-ENDLIST", "https://cdn.example.com/e.m3u8", 10)
@@ -249,5 +255,36 @@ describe("hlsParser", () => {
                 { duration: 3, size: 300_000 },
             ]),
         ).toBe(100_000);
+    });
+
+    test("parseMasterVariants caps variant count, resolves default EXT-X-MEDIA audio, and rejects non-HTTP URIs", () => {
+        const manyVariants = [
+            "#EXTM3U",
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Spanish",URI="audio/es.m3u8"',
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",DEFAULT=YES,URI="audio/en.m3u8"',
+            ...Array.from(
+                { length: 25 },
+                (_, i) =>
+                    `#EXT-X-STREAM-INF:BANDWIDTH=${(i + 1) * 100_000},RESOLUTION=1920x${100 + i * 10},AUDIO="aac"\n${i === 24 ? "file:///etc/passwd" : `v${i}.m3u8`}`,
+            ),
+        ].join("\n");
+
+        const { variants } = parseMasterVariants(
+            manyVariants,
+            "https://cdn.example.com/master.m3u8",
+            { requireResolution: false },
+        );
+
+        expect(variants).toHaveLength(16);
+        expect(variants[0]).toMatchObject({
+            resolution: 340,
+            url: "",
+            audioUrl: "https://cdn.example.com/audio/en.m3u8",
+        });
+        expect(variants[1]).toMatchObject({
+            resolution: 330,
+            url: "https://cdn.example.com/v23.m3u8",
+            audioUrl: "https://cdn.example.com/audio/en.m3u8",
+        });
     });
 });

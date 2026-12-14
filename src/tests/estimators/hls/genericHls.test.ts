@@ -416,4 +416,117 @@ describe("estimateGenericHls", () => {
             { kind: "vod", resolution: 480, sizeBytes: 20_000_000, sizePerSecondBytes: 200_000 },
         ]);
     });
+
+    test("adds deduplicated EXT-X-MEDIA audio bytes to byte-sized variants and falls back when audio fails", async () => {
+        const master = [
+            "#EXTM3U",
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",DEFAULT=YES,URI="audio.m3u8"',
+            '#EXT-X-STREAM-INF:BANDWIDTH=8000000,AVERAGE-BANDWIDTH=8000000,RESOLUTION=1920x1080,AUDIO="aac"',
+            "1080.m3u8",
+            '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AVERAGE-BANDWIDTH=4000000,RESOLUTION=1280x720,AUDIO="aac"',
+            "720.m3u8",
+        ].join("\n");
+
+        let audioFetches = 0;
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/1080.m3u8")) return ok(makeByteRangeVod(1000, [500_000, 500_000]));
+            if (url.endsWith("/720.m3u8")) return ok(makeByteRangeVod(500, [200_000, 300_000]));
+            if (url.endsWith("/audio.m3u8")) {
+                audioFetches++;
+                return ok(makeByteRangeVod(200, [50_000, 50_000]));
+            }
+            return new Response("Not found", { status: 404 });
+        });
+
+        const estimate = await estimateGenericHls("https://cdn.example.com/av/master.m3u8");
+        expect(audioFetches).toBe(1);
+        expect(estimate).toEqual({
+            platform: "generic",
+            contentType: "vod",
+            durationSeconds: 10,
+            formats: [
+                {
+                    kind: "vod",
+                    resolution: 1080,
+                    sizeBytes: 1_101_200,
+                    sizePerSecondBytes: 110_120,
+                },
+                {
+                    kind: "vod",
+                    resolution: 720,
+                    sizeBytes: 600_700,
+                    sizePerSecondBytes: 60_070,
+                },
+            ],
+        });
+
+        stubFetch((input) => {
+            const url = input.toString();
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/1080.m3u8")) return ok(makeByteRangeVod(1000, [500_000, 500_000]));
+            if (url.endsWith("/720.m3u8")) return ok(makeByteRangeVod(500, [200_000, 300_000]));
+            return new Response("Unavailable", { status: 404 });
+        });
+
+        expect(
+            (await estimateGenericHls("https://cdn.example.com/av/master.m3u8")).formats,
+        ).toEqual([
+            {
+                kind: "vod",
+                resolution: 1080,
+                sizeBytes: 10_000_000,
+                sizePerSecondBytes: 1_000_000,
+            },
+            {
+                kind: "vod",
+                resolution: 720,
+                sizeBytes: 5_000_000,
+                sizePerSecondBytes: 500_000,
+            },
+        ]);
+    });
+
+    test("reuses known byte-range lengths in mixed playlists and omits credentials for cross-site segment probes", async () => {
+        const master = [
+            "#EXTM3U",
+            "#EXT-X-STREAM-INF:BANDWIDTH=8000000,AVERAGE-BANDWIDTH=8000000,RESOLUTION=1280x720",
+            "720.m3u8",
+        ].join("\n");
+        const mixedPlaylist = [
+            "#EXTM3U",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+            "#EXTINF:5.0,",
+            "#EXT-X-BYTERANGE:100000@0",
+            "shared.mp4",
+            "#EXTINF:5.0,",
+            "#EXT-X-BYTERANGE:150000@100000",
+            "shared.mp4",
+            "#EXTINF:5.0,",
+            "https://other-host.test/seg2.ts",
+            "#EXT-X-ENDLIST",
+        ].join("\n");
+
+        const probed: Array<{ url: string; credentials: RequestCredentials | undefined }> = [];
+        stubFetch((input, init) => {
+            const url = input.toString();
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/720.m3u8")) return ok(mixedPlaylist);
+            probed.push({ url, credentials: init?.credentials });
+            if (url === "https://other-host.test/seg2.ts") return range206(200_000);
+            return new Response("Unexpected probe", { status: 500 });
+        });
+
+        const estimate = await estimateGenericHls("https://cdn.example.com/mixed/master.m3u8");
+        expect(probed).toEqual([{ url: "https://other-host.test/seg2.ts", credentials: "omit" }]);
+        expect(estimate).toEqual({
+            platform: "generic",
+            contentType: "vod",
+            durationSeconds: 15,
+            formats: [
+                { kind: "vod", resolution: 720, sizeBytes: 450_000, sizePerSecondBytes: 30_000 },
+            ],
+        });
+    });
 });
