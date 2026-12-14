@@ -1,4 +1,5 @@
 import type { LiveMediaFormat, MediaEstimate, VodMediaFormat } from "@app-types/platforms.types";
+import { getSiteKey } from "@shared/domain/domain";
 import type { MediaEstimateError, MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
 import { Effect, Semaphore } from "effect";
@@ -7,6 +8,7 @@ import {
     computeSampledBytesPerSecond,
     type HlsMediaSummary,
     type HlsVariant,
+    type HlsVodSizingPlan,
     parseMasterVariants,
     planVodSizing,
     SHORT_VOD_MAX_SEGMENTS,
@@ -54,7 +56,7 @@ const fetchMasterVariants = Effect.fnUntraced(function* (
         emptyPlaylistsMessage: string;
         requireResolution: boolean;
     },
-): Effect.fn.Return<HlsVariant[], MediaEstimateError> {
+): Effect.fn.Return<{ variants: HlsVariant[]; masterUrl: string }, MediaEstimateError> {
     const { text, url: fetchedMasterUrl } = yield* fetchBoundedText(masterUrl, options);
     const { hasPlaylists, variants } = yield* attempt(() =>
         parseMasterVariants(text, fetchedMasterUrl, {
@@ -65,7 +67,7 @@ const fetchMasterVariants = Effect.fnUntraced(function* (
         return yield* failWith("no_formats", options.emptyPlaylistsMessage);
     }
 
-    return variants;
+    return { variants, masterUrl: fetchedMasterUrl };
 });
 
 function sampleVariantBytesPerSecond(summary: HlsMediaSummary): Effect.Effect<number> {
@@ -126,7 +128,7 @@ export const resolveHlsStreams = Effect.fnUntraced(function* (
     masterUrl: string | URL,
     options: ResolveHlsOptions = {},
 ): Effect.fn.Return<LiveMediaFormat[], MediaEstimateError> {
-    const variants = yield* fetchMasterVariants(masterUrl, {
+    const { variants } = yield* fetchMasterVariants(masterUrl, {
         notFoundCode: options.notFoundCode,
         fetchErrorPrefix: "Error fetching master M3U8",
         readErrorPrefix: "Error reading master M3U8",
@@ -169,26 +171,21 @@ function makeVodFormatFromRate(
     };
 }
 
-const estimateVodVariantFormat = Effect.fnUntraced(function* (
-    variant: HlsVariant,
-    summary: HlsMediaSummary,
+const sizePlaylistBytes = Effect.fnUntraced(function* (
+    plan: HlsVodSizingPlan,
     durationSeconds: number,
     probeSegment: ProbeSegment,
-): Effect.fn.Return<VodMediaFormat> {
-    const plan = planVodSizing(variant, summary);
-    const fallback = () =>
-        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
-
-    if (plan.kind === "exact-byterange") {
-        return makeVodFormat(variant.resolution, plan.sizeBytes, durationSeconds);
-    }
-    if (plan.kind === "manifest-bandwidth") {
-        return fallback();
-    }
+): Effect.fn.Return<number | undefined> {
+    if (plan.kind === "exact-byterange") return plan.sizeBytes;
+    if (plan.kind === "manifest-bandwidth") return undefined;
 
     const samples = yield* Effect.forEach(
         plan.segments,
-        ({ duration, url }) => probeSegment(url).pipe(Effect.map((size) => ({ duration, size }))),
+        ({ duration, url, byteRangeLength }) =>
+            (byteRangeLength !== undefined
+                ? Effect.succeed(byteRangeLength)
+                : probeSegment(url)
+            ).pipe(Effect.map((size) => ({ duration, size }))),
         { concurrency: "unbounded" },
     );
     if (
@@ -196,12 +193,36 @@ const estimateVodVariantFormat = Effect.fnUntraced(function* (
         samples.length > 0 &&
         samples.every((sample) => sample.size !== undefined)
     ) {
-        const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
-        return makeVodFormat(variant.resolution, totalBytes, durationSeconds);
+        return samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
     }
 
     const rate = computeSampledBytesPerSecond(samples);
-    return rate > 0 ? makeVodFormatFromRate(variant.resolution, rate, durationSeconds) : fallback();
+    return rate > 0 ? Math.round(rate * durationSeconds) : undefined;
+});
+
+const estimateVodVariantFormat = Effect.fnUntraced(function* (
+    variant: HlsVariant,
+    summary: HlsMediaSummary,
+    durationSeconds: number,
+    probeSegment: ProbeSegment,
+    getAudioBytes: (audioUrl: string) => Effect.Effect<number | undefined>,
+): Effect.fn.Return<VodMediaFormat> {
+    const plan = planVodSizing(variant, summary);
+    const fallback = () =>
+        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
+
+    if (plan.kind === "manifest-bandwidth") return fallback();
+
+    const videoBytes = yield* sizePlaylistBytes(plan, durationSeconds, probeSegment);
+    if (videoBytes === undefined) return fallback();
+
+    if (variant.audioUrl) {
+        const audioBytes = yield* getAudioBytes(variant.audioUrl);
+        if (audioBytes === undefined) return fallback();
+        return makeVodFormat(variant.resolution, videoBytes + audioBytes, durationSeconds);
+    }
+
+    return makeVodFormat(variant.resolution, videoBytes, durationSeconds);
 });
 
 const estimateGenericVodFormats = Effect.fnUntraced(function* (
@@ -209,11 +230,43 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
     firstVariant: HlsVariant,
     firstMedia: HlsMediaSummary,
     durationSeconds: number,
-    mediaFetchOptions: FetchBoundedTextOptions,
+    fetchSummary: (targetUrl: string) => Effect.Effect<HlsMediaSummary, MediaEstimateError>,
+    credentialsFor: (targetUrl: string) => RequestCredentials,
 ): Effect.fn.Return<VodMediaFormat[]> {
     const limit = yield* Semaphore.make(VOD_PROBE_CONCURRENCY);
-    const probeSegment: ProbeSegment = (url) =>
-        probeContentLength(url, { credentials: "include" }).pipe(limit.withPermits(1));
+    const limitedFetchSummary = (targetUrl: string) =>
+        fetchSummary(targetUrl).pipe(limit.withPermits(1));
+    const probeSegment: ProbeSegment = (targetUrl) =>
+        probeContentLength(targetUrl, { credentials: credentialsFor(targetUrl) }).pipe(
+            limit.withPermits(1),
+        );
+
+    const audioBytesByUrl = new Map<string, Effect.Effect<number | undefined>>();
+    for (const { audioUrl } of sortedVariants) {
+        if (!audioUrl || audioBytesByUrl.has(audioUrl)) continue;
+        const audioBytes = limitedFetchSummary(audioUrl).pipe(
+            Effect.flatMap((audioSummary) =>
+                sizePlaylistBytes(
+                    planVodSizing(
+                        {
+                            resolution: 0,
+                            bandwidth: 0,
+                            hasTrustedAverageBandwidth: false,
+                            url: audioUrl,
+                        },
+                        audioSummary,
+                    ),
+                    durationSeconds,
+                    probeSegment,
+                ),
+            ),
+            Effect.orElseSucceed(() => undefined),
+        );
+        audioBytesByUrl.set(audioUrl, yield* Effect.cached(audioBytes));
+    }
+    const getAudioBytes = (audioUrl: string) =>
+        audioBytesByUrl.get(audioUrl) ?? Effect.succeed(undefined);
+
     const shouldInspectAllVariants =
         firstMedia.byteRangeTotalBytes !== undefined ||
         firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
@@ -222,7 +275,13 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
         sortedVariants,
         (variant): Effect.Effect<VodMediaFormat> => {
             const estimateFrom = (summary: HlsMediaSummary) =>
-                estimateVodVariantFormat(variant, summary, durationSeconds, probeSegment);
+                estimateVodVariantFormat(
+                    variant,
+                    summary,
+                    durationSeconds,
+                    probeSegment,
+                    getAudioBytes,
+                );
             if (variant === firstVariant) return estimateFrom(firstMedia);
 
             const fallback = () =>
@@ -230,7 +289,7 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
             if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
                 return Effect.succeed(fallback());
             }
-            return fetchMediaSummary(variant.url, mediaFetchOptions).pipe(
+            return limitedFetchSummary(variant.url).pipe(
                 Effect.flatMap(estimateFrom),
                 Effect.orElseSucceed(fallback),
             );
@@ -245,7 +304,7 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
     url: string,
     options: GenericHlsOptions = {},
 ): Effect.fn.Return<MediaEstimate, MediaEstimateError> {
-    const variants = yield* fetchMasterVariants(url, {
+    const { variants, masterUrl } = yield* fetchMasterVariants(url, {
         init: { cache: "no-store", credentials: "include" },
         fetchErrorPrefix: "Error fetching HLS playlist",
         readErrorPrefix: "Error reading HLS playlist",
@@ -257,6 +316,9 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
         return yield* failWith("no_formats", "No usable variants found in HLS playlist");
     }
 
+    const masterSiteKey = getSiteKey(masterUrl);
+    const credentialsFor = (targetUrl: string): RequestCredentials =>
+        getSiteKey(targetUrl) === masterSiteKey ? "include" : "omit";
     const sortedVariants = variants.toSorted((a, b) => b.resolution - a.resolution);
     const titleMeta = options.title ? { title: options.title } : {};
     const explicitDuration = toPositiveDuration(options.durationSeconds);
@@ -264,12 +326,13 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
 
     const firstVariant = sortedVariants.find((variant) => variant.url !== "");
     if (firstVariant) {
-        const mediaFetchOptions: FetchBoundedTextOptions = {
-            init: { cache: "no-store", credentials: "include" },
-            fetchErrorPrefix: "Error fetching media playlist M3U8",
-            readErrorPrefix: "Error reading media playlist M3U8",
-        };
-        const firstMedia = yield* fetchMediaSummary(firstVariant.url, mediaFetchOptions).pipe(
+        const fetchSummary = (targetUrl: string) =>
+            fetchMediaSummary(targetUrl, {
+                init: { cache: "no-store", credentials: credentialsFor(targetUrl) },
+                fetchErrorPrefix: "Error fetching media playlist M3U8",
+                readErrorPrefix: "Error reading media playlist M3U8",
+            });
+        const firstMedia = yield* fetchSummary(firstVariant.url).pipe(
             Effect.orElseSucceed(() => undefined),
         );
         if (firstMedia && !firstMedia.isVod) {
@@ -292,7 +355,8 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
                     firstVariant,
                     firstMedia,
                     duration,
-                    mediaFetchOptions,
+                    fetchSummary,
+                    credentialsFor,
                 ),
             };
         }

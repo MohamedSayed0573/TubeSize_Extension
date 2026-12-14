@@ -5,17 +5,20 @@ const MIN_LIVE_SEGMENTS = 4;
 const MIN_SAMPLED_DURATION_SECONDS = 4;
 export const SHORT_VOD_MAX_SEGMENTS = 15;
 const LONG_VOD_SAMPLE_COUNT = 8;
+const MAX_MASTER_VARIANTS = 16;
 
 export type HlsVariant = {
     resolution: number;
     bandwidth: number;
     hasTrustedAverageBandwidth: boolean;
     url: string;
+    audioUrl?: string;
 };
 
 type HlsSegmentRef = {
     duration: number;
     url: string;
+    byteRangeLength?: number;
 };
 
 export type HlsMediaSummary = {
@@ -42,9 +45,10 @@ function parseM3u8(m3u8Text: string): Manifest {
 
 function resolveRelativeUrl(uri: string, baseUrl: string): string {
     try {
-        return new URL(uri, baseUrl).href;
+        const parsed = new URL(uri, baseUrl);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "";
     } catch {
-        return uri;
+        return "";
     }
 }
 
@@ -73,7 +77,25 @@ function hasTrustedAverageBandwidth(item: PlaylistItem): boolean {
     return peak === undefined || average < peak;
 }
 
+function resolveAudioGroupUrl(
+    manifest: Manifest,
+    groupId: string | undefined,
+    baseUrl: string,
+): string | undefined {
+    if (!groupId) return undefined;
+    const group = manifest.mediaGroups?.AUDIO?.[groupId];
+    if (!group) return undefined;
+    const renditions = Object.values(group);
+    const selected =
+        renditions.find((entry) => entry.default) ??
+        renditions.find((entry) => entry.autoselect) ??
+        renditions[0];
+    if (!selected?.uri) return undefined;
+    return resolveRelativeUrl(selected.uri, baseUrl) || undefined;
+}
+
 function extractMasterVariants(
+    manifest: Manifest,
     playlists: readonly PlaylistItem[],
     baseUrl: string,
     options: { requireResolution: boolean },
@@ -92,6 +114,7 @@ function extractMasterVariants(
         if (options.requireResolution && resolution === 0) continue;
 
         const url = item.uri ? resolveRelativeUrl(item.uri, baseUrl) : "";
+        const audioUrl = resolveAudioGroupUrl(manifest, item.attributes.AUDIO, baseUrl);
         const existing = byResolution.get(resolution);
         if (!existing || bandwidth > existing.bandwidth) {
             byResolution.set(resolution, {
@@ -99,16 +122,19 @@ function extractMasterVariants(
                 bandwidth,
                 hasTrustedAverageBandwidth: hasTrustedAverageBandwidth(item),
                 url,
+                ...(audioUrl ? { audioUrl } : undefined),
             });
         }
     }
 
-    const variants = [...byResolution.values()];
+    let variants = [...byResolution.values()];
     if (!options.requireResolution && variants.some((variant) => variant.resolution > 0)) {
-        return variants.filter((variant) => variant.resolution > 0);
+        variants = variants.filter((variant) => variant.resolution > 0);
     }
 
-    return variants;
+    return variants.length > MAX_MASTER_VARIANTS
+        ? variants.toSorted((a, b) => b.resolution - a.resolution).slice(0, MAX_MASTER_VARIANTS)
+        : variants;
 }
 
 export function parseMasterVariants(
@@ -122,7 +148,7 @@ export function parseMasterVariants(
     }
     return {
         hasPlaylists: true,
-        variants: extractMasterVariants(manifest.playlists, baseUrl, options),
+        variants: extractMasterVariants(manifest, manifest.playlists, baseUrl, options),
     };
 }
 
@@ -163,20 +189,24 @@ export function summarizeMediaPlaylist(
 
     for (const segment of manifest.segments) {
         const resolvedUrl = segment.uri ? resolveRelativeUrl(segment.uri, mediaPlaylistUrl) : "";
+        const segmentBytes = parsePositiveAttributeNumber(segment.byterange?.length);
         if (Number.isFinite(segment.duration) && segment.duration > 0) {
             durationSeconds += segment.duration;
             if (resolvedUrl) {
-                segments.push({ duration: segment.duration, url: resolvedUrl });
+                segments.push({
+                    duration: segment.duration,
+                    url: resolvedUrl,
+                    ...(segmentBytes !== undefined ? { byteRangeLength: segmentBytes } : undefined),
+                });
             }
         }
-        if (segment.title === "live") {
+        if (segment.title === "live" && resolvedUrl) {
             allLiveSegments.push({
                 duration: segment.duration,
-                url: resolveRelativeUrl(segment.uri, mediaPlaylistUrl),
+                url: resolvedUrl,
             });
         }
 
-        const segmentBytes = parsePositiveAttributeNumber(segment.byterange?.length);
         if (segmentBytes !== undefined) {
             byteRangeTotal += segmentBytes;
         } else {
