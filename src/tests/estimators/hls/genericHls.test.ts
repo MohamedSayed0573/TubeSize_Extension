@@ -4,6 +4,23 @@ import { estimateGenericHls, toVodFormats } from "@/entrypoints/background/media
 
 import { stubFetch } from "../../fetchStub";
 
+const ok = (body: string) => new Response(body, { status: 200 });
+const range206 = (total: number) =>
+    new Response(null, { status: 206, headers: { "content-range": `bytes 0-0/${total}` } });
+
+function makeVod(segments: ReadonlyArray<[duration: number, uri: string]>): string {
+    return [
+        "#EXTM3U",
+        "#EXT-X-PLAYLIST-TYPE:VOD",
+        ...segments.map(([duration, uri]) => `#EXTINF:${duration},\n${uri}`),
+        "#EXT-X-ENDLIST",
+    ].join("\n");
+}
+
+function makeLongVod(prefix: string): string {
+    return makeVod(Array.from({ length: 20 }, (_, i) => [5, `${prefix}-${i}.ts`]));
+}
+
 function makeByteRangeVod(initBytes: number, segBytes: readonly number[]): string {
     return [
         "#EXTM3U",
@@ -15,15 +32,6 @@ function makeByteRangeVod(initBytes: number, segBytes: readonly number[]): strin
             `#EXT-X-BYTERANGE:${len}@${initBytes + idx * len}`,
             "media.mp4",
         ]),
-        "#EXT-X-ENDLIST",
-    ].join("\n");
-}
-
-function makeLongVod(prefix: string): string {
-    return [
-        "#EXTM3U",
-        "#EXT-X-PLAYLIST-TYPE:VOD",
-        ...Array.from({ length: 20 }, (_, i) => `#EXTINF:5.0,\n${prefix}-${i}.ts`),
         "#EXT-X-ENDLIST",
     ].join("\n");
 }
@@ -45,12 +53,7 @@ describe("toVodFormats", () => {
                 sizeBytes: 150_000_120,
                 sizePerSecondBytes: 500_000.4,
             },
-            {
-                kind: "vod",
-                resolution: 720,
-                sizeBytes: 75_000_000,
-                sizePerSecondBytes: 250_000,
-            },
+            { kind: "vod", resolution: 720, sizeBytes: 75_000_000, sizePerSecondBytes: 250_000 },
         ]);
     });
 });
@@ -70,20 +73,13 @@ describe("estimateGenericHls", () => {
             "audio.m3u8",
         ].join("\n");
 
-        const vodVariant = [
-            "#EXTM3U",
-            "#EXT-X-PLAYLIST-TYPE:VOD",
-            "#EXTINF:10.0,",
-            "seg0.ts",
-            "#EXT-X-ENDLIST",
-        ].join("\n");
-
-        stubFetch((input) => {
-            if (input.toString() === "https://cdn.example.com/videos/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            return new Response(vodVariant, { status: 200 });
-        });
+        stubFetch((input) =>
+            ok(
+                input.toString() === "https://cdn.example.com/videos/master.m3u8"
+                    ? master
+                    : makeVod([[10, "seg0.ts"]]),
+            ),
+        );
 
         const result = await estimateGenericHls("https://cdn.example.com/videos/master.m3u8", {
             durationSeconds: 100,
@@ -118,68 +114,47 @@ describe("estimateGenericHls", () => {
             "#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1280x720",
             "variants/720p.m3u8",
         ].join("\n");
-        const vodVariant = [
-            "#EXTM3U",
-            "#EXT-X-PLAYLIST-TYPE:VOD",
-            "#EXT-X-TARGETDURATION:6",
-            "#EXTINF:6.0,",
-            "seg0.ts",
-            "#EXTINF:4.0,",
-            "seg1.ts",
-            "#EXT-X-ENDLIST",
-        ].join("\n");
+        const vodVariant = makeVod([
+            [6, "seg0.ts"],
+            [4, "seg1.ts"],
+        ]);
 
         const seenCredentials: Array<RequestCredentials | undefined> = [];
         stubFetch((input, init) => {
             seenCredentials.push(init?.credentials);
             const url = input.toString();
-            if (url === "https://cdn.example.com/hls/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/hls/variants/720p.m3u8") {
-                return new Response(vodVariant, { status: 200 });
-            }
+            if (url === "https://cdn.example.com/hls/master.m3u8") return ok(master);
+            if (url === "https://cdn.example.com/hls/variants/720p.m3u8") return ok(vodVariant);
             return new Response("Not found", { status: 404 });
         });
 
         const vodEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8");
-
         expect(seenCredentials).toEqual(["include", "include", "include", "include"]);
         expect(vodEstimate).toEqual({
             platform: "generic",
             contentType: "vod",
             durationSeconds: 10,
             formats: [
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 5_000_000,
-                    sizePerSecondBytes: 500_000,
-                },
+                { kind: "vod", resolution: 720, sizeBytes: 5_000_000, sizePerSecondBytes: 500_000 },
             ],
         });
 
-        const liveVariant = [
-            "#EXTM3U",
-            "#EXT-X-TARGETDURATION:2",
-            "#EXTINF:2.0,",
-            "seg0.ts",
-            "#EXTINF:2.0,",
-            "seg1.ts",
-        ].join("\n");
+        const liveVariant = ["#EXTM3U", "#EXTINF:2.0,", "seg0.ts", "#EXTINF:2.0,", "seg1.ts"].join(
+            "\n",
+        );
+        stubFetch((input) =>
+            ok(
+                input.toString() === "https://cdn.example.com/hls/master.m3u8"
+                    ? master
+                    : liveVariant,
+            ),
+        );
 
-        stubFetch((input) => {
-            if (input.toString() === "https://cdn.example.com/hls/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            return new Response(liveVariant, { status: 200 });
-        });
-
-        const liveEstimate = await estimateGenericHls("https://cdn.example.com/hls/master.m3u8", {
-            durationSeconds: 300,
-        });
-
-        expect(liveEstimate).toEqual({
+        expect(
+            await estimateGenericHls("https://cdn.example.com/hls/master.m3u8", {
+                durationSeconds: 300,
+            }),
+        ).toEqual({
             platform: "generic",
             contentType: "live",
             formats: [{ kind: "live", resolution: 720, sizePerSecondBytes: 500_000 }],
@@ -187,20 +162,12 @@ describe("estimateGenericHls", () => {
     });
 
     test("throws no_formats for empty or segment-only HLS playlists without master variants", async () => {
-        const mediaPlaylist = [
-            "#EXTM3U",
-            "#EXT-X-TARGETDURATION:4",
-            "#EXTINF:4.0,",
-            "chunks/0.ts",
-            "#EXT-X-ENDLIST",
-        ].join("\n");
-
-        stubFetch(() => new Response(mediaPlaylist, { status: 200 }));
+        stubFetch(() => ok(makeVod([[4, "chunks/0.ts"]])));
         await expect(
             estimateGenericHls("https://cdn.example.com/stream/index.m3u8"),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
 
-        stubFetch(() => new Response("#EXTM3U\n", { status: 200 }));
+        stubFetch(() => ok("#EXTM3U\n"));
         await expect(
             estimateGenericHls("https://cdn.example.com/empty.m3u8"),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "no_formats" });
@@ -214,30 +181,23 @@ describe("estimateGenericHls", () => {
             "#EXT-X-STREAM-INF:BANDWIDTH=5000000,AVERAGE-BANDWIDTH=3000000,RESOLUTION=1280x720",
             "720.m3u8",
         ].join("\n");
+        const routes: Record<string, string> = {
+            "https://cdn.example.com/br/master.m3u8": master,
+            "https://cdn.example.com/br/1080.m3u8": makeByteRangeVod(1000, [500_000, 600_000]),
+            "https://cdn.example.com/br/720.m3u8": makeByteRangeVod(800, [200_000, 300_000]),
+        };
 
         const requestedUrls: string[] = [];
         stubFetch((input) => {
             const url = input.toString();
             requestedUrls.push(url);
-            if (url === "https://cdn.example.com/br/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/br/1080.m3u8") {
-                return new Response(makeByteRangeVod(1000, [500_000, 600_000]), { status: 200 });
-            }
-            if (url === "https://cdn.example.com/br/720.m3u8") {
-                return new Response(makeByteRangeVod(800, [200_000, 300_000]), { status: 200 });
-            }
-            return new Response("Unexpected probe", { status: 500 });
+            return routes[url]
+                ? ok(routes[url])
+                : new Response("Unexpected probe", { status: 500 });
         });
 
         const estimate = await estimateGenericHls("https://cdn.example.com/br/master.m3u8");
-
-        expect(requestedUrls).toEqual([
-            "https://cdn.example.com/br/master.m3u8",
-            "https://cdn.example.com/br/1080.m3u8",
-            "https://cdn.example.com/br/720.m3u8",
-        ]);
+        expect(requestedUrls).toEqual(Object.keys(routes));
         expect(estimate).toEqual({
             platform: "generic",
             contentType: "vod",
@@ -249,12 +209,7 @@ describe("estimateGenericHls", () => {
                     sizeBytes: 1_101_000,
                     sizePerSecondBytes: 110_100,
                 },
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 500_800,
-                    sizePerSecondBytes: 50_080,
-                },
+                { kind: "vod", resolution: 720, sizeBytes: 500_800, sizePerSecondBytes: 50_080 },
             ],
         });
     });
@@ -266,38 +221,21 @@ describe("estimateGenericHls", () => {
             "720.m3u8",
         ].join("\n");
 
-        const ultraShortVod = [
-            "#EXTM3U",
-            "#EXT-X-PLAYLIST-TYPE:VOD",
-            "#EXTINF:1.5,",
-            "s0.ts",
-            "#EXTINF:1.5,",
-            "s1.ts",
-            "#EXT-X-ENDLIST",
-        ].join("\n");
-
         const probeCredentials: Array<RequestCredentials | undefined> = [];
         stubFetch((input, init) => {
             const url = input.toString();
-            if (url === "https://cdn.example.com/short/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/short/720.m3u8") {
-                return new Response(ultraShortVod, { status: 200 });
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/720.m3u8")) {
+                return ok(
+                    makeVod([
+                        [1.5, "s0.ts"],
+                        [1.5, "s1.ts"],
+                    ]),
+                );
             }
             probeCredentials.push(init?.credentials);
-            if (url.endsWith("s0.ts")) {
-                return new Response(null, {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/120000" },
-                });
-            }
-            if (url.endsWith("s1.ts")) {
-                return new Response(null, {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/180000" },
-                });
-            }
+            if (url.endsWith("s0.ts")) return range206(120_000);
+            if (url.endsWith("s1.ts")) return range206(180_000);
             return new Response("Not found", { status: 404 });
         });
 
@@ -308,64 +246,33 @@ describe("estimateGenericHls", () => {
             contentType: "vod",
             durationSeconds: 3,
             formats: [
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 300_000,
-                    sizePerSecondBytes: 100_000,
-                },
+                { kind: "vod", resolution: 720, sizeBytes: 300_000, sizePerSecondBytes: 100_000 },
             ],
         });
 
-        const partialVod = [
-            "#EXTM3U",
-            "#EXT-X-PLAYLIST-TYPE:VOD",
-            "#EXTINF:4.0,",
-            "p0.ts",
-            "#EXTINF:4.0,",
-            "p1.ts",
-            "#EXTINF:4.0,",
-            "p2.ts",
-            "#EXT-X-ENDLIST",
-        ].join("\n");
-
         stubFetch((input) => {
             const url = input.toString();
-            if (url === "https://cdn.example.com/short/master.m3u8") {
-                return new Response(master, { status: 200 });
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/720.m3u8")) {
+                return ok(
+                    makeVod([
+                        [4, "p0.ts"],
+                        [4, "p1.ts"],
+                        [4, "p2.ts"],
+                    ]),
+                );
             }
-            if (url === "https://cdn.example.com/short/720.m3u8") {
-                return new Response(partialVod, { status: 200 });
-            }
-            if (url.endsWith("p0.ts")) {
-                return new Response(null, {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/400000" },
-                });
-            }
-            if (url.endsWith("p1.ts")) {
-                return new Response(null, {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/600000" },
-                });
-            }
+            if (url.endsWith("p0.ts")) return range206(400_000);
+            if (url.endsWith("p1.ts")) return range206(600_000);
             return new Response("Gone", { status: 410 });
         });
 
-        const partialEstimate = await estimateGenericHls(
-            "https://cdn.example.com/short/master.m3u8",
-        );
-        expect(partialEstimate).toEqual({
+        expect(await estimateGenericHls("https://cdn.example.com/short/master.m3u8")).toEqual({
             platform: "generic",
             contentType: "vod",
             durationSeconds: 12,
             formats: [
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 1_500_000,
-                    sizePerSecondBytes: 125_000,
-                },
+                { kind: "vod", resolution: 720, sizeBytes: 1_500_000, sizePerSecondBytes: 125_000 },
             ],
         });
     });
@@ -379,28 +286,16 @@ describe("estimateGenericHls", () => {
             "720.m3u8",
         ].join("\n");
 
-        const longVod = [
-            "#EXTM3U",
-            "#EXT-X-PLAYLIST-TYPE:VOD",
-            ...Array.from({ length: 20 }, (_, i) => `#EXTINF:5.0,\nseg${i}.ts`),
-            "#EXT-X-ENDLIST",
-        ].join("\n");
-
         const requestedUrls: string[] = [];
         stubFetch((input) => {
             const url = input.toString();
             requestedUrls.push(url);
-            if (url === "https://cdn.example.com/honest/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/honest/1080.m3u8") {
-                return new Response(longVod, { status: 200 });
-            }
+            if (url === "https://cdn.example.com/honest/master.m3u8") return ok(master);
+            if (url === "https://cdn.example.com/honest/1080.m3u8") return ok(makeLongVod("seg"));
             return new Response("Should not fetch", { status: 500 });
         });
 
         const estimate = await estimateGenericHls("https://cdn.example.com/honest/master.m3u8");
-
         expect(requestedUrls).toEqual([
             "https://cdn.example.com/honest/master.m3u8",
             "https://cdn.example.com/honest/1080.m3u8",
@@ -443,34 +338,28 @@ describe("estimateGenericHls", () => {
 
         stubFetch((input, init) => {
             const url = input.toString();
-            if (url === "https://cdn.example.com/vidara/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/vidara/1080.m3u8") {
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/1080.m3u8")) {
                 fetchedPlaylists.push(url);
-                return new Response(makeLongVod("1080"), { status: 200 });
+                return ok(makeLongVod("1080"));
             }
-            if (url === "https://cdn.example.com/vidara/720.m3u8") {
+            if (url.endsWith("/720.m3u8")) {
                 fetchedPlaylists.push(url);
                 return new Response("Unavailable", { status: 404 });
             }
-            if (url === "https://cdn.example.com/vidara/480.m3u8") {
+            if (url.endsWith("/480.m3u8")) {
                 fetchedPlaylists.push(url);
-                return new Response(makeLongVod("480"), { status: 200 });
+                return ok(makeLongVod("480"));
             }
             if (url.includes("/vidara/1080-")) {
                 probedUrls.push(url);
                 probeCredentials.push(init?.credentials);
-                return new Response(null, {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/1250000" },
-                });
+                return range206(1_250_000);
             }
             return new Response("Not found", { status: 404 });
         });
 
         const estimate = await estimateGenericHls("https://cdn.example.com/vidara/master.m3u8");
-
         expect(fetchedPlaylists).toEqual([
             "https://cdn.example.com/vidara/1080.m3u8",
             "https://cdn.example.com/vidara/720.m3u8",
@@ -479,7 +368,6 @@ describe("estimateGenericHls", () => {
         expect(probedUrls).not.toContain("https://cdn.example.com/vidara/1080-0.ts");
         expect(probedUrls).not.toContain("https://cdn.example.com/vidara/1080-19.ts");
         expect(probeCredentials.every((c) => c === "include")).toBe(true);
-
         expect(estimate).toEqual({
             platform: "generic",
             contentType: "vod",
@@ -508,15 +396,9 @@ describe("estimateGenericHls", () => {
 
         stubFetch((input) => {
             const url = input.toString();
-            if (url === "https://cdn.example.com/vidara/master.m3u8") {
-                return new Response(master, { status: 200 });
-            }
-            if (url === "https://cdn.example.com/vidara/1080.m3u8") {
-                return new Response(makeLongVod("1080"), { status: 200 });
-            }
-            if (url === "https://cdn.example.com/vidara/720.m3u8") {
-                return new Response(makeLongVod("720"), { status: 200 });
-            }
+            if (url.endsWith("/master.m3u8")) return ok(master);
+            if (url.endsWith("/1080.m3u8")) return ok(makeLongVod("1080"));
+            if (url.endsWith("/720.m3u8")) return ok(makeLongVod("720"));
             return new Response("Forbidden", { status: 403 });
         });
 
@@ -530,18 +412,8 @@ describe("estimateGenericHls", () => {
                 sizeBytes: 150_000_000,
                 sizePerSecondBytes: 1_500_000,
             },
-            {
-                kind: "vod",
-                resolution: 720,
-                sizeBytes: 50_000_000,
-                sizePerSecondBytes: 500_000,
-            },
-            {
-                kind: "vod",
-                resolution: 480,
-                sizeBytes: 20_000_000,
-                sizePerSecondBytes: 200_000,
-            },
+            { kind: "vod", resolution: 720, sizeBytes: 50_000_000, sizePerSecondBytes: 500_000 },
+            { kind: "vod", resolution: 480, sizeBytes: 20_000_000, sizePerSecondBytes: 200_000 },
         ]);
     });
 });

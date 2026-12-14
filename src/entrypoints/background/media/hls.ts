@@ -160,92 +160,66 @@ function toPositiveDuration(value: number | undefined): number | undefined {
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-function toManifestVodFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
-    const sizePerSecondBytes = variant.bandwidth / 8;
+function makeVodFormat(
+    resolution: number,
+    sizeBytes: number,
+    durationSeconds: number,
+): VodMediaFormat {
     return {
         kind: "vod",
-        resolution: variant.resolution,
-        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
-        sizePerSecondBytes,
+        resolution,
+        sizeBytes,
+        sizePerSecondBytes: sizeBytes / durationSeconds,
     };
 }
 
-async function probeVodSegments(
-    segments: ReadonlyArray<{ duration: number; url: string }>,
-    limit: ReturnType<typeof pLimit>,
-    timeoutMs?: number,
-): Promise<Array<{ duration: number; size: number | undefined }>> {
-    return Promise.all(
-        segments.map((segment) =>
-            limit(async () => ({
-                duration: segment.duration,
-                size: await probeContentLength(segment.url, {
-                    credentials: "include",
-                    ...(timeoutMs !== undefined && { timeoutMs }),
-                }),
-            })),
-        ),
-    );
+function makeVodFormatFromRate(
+    resolution: number,
+    sizePerSecondBytes: number,
+    durationSeconds: number,
+): VodMediaFormat {
+    return {
+        kind: "vod",
+        resolution,
+        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
+        sizePerSecondBytes,
+    };
 }
 
 async function estimateVodVariantFormat(
     variant: HlsVariant,
     summary: HlsMediaSummary,
     durationSeconds: number,
-    limit: ReturnType<typeof pLimit>,
-    timeoutMs?: number,
+    probeSegment: (url: string) => Promise<number | undefined>,
 ): Promise<VodMediaFormat> {
     const plan = planVodSizing(variant, summary);
+    const fallback = () =>
+        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
 
-    switch (plan.kind) {
-        case "exact-byterange":
-            return {
-                kind: "vod",
-                resolution: variant.resolution,
-                sizeBytes: plan.sizeBytes,
-                sizePerSecondBytes: plan.sizeBytes / durationSeconds,
-            };
-
-        case "probe-all": {
-            const samples = await probeVodSegments(plan.segments, limit, timeoutMs);
-            if (samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
-                const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: totalBytes,
-                    sizePerSecondBytes: totalBytes / durationSeconds,
-                };
-            }
-            const rate = computeSampledBytesPerSecond(samples);
-            if (rate > 0) {
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: Math.round(rate * durationSeconds),
-                    sizePerSecondBytes: rate,
-                };
-            }
-            return toManifestVodFormat(variant, durationSeconds);
-        }
-
-        case "sample-segments": {
-            const samples = await probeVodSegments(plan.segments, limit, timeoutMs);
-            const rate = computeSampledBytesPerSecond(samples);
-            if (rate > 0) {
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: Math.round(rate * durationSeconds),
-                    sizePerSecondBytes: rate,
-                };
-            }
-            return toManifestVodFormat(variant, durationSeconds);
-        }
-
-        case "manifest-bandwidth":
-            return toManifestVodFormat(variant, durationSeconds);
+    if (plan.kind === "exact-byterange") {
+        return makeVodFormat(variant.resolution, plan.sizeBytes, durationSeconds);
     }
+    if (plan.kind === "manifest-bandwidth") {
+        return fallback();
+    }
+
+    const samples = await Promise.all(
+        plan.segments.map(async (segment) => ({
+            duration: segment.duration,
+            size: await probeSegment(segment.url),
+        })),
+    );
+    if (
+        plan.kind === "probe-all" &&
+        samples.length > 0 &&
+        samples.every((sample) => sample.size !== undefined)
+    ) {
+        const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
+        return makeVodFormat(variant.resolution, totalBytes, durationSeconds);
+    }
+
+    const rate = computeSampledBytesPerSecond(samples);
+    return rate > 0 ? makeVodFormatFromRate(variant.resolution, rate, durationSeconds) : fallback();
 }
 
 async function estimateGenericVodFormats(
@@ -257,6 +231,13 @@ async function estimateGenericVodFormats(
     timeoutMs?: number,
 ): Promise<VodMediaFormat[]> {
     const limit = pLimit(VOD_PROBE_CONCURRENCY);
+    const probeSegment = (url: string) =>
+        limit(() =>
+            probeContentLength(url, {
+                credentials: "include",
+                ...(timeoutMs !== undefined && { timeoutMs }),
+            }),
+        );
     const shouldInspectAllVariants =
         firstMedia.byteRangeTotalBytes !== undefined ||
         firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
@@ -264,30 +245,27 @@ async function estimateGenericVodFormats(
     const formats = await Promise.all(
         sortedVariants.map(async (variant): Promise<VodMediaFormat> => {
             if (variant === firstVariant) {
-                return estimateVodVariantFormat(
-                    variant,
-                    firstMedia,
+                return estimateVodVariantFormat(variant, firstMedia, durationSeconds, probeSegment);
+            }
+
+            if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
+                return makeVodFormatFromRate(
+                    variant.resolution,
+                    variant.bandwidth / 8,
                     durationSeconds,
-                    limit,
-                    timeoutMs,
                 );
             }
 
-            if (
-                !variant.url ||
-                (!shouldInspectAllVariants && variant.bandwidthTrust !== "unverified")
-            ) {
-                return toManifestVodFormat(variant, durationSeconds);
-            }
-
-            let summary: HlsMediaSummary;
             try {
-                summary = await fetchMediaSummary(variant.url, mediaFetchOptions);
+                const summary = await fetchMediaSummary(variant.url, mediaFetchOptions);
+                return estimateVodVariantFormat(variant, summary, durationSeconds, probeSegment);
             } catch {
-                return toManifestVodFormat(variant, durationSeconds);
+                return makeVodFormatFromRate(
+                    variant.resolution,
+                    variant.bandwidth / 8,
+                    durationSeconds,
+                );
             }
-
-            return estimateVodVariantFormat(variant, summary, durationSeconds, limit, timeoutMs);
         }),
     );
 

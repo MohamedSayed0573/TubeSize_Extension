@@ -6,12 +6,10 @@ const MIN_SAMPLED_DURATION_SECONDS = 4;
 export const SHORT_VOD_MAX_SEGMENTS = 15;
 const LONG_VOD_SAMPLE_COUNT = 8;
 
-export type HlsBandwidthTrust = "trusted-average" | "unverified";
-
 export type HlsVariant = {
     resolution: number;
     bandwidth: number;
-    bandwidthTrust: HlsBandwidthTrust;
+    hasTrustedAverageBandwidth: boolean;
     url: string;
 };
 
@@ -68,13 +66,11 @@ function getVariantBandwidth(item: PlaylistItem): number | undefined {
     );
 }
 
-function classifyBandwidthTrust(item: PlaylistItem): HlsBandwidthTrust {
-    const averageBandwidth = parsePositiveAttributeNumber(item.attributes["AVERAGE-BANDWIDTH"]);
-    if (averageBandwidth === undefined) return "unverified";
-    const peakBandwidth = parsePositiveAttributeNumber(item.attributes.BANDWIDTH);
-    return peakBandwidth === undefined || averageBandwidth < peakBandwidth
-        ? "trusted-average"
-        : "unverified";
+function hasTrustedAverageBandwidth(item: PlaylistItem): boolean {
+    const average = parsePositiveAttributeNumber(item.attributes["AVERAGE-BANDWIDTH"]);
+    if (average === undefined) return false;
+    const peak = parsePositiveAttributeNumber(item.attributes.BANDWIDTH);
+    return peak === undefined || average < peak;
 }
 
 function extractMasterVariants(
@@ -96,10 +92,14 @@ function extractMasterVariants(
         if (options.requireResolution && resolution === 0) continue;
 
         const url = item.uri ? resolveRelativeUrl(item.uri, baseUrl) : "";
-        const bandwidthTrust = classifyBandwidthTrust(item);
         const existing = byResolution.get(resolution);
         if (!existing || bandwidth > existing.bandwidth) {
-            byResolution.set(resolution, { resolution, bandwidth, bandwidthTrust, url });
+            byResolution.set(resolution, {
+                resolution,
+                bandwidth,
+                hasTrustedAverageBandwidth: hasTrustedAverageBandwidth(item),
+                url,
+            });
         }
     }
 
@@ -176,8 +176,8 @@ export function summarizeMediaPlaylist(
             });
         }
 
-        const segmentBytes = segment.byterange?.length;
-        if (typeof segmentBytes === "number" && Number.isFinite(segmentBytes) && segmentBytes > 0) {
+        const segmentBytes = parsePositiveAttributeNumber(segment.byterange?.length);
+        if (segmentBytes !== undefined) {
             byteRangeTotal += segmentBytes;
         } else {
             allHaveByteRange = false;
@@ -186,21 +186,17 @@ export function summarizeMediaPlaylist(
         const map = segment.map;
         // @types/m3u8-parser types map.byterange as required, though m3u8-parser omits it when BYTERANGE is absent.
         const mapRange = map?.byterange as { length?: number; offset?: number } | undefined;
-        if (
-            map?.uri &&
-            typeof mapRange?.length === "number" &&
-            Number.isFinite(mapRange.length) &&
-            mapRange.length > 0
-        ) {
+        const mapLength = parsePositiveAttributeNumber(mapRange?.length);
+        if (map?.uri && mapLength !== undefined) {
             const mapUrl = resolveRelativeUrl(map.uri, mediaPlaylistUrl);
             const mapOffset =
-                typeof mapRange.offset === "number" && Number.isFinite(mapRange.offset)
+                typeof mapRange?.offset === "number" && Number.isFinite(mapRange.offset)
                     ? mapRange.offset
                     : 0;
-            const mapKey = `${mapUrl}\0${mapOffset}\0${mapRange.length}`;
+            const mapKey = `${mapUrl}\0${mapOffset}\0${mapLength}`;
             if (!seenMaps.has(mapKey)) {
                 seenMaps.add(mapKey);
-                byteRangeTotal += mapRange.length;
+                byteRangeTotal += mapLength;
             }
         }
     }
@@ -219,24 +215,11 @@ function pickInteriorSegments(
     segments: readonly HlsSegmentRef[],
     sampleCount: number,
 ): HlsSegmentRef[] {
-    if (segments.length <= 2) return [...segments];
-    const firstInterior = 1;
-    const lastInterior = segments.length - 2;
-    const interiorCount = lastInterior - firstInterior + 1;
-    if (interiorCount <= sampleCount) {
-        return segments.slice(firstInterior, lastInterior + 1);
-    }
-    if (sampleCount <= 1) {
-        return [segments[Math.floor(segments.length / 2)]!];
-    }
-
-    const picked: HlsSegmentRef[] = [];
-    const span = lastInterior - firstInterior;
-    for (let i = 0; i < sampleCount; i++) {
-        const index = firstInterior + Math.round((i * span) / (sampleCount - 1));
-        picked.push(segments[index]!);
-    }
-    return picked;
+    const span = segments.length - 3;
+    return Array.from(
+        { length: sampleCount },
+        (_, i) => segments[1 + Math.round((i * span) / (sampleCount - 1))]!,
+    );
 }
 
 export function planVodSizing(variant: HlsVariant, summary: HlsMediaSummary): HlsVodSizingPlan {
@@ -246,10 +229,7 @@ export function planVodSizing(variant: HlsVariant, summary: HlsMediaSummary): Hl
     if (summary.segments.length > 0 && summary.segments.length <= SHORT_VOD_MAX_SEGMENTS) {
         return { kind: "probe-all", segments: summary.segments };
     }
-    if (variant.bandwidthTrust === "trusted-average") {
-        return { kind: "manifest-bandwidth" };
-    }
-    if (summary.segments.length > SHORT_VOD_MAX_SEGMENTS) {
+    if (!variant.hasTrustedAverageBandwidth && summary.segments.length > SHORT_VOD_MAX_SEGMENTS) {
         return {
             kind: "sample-segments",
             segments: pickInteriorSegments(summary.segments, LONG_VOD_SAMPLE_COUNT),

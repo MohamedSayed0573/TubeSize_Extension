@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
     computeSampledBytesPerSecond,
-    type HlsBandwidthTrust,
     type HlsMediaSummary,
     type HlsVariant,
     parseMasterVariants,
@@ -50,13 +49,13 @@ describe("hlsParser", () => {
             {
                 resolution: 720,
                 bandwidth: 3_200_000,
-                bandwidthTrust: "trusted-average",
+                hasTrustedAverageBandwidth: true,
                 url: "https://cdn.example.com/live/high/720.m3u8",
             },
         ]);
     });
 
-    test("parseMasterVariants classifies bandwidthTrust across AVERAGE-BANDWIDTH and BANDWIDTH combinations", () => {
+    test("parseMasterVariants classifies trusted AVERAGE-BANDWIDTH across BANDWIDTH combinations", () => {
         const m3u8 = [
             "#EXTM3U",
             "#EXT-X-STREAM-INF:BANDWIDTH=8000000,AVERAGE-BANDWIDTH=5000000,RESOLUTION=1920x1080",
@@ -75,24 +74,23 @@ describe("hlsParser", () => {
             requireResolution: false,
         });
 
-        const expectedByResolution: Record<
-            number,
-            { bandwidth: number; bandwidthTrust: HlsBandwidthTrust }
-        > = {
-            1080: { bandwidth: 5_000_000, bandwidthTrust: "trusted-average" },
-            720: { bandwidth: 4_000_000, bandwidthTrust: "unverified" },
-            480: { bandwidth: 2_500_000, bandwidthTrust: "unverified" },
-            360: { bandwidth: 1_200_000, bandwidthTrust: "unverified" },
-            240: { bandwidth: 600_000, bandwidthTrust: "trusted-average" },
-        };
         expect(
             Object.fromEntries(
                 result.variants.map((v) => [
                     v.resolution,
-                    { bandwidth: v.bandwidth, bandwidthTrust: v.bandwidthTrust },
+                    {
+                        bandwidth: v.bandwidth,
+                        hasTrustedAverageBandwidth: v.hasTrustedAverageBandwidth,
+                    },
                 ]),
             ),
-        ).toEqual(expectedByResolution);
+        ).toEqual({
+            1080: { bandwidth: 5_000_000, hasTrustedAverageBandwidth: true },
+            720: { bandwidth: 4_000_000, hasTrustedAverageBandwidth: false },
+            480: { bandwidth: 2_500_000, hasTrustedAverageBandwidth: false },
+            360: { bandwidth: 1_200_000, hasTrustedAverageBandwidth: false },
+            240: { bandwidth: 600_000, hasTrustedAverageBandwidth: true },
+        });
     });
 
     test("summarizeMediaPlaylist computes VOD duration, ad interruption, and capped live segments", () => {
@@ -195,14 +193,12 @@ describe("hlsParser", () => {
         const trustedVariant: HlsVariant = {
             resolution: 1080,
             bandwidth: 4_000_000,
-            bandwidthTrust: "trusted-average",
+            hasTrustedAverageBandwidth: true,
             url: "https://cdn.example.com/1080.m3u8",
         };
         const unverifiedVariant: HlsVariant = {
-            resolution: 1080,
-            bandwidth: 4_000_000,
-            bandwidthTrust: "unverified",
-            url: "https://cdn.example.com/1080.m3u8",
+            ...trustedVariant,
+            hasTrustedAverageBandwidth: false,
         };
 
         expect(planVodSizing(trustedVariant, makeSummary(5, 987_654))).toEqual({
