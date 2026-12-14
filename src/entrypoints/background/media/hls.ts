@@ -141,88 +141,67 @@ function toPositiveDuration(value: number | undefined): number | undefined {
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-function toManifestVodFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
-    const sizePerSecondBytes = variant.bandwidth / 8;
+type ProbeSegment = (url: string) => Effect.Effect<number | undefined>;
+
+function makeVodFormat(
+    resolution: number,
+    sizeBytes: number,
+    durationSeconds: number,
+): VodMediaFormat {
     return {
         kind: "vod",
-        resolution: variant.resolution,
-        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
-        sizePerSecondBytes,
+        resolution,
+        sizeBytes,
+        sizePerSecondBytes: sizeBytes / durationSeconds,
     };
 }
 
-function probeVodSegments(
-    segments: ReadonlyArray<{ duration: number; url: string }>,
-    limit: Semaphore.Semaphore,
-): Effect.Effect<Array<{ duration: number; size: number | undefined }>> {
-    return Effect.forEach(
-        segments,
-        ({ duration, url }) =>
-            probeContentLength(url, { credentials: "include" }).pipe(
-                limit.withPermits(1),
-                Effect.map((size) => ({ duration, size })),
-            ),
-        { concurrency: "unbounded" },
-    );
+function makeVodFormatFromRate(
+    resolution: number,
+    sizePerSecondBytes: number,
+    durationSeconds: number,
+): VodMediaFormat {
+    return {
+        kind: "vod",
+        resolution,
+        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
+        sizePerSecondBytes,
+    };
 }
 
 const estimateVodVariantFormat = Effect.fnUntraced(function* (
     variant: HlsVariant,
     summary: HlsMediaSummary,
     durationSeconds: number,
-    limit: Semaphore.Semaphore,
+    probeSegment: ProbeSegment,
 ): Effect.fn.Return<VodMediaFormat> {
     const plan = planVodSizing(variant, summary);
+    const fallback = () =>
+        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
 
-    switch (plan.kind) {
-        case "exact-byterange":
-            return {
-                kind: "vod",
-                resolution: variant.resolution,
-                sizeBytes: plan.sizeBytes,
-                sizePerSecondBytes: plan.sizeBytes / durationSeconds,
-            };
-
-        case "probe-all": {
-            const samples = yield* probeVodSegments(plan.segments, limit);
-            if (samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
-                const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: totalBytes,
-                    sizePerSecondBytes: totalBytes / durationSeconds,
-                };
-            }
-            const rate = computeSampledBytesPerSecond(samples);
-            if (rate > 0) {
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: Math.round(rate * durationSeconds),
-                    sizePerSecondBytes: rate,
-                };
-            }
-            return toManifestVodFormat(variant, durationSeconds);
-        }
-
-        case "sample-segments": {
-            const samples = yield* probeVodSegments(plan.segments, limit);
-            const rate = computeSampledBytesPerSecond(samples);
-            if (rate > 0) {
-                return {
-                    kind: "vod",
-                    resolution: variant.resolution,
-                    sizeBytes: Math.round(rate * durationSeconds),
-                    sizePerSecondBytes: rate,
-                };
-            }
-            return toManifestVodFormat(variant, durationSeconds);
-        }
-
-        case "manifest-bandwidth":
-            return toManifestVodFormat(variant, durationSeconds);
+    if (plan.kind === "exact-byterange") {
+        return makeVodFormat(variant.resolution, plan.sizeBytes, durationSeconds);
     }
+    if (plan.kind === "manifest-bandwidth") {
+        return fallback();
+    }
+
+    const samples = yield* Effect.forEach(
+        plan.segments,
+        ({ duration, url }) => probeSegment(url).pipe(Effect.map((size) => ({ duration, size }))),
+        { concurrency: "unbounded" },
+    );
+    if (
+        plan.kind === "probe-all" &&
+        samples.length > 0 &&
+        samples.every((sample) => sample.size !== undefined)
+    ) {
+        const totalBytes = samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
+        return makeVodFormat(variant.resolution, totalBytes, durationSeconds);
+    }
+
+    const rate = computeSampledBytesPerSecond(samples);
+    return rate > 0 ? makeVodFormatFromRate(variant.resolution, rate, durationSeconds) : fallback();
 });
 
 const estimateGenericVodFormats = Effect.fnUntraced(function* (
@@ -233,6 +212,8 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
     mediaFetchOptions: FetchBoundedTextOptions,
 ): Effect.fn.Return<VodMediaFormat[]> {
     const limit = yield* Semaphore.make(VOD_PROBE_CONCURRENCY);
+    const probeSegment: ProbeSegment = (url) =>
+        probeContentLength(url, { credentials: "include" }).pipe(limit.withPermits(1));
     const shouldInspectAllVariants =
         firstMedia.byteRangeTotalBytes !== undefined ||
         firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
@@ -241,14 +222,12 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
         sortedVariants,
         (variant): Effect.Effect<VodMediaFormat> => {
             const estimateFrom = (summary: HlsMediaSummary) =>
-                estimateVodVariantFormat(variant, summary, durationSeconds, limit);
+                estimateVodVariantFormat(variant, summary, durationSeconds, probeSegment);
             if (variant === firstVariant) return estimateFrom(firstMedia);
 
-            const fallback = () => toManifestVodFormat(variant, durationSeconds);
-            if (
-                !variant.url ||
-                (!shouldInspectAllVariants && variant.bandwidthTrust !== "unverified")
-            ) {
+            const fallback = () =>
+                makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
+            if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
                 return Effect.succeed(fallback());
             }
             return fetchMediaSummary(variant.url, mediaFetchOptions).pipe(
