@@ -11,7 +11,6 @@ import {
     type HlsVodSizingPlan,
     parseMasterVariants,
     planVodSizing,
-    SHORT_VOD_MAX_SEGMENTS,
     summarizeMediaPlaylist,
     toLiveFormats,
     toVodFormats,
@@ -158,14 +157,11 @@ function makeVodFormat(
     };
 }
 
-function makeVodFormatFromRate(
-    resolution: number,
-    sizePerSecondBytes: number,
-    durationSeconds: number,
-): VodMediaFormat {
+function manifestBandwidthFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
+    const sizePerSecondBytes = variant.bandwidth / 8;
     return {
         kind: "vod",
-        resolution,
+        resolution: variant.resolution,
         sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
         sizePerSecondBytes,
     };
@@ -188,11 +184,7 @@ const sizePlaylistBytes = Effect.fnUntraced(function* (
             ).pipe(Effect.map((size) => ({ duration, size }))),
         { concurrency: "unbounded" },
     );
-    if (
-        plan.kind === "probe-all" &&
-        samples.length > 0 &&
-        samples.every((sample) => sample.size !== undefined)
-    ) {
+    if (plan.exact && samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
         return samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
     }
 
@@ -207,9 +199,8 @@ const estimateVodVariantFormat = Effect.fnUntraced(function* (
     probeSegment: ProbeSegment,
     getAudioBytes: (audioUrl: string) => Effect.Effect<number | undefined>,
 ): Effect.fn.Return<VodMediaFormat> {
-    const plan = planVodSizing(variant, summary);
-    const fallback = () =>
-        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
+    const plan = planVodSizing(summary, variant.hasTrustedAverageBandwidth);
+    const fallback = () => manifestBandwidthFormat(variant, durationSeconds);
 
     if (plan.kind === "manifest-bandwidth") return fallback();
 
@@ -247,15 +238,7 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
         const audioBytes = limitedFetchSummary(audioUrl).pipe(
             Effect.flatMap((audioSummary) =>
                 sizePlaylistBytes(
-                    planVodSizing(
-                        {
-                            resolution: 0,
-                            bandwidth: 0,
-                            hasTrustedAverageBandwidth: false,
-                            url: audioUrl,
-                        },
-                        audioSummary,
-                    ),
+                    planVodSizing(audioSummary, false),
                     durationSeconds,
                     probeSegment,
                 ),
@@ -267,9 +250,9 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
     const getAudioBytes = (audioUrl: string) =>
         audioBytesByUrl.get(audioUrl) ?? Effect.succeed(undefined);
 
+    const firstPlan = planVodSizing(firstMedia, firstVariant.hasTrustedAverageBandwidth);
     const shouldInspectAllVariants =
-        firstMedia.byteRangeTotalBytes !== undefined ||
-        firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
+        firstPlan.kind === "exact-byterange" || (firstPlan.kind === "probe" && firstPlan.exact);
 
     const formats = yield* Effect.forEach(
         sortedVariants,
@@ -284,8 +267,7 @@ const estimateGenericVodFormats = Effect.fnUntraced(function* (
                 );
             if (variant === firstVariant) return estimateFrom(firstMedia);
 
-            const fallback = () =>
-                makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
+            const fallback = () => manifestBandwidthFormat(variant, durationSeconds);
             if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
                 return Effect.succeed(fallback());
             }

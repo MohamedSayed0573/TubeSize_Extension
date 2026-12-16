@@ -3,7 +3,7 @@ import { Parser, type Manifest, type PlaylistItem } from "m3u8-parser";
 
 const MIN_LIVE_SEGMENTS = 4;
 const MIN_SAMPLED_DURATION_SECONDS = 4;
-export const SHORT_VOD_MAX_SEGMENTS = 15;
+const SHORT_VOD_MAX_SEGMENTS = 15;
 const LONG_VOD_SAMPLE_COUNT = 8;
 const MAX_MASTER_VARIANTS = 16;
 
@@ -32,9 +32,8 @@ export type HlsMediaSummary = {
 
 export type HlsVodSizingPlan =
     | { kind: "exact-byterange"; sizeBytes: number }
-    | { kind: "probe-all"; segments: readonly HlsSegmentRef[] }
-    | { kind: "manifest-bandwidth" }
-    | { kind: "sample-segments"; segments: readonly HlsSegmentRef[] };
+    | { kind: "probe"; segments: readonly HlsSegmentRef[]; exact: boolean }
+    | { kind: "manifest-bandwidth" };
 
 function parseM3u8(m3u8Text: string): Manifest {
     const parser = new Parser();
@@ -252,17 +251,21 @@ function pickInteriorSegments(
     );
 }
 
-export function planVodSizing(variant: HlsVariant, summary: HlsMediaSummary): HlsVodSizingPlan {
+export function planVodSizing(
+    summary: HlsMediaSummary,
+    trustsAverageBandwidth: boolean,
+): HlsVodSizingPlan {
     if (summary.byteRangeTotalBytes !== undefined && summary.byteRangeTotalBytes > 0) {
         return { kind: "exact-byterange", sizeBytes: summary.byteRangeTotalBytes };
     }
     if (summary.segments.length > 0 && summary.segments.length <= SHORT_VOD_MAX_SEGMENTS) {
-        return { kind: "probe-all", segments: summary.segments };
+        return { kind: "probe", segments: summary.segments, exact: true };
     }
-    if (!variant.hasTrustedAverageBandwidth && summary.segments.length > SHORT_VOD_MAX_SEGMENTS) {
+    if (!trustsAverageBandwidth && summary.segments.length > SHORT_VOD_MAX_SEGMENTS) {
         return {
-            kind: "sample-segments",
+            kind: "probe",
             segments: pickInteriorSegments(summary.segments, LONG_VOD_SAMPLE_COUNT),
+            exact: false,
         };
     }
     return { kind: "manifest-bandwidth" };
