@@ -2,9 +2,9 @@ import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types
 import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
-    PageVideo,
     PlaylistProgress,
     UsageDeletion,
+    PageVideoScan,
     VideoKey,
 } from "@app-types/types";
 
@@ -21,7 +21,7 @@ interface RpcHandlers {
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
     importUsage: (jsonText: string) => Promise<null>;
-    scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
+    scanTabVideos: (tabId: number) => Promise<PageVideoScan>;
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 

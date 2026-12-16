@@ -113,23 +113,21 @@ test("embedded-and-generic-video", async ({
     await withToolbarPopup(async (popupPage) => {
         await assertPopupSettles({
             popupPage,
-            requireResolutionLabel: false,
             requiredPatterns: [
-                {
-                    label: "first clip still first in page order",
-                    pattern: /First Clip/,
-                },
-                { label: "page order counter 1 / 2", pattern: /1 \/ 2/ },
+                { label: "playing clip first", pattern: /Second Clip/ },
+                { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
+                { label: "60 MB probed size", pattern: /60 MB/ },
+                { label: "playing-first counter 1 / 2", pattern: /1 \/ 2/ },
             ],
         });
         await popupPage.getByRole("button", { name: "Next video" }).click();
         await assertPopupSettles({
             popupPage,
+            requireResolutionLabel: false,
             requiredPatterns: [
-                { label: "playing clip title", pattern: /Second Clip/ },
-                { label: "720p Current badge", pattern: /720p[\s\S]*Current/ },
-                { label: "60 MB probed size", pattern: /60 MB/ },
-                { label: "page order counter 2 / 2", pattern: /2 \/ 2/ },
+                { label: "idle first clip second", pattern: /First Clip/ },
+                { label: "25 MB probed size", pattern: /25 MB/ },
+                { label: "playing-first counter 2 / 2", pattern: /2 \/ 2/ },
             ],
         });
     });
