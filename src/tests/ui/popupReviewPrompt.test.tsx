@@ -153,7 +153,7 @@ describe("popup review prompt and footer rate link", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [directVideo],
+                data: { videos: [directVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", () => ({
                 success: true,
@@ -233,7 +233,7 @@ describe("popup review prompt and footer rate link", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [],
+                data: { videos: [], hasOffscreenVideo: false },
             })),
         );
         renderApp(<Popup />);

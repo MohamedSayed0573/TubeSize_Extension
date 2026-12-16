@@ -24,7 +24,7 @@ export default function Popup() {
     }
 
     if (state.target.kind === "no-video") {
-        return <NoVideoView tabUrl={state.target.tabUrl} />;
+        return <NoVideoView tabUrl={state.target.tabUrl} reason={state.target.reason} />;
     }
 
     if (state.target.kind === "youtube-playlist") {

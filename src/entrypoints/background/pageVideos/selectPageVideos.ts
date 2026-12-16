@@ -1,4 +1,4 @@
-import type { GenericVideoSource, PageVideo } from "@app-types/types";
+import type { GenericVideoSource, PageVideo, PageVideoScan } from "@app-types/types";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
 
@@ -6,6 +6,65 @@ import { classifyManifestUrl, type ObservedMedia } from "./mediaObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";
 
 type GenericKind = GenericVideoSource["kind"];
+type DirectVideoSource = Extract<GenericVideoSource, { kind: "direct" }>;
+
+const MIN_VISIBLE_VIEWPORT_RATIO = 0.25;
+
+function normalizeFrameUrl(rawUrl: string): string {
+    try {
+        const url = new URL(rawUrl);
+        url.hash = "";
+        return url.href;
+    } catch {
+        return rawUrl;
+    }
+}
+
+// Each frame measures its own viewport, so a child frame video is only as visible
+// as every ancestor iframe that contains it. Parent links are matched by frame URL.
+function getFrameViewportRatios(frames: readonly FrameScanResult[]): Map<number, number> {
+    const ratios = new Map<number, number>();
+    const resolving = new Set<number>();
+
+    const resolve = (frame: FrameScanResult): number => {
+        if (frame.frameId === 0) return 1;
+        const cached = ratios.get(frame.frameId);
+        if (cached !== undefined) return cached;
+        if (resolving.has(frame.frameId)) return 1;
+        resolving.add(frame.frameId);
+
+        const frameUrl = normalizeFrameUrl(frame.frameUrl);
+        let bestRatio: number | undefined;
+        for (const parent of frames) {
+            if (parent.frameId === frame.frameId) continue;
+            const matchingIframes = parent.iframes.filter(
+                (iframe) => normalizeFrameUrl(iframe.url) === frameUrl,
+            );
+            if (matchingIframes.length === 0) continue;
+            const parentRatio = resolve(parent);
+            for (const iframe of matchingIframes) {
+                const ratio = parentRatio * (iframe.viewportRatio ?? 1);
+                bestRatio = bestRatio === undefined ? ratio : Math.max(bestRatio, ratio);
+            }
+        }
+
+        resolving.delete(frame.frameId);
+        const ratio = bestRatio ?? 1;
+        ratios.set(frame.frameId, ratio);
+        return ratio;
+    };
+
+    for (const frame of frames) resolve(frame);
+    return ratios;
+}
+
+function effectiveViewportRatio(
+    frameId: number,
+    elementRatio: number | undefined,
+    frameRatios: ReadonlyMap<number, number>,
+): number {
+    return (elementRatio ?? 1) * (frameRatios.get(frameId) ?? 1);
+}
 
 type ManifestGroup = {
     id: number;
@@ -25,6 +84,19 @@ type RankedCandidate = {
     video: PageVideo;
     rank: CandidateRank;
 };
+
+type Placement = {
+    frameId: number;
+    order?: number;
+    isPlaying: boolean;
+    viewportRatio?: number;
+};
+
+// A mounted element that can become a Page Video: either ready to emit, or an
+// MSE player that still needs an observed manifest.
+type MountedCandidate =
+    | (Placement & { kind: "ready"; video: Omit<PageVideo, "id"> })
+    | (Placement & { kind: "mse"; player: ScannedVideo });
 
 function classifySourceUrl(url: string, mimeType?: string): GenericKind | undefined {
     let parsed: URL;
@@ -106,20 +178,47 @@ function groupObservedManifests(manifests: readonly ObservedMedia[]): ManifestGr
     return groups;
 }
 
-function pairPlayersWithGroups(
-    players: readonly ScannedVideo[],
-    groups: readonly ManifestGroup[],
-): Array<{ player: ScannedVideo; group: ManifestGroup }> {
-    const orderedPlayers = [
+function orderPlayersByPlayback(players: readonly ScannedVideo[]): ScannedVideo[] {
+    return [
         ...players.filter((video) => video.isPlaying),
         ...players.filter((video) => !video.isPlaying),
     ];
-    const orderedGroups = groups.toSorted((a, b) => b.latestObservedAt - a.latestObservedAt);
-    const count = Math.min(orderedPlayers.length, orderedGroups.length);
+}
+
+function pairPlayers<T>(
+    players: readonly ScannedVideo[],
+    rankedMatches: readonly T[],
+): Array<{ player: ScannedVideo; match: T }> {
+    const orderedPlayers = orderPlayersByPlayback(players);
+    const count = Math.min(orderedPlayers.length, rankedMatches.length);
     return Array.from({ length: count }, (_, index) => ({
         player: orderedPlayers[index]!,
-        group: orderedGroups[index]!,
+        match: rankedMatches[index]!,
     }));
+}
+
+function toPlayerVideo(
+    source: PageVideo["source"],
+    player: ScannedVideo | undefined,
+    title = player?.title,
+): Omit<PageVideo, "id"> {
+    return {
+        source,
+        title,
+        isPlaying: player?.isPlaying ?? false,
+        currentResolution: resolveNominalResolution(player?.videoWidth, player?.videoHeight),
+    };
+}
+
+function toDirectSource(url: string, video: ScannedVideo | undefined): DirectVideoSource {
+    const durationSeconds = video?.durationSeconds;
+    const videoHeight = resolveNominalResolution(video?.videoWidth, video?.videoHeight);
+    return {
+        kind: "direct",
+        url,
+        ...(durationSeconds ? { durationSeconds } : undefined),
+        ...(videoHeight ? { videoHeight } : undefined),
+    };
 }
 
 function toGenericSource(
@@ -127,15 +226,8 @@ function toGenericSource(
     url: string,
     video: ScannedVideo | undefined,
 ): GenericVideoSource {
+    if (kind === "direct") return toDirectSource(url, video);
     const durationSeconds = video?.durationSeconds;
-    if (kind === "direct") {
-        return {
-            kind,
-            url,
-            ...(durationSeconds ? { durationSeconds } : undefined),
-            ...(video?.videoHeight ? { videoHeight: video.videoHeight } : undefined),
-        };
-    }
     return { kind, url, ...(durationSeconds ? { durationSeconds } : undefined) };
 }
 
@@ -229,7 +321,11 @@ function createCandidateCollector(): CandidateCollector {
         },
         toSortedVideos() {
             return [...detected.values()]
-                .toSorted((a, b) => compareFrameOrder(a.rank, b.rank))
+                .toSorted(
+                    (a, b) =>
+                        Number(b.video.isPlaying) - Number(a.video.isPlaying) ||
+                        compareFrameOrder(a.rank, b.rank),
+                )
                 .map((entry) => entry.video);
         },
     };
@@ -259,36 +355,47 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
-function collectFrameCandidates(
+function toEmbedCandidate(
+    canonicalUrl: string,
+    placement: Omit<Placement, "isPlaying">,
+    title: string | undefined,
+    playerState: ScannedVideo | undefined,
+): MountedCandidate {
+    const video = toPlayerVideo({ kind: "platform-embed", url: canonicalUrl }, playerState, title);
+    return { kind: "ready", ...placement, isPlaying: video.isPlaying, video };
+}
+
+function collectMountedCandidates(
     frames: readonly FrameScanResult[],
     embedFrameStates: ReadonlyMap<string, EmbedFrameState>,
     embedFrameIds: ReadonlySet<number>,
     observedByUrl: ReadonlyMap<string, ObservedMedia>,
-    manifestGroups: readonly ManifestGroup[],
-    collector: CandidateCollector,
-) {
-    const claimedGroupIds = new Set<number>();
-    const pendingMseByFrame = new Map<number, ScannedVideo[]>();
+    frameRatios: ReadonlyMap<number, number>,
+): MountedCandidate[] {
+    const mounted: MountedCandidate[] = [];
+    const mountedEmbedUrls = new Set<string>();
 
     for (const frame of frames) {
         for (const iframe of frame.iframes) {
             const embedded = parseEmbeddedPlatformUrl(iframe.url);
             if (!embedded) continue;
-            const playerState = embedFrameStates.get(embedded.canonicalUrl)?.video;
-            collector.add(
-                {
-                    source: { kind: "platform-embed", url: embedded.canonicalUrl },
-                    title: iframe.title,
-                    isPlaying: playerState?.isPlaying ?? false,
-                    currentResolution: resolveNominalResolution(
-                        playerState?.videoWidth,
-                        playerState?.videoHeight,
-                    ),
-                },
-                {
-                    frameId: frame.frameId,
-                    order: iframe.order,
-                },
+            mountedEmbedUrls.add(embedded.canonicalUrl);
+            const state = embedFrameStates.get(embedded.canonicalUrl);
+            mounted.push(
+                toEmbedCandidate(
+                    embedded.canonicalUrl,
+                    {
+                        frameId: frame.frameId,
+                        order: iframe.order,
+                        viewportRatio: effectiveViewportRatio(
+                            frame.frameId,
+                            iframe.viewportRatio,
+                            frameRatios,
+                        ),
+                    },
+                    iframe.title ?? state?.video?.title ?? state?.pageTitle,
+                    state?.video,
+                ),
             );
         }
 
@@ -296,110 +403,74 @@ function collectFrameCandidates(
 
         for (const video of frame.videos) {
             const title = video.title ?? (frame.videos.length === 1 ? frame.pageTitle : undefined);
+            const placement: Placement = {
+                frameId: frame.frameId,
+                order: video.order,
+                isPlaying: video.isPlaying,
+                viewportRatio: effectiveViewportRatio(
+                    frame.frameId,
+                    video.viewportRatio,
+                    frameRatios,
+                ),
+            };
             const playable = findPlayableSource(video, observedByUrl);
-
             if (playable === "mse") {
-                const list = pendingMseByFrame.get(frame.frameId) ?? [];
-                list.push({ ...video, title });
-                pendingMseByFrame.set(frame.frameId, list);
-                continue;
+                mounted.push({ kind: "mse", ...placement, player: { ...video, title } });
+            } else if (playable) {
+                mounted.push({
+                    kind: "ready",
+                    ...placement,
+                    video: toPlayerVideo(
+                        toGenericSource(playable.kind, playable.url, video),
+                        video,
+                        title,
+                    ),
+                });
             }
-            if (!playable) continue;
-
-            if (playable.kind === "hls" || playable.kind === "dash") {
-                for (const group of manifestGroups) {
-                    if (group.urls.has(playable.url)) claimedGroupIds.add(group.id);
-                }
-            }
-
-            collector.add(
-                {
-                    source: toGenericSource(playable.kind, playable.url, video),
-                    title,
-                    isPlaying: video.isPlaying,
-                    currentResolution: video.videoHeight,
-                },
-                {
-                    frameId: frame.frameId,
-                    order: video.order,
-                },
-            );
         }
     }
 
+    // Embed frames whose parent <iframe> URL did not parse (e.g. it redirected).
+    // Their position in the parent page is unknown, so they count as visible.
     for (const [canonicalUrl, state] of embedFrameStates) {
-        collector.add(
-            {
-                source: { kind: "platform-embed", url: canonicalUrl },
-                title: state.video?.title ?? state.pageTitle,
-                isPlaying: state.video?.isPlaying ?? false,
-                currentResolution: state.video?.videoHeight,
-            },
-            {
-                frameId: state.frameId,
-                order: state.video?.order,
-            },
+        if (mountedEmbedUrls.has(canonicalUrl)) continue;
+        mounted.push(
+            toEmbedCandidate(
+                canonicalUrl,
+                { frameId: state.frameId, order: state.video?.order },
+                state.video?.title ?? state.pageTitle,
+                state.video,
+            ),
         );
     }
 
-    return { claimedGroupIds, pendingMseByFrame };
+    return mounted;
 }
 
-function pairMseAndOrphanManifests(
-    pendingMseByFrame: ReadonlyMap<number, ScannedVideo[]>,
-    manifestGroups: readonly ManifestGroup[],
-    claimedGroupIds: Set<number>,
-    collector: CandidateCollector,
-) {
-    for (const [frameId, framePlayers] of pendingMseByFrame) {
-        const frameGroups = manifestGroups.filter(
-            (group) => group.frameId === frameId && !claimedGroupIds.has(group.id),
-        );
-        for (const { player, group } of pairPlayersWithGroups(framePlayers, frameGroups)) {
-            claimedGroupIds.add(group.id);
-            collector.add(
-                {
-                    source: toGenericSource(group.kind, group.primary.url, player),
-                    title: player.title,
-                    isPlaying: player.isPlaying,
-                    currentResolution: player.videoHeight,
-                },
-                {
-                    frameId,
-                    order: player.order,
-                },
-            );
-        }
+function createViewportFilter(candidates: readonly Placement[]): (candidate: Placement) => boolean {
+    const ratio = (candidate: Placement) => candidate.viewportRatio ?? 1;
+    const isPrimary = (candidate: Placement) =>
+        candidate.isPlaying || ratio(candidate) >= MIN_VISIBLE_VIEWPORT_RATIO;
+    return candidates.some(isPrimary) ? isPrimary : (candidate) => ratio(candidate) > 0;
+}
 
-        // Older manifest groups in the same frame beyond the active player count
-        // are typically stale streams from in-page video switches.
-        for (const group of frameGroups) {
-            claimedGroupIds.add(group.id);
-        }
+function groupPlayersByFrame(candidates: readonly MountedCandidate[]): Map<number, ScannedVideo[]> {
+    const byFrame = new Map<number, ScannedVideo[]>();
+    for (const candidate of candidates) {
+        if (candidate.kind !== "mse") continue;
+        const players = byFrame.get(candidate.frameId) ?? [];
+        players.push(candidate.player);
+        byFrame.set(candidate.frameId, players);
     }
-
-    // Remaining distinct stream groups from frames without scanned MSE videos.
-    for (const group of manifestGroups) {
-        if (claimedGroupIds.has(group.id)) continue;
-        collector.add(
-            {
-                source: toGenericSource(group.kind, group.primary.url, undefined),
-                isPlaying: false,
-            },
-            { frameId: group.frameId },
-        );
-    }
+    return byFrame;
 }
 
 export function selectPageVideos(
     frames: readonly FrameScanResult[],
     observedMedia: readonly ObservedMedia[],
-): PageVideo[] {
-    const collector = createCandidateCollector();
+): PageVideoScan {
     const { embedFrameStates, embedFrameIds } = indexEmbedFrames(frames);
-
-    const manifests = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
-    const manifestGroups = groupObservedManifests(manifests);
+    const frameRatios = getFrameViewportRatios(frames);
 
     const observedByUrl = new Map<string, ObservedMedia>();
     for (const entry of observedMedia) {
@@ -409,16 +480,71 @@ export function selectPageVideos(
         }
     }
 
-    const { claimedGroupIds, pendingMseByFrame } = collectFrameCandidates(
+    const pageMedia = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
+    const manifestGroups = groupObservedManifests(pageMedia);
+    const manifestFrameIds = new Set(manifestGroups.map((group) => group.frameId));
+
+    const mounted = collectMountedCandidates(
         frames,
         embedFrameStates,
         embedFrameIds,
         observedByUrl,
-        manifestGroups,
-        collector,
+        frameRatios,
+    );
+    const playedManifestUrls = new Set<string>();
+    for (const candidate of mounted) {
+        if (candidate.kind !== "ready") continue;
+        const { source } = candidate.video;
+        if (source.kind === "hls" || source.kind === "dash") playedManifestUrls.add(source.url);
+    }
+
+    // MSE players only become Page Videos when their frame has a manifest to pair with.
+    const eligible = mounted.filter(
+        (candidate) => candidate.kind === "ready" || manifestFrameIds.has(candidate.frameId),
+    );
+    const isShown = createViewportFilter(eligible);
+    const shown = eligible.filter(isShown);
+
+    const collector = createCandidateCollector();
+    for (const candidate of shown) {
+        if (candidate.kind === "ready") collector.add(candidate.video, candidate);
+    }
+
+    const mseFrameIds = new Set(groupPlayersByFrame(mounted).keys());
+    const openGroups = manifestGroups.filter(
+        (group) => ![...group.urls].some((url) => playedManifestUrls.has(url)),
     );
 
-    pairMseAndOrphanManifests(pendingMseByFrame, manifestGroups, claimedGroupIds, collector);
+    for (const [frameId, players] of groupPlayersByFrame(shown)) {
+        if (!manifestFrameIds.has(frameId)) continue;
+        // Older manifest groups beyond the active player count are typically
+        // stale streams from in-page video switches.
+        const frameGroups = openGroups
+            .filter((group) => group.frameId === frameId)
+            .toSorted((a, b) => b.latestObservedAt - a.latestObservedAt);
+        for (const { player, match: group } of pairPlayers(players, frameGroups)) {
+            collector.add(
+                toPlayerVideo(toGenericSource(group.kind, group.primary.url, player), player),
+                { frameId, order: player.order },
+            );
+        }
+    }
 
-    return collector.toSortedVideos();
+    // Remaining distinct stream groups from frames without scanned MSE videos.
+    for (const group of openGroups) {
+        if (mseFrameIds.has(group.frameId)) continue;
+        collector.add(
+            {
+                source: toGenericSource(group.kind, group.primary.url, undefined),
+                isPlaying: false,
+            },
+            { frameId: group.frameId },
+        );
+    }
+
+    const videos = collector.toSortedVideos();
+    return {
+        videos,
+        hasOffscreenVideo: videos.length === 0 && shown.length < eligible.length,
+    };
 }

@@ -1,4 +1,4 @@
-import type { PageVideo } from "@app-types/types";
+import type { PageVideoScan } from "@app-types/types";
 
 import { createMediaObserver } from "./mediaObserver";
 import { scanTabFrames } from "./scanTabFrames";
@@ -6,7 +6,7 @@ import { selectPageVideos } from "./selectPageVideos";
 
 export type PageVideoDiscovery = {
     start(): () => void;
-    scanTab(tabId: number): Promise<PageVideo[]>;
+    scanTab(tabId: number): Promise<PageVideoScan>;
 };
 
 export function createPageVideoDiscovery(): PageVideoDiscovery {

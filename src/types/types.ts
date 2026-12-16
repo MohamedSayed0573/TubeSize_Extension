@@ -80,6 +80,11 @@ export type PageVideo = {
     currentResolution?: number;
 };
 
+export type PageVideoScan = {
+    videos: PageVideo[];
+    hasOffscreenVideo: boolean;
+};
+
 export type VideoContentType = "live" | "vod";
 
 export type UsageRange = (typeof CONFIG.RANGES)[number];

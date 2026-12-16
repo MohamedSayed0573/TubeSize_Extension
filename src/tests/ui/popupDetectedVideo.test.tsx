@@ -36,7 +36,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [],
+                data: { videos: [], hasOffscreenVideo: false },
             })),
         );
 
@@ -68,7 +68,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [directVideo],
+                data: { videos: [directVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("generic");
@@ -122,7 +122,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [pausedEmbed],
+                data: { videos: [pausedEmbed], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 expect(data.kind).toBe("platform");
@@ -179,7 +179,7 @@ describe("popup target resolution and page video switcher", () => {
             }),
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: [embedVideo],
+                data: { videos: [embedVideo], hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", () => ({
                 success: true,
@@ -236,7 +236,7 @@ describe("popup target resolution and page video switcher", () => {
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
                 success: true,
-                data: videos,
+                data: { videos: videos, hasOffscreenVideo: false },
             })),
             onBackgroundMessage("estimateMedia", ({ data }) => {
                 if (data.kind !== "generic") throw new Error("Expected generic request");
@@ -329,18 +329,21 @@ describe("popup target resolution and page video switcher", () => {
                 scannedTabIds.push(data.tabId);
                 return {
                     success: true,
-                    data: [
-                        {
-                            id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
-                            source: {
-                                kind: "hls",
-                                url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                    data: {
+                        hasOffscreenVideo: false,
+                        videos: [
+                            {
+                                id: "hls:https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                source: {
+                                    kind: "hls",
+                                    url: "https://usher.ttvnw.net/api/channel/hls/featured.m3u8",
+                                },
+                                title: "Featured Stream",
+                                isPlaying: true,
+                                currentResolution: 1080,
                             },
-                            title: "Featured Stream",
-                            isPlaying: true,
-                            currentResolution: 1080,
-                        },
-                    ],
+                        ],
+                    },
                 };
             }),
             onBackgroundMessage("estimateMedia", ({ data }) => {
@@ -369,5 +372,36 @@ describe("popup target resolution and page video switcher", () => {
         expect(await screen.findByText("Featured Stream")).toBeInTheDocument();
         expect(screen.getByText("Current")).toBeInTheDocument();
         expect(scannedTabIds).toEqual([77]);
+    });
+
+    test("renders localized offscreen-video state when mounted videos exist only outside the viewport", async () => {
+        stubActiveTab("https://www.facebook.com/feed", 42);
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [], hasOffscreenVideo: true },
+            })),
+        );
+
+        const { unmount } = renderApp(<Popup />);
+
+        expect(await screen.findByText("Scroll to a video")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "Videos on this page are off-screen. Scroll one into view to see its estimated data usage.",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("No video found")).not.toBeInTheDocument();
+
+        unmount();
+        await setLanguage("ar");
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("مرّر إلى فيديو")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "مقاطع الفيديو في هذه الصفحة خارج الشاشة. مرّر حتى يظهر أحدها لرؤية تقدير استهلاك البيانات.",
+            ),
+        ).toBeInTheDocument();
     });
 });
