@@ -1,12 +1,16 @@
-import type { LiveMediaFormat, MediaEstimate } from "@app-types/platforms.types";
+import type { LiveMediaFormat, MediaEstimate, VodMediaFormat } from "@app-types/platforms.types";
+import { getSiteKey } from "@shared/domain/domain";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
+import pLimit from "p-limit";
 
 import {
     computeSampledBytesPerSecond,
     type HlsMediaSummary,
     type HlsVariant,
+    type HlsVodSizingPlan,
     parseMasterVariants,
+    planVodSizing,
     summarizeMediaPlaylist,
     toLiveFormats,
     toVodFormats,
@@ -14,6 +18,8 @@ import {
 import { fetchBoundedText, probeContentLength } from "@/entrypoints/background/media/mediaFetch";
 
 export { toVodFormats } from "@/entrypoints/background/media/hlsParser";
+
+const VOD_PROBE_CONCURRENCY = 6;
 
 interface ResolveHlsOptions {
     sampleSegments?: boolean;
@@ -50,7 +56,7 @@ async function fetchMasterVariants(
         emptyPlaylistsMessage: string;
         requireResolution: boolean;
     },
-): Promise<HlsVariant[]> {
+): Promise<{ variants: HlsVariant[]; masterUrl: string }> {
     const { text, url: fetchedMasterUrl } = await fetchBoundedText(masterUrl, options);
     const { hasPlaylists, variants } = parseMasterVariants(text, fetchedMasterUrl, {
         requireResolution: options.requireResolution,
@@ -59,7 +65,7 @@ async function fetchMasterVariants(
         throw new MediaEstimateError("no_formats", options.emptyPlaylistsMessage);
     }
 
-    return variants;
+    return { variants, masterUrl: fetchedMasterUrl };
 }
 
 async function sampleVariantBytesPerSecond(summary: HlsMediaSummary): Promise<number> {
@@ -140,7 +146,7 @@ export async function resolveHlsStreams(
     masterUrl: string | URL,
     options: ResolveHlsOptions = {},
 ): Promise<LiveMediaFormat[]> {
-    const variants = await fetchMasterVariants(masterUrl, {
+    const { variants } = await fetchMasterVariants(masterUrl, {
         notFoundCode: options.notFoundCode,
         fetchErrorPrefix: "Error fetching master M3U8",
         readErrorPrefix: "Error reading master M3U8",
@@ -155,11 +161,152 @@ function toPositiveDuration(value: number | undefined): number | undefined {
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+function makeVodFormat(
+    resolution: number,
+    sizeBytes: number,
+    durationSeconds: number,
+): VodMediaFormat {
+    return {
+        kind: "vod",
+        resolution,
+        sizeBytes,
+        sizePerSecondBytes: sizeBytes / durationSeconds,
+    };
+}
+
+function manifestBandwidthFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
+    const sizePerSecondBytes = variant.bandwidth / 8;
+    return {
+        kind: "vod",
+        resolution: variant.resolution,
+        sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
+        sizePerSecondBytes,
+    };
+}
+
+async function sizePlaylistBytes(
+    plan: HlsVodSizingPlan,
+    durationSeconds: number,
+    probeSegment: (url: string) => Promise<number | undefined>,
+): Promise<number | undefined> {
+    if (plan.kind === "exact-byterange") return plan.sizeBytes;
+    if (plan.kind === "manifest-bandwidth") return undefined;
+
+    const samples = await Promise.all(
+        plan.segments.map(async (segment) => ({
+            duration: segment.duration,
+            size: segment.byteRangeLength ?? (await probeSegment(segment.url)),
+        })),
+    );
+    if (plan.exact && samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
+        return samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
+    }
+
+    const rate = computeSampledBytesPerSecond(samples);
+    return rate > 0 ? Math.round(rate * durationSeconds) : undefined;
+}
+
+async function estimateVodVariantFormat(
+    variant: HlsVariant,
+    summary: HlsMediaSummary,
+    durationSeconds: number,
+    probeSegment: (url: string) => Promise<number | undefined>,
+    getAudioBytes: (audioUrl: string) => Promise<number | undefined>,
+): Promise<VodMediaFormat> {
+    const plan = planVodSizing(summary, variant.hasTrustedAverageBandwidth);
+    const fallback = () => manifestBandwidthFormat(variant, durationSeconds);
+
+    if (plan.kind === "manifest-bandwidth") return fallback();
+
+    const videoBytes = await sizePlaylistBytes(plan, durationSeconds, probeSegment);
+    if (videoBytes === undefined) return fallback();
+
+    if (variant.audioUrl) {
+        const audioBytes = await getAudioBytes(variant.audioUrl);
+        if (audioBytes === undefined) return fallback();
+        return makeVodFormat(variant.resolution, videoBytes + audioBytes, durationSeconds);
+    }
+
+    return makeVodFormat(variant.resolution, videoBytes, durationSeconds);
+}
+
+async function estimateGenericVodFormats(
+    sortedVariants: readonly HlsVariant[],
+    firstVariant: HlsVariant,
+    firstMedia: HlsMediaSummary,
+    durationSeconds: number,
+    fetchSummary: (targetUrl: string) => Promise<HlsMediaSummary>,
+    credentialsFor: (targetUrl: string) => RequestCredentials,
+    timeoutMs?: number,
+): Promise<VodMediaFormat[]> {
+    const limit = pLimit(VOD_PROBE_CONCURRENCY);
+    const limitedFetchSummary = (targetUrl: string) => limit(() => fetchSummary(targetUrl));
+    const probeSegment = (targetUrl: string) =>
+        limit(() =>
+            probeContentLength(targetUrl, {
+                credentials: credentialsFor(targetUrl),
+                ...(timeoutMs !== undefined && { timeoutMs }),
+            }),
+        );
+    const audioBytesByUrl = new Map<string, Promise<number | undefined>>();
+    const getAudioBytes = (audioUrl: string): Promise<number | undefined> => {
+        const cached = audioBytesByUrl.get(audioUrl);
+        if (cached) return cached;
+        const pending = (async () => {
+            try {
+                const audioSummary = await limitedFetchSummary(audioUrl);
+                const audioPlan = planVodSizing(audioSummary, false);
+                return await sizePlaylistBytes(audioPlan, durationSeconds, probeSegment);
+            } catch {
+                return undefined;
+            }
+        })();
+        audioBytesByUrl.set(audioUrl, pending);
+        return pending;
+    };
+    const firstPlan = planVodSizing(firstMedia, firstVariant.hasTrustedAverageBandwidth);
+    const shouldInspectAllVariants =
+        firstPlan.kind === "exact-byterange" || (firstPlan.kind === "probe" && firstPlan.exact);
+
+    const formats = await Promise.all(
+        sortedVariants.map(async (variant): Promise<VodMediaFormat> => {
+            if (variant === firstVariant) {
+                return estimateVodVariantFormat(
+                    variant,
+                    firstMedia,
+                    durationSeconds,
+                    probeSegment,
+                    getAudioBytes,
+                );
+            }
+
+            if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
+                return manifestBandwidthFormat(variant, durationSeconds);
+            }
+
+            try {
+                const summary = await limitedFetchSummary(variant.url);
+                return estimateVodVariantFormat(
+                    variant,
+                    summary,
+                    durationSeconds,
+                    probeSegment,
+                    getAudioBytes,
+                );
+            } catch {
+                return manifestBandwidthFormat(variant, durationSeconds);
+            }
+        }),
+    );
+
+    return formats.toSorted((a, b) => b.resolution - a.resolution);
+}
+
 export async function estimateGenericHls(
     url: string,
     options: GenericHlsOptions = {},
 ): Promise<MediaEstimate> {
-    const variants = await fetchMasterVariants(url, {
+    const { variants, masterUrl } = await fetchMasterVariants(url, {
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxManifestBytes,
@@ -173,22 +320,27 @@ export async function estimateGenericHls(
         throw new MediaEstimateError("no_formats", "No usable variants found in HLS playlist");
     }
 
+    const masterSiteKey = getSiteKey(masterUrl);
+    const credentialsFor = (targetUrl: string): RequestCredentials =>
+        getSiteKey(targetUrl) === masterSiteKey ? "include" : "omit";
     const sortedVariants = variants.toSorted((a, b) => b.resolution - a.resolution);
     const titleMeta = options.title ? { title: options.title } : {};
     const explicitDuration = toPositiveDuration(options.durationSeconds);
     const liveFormats = toLiveFormats(sortedVariants);
 
-    const firstVariantUrl = sortedVariants.find((variant) => variant.url !== "")?.url;
-    if (firstVariantUrl) {
-        try {
-            const mediaSummary = await fetchMediaSummary(firstVariantUrl, {
-                init: { cache: "no-store", credentials: "include" },
+    const firstVariant = sortedVariants.find((variant) => variant.url !== "");
+    if (firstVariant) {
+        const fetchSummary = (targetUrl: string) =>
+            fetchMediaSummary(targetUrl, {
+                init: { cache: "no-store", credentials: credentialsFor(targetUrl) },
                 timeoutMs: options.timeoutMs,
                 maxBytes: options.maxManifestBytes,
                 fetchErrorPrefix: "Error fetching media playlist M3U8",
                 readErrorPrefix: "Error reading media playlist M3U8",
             });
-            if (!mediaSummary.isVod) {
+        try {
+            const firstMedia = await fetchSummary(firstVariant.url);
+            if (!firstMedia.isVod) {
                 return {
                     platform: "generic",
                     contentType: "live",
@@ -196,14 +348,23 @@ export async function estimateGenericHls(
                     formats: liveFormats,
                 };
             }
-            const duration = explicitDuration ?? mediaSummary.durationSeconds;
+            const duration = explicitDuration ?? firstMedia.durationSeconds;
             if (duration > 0) {
+                const formats = await estimateGenericVodFormats(
+                    sortedVariants,
+                    firstVariant,
+                    firstMedia,
+                    duration,
+                    fetchSummary,
+                    credentialsFor,
+                    options.timeoutMs,
+                );
                 return {
                     platform: "generic",
                     contentType: "vod",
                     ...titleMeta,
                     durationSeconds: duration,
-                    formats: toVodFormats(liveFormats, duration),
+                    formats,
                 };
             }
         } catch {
