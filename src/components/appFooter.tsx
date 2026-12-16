@@ -7,7 +7,7 @@ type Props = {
 };
 
 const LINK_CLASS =
-    "flex items-center gap-1.5 whitespace-nowrap text-zinc-500 no-underline transition-colors hover:text-zinc-400";
+    "flex min-h-6 items-center gap-1.5 rounded-md px-1 whitespace-nowrap text-zinc-400 no-underline transition-colors outline-none hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-zinc-200";
 
 export function AppFooter({ compact = false }: Props) {
     const linkClass = `${LINK_CLASS} ${compact ? "text-[11px]" : "text-xs"}`;

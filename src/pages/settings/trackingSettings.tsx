@@ -2,18 +2,17 @@ import useTrackingPolicy from "@hooks/useTrackingPolicy";
 
 import { t } from "@/i18n/t";
 
-import { SettingToggleSection } from "./settingToggleSection";
+import { SettingSwitchRow } from "./settingRow";
 
 export default function TrackingSettings() {
     const { query, updateMutation } = useTrackingPolicy();
     if (query.data === undefined) return null;
 
     return (
-        <SettingToggleSection
+        <SettingSwitchRow
             id="trackingEnabledToggle"
-            legend={t("settings_tracking_legend")}
+            title={t("settings_tracking_enable")}
             description={t("settings_tracking_description")}
-            label={t("settings_tracking_enable")}
             checked={query.data}
             disabled={updateMutation.isPending}
             onCheckedChange={(checked) => updateMutation.mutate(checked)}

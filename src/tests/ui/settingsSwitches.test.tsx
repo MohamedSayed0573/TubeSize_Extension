@@ -85,13 +85,13 @@ describe("settings and popup switches", () => {
             name: t("settings_toaster_enable"),
         });
         expect(switchEl).toBeChecked();
-        expect(screen.getByText(t("settings_toaster_usageLimit", [500]))).toBeInTheDocument();
+        expect(screen.getByText(t("settings_toaster_limitValue", [500]))).toBeInTheDocument();
 
         await saveSettings({ toasterEnabled: false, toasterThreshold: 800 });
 
         await waitFor(() => {
             expect(switchEl).not.toBeChecked();
-            expect(screen.getByText(t("settings_toaster_usageLimit", [800]))).toBeInTheDocument();
+            expect(screen.getByText(t("settings_toaster_limitValue", [800]))).toBeInTheDocument();
         });
     });
 

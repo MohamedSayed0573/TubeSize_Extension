@@ -1,6 +1,5 @@
 import { AppFooter } from "@components/appFooter";
 import Spinner from "@components/spinner";
-import { FieldSeparator } from "@components/ui/field";
 import useSettings from "@hooks/useSettings";
 import ToasterSettings from "@pages/settings/toasterSettings";
 
@@ -8,7 +7,7 @@ import { t } from "@/i18n/t";
 
 import DownloadTrackingSettings from "./downloadTrackingSettings";
 import { LanguageSettings } from "./langSettings";
-import { SettingToggleSection } from "./settingToggleSection";
+import { SettingSwitchRow, SettingsSection } from "./settingRow";
 import TrackingSettings from "./trackingSettings";
 
 export default function Settings() {
@@ -22,37 +21,39 @@ export default function Settings() {
 
     return (
         <>
-            <div className="flex flex-col gap-2 px-3 py-2">
-                <LanguageSettings />
-                <FieldSeparator />
-                <TrackingSettings />
-                <FieldSeparator />
-                <ToasterSettings />
-                <FieldSeparator />
-                <SettingToggleSection
-                    id="hoverPreviewToggle"
-                    legend={t("settings_hoverPreview_legend")}
-                    description={t("settings_hoverPreview_description")}
-                    label={t("settings_hoverPreview_enable")}
-                    checked={settingsState.hoverPreviewEnabled}
-                    disabled={isSaving}
-                    onCheckedChange={(checked) => updateSettings({ hoverPreviewEnabled: checked })}
-                />
-                <FieldSeparator />
-                <DownloadTrackingSettings />
-                <FieldSeparator />
-                <SettingToggleSection
-                    id="advancedViewToggle"
-                    legend={t("settings_advancedView_legend")}
-                    description={t("settings_advancedView_description")}
-                    label={t("settings_advancedView_enable")}
-                    checked={settingsState.advancedView}
-                    disabled={isSaving}
-                    onCheckedChange={(checked) => updateSettings({ advancedView: checked })}
-                />
+            <div className="flex flex-col gap-3 p-3">
+                <SettingsSection id="settings-usage" title={t("settings_group_usage")}>
+                    <TrackingSettings />
+                    <DownloadTrackingSettings />
+                </SettingsSection>
+
+                <SettingsSection id="settings-video" title={t("settings_group_video")}>
+                    <ToasterSettings />
+                    <SettingSwitchRow
+                        id="hoverPreviewToggle"
+                        title={t("settings_hoverPreview_enable")}
+                        description={t("settings_hoverPreview_description")}
+                        checked={settingsState.hoverPreviewEnabled}
+                        disabled={isSaving}
+                        onCheckedChange={(checked) =>
+                            updateSettings({ hoverPreviewEnabled: checked })
+                        }
+                    />
+                </SettingsSection>
+
+                <SettingsSection id="settings-general" title={t("settings_group_general")}>
+                    <LanguageSettings />
+                    <SettingSwitchRow
+                        id="advancedViewToggle"
+                        title={t("settings_advancedView_enable")}
+                        description={t("settings_advancedView_description")}
+                        checked={settingsState.advancedView}
+                        disabled={isSaving}
+                        onCheckedChange={(checked) => updateSettings({ advancedView: checked })}
+                    />
+                </SettingsSection>
             </div>
 
-            <FieldSeparator />
             <AppFooter compact />
         </>
     );
