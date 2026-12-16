@@ -16,9 +16,9 @@ type ObservedRequestDetails = Pick<
 
 type PersistedTabManifests = Array<[number, ObservedMedia[]]>;
 
-export type ManifestObserver = {
+export type MediaObserver = {
     start(): () => void;
-    getManifests(tabId: number): Promise<ObservedMedia[]>;
+    getObservedMedia(tabId: number): Promise<ObservedMedia[]>;
 };
 
 const MAX_ENTRIES_PER_TAB = 20;
@@ -26,9 +26,8 @@ const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
 const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
 
-const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
-    "session:manifestObserver",
-);
+const mediaObserverSessionItem =
+    wxtStorage.defineItem<PersistedTabManifests>("session:mediaObserver");
 
 function isExtensionUrl(url: string | undefined): boolean {
     return !!url && (url.startsWith("chrome-extension://") || url.startsWith("moz-extension://"));
@@ -65,14 +64,14 @@ function upsertEntry(entries: readonly ObservedMedia[], entry: ObservedMedia): O
     return next.slice(-MAX_ENTRIES_PER_TAB);
 }
 
-export function createManifestObserver(): ManifestObserver {
+export function createMediaObserver(): MediaObserver {
     const tabs = new Map<number, ObservedMedia[]>();
     const lastTabUrl = new Map<number, string>();
     let queue: Promise<void> | undefined;
     let stopListening: (() => void) | undefined;
 
     async function hydrate() {
-        const raw = await manifestObserverSessionItem.getValue().catch(() => undefined);
+        const raw = await mediaObserverSessionItem.getValue().catch(() => undefined);
         if (!Array.isArray(raw)) return;
         for (const [tabId, entries] of raw) {
             if (entries.length > 0) {
@@ -91,7 +90,7 @@ export function createManifestObserver(): ManifestObserver {
         queue = (async () => {
             await previous;
             if (fn() !== false) {
-                await manifestObserverSessionItem.setValue([...tabs.entries()]).catch(() => {});
+                await mediaObserverSessionItem.setValue([...tabs.entries()]).catch(() => {});
             }
         })();
     }
@@ -207,7 +206,7 @@ export function createManifestObserver(): ManifestObserver {
             stopListening = stop;
             return stop;
         },
-        async getManifests(tabId) {
+        async getObservedMedia(tabId) {
             await ensureHydrated();
             return (tabs.get(tabId) ?? []).map((entry) => Object.assign({}, entry));
         },
