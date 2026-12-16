@@ -3,10 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
     computeSampledBytesPerSecond,
     type HlsMediaSummary,
-    type HlsVariant,
     parseMasterVariants,
     planVodSizing,
-    SHORT_VOD_MAX_SEGMENTS,
     summarizeMediaPlaylist,
 } from "@/entrypoints/background/media/hlsParser";
 
@@ -196,36 +194,27 @@ describe("hlsParser", () => {
     });
 
     test("planVodSizing selects across all 4 tiers and falls back cleanly on empty segments", () => {
-        const trustedVariant: HlsVariant = {
-            resolution: 1080,
-            bandwidth: 4_000_000,
-            hasTrustedAverageBandwidth: true,
-            url: "https://cdn.example.com/1080.m3u8",
-        };
-        const unverifiedVariant: HlsVariant = {
-            ...trustedVariant,
-            hasTrustedAverageBandwidth: false,
-        };
-
-        expect(planVodSizing(trustedVariant, makeSummary(5, 987_654))).toEqual({
+        expect(planVodSizing(makeSummary(5, 987_654), true)).toEqual({
             kind: "exact-byterange",
             sizeBytes: 987_654,
         });
 
-        const shortSummary = makeSummary(SHORT_VOD_MAX_SEGMENTS);
-        expect(planVodSizing(trustedVariant, shortSummary)).toEqual({
-            kind: "probe-all",
+        const shortSummary = makeSummary(15);
+        expect(planVodSizing(shortSummary, true)).toEqual({
+            kind: "probe",
             segments: shortSummary.segments,
+            exact: true,
         });
 
         const longSummary = makeSummary(20);
-        expect(planVodSizing(trustedVariant, longSummary)).toEqual({
+        expect(planVodSizing(longSummary, true)).toEqual({
             kind: "manifest-bandwidth",
         });
 
-        const sampledPlan = planVodSizing(unverifiedVariant, longSummary);
-        expect(sampledPlan.kind).toBe("sample-segments");
-        if (sampledPlan.kind === "sample-segments") {
+        const sampledPlan = planVodSizing(longSummary, false);
+        expect(sampledPlan.kind).toBe("probe");
+        if (sampledPlan.kind === "probe") {
+            expect(sampledPlan.exact).toBe(false);
             expect(sampledPlan.segments).toHaveLength(8);
             const urls = sampledPlan.segments.map((segment) => segment.url);
             expect(new Set(urls).size).toBe(8);
@@ -235,7 +224,7 @@ describe("hlsParser", () => {
             expect(urls[7]).toBe("https://cdn.example.com/seg-18.ts");
         }
 
-        expect(planVodSizing(unverifiedVariant, makeSummary(0))).toEqual({
+        expect(planVodSizing(makeSummary(0), false)).toEqual({
             kind: "manifest-bandwidth",
         });
     });

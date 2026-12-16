@@ -11,7 +11,6 @@ import {
     type HlsVodSizingPlan,
     parseMasterVariants,
     planVodSizing,
-    SHORT_VOD_MAX_SEGMENTS,
     summarizeMediaPlaylist,
     toLiveFormats,
     toVodFormats,
@@ -175,14 +174,11 @@ function makeVodFormat(
     };
 }
 
-function makeVodFormatFromRate(
-    resolution: number,
-    sizePerSecondBytes: number,
-    durationSeconds: number,
-): VodMediaFormat {
+function manifestBandwidthFormat(variant: HlsVariant, durationSeconds: number): VodMediaFormat {
+    const sizePerSecondBytes = variant.bandwidth / 8;
     return {
         kind: "vod",
-        resolution,
+        resolution: variant.resolution,
         sizeBytes: Math.round(sizePerSecondBytes * durationSeconds),
         sizePerSecondBytes,
     };
@@ -202,11 +198,7 @@ async function sizePlaylistBytes(
             size: segment.byteRangeLength ?? (await probeSegment(segment.url)),
         })),
     );
-    if (
-        plan.kind === "probe-all" &&
-        samples.length > 0 &&
-        samples.every((sample) => sample.size !== undefined)
-    ) {
+    if (plan.exact && samples.length > 0 && samples.every((sample) => sample.size !== undefined)) {
         return samples.reduce((sum, sample) => sum + (sample.size ?? 0), 0);
     }
 
@@ -221,9 +213,8 @@ async function estimateVodVariantFormat(
     probeSegment: (url: string) => Promise<number | undefined>,
     getAudioBytes: (audioUrl: string) => Promise<number | undefined>,
 ): Promise<VodMediaFormat> {
-    const plan = planVodSizing(variant, summary);
-    const fallback = () =>
-        makeVodFormatFromRate(variant.resolution, variant.bandwidth / 8, durationSeconds);
+    const plan = planVodSizing(summary, variant.hasTrustedAverageBandwidth);
+    const fallback = () => manifestBandwidthFormat(variant, durationSeconds);
 
     if (plan.kind === "manifest-bandwidth") return fallback();
 
@@ -264,15 +255,7 @@ async function estimateGenericVodFormats(
         const pending = (async () => {
             try {
                 const audioSummary = await limitedFetchSummary(audioUrl);
-                const audioPlan = planVodSizing(
-                    {
-                        resolution: 0,
-                        bandwidth: 0,
-                        hasTrustedAverageBandwidth: false,
-                        url: audioUrl,
-                    },
-                    audioSummary,
-                );
+                const audioPlan = planVodSizing(audioSummary, false);
                 return await sizePlaylistBytes(audioPlan, durationSeconds, probeSegment);
             } catch {
                 return undefined;
@@ -281,9 +264,9 @@ async function estimateGenericVodFormats(
         audioBytesByUrl.set(audioUrl, pending);
         return pending;
     };
+    const firstPlan = planVodSizing(firstMedia, firstVariant.hasTrustedAverageBandwidth);
     const shouldInspectAllVariants =
-        firstMedia.byteRangeTotalBytes !== undefined ||
-        firstMedia.segments.length <= SHORT_VOD_MAX_SEGMENTS;
+        firstPlan.kind === "exact-byterange" || (firstPlan.kind === "probe" && firstPlan.exact);
 
     const formats = await Promise.all(
         sortedVariants.map(async (variant): Promise<VodMediaFormat> => {
@@ -298,11 +281,7 @@ async function estimateGenericVodFormats(
             }
 
             if (!variant.url || (!shouldInspectAllVariants && variant.hasTrustedAverageBandwidth)) {
-                return makeVodFormatFromRate(
-                    variant.resolution,
-                    variant.bandwidth / 8,
-                    durationSeconds,
-                );
+                return manifestBandwidthFormat(variant, durationSeconds);
             }
 
             try {
@@ -315,11 +294,7 @@ async function estimateGenericVodFormats(
                     getAudioBytes,
                 );
             } catch {
-                return makeVodFormatFromRate(
-                    variant.resolution,
-                    variant.bandwidth / 8,
-                    durationSeconds,
-                );
+                return manifestBandwidthFormat(variant, durationSeconds);
             }
         }),
     );
