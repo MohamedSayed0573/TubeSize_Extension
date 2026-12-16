@@ -12,6 +12,8 @@ export type ScannedVideo = {
     videoWidth?: number;
     videoHeight?: number;
     isPlaying: boolean;
+    hasLoadedMedia?: boolean;
+    hasMediaKeys?: boolean;
     title?: string;
     order?: number;
     viewportRatio?: number;
@@ -103,6 +105,12 @@ export function scanFrameDom(): FrameDomScan {
                     videoWidth: element.videoWidth || undefined,
                     videoHeight: element.videoHeight || undefined,
                     isPlaying: !element.paused && !element.ended && element.readyState > 2,
+                    hasLoadedMedia:
+                        element.readyState > 0 ||
+                        element.videoWidth > 0 ||
+                        element.videoHeight > 0 ||
+                        (Number.isFinite(duration) && duration > 0),
+                    hasMediaKeys: element.mediaKeys != null,
                     title:
                         cleanTitle(element.title) ||
                         cleanTitle(element.getAttribute("aria-label")) ||

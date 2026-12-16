@@ -1,6 +1,8 @@
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
 
+import { type Mp4HeaderInfo, parseMp4Header } from "./mp4Header";
+
 type FetchFailureKind = "http" | "aborted" | "timeout" | "network";
 
 type FetchFailure = {
@@ -38,12 +40,16 @@ export interface FetchBoundedTextOptions extends FetchTextOptions {
 export interface ProbeContentLengthOptions {
     timeoutMs?: number;
     credentials?: RequestCredentials;
-    tryHead?: boolean;
 }
+
+export type MediaHeaderProbe = Mp4HeaderInfo & {
+    totalBytes?: number;
+};
 
 const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 const DEFAULT_PROBE_TIMEOUT_MS = 5000;
+const HEADER_PROBE_BYTES = 4096;
 
 function getErrorName(value: unknown): string | undefined {
     if (value instanceof Error) return value.name;
@@ -341,19 +347,73 @@ function readRangeOrContentLength(res: Response): number | undefined {
     return res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined;
 }
 
-async function executeSizeProbe(
+async function readPrefixBytes(res: Response, maxBytes: number): Promise<Uint8Array> {
+    if (!res.body) {
+        const buffer = await res.arrayBuffer();
+        return new Uint8Array(buffer, 0, Math.min(buffer.byteLength, maxBytes));
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let collected = 0;
+    try {
+        while (collected < maxBytes) {
+            // eslint-disable-next-line no-await-in-loop -- stream prefix chunks sequentially
+            const { done, value } = await reader.read();
+            if (done) break;
+            const remaining = maxBytes - collected;
+            chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
+            collected += Math.min(value.byteLength, remaining);
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
+    const prefix = new Uint8Array(collected);
+    let offset = 0;
+    for (const chunk of chunks) {
+        prefix.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return prefix;
+}
+
+type RangeProbe = {
+    totalBytes?: number;
+    prefix: Uint8Array;
+};
+
+type RangeProbeOptions = ProbeContentLengthOptions & {
+    readPrefix?: boolean;
+};
+
+// Shared implementation for byte-range probes. Requests the first `byteCount` bytes,
+// resolves total size from Content-Range/Content-Length, optionally reads at most
+// `byteCount` body bytes, then cancels the stream. Returns undefined on network/HTTP failure.
+async function probeRange(
     url: string | URL,
-    init: RequestInit,
-    timeoutMs: number,
-    read: (res: Response) => number | undefined,
-): Promise<number | undefined> {
+    byteCount: number,
+    options: RangeProbeOptions = {},
+): Promise<RangeProbe | undefined> {
+    const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+    const baseInit: RequestInit =
+        options.credentials !== undefined ? { credentials: options.credentials } : {};
+
     let res: Response | undefined;
     try {
         res = await fetch(url, {
-            ...init,
+            ...baseInit,
+            method: "GET",
+            headers: { Range: `bytes=0-${byteCount - 1}` },
             signal: AbortSignal.timeout(timeoutMs),
         });
-        return read(res);
+        if (!res.ok) return undefined;
+        const totalBytes = readRangeOrContentLength(res);
+        const prefix =
+            options.readPrefix === false ? new Uint8Array() : await readPrefixBytes(res, byteCount);
+        return {
+            ...(totalBytes !== undefined ? { totalBytes } : undefined),
+            prefix,
+        };
     } catch {
         return undefined;
     } finally {
@@ -365,29 +425,21 @@ export async function probeContentLength(
     url: string | URL,
     options: ProbeContentLengthOptions = {},
 ): Promise<number | undefined> {
-    const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
-    const baseInit: RequestInit =
-        options.credentials !== undefined ? { credentials: options.credentials } : {};
+    return (await probeRange(url, 1, { ...options, readPrefix: false }))?.totalBytes;
+}
 
-    if (options.tryHead) {
-        const headLength = await executeSizeProbe(
-            url,
-            { ...baseInit, method: "HEAD" },
-            timeoutMs,
-            (res) =>
-                res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined,
-        );
-        if (headLength !== undefined) return headLength;
-    }
-
-    return executeSizeProbe(
-        url,
-        {
-            ...baseInit,
-            method: "GET",
-            headers: { Range: "bytes=0-0" },
-        },
-        timeoutMs,
-        readRangeOrContentLength,
-    );
+// Fetches at most the first 4 KB of a progressive media URL to read its total byte size
+// (Content-Range/Content-Length) and ISO BMFF init metadata (track role, duration, dimensions).
+// Returns undefined on network/HTTP failure so callers can retry later.
+export async function probeMediaHeader(
+    url: string | URL,
+    options: ProbeContentLengthOptions = {},
+): Promise<MediaHeaderProbe | undefined> {
+    const probe = await probeRange(url, HEADER_PROBE_BYTES, options);
+    if (!probe) return undefined;
+    const header = parseMp4Header(probe.prefix);
+    return {
+        ...header,
+        ...(probe.totalBytes !== undefined ? { totalBytes: probe.totalBytes } : undefined),
+    };
 }
