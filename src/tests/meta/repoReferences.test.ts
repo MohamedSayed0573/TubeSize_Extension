@@ -45,7 +45,8 @@ function extractDocReferences(markdown: string): string[] {
     // Backticked repo paths rooted at any top-level directory (e.g. `src/...`, `scripts/...`)
     for (const match of markdown.matchAll(/`([^`\n]+)`/g)) {
         const token = match[1]?.trim();
-        if (!token || /\s/.test(token)) continue;
+        // Skip whitespace and `<placeholder>` templates such as `.scratch/<feature-slug>/`.
+        if (!token || /[\s<>]/.test(token)) continue;
         const cleaned = token.replace(/^\.\//, "").split("#")[0] ?? "";
         const slash = cleaned.indexOf("/");
         if (slash > 0 && TOP_LEVEL_DIRS.has(cleaned.slice(0, slash))) {

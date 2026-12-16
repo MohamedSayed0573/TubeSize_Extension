@@ -136,8 +136,8 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)
-- Settings usage alert: `switch "Enable video usage limit exceeded alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
-- Settings advanced view: `switch "Enable advanced view"` (CSS fallback: `label[for="advancedViewToggle"] ~ [role="switch"]`)
+- Settings usage alert: `switch "High data usage alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
+- Settings advanced view: `switch "Advanced view"` (CSS fallback: `[role="switch"][aria-describedby="advancedViewToggle-description"]`)
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
 - In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Snooze 24h"`, `button "Disable alerts"`

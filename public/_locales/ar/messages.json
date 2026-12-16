@@ -87,29 +87,33 @@
         "message": "اللغة",
         "description": "Language setting label"
     },
-    "settings_language_description": {
-        "message": "اختر الإنجليزية أو العربية.",
-        "description": "Explains the language dropdown"
+    "settings_group_usage": {
+        "message": "استهلاك البيانات",
+        "description": "Settings section heading for usage tracking options"
+    },
+    "settings_group_video": {
+        "message": "الفيديوهات",
+        "description": "Settings section heading for video options"
+    },
+    "settings_group_general": {
+        "message": "عام",
+        "description": "Settings section heading for language and display options"
     },
     "settings_language_saveError": {
         "message": "تعذّر حفظ اللغة. يُرجى المحاولة مرة أخرى.",
         "description": "Language preference save failure"
     },
-    "settings_toaster_legend": {
-        "message": "تنبيه تجاوز حد استهلاك الفيديو",
-        "description": "Toaster setting legend"
-    },
     "settings_toaster_description": {
-        "message": "أبلغني عندما يستهلك فيديو بيانات أكثر من الحد المسموح لكل ساعة.",
+        "message": "نبّهني في صفحة الفيديو عندما تستهلك جودته أكثر من هذا الحد.",
         "description": "Toaster setting description"
     },
     "settings_toaster_enable": {
-        "message": "تفعيل تنبيه تجاوز حد استهلاك الفيديو",
+        "message": "تنبيه الاستهلاك المرتفع للبيانات",
         "description": "Toaster enable checkbox label"
     },
-    "settings_toaster_usageLimit": {
-        "message": "حد الاستخدام (ميجابايت/ساعة): $1",
-        "description": "Toaster usage limit with threshold value",
+    "settings_toaster_limitValue": {
+        "message": "$1 ميجابايت/ساعة",
+        "description": "Usage alert hourly limit value with unit",
         "placeholders": {
             "threshold": {
                 "content": "$1",
@@ -118,51 +122,35 @@
         }
     },
     "settings_toaster_usageLimitAria": {
-        "message": "حد الاستخدام",
+        "message": "الحد لكل ساعة",
         "description": "Aria label for usage limit slider"
     },
-    "settings_advancedView_legend": {
-        "message": "العرض المتقدم",
-        "description": "Advanced view setting legend"
-    },
     "settings_advancedView_description": {
-        "message": "اعرض تفاصيل المطوّرين في النافذة المنبثقة، مثل itags وترميزات الفيديو ومعدّل الإطارات.",
+        "message": "اعرض التفاصيل التقنية في النافذة المنبثقة: itags وترميزات الفيديو ومعدّل الإطارات.",
         "description": "Advanced view setting description"
     },
     "settings_advancedView_enable": {
-        "message": "تفعيل العرض المتقدم",
+        "message": "العرض المتقدم",
         "description": "Advanced view switch label"
     },
-    "settings_hoverPreview_legend": {
-        "message": "عرض حجم الفيديو قبل التشغيل",
-        "description": "Thumbnail hover preview setting legend"
-    },
     "settings_hoverPreview_description": {
-        "message": "اعرض الحجم المتوقع عند الوقوف بالماوس على الفيديو في يوتيوب.",
+        "message": "قف بالماوس على صورة مصغّرة أو عنوان لترى الأحجام المتوقعة قبل التشغيل.",
         "description": "Thumbnail hover preview setting description"
     },
     "settings_hoverPreview_enable": {
-        "message": "تفعيل عرض الحجم على يوتيوب",
+        "message": "الأحجام على صور يوتيوب المصغّرة",
         "description": "Thumbnail hover preview switch label"
     },
-    "settings_downloadTracking_legend": {
-        "message": "تتبّع تنزيلات المتصفح",
-        "description": "Browser download tracking setting legend"
-    },
     "settings_downloadTracking_description": {
-        "message": "احسب تنزيلات الملفات من المتصفح ضمن استهلاكك اليومي. يتطلب إذن التنزيلات الاختياري.",
+        "message": "أضِف تنزيلات الملفات إلى الاستهلاك اليومي. يتطلب إذن التنزيلات.",
         "description": "Browser download tracking setting description"
     },
     "settings_downloadTracking_enable": {
         "message": "تتبّع تنزيلات ملفات المتصفح",
         "description": "Browser download tracking switch label"
     },
-    "settings_tracking_legend": {
-        "message": "تتبّع الاستهلاك",
-        "description": "Usage tracking settings section legend"
-    },
     "settings_tracking_description": {
-        "message": "أوقف تتبّع استهلاك بيانات المواقع مؤقتًا أو استأنفه.",
+        "message": "احسب البيانات التي تستهلكها المواقع التي تزورها. عند الإيقاف تعرض الشارة OFF.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {

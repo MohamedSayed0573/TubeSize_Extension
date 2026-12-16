@@ -87,29 +87,33 @@
         "message": "Language",
         "description": "Language setting label"
     },
-    "settings_language_description": {
-        "message": "Choose English or Arabic.",
-        "description": "Explains the language dropdown"
+    "settings_group_usage": {
+        "message": "Data usage",
+        "description": "Settings section heading for usage tracking options"
+    },
+    "settings_group_video": {
+        "message": "Videos",
+        "description": "Settings section heading for video options"
+    },
+    "settings_group_general": {
+        "message": "General",
+        "description": "Settings section heading for language and display options"
     },
     "settings_language_saveError": {
         "message": "Could not save your language. Please try again.",
         "description": "Language preference save failure"
     },
-    "settings_toaster_legend": {
-        "message": "Video Usage Limit Exceeded Alert",
-        "description": "Toaster setting legend"
-    },
     "settings_toaster_description": {
-        "message": "Notify me when a video uses more data than the hourly limit allows.",
+        "message": "Warn on the video page when its quality uses more than this limit.",
         "description": "Toaster setting description"
     },
     "settings_toaster_enable": {
-        "message": "Enable video usage limit exceeded alert",
+        "message": "High data usage alert",
         "description": "Toaster enable checkbox label"
     },
-    "settings_toaster_usageLimit": {
-        "message": "Usage Limit (MB/hour): $1",
-        "description": "Toaster usage limit with threshold value",
+    "settings_toaster_limitValue": {
+        "message": "$1 MB/hour",
+        "description": "Usage alert hourly limit value with unit",
         "placeholders": {
             "threshold": {
                 "content": "$1",
@@ -118,51 +122,35 @@
         }
     },
     "settings_toaster_usageLimitAria": {
-        "message": "Usage limit",
+        "message": "Hourly limit",
         "description": "Aria label for usage limit slider"
     },
-    "settings_advancedView_legend": {
-        "message": "Advanced View",
-        "description": "Advanced view setting legend"
-    },
     "settings_advancedView_description": {
-        "message": "Show developer details in the popup, such as itags, codecs, and frame rates.",
+        "message": "Show technical details in the popup: itags, codecs, and frame rates.",
         "description": "Advanced view setting description"
     },
     "settings_advancedView_enable": {
-        "message": "Enable advanced view",
+        "message": "Advanced view",
         "description": "Advanced view switch label"
     },
-    "settings_hoverPreview_legend": {
-        "message": "Thumbnail Hover Preview",
-        "description": "Thumbnail hover preview setting legend"
-    },
     "settings_hoverPreview_description": {
-        "message": "Show estimated video sizes when hovering over YouTube video thumbnails or titles.",
+        "message": "Hover a thumbnail or title to see estimated sizes before you play.",
         "description": "Thumbnail hover preview setting description"
     },
     "settings_hoverPreview_enable": {
-        "message": "Enable YouTube thumbnail hover preview",
+        "message": "Sizes on YouTube thumbnails",
         "description": "Thumbnail hover preview switch label"
     },
-    "settings_downloadTracking_legend": {
-        "message": "Browser Download Tracking",
-        "description": "Browser download tracking setting legend"
-    },
     "settings_downloadTracking_description": {
-        "message": "Count browser file downloads toward your daily usage. Requires the optional downloads permission.",
+        "message": "Add file downloads to daily usage. Asks for the downloads permission.",
         "description": "Browser download tracking setting description"
     },
     "settings_downloadTracking_enable": {
         "message": "Track browser file downloads",
         "description": "Browser download tracking switch label"
     },
-    "settings_tracking_legend": {
-        "message": "Usage Tracking",
-        "description": "Usage tracking settings section legend"
-    },
     "settings_tracking_description": {
-        "message": "Pause or resume website data usage tracking globally.",
+        "message": "Count data used by the sites you visit. When paused, the badge shows OFF.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {

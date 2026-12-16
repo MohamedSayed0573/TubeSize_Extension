@@ -4,16 +4,9 @@ import CONFIG from "@shared/utils/constants";
 import { cn } from "@shared/utils/utils";
 import { useState } from "react";
 
-import {
-    Field,
-    FieldDescription,
-    FieldGroup,
-    FieldLabel,
-    FieldLegend,
-    FieldSet,
-} from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/t";
+
+import { SettingSwitchRow } from "./settingRow";
 
 export default function ToasterSettings() {
     const { query, updateSettingsMutation } = useSettings();
@@ -26,71 +19,76 @@ export default function ToasterSettings() {
     const { mutate: updateSettings, isPending } = updateSettingsMutation;
 
     return (
-        <FieldSet>
-            <FieldLegend>{t("settings_toaster_legend")}</FieldLegend>
-            <FieldDescription className="text-xs text-zinc-400">
-                {t("settings_toaster_description")}
-            </FieldDescription>
-
-            <FieldGroup
+        <SettingSwitchRow
+            id="toasterThresholdToggle"
+            title={t("settings_toaster_enable")}
+            description={t("settings_toaster_description")}
+            checked={isToasterEnabled}
+            disabled={isPending}
+            onCheckedChange={(checked) => {
+                updateSettings({ toasterEnabled: checked });
+            }}
+        >
+            <div
+                data-disabled={isToasterEnabled ? undefined : "true"}
                 className={cn(
-                    "rounded-lg border border-white/5 bg-white/4 p-3 transition-all duration-300 hover:border-white/15 hover:bg-white/8",
-                    !isToasterEnabled && "bg-white/1 opacity-60",
+                    "flex flex-col gap-2 rounded-lg border border-white/6 bg-black/20 px-2.5 pt-1.5 pb-1 transition-opacity",
+                    !isToasterEnabled && "opacity-50",
                 )}
             >
-                <Field orientation="horizontal">
-                    <FieldLabel htmlFor="toasterThresholdToggle">
-                        {t("settings_toaster_enable")}
-                    </FieldLabel>
-                    <Switch
-                        id="toasterThresholdToggle"
-                        className="cursor-pointer"
-                        checked={isToasterEnabled}
-                        disabled={isPending}
-                        onCheckedChange={(checked) => {
-                            updateSettings({ toasterEnabled: checked });
-                        }}
-                    />
-                </Field>
-
-                <Field className="gap-3.5">
-                    <FieldLabel
-                        className="text-xs font-medium whitespace-nowrap"
+                <div className="flex items-baseline justify-between gap-2">
+                    <span id="toasterThreshold-label" className="text-xs text-zinc-300">
+                        {t("settings_toaster_usageLimitAria")}
+                    </span>
+                    <output
                         htmlFor="toasterThreshold"
+                        aria-live="off"
+                        className="text-xs font-semibold text-zinc-50 tabular-nums"
                     >
-                        {t("settings_toaster_usageLimit", [threshold])}
-                    </FieldLabel>
-                    <Slider
-                        id="toasterThreshold"
-                        value={threshold}
-                        onValueChange={(value) => {
-                            const next = Array.isArray(value) ? value[0] : value;
-                            if (typeof next === "number") setDraftThreshold(next);
-                        }}
-                        onValueCommitted={(value) => {
-                            const next = Array.isArray(value) ? value[0] : value;
-                            if (typeof next !== "number") return;
-                            setDraftThreshold(next);
-                            updateSettings(
-                                { toasterThreshold: next },
-                                {
-                                    onSettled: () => {
-                                        setDraftThreshold((current) =>
-                                            current === next ? null : current,
-                                        );
-                                    },
+                        {t("settings_toaster_limitValue", [threshold])}
+                    </output>
+                </div>
+                <Slider
+                    id="toasterThreshold"
+                    value={threshold}
+                    onValueChange={(value) => {
+                        const next = Array.isArray(value) ? value[0] : value;
+                        if (typeof next === "number") setDraftThreshold(next);
+                    }}
+                    onValueCommitted={(value) => {
+                        const next = Array.isArray(value) ? value[0] : value;
+                        if (typeof next !== "number") return;
+                        setDraftThreshold(next);
+                        updateSettings(
+                            { toasterThreshold: next },
+                            {
+                                onSettled: () => {
+                                    setDraftThreshold((current) =>
+                                        current === next ? null : current,
+                                    );
                                 },
-                            );
-                        }}
-                        max={CONFIG.TOASTER_THRESHOLD_MAX}
-                        min={CONFIG.TOASTER_THRESHOLD_MIN}
-                        step={CONFIG.TOASTER_THRESHOLD_STEP}
-                        className={cn("w-full", !isToasterEnabled && "cursor-not-allowed")}
-                        aria-label={t("settings_toaster_usageLimitAria")}
-                        disabled={!isToasterEnabled}
-                    />
-                </Field>
-            </FieldGroup>
-        </FieldSet>
+                            },
+                        );
+                    }}
+                    max={CONFIG.TOASTER_THRESHOLD_MAX}
+                    min={CONFIG.TOASTER_THRESHOLD_MIN}
+                    step={CONFIG.TOASTER_THRESHOLD_STEP}
+                    className={cn("w-full", !isToasterEnabled && "cursor-not-allowed")}
+                    aria-labelledby="toasterThreshold-label"
+                    getAriaLabel={() => t("settings_toaster_usageLimitAria")}
+                    getAriaValueText={(_formatted, value) =>
+                        t("settings_toaster_limitValue", [value])
+                    }
+                    disabled={!isToasterEnabled}
+                />
+                <div
+                    aria-hidden="true"
+                    className="flex justify-between text-[10.5px] text-zinc-400 tabular-nums"
+                >
+                    <span>{CONFIG.TOASTER_THRESHOLD_MIN}</span>
+                    <span>{CONFIG.TOASTER_THRESHOLD_MAX}</span>
+                </div>
+            </div>
+        </SettingSwitchRow>
     );
 }

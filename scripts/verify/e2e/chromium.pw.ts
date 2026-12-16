@@ -646,7 +646,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             await expect(downloadTrackingSwitch).toHaveAttribute("aria-checked", "false");
 
             const advancedSwitch = mainPage.getByRole("switch", {
-                name: "Enable advanced view",
+                name: "Advanced view",
             });
             await expect(advancedSwitch).toBeVisible();
             await advancedSwitch.click();

@@ -7,8 +7,11 @@ function Slider({
     value,
     min = 0,
     max = 100,
+    getAriaLabel,
+    getAriaValueText,
     ...props
-}: SliderPrimitive.Root.Props) {
+}: SliderPrimitive.Root.Props &
+    Pick<SliderPrimitive.Thumb.Props, "getAriaLabel" | "getAriaValueText">) {
     const _values = Array.isArray(value)
         ? value
         : typeof value === "number"
@@ -33,7 +36,7 @@ function Slider({
             <SliderPrimitive.Control className="relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col">
                 <SliderPrimitive.Track
                     data-slot="slider-track"
-                    className="bg-muted relative grow overflow-hidden rounded-full select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+                    className="relative grow overflow-hidden rounded-full bg-white/20 select-none data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
                 >
                     <SliderPrimitive.Indicator
                         data-slot="slider-range"
@@ -44,7 +47,9 @@ function Slider({
                     <SliderPrimitive.Thumb
                         data-slot="slider-thumb"
                         key={index}
-                        className="border-ring ring-ring/50 relative block size-3 shrink-0 rounded-full border bg-white transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+                        getAriaLabel={getAriaLabel}
+                        getAriaValueText={getAriaValueText}
+                        className="border-ring ring-ring/50 relative block size-4 shrink-0 rounded-full border bg-white transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-zinc-200 has-focus-visible:outline-solid"
                     />
                 ))}
             </SliderPrimitive.Control>
