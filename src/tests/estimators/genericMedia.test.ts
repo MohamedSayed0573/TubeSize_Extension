@@ -7,10 +7,19 @@ import { stubFetch } from "../fetchStub";
 const VIDEO_URL = "https://cdn.example.com/clips/sample.mp4";
 
 describe("estimateDirectVideo", () => {
-    test("estimates direct video size from HEAD Content-Length with credentials and computes rate only when duration is known", async () => {
-        const seenCredentials: Array<RequestCredentials | undefined> = [];
+    test("estimates direct video size from Range GET 200 Content-Length with credentials and computes rate only when duration is known", async () => {
+        const seenRequests: Array<{
+            method?: string;
+            range?: string;
+            credentials?: RequestCredentials;
+        }> = [];
         stubFetch((_input, init) => {
-            seenCredentials.push(init?.credentials);
+            const headers = new Headers(init?.headers);
+            seenRequests.push({
+                method: init?.method,
+                range: headers.get("range") ?? undefined,
+                credentials: init?.credentials,
+            });
             return new Response(null, {
                 status: 200,
                 headers: { "content-length": "24000000" },
@@ -57,18 +66,23 @@ describe("estimateDirectVideo", () => {
                 },
             ],
         });
-        expect(seenCredentials).toEqual(["include", "include"]);
+        expect(seenRequests).toEqual([
+            { method: "GET", range: "bytes=0-0", credentials: "include" },
+            { method: "GET", range: "bytes=0-0", credentials: "include" },
+        ]);
     });
 
-    test("falls back to 206 Content-Range GET when HEAD is rejected", async () => {
+    test("estimates direct video size from 206 Content-Range GET", async () => {
         stubFetch((_input, init) => {
-            if (init?.method === "HEAD") {
-                return new Response(null, { status: 405 });
-            }
+            expect(init?.method).toBe("GET");
+            expect(new Headers(init?.headers).get("range")).toBe("bytes=0-0");
             expect(init?.credentials).toBe("include");
             return new Response("x", {
                 status: 206,
-                headers: { "content-range": "bytes 0-0/18000000" },
+                headers: {
+                    "content-length": "1",
+                    "content-range": "bytes 0-0/18000000",
+                },
             });
         });
 
@@ -92,5 +106,36 @@ describe("estimateDirectVideo", () => {
         await expect(estimateDirectVideo({ kind: "direct", url: VIDEO_URL })).rejects.toMatchObject(
             { name: "MediaEstimateError", code: "no_formats" },
         );
+    });
+
+    test("reuses observed total size without issuing network probes", async () => {
+        let fetchCount = 0;
+        stubFetch(() => {
+            fetchCount++;
+            return new Response(null, { status: 500 });
+        });
+
+        const estimate = await estimateDirectVideo({
+            kind: "direct",
+            url: VIDEO_URL,
+            durationSeconds: 100,
+            videoHeight: 1080,
+            sizeBytes: 21_600_000,
+        });
+
+        expect(fetchCount).toBe(0);
+        expect(estimate).toEqual({
+            platform: "generic",
+            contentType: "vod",
+            durationSeconds: 100,
+            formats: [
+                {
+                    kind: "vod",
+                    resolution: 1080,
+                    sizeBytes: 21_600_000,
+                    sizePerSecondBytes: 216_000,
+                },
+            ],
+        });
     });
 });

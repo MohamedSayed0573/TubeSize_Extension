@@ -4,7 +4,13 @@ import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
 import { z } from "zod";
 
-import { fetchBoundedText, fetchJson, fetchText } from "@/entrypoints/background/media/mediaFetch";
+import {
+    fetchBoundedText,
+    fetchJson,
+    fetchText,
+    probeContentLength,
+    probeMediaHeader,
+} from "@/entrypoints/background/media/mediaFetch";
 
 import { stubFetch } from "../fetchStub";
 
@@ -333,5 +339,105 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         expect((oversizedErr as MediaEstimateError).code).toBe("unavailable");
         expect(cancelled).toBe(true);
         expect(pulls).toBeLessThanOrEqual(3);
+    });
+});
+
+describe("mediaFetch (range probes)", () => {
+    test("probeContentLength sends a Range bytes=0-0 GET and reads Content-Range on HTTP 206", async () => {
+        const requests: Array<{
+            method?: string;
+            range?: string;
+            credentials?: RequestCredentials;
+        }> = [];
+        stubFetch((_input, init) => {
+            const headers = new Headers(init?.headers);
+            requests.push({
+                method: init?.method,
+                range: headers.get("range") ?? undefined,
+                credentials: init?.credentials,
+            });
+            return new Response(null, {
+                status: 206,
+                headers: {
+                    "content-length": "1",
+                    "content-range": "bytes 0-0/5242880",
+                },
+            });
+        });
+
+        const size = await probeContentLength("https://cdn.example.com/video.mp4", {
+            credentials: "include",
+        });
+
+        expect(size).toBe(5_242_880);
+        expect(requests).toEqual([{ method: "GET", range: "bytes=0-0", credentials: "include" }]);
+    });
+
+    test("probeContentLength reads Content-Length when the server returns HTTP 200", async () => {
+        stubFetch(
+            () =>
+                new Response(null, {
+                    status: 200,
+                    headers: { "content-length": "4096000" },
+                }),
+        );
+
+        expect(await probeContentLength("https://cdn.example.com/clip.mp4")).toBe(4_096_000);
+    });
+
+    test("probeContentLength returns undefined on invalid Content-Range, non-ok status, or fetch failure", async () => {
+        stubFetch(
+            () =>
+                new Response(null, {
+                    status: 206,
+                    headers: { "content-length": "1", "content-range": "bytes 0-0/*" },
+                }),
+        );
+        expect(await probeContentLength("https://cdn.example.com/video.mp4")).toBeUndefined();
+
+        stubFetch(() => new Response(null, { status: 403 }));
+        expect(await probeContentLength("https://cdn.example.com/video.mp4")).toBeUndefined();
+
+        stubFetch(() => Promise.reject(new Error("network down")));
+        expect(await probeContentLength("https://cdn.example.com/video.mp4")).toBeUndefined();
+    });
+
+    test("probeMediaHeader requests a 4 KB Range GET, reads the prefix, and reports totalBytes", async () => {
+        const requests: Array<{ method?: string; range?: string }> = [];
+        let pullCount = 0;
+        let cancelled = false;
+        stubFetch((_input, init) => {
+            const headers = new Headers(init?.headers);
+            requests.push({ method: init?.method, range: headers.get("range") ?? undefined });
+            const body = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    pullCount += 1;
+                    controller.enqueue(new Uint8Array(2048).fill(65));
+                    if (pullCount >= 10) controller.close();
+                },
+                cancel() {
+                    cancelled = true;
+                },
+            });
+            return new Response(body, {
+                status: 206,
+                headers: { "content-range": "bytes 0-4095/9876543" },
+            });
+        });
+
+        const probe = await probeMediaHeader("https://cdn.example.com/video.mp4");
+
+        expect(requests).toEqual([{ method: "GET", range: "bytes=0-4095" }]);
+        expect(probe?.totalBytes).toBe(9_876_543);
+        expect(cancelled).toBe(true);
+        expect(pullCount).toBeLessThanOrEqual(3);
+    });
+
+    test("probeMediaHeader returns undefined on non-ok status or fetch failure", async () => {
+        stubFetch(() => new Response(null, { status: 404 }));
+        expect(await probeMediaHeader("https://cdn.example.com/video.mp4")).toBeUndefined();
+
+        stubFetch(() => Promise.reject(new Error("network down")));
+        expect(await probeMediaHeader("https://cdn.example.com/video.mp4")).toBeUndefined();
     });
 });

@@ -289,6 +289,14 @@
         "message": "مقاطع الفيديو في هذه الصفحة خارج الشاشة. مرّر حتى يظهر أحدها لرؤية تقدير استهلاك البيانات.",
         "description": "Popup guidance shown when the active tab's videos are all scrolled out of view"
     },
+    "popup_protectedVideo_title": {
+        "message": "فيديو محمي بـ DRM",
+        "description": "Popup heading shown when the active tab has an unestimable DRM-protected video"
+    },
+    "popup_protectedVideo_body": {
+        "message": "هذا الفيديو محمي بتقنية DRM، لذلك لا يمكن لـ TubeSize تقدير استهلاك بياناته.",
+        "description": "Popup guidance shown when the active tab has a DRM-protected video whose size cannot be estimated"
+    },
     "popup_videoSwitcher_label": {
         "message": "الفيديوهات المكتشفة",
         "description": "Accessible group label for the multi-video switcher bar in the popup"

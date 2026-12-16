@@ -1,5 +1,6 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
+import { getSiteKey, getSiteLabel } from "@shared/domain/domain";
 import { formatEstimateHeader, type HeaderViewData } from "@shared/domain/mediaEstimate";
 import { requestMediaEstimate, requestPageVideoEstimate } from "@shared/domain/mediaEstimateClient";
 import { useQuery } from "@tanstack/react-query";
@@ -109,6 +110,10 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
         });
     };
 
+    const siteLabel =
+        target.kind === "page-videos" && target.tabUrl
+            ? getSiteLabel(getSiteKey(target.tabUrl))
+            : undefined;
     const switcher = videoCount > 1 ? { index: activeIndex, count: videoCount, step } : undefined;
     const fallbackHeader = activeVideo?.title ? { title: activeVideo.title } : undefined;
 
@@ -132,7 +137,7 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
     }
 
     return {
-        header: formatEstimateHeader(estimate),
+        header: formatEstimateHeader(estimate, siteLabel),
         switcher,
         status: "ready",
         estimate,

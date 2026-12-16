@@ -282,12 +282,11 @@ export const ESTIMATION_CHECKS: readonly LiveCheck[] = [
             }
 
             const httpBytes = await probeContentLength(prepared.directVideoUrl, {
-                tryHead: true,
                 timeoutMs: PROBE_TIMEOUT_MS,
             });
             if (httpBytes === undefined) {
                 throw new InconclusiveError(
-                    `Independent HTTP HEAD/Range probe returned no Content-Length for ${prepared.directVideoUrl}`,
+                    `Independent HTTP Range probe returned no Content-Length for ${prepared.directVideoUrl}`,
                 );
             }
 
@@ -351,7 +350,6 @@ export function createCustomUrlCheck(url: string): LiveCheck {
             }
             if (prepared.directVideoUrl && rows.length === 1) {
                 const httpBytes = await probeContentLength(prepared.directVideoUrl, {
-                    tryHead: true,
                     timeoutMs: PROBE_TIMEOUT_MS,
                 });
                 if (httpBytes !== undefined) {
