@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { selectPageVideos } from "@/entrypoints/background/pageVideos/selectPageVideos";
 
-import { makeFrame, makeObserved, makeVideo } from "./helpers";
+import { makeFrame, makeObserved, makeProgressiveTrack, makeVideo } from "./helpers";
 
 describe("selectPageVideos", () => {
     test("orders playing videos first, then main-frame, subframe, and document order", () => {
@@ -505,6 +505,257 @@ describe("selectPageVideos", () => {
         expect(selectPageVideos([mainFrame, offscreenFrame], [])).toEqual({
             videos: [],
             hasOffscreenVideo: true,
+        });
+    });
+
+    test("pairs progressive tracks by activity, combines audio into total size, respects manifest precedence, and ignores bare site titles", () => {
+        const mseFrame = makeFrame({
+            frameUrl: "https://www.facebook.com/watch",
+            pageTitle: "Facebook",
+            videos: [
+                makeVideo({
+                    sources: [],
+                    hasLoadedMedia: true,
+                    durationSeconds: 120,
+                    videoHeight: 720,
+                    isPlaying: true,
+                    viewportRatio: 1,
+                }),
+            ],
+        });
+        const observed = [
+            makeProgressiveTrack("https://cdn.example.com/v-older.mp4", {
+                observedAt: 10,
+                observedBytes: 100_000,
+                totalBytes: 5_000_000,
+            }),
+            makeProgressiveTrack("https://cdn.example.com/v-active-big.mp4", {
+                observedAt: 20,
+                observedBytes: 800_000,
+                totalBytes: 8_000_000,
+            }),
+            makeProgressiveTrack("https://cdn.example.com/a-track.m4a", {
+                mimeHint: "audio",
+                observedAt: 21,
+                observedBytes: 64_000,
+                totalBytes: 1_200_000,
+            }),
+        ];
+
+        // Bare "Facebook" pageTitle is omitted so the popup uses the "<Site> Video" fallback,
+        // and audio bytes (1.2 MB) are combined into one total size (9.2 MB).
+        expect(selectPageVideos([mseFrame], observed)).toEqual({
+            hasOffscreenVideo: false,
+            videos: [
+                {
+                    id: "direct:https://cdn.example.com/v-active-big.mp4",
+                    isPlaying: true,
+                    currentResolution: 720,
+                    source: {
+                        kind: "direct",
+                        url: "https://cdn.example.com/v-active-big.mp4",
+                        durationSeconds: 120,
+                        videoHeight: 720,
+                        sizeBytes: 9_200_000,
+                    },
+                },
+            ],
+        });
+
+        // A source-less <video> without hasLoadedMedia does not claim progressive tracks.
+        const unloadedFrame = makeFrame({
+            videos: [makeVideo({ sources: [], hasLoadedMedia: false, viewportRatio: 1 })],
+        });
+        expect(selectPageVideos([unloadedFrame], observed)).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+        });
+
+        // If an HLS/DASH manifest exists in the same frame, progressive tracks are ignored.
+        const withManifest = [
+            ...observed,
+            makeObserved("https://cdn.example.com/master.m3u8", { observedAt: 5 }),
+        ];
+        expect(selectPageVideos([mseFrame], withManifest).videos).toMatchObject([
+            { source: { kind: "hls", url: "https://cdn.example.com/master.m3u8" } },
+        ]);
+    });
+
+    test("matches MP4 tracks by duration, role, and resolution even when audio uses video/mp4 alongside preloaded reels", () => {
+        const reelFrame = makeFrame({
+            frameUrl: "https://www.facebook.com/profile.php?id=123",
+            pageTitle: "Facebook",
+            videos: [
+                makeVideo({
+                    sources: [],
+                    hasLoadedMedia: true,
+                    durationSeconds: 446.19,
+                    videoWidth: 720,
+                    videoHeight: 1280,
+                    isPlaying: true,
+                    viewportRatio: 1,
+                }),
+            ],
+        });
+
+        const observed = [
+            makeProgressiveTrack("https://cdn.example.com/reel-main-video.mp4", {
+                observedAt: 100,
+                observedBytes: 1_150_000,
+                totalBytes: 10_985_521,
+                mimeHint: "video",
+                probe: {
+                    probed: true,
+                    role: "video",
+                    durationSeconds: 446.07,
+                    width: 720,
+                    height: 1280,
+                },
+            }),
+            makeProgressiveTrack("https://cdn.example.com/reel-main-audio.mp4", {
+                observedAt: 200,
+                observedBytes: 255_000,
+                totalBytes: 2_947_772,
+                mimeHint: "video",
+                probe: {
+                    probed: true,
+                    role: "audio",
+                    durationSeconds: 446.19,
+                },
+            }),
+            makeProgressiveTrack("https://cdn.example.com/neighbor-video.mp4", {
+                observedAt: 250,
+                observedBytes: 80_000,
+                totalBytes: 946_584,
+                mimeHint: "video",
+                probe: {
+                    probed: true,
+                    role: "video",
+                    durationSeconds: 90,
+                    width: 360,
+                    height: 640,
+                },
+            }),
+            makeProgressiveTrack("https://cdn.example.com/neighbor-audio.mp4", {
+                observedAt: 260,
+                observedBytes: 16_000,
+                totalBytes: 570_297,
+                mimeHint: "video",
+                probe: {
+                    probed: true,
+                    role: "audio",
+                    durationSeconds: 90.12,
+                },
+            }),
+        ];
+
+        // Matches 446s video + 446s audio (13,933,293 B), ignores 90s neighbors,
+        // and maps 720x1280 vertical reel to nominal 720p.
+        expect(selectPageVideos([reelFrame], observed)).toEqual({
+            hasOffscreenVideo: false,
+            videos: [
+                {
+                    id: "direct:https://cdn.example.com/reel-main-video.mp4",
+                    isPlaying: true,
+                    currentResolution: 720,
+                    source: {
+                        kind: "direct",
+                        url: "https://cdn.example.com/reel-main-video.mp4",
+                        durationSeconds: 446.19,
+                        videoHeight: 720,
+                        sizeBytes: 13_933_293,
+                    },
+                },
+            ],
+        });
+
+        // A muxed MP4 track (both video and audio inside one file) does not add separate audio bytes.
+        const muxedTrack = makeProgressiveTrack("https://cdn.example.com/muxed.mp4", {
+            observedAt: 300,
+            observedBytes: 1_500_000,
+            totalBytes: 15_000_000,
+            probe: {
+                probed: true,
+                role: "muxed",
+                durationSeconds: 446.1,
+                width: 720,
+                height: 1280,
+            },
+        });
+        expect(selectPageVideos([reelFrame], [muxedTrack, observed[1]!]).videos).toMatchObject([
+            {
+                source: {
+                    url: "https://cdn.example.com/muxed.mp4",
+                    sizeBytes: 15_000_000,
+                },
+            },
+        ]);
+    });
+
+    test("flags hasProtectedVideo only when an unestimable visible or playing DRM video is present", () => {
+        const drmFrame = makeFrame({
+            frameUrl: "https://stream.example.com/watch",
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/drm",
+                    isPlaying: true,
+                    hasMediaKeys: true,
+                    viewportRatio: 1,
+                }),
+            ],
+        });
+
+        // Opaque DRM player (no manifest or progressive track) flags hasProtectedVideo.
+        expect(selectPageVideos([drmFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+            hasProtectedVideo: true,
+        });
+
+        // Standard DRM manifest (e.g. DASH with ContentProtection) still estimates normally.
+        const withDashManifest = selectPageVideos(
+            [drmFrame],
+            [makeObserved("https://cdn.example.com/drm.mpd", { kind: "dash", observedAt: 10 })],
+        );
+        expect(withDashManifest.videos).toHaveLength(1);
+        expect(withDashManifest.hasProtectedVideo).toBeUndefined();
+
+        // Off-screen paused DRM video does not flag hasProtectedVideo.
+        const offscreenDrmFrame = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/offscreen-drm",
+                    isPlaying: false,
+                    hasMediaKeys: true,
+                    viewportRatio: 0,
+                }),
+            ],
+        });
+        expect(selectPageVideos([offscreenDrmFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+        });
+
+        // Visible DRM video takes priority over an off-screen estimable neighbor.
+        const mixedFrame = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "blob:https://stream.example.com/drm",
+                    isPlaying: false,
+                    hasMediaKeys: true,
+                    viewportRatio: 0.8,
+                }),
+                makeVideo({
+                    sources: [{ url: "https://cdn.example.com/offscreen.mp4" }],
+                    isPlaying: false,
+                    viewportRatio: 0,
+                }),
+            ],
+        });
+        expect(selectPageVideos([mixedFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: false,
+            hasProtectedVideo: true,
         });
     });
 });

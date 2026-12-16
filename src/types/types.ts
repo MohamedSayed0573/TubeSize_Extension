@@ -76,6 +76,7 @@ type PageVideoSource =
           url: string;
           durationSeconds?: number;
           videoHeight?: number;
+          sizeBytes?: number;
       };
 
 export type GenericVideoSource = Exclude<PageVideoSource, { kind: "platform-embed" }>;
@@ -91,6 +92,7 @@ export type PageVideo = {
 export type PageVideoScan = {
     videos: PageVideo[];
     hasOffscreenVideo: boolean;
+    hasProtectedVideo?: boolean;
 };
 
 export type VideoContentType = "live" | "vod";

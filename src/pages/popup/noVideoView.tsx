@@ -1,6 +1,6 @@
 import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import type { NoVideoReason } from "@hooks/usePopupTarget";
-import { ArrowDownUp, MonitorPlay } from "lucide-react";
+import { ArrowDownUp, Lock, MonitorPlay } from "lucide-react";
 
 import { t } from "@/i18n/t";
 
@@ -22,6 +22,11 @@ const EMPTY_STATES = {
         Icon: ArrowDownUp,
         title: () => t("popup_offscreenVideo_title"),
         body: () => t("popup_offscreenVideo_body"),
+    },
+    "protected-video": {
+        Icon: Lock,
+        title: () => t("popup_protectedVideo_title"),
+        body: () => t("popup_protectedVideo_body"),
     },
 };
 

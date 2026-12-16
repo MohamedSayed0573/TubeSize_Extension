@@ -58,7 +58,6 @@ export function createCustomUrlCheck(url: string): LiveCheck {
             if (prepared.directVideoUrl && rows.length === 1) {
                 const httpBytes = await Effect.runPromise(
                     probeContentLength(prepared.directVideoUrl, {
-                        tryHead: true,
                         timeoutMs: PROBE_TIMEOUT_MS,
                     }),
                 );

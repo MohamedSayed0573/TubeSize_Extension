@@ -401,4 +401,81 @@ describe("popup target resolution and page video switcher", () => {
             ),
         ).toBeInTheDocument();
     });
+
+    test("displays site-aware '<Site> Video' fallback title and combined size for progressive MSE videos", async () => {
+        stubActiveTab("https://www.facebook.com/watch", 42);
+        const progressiveVideo: PageVideo = {
+            id: "direct:https://cdn.example.com/reel-video.mp4",
+            source: {
+                kind: "direct",
+                url: "https://cdn.example.com/reel-video.mp4",
+                durationSeconds: 100,
+                videoHeight: 720,
+                sizeBytes: 12_000_000,
+            },
+            isPlaying: true,
+            currentResolution: 720,
+        };
+
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [progressiveVideo], hasOffscreenVideo: false },
+            })),
+            onBackgroundMessage("estimateMedia", () => ({
+                success: true,
+                data: {
+                    platform: "generic",
+                    contentType: "vod",
+                    durationSeconds: 100,
+                    formats: [
+                        {
+                            kind: "vod",
+                            resolution: 720,
+                            sizeBytes: 12_000_000,
+                            sizePerSecondBytes: 120_000,
+                        },
+                    ],
+                },
+            })),
+        );
+
+        renderApp(<Popup />);
+
+        // Untitled generic video falls back to "<Site> Video"
+        expect(await screen.findByText("Facebook Video")).toBeInTheDocument();
+        expect(await screen.findByText("12 MB")).toBeInTheDocument();
+        expect(screen.getByText("720p")).toBeInTheDocument();
+    });
+
+    test("renders localized protected-video state when an unestimable DRM video is detected", async () => {
+        stubActiveTab("https://stream.example.com/watch/123", 42);
+        cleanups.push(
+            onBackgroundMessage("scanTabVideos", () => ({
+                success: true,
+                data: { videos: [], hasOffscreenVideo: false, hasProtectedVideo: true },
+            })),
+        );
+
+        const { unmount } = renderApp(<Popup />);
+
+        expect(await screen.findByText("DRM-protected video")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "This video uses DRM protection, so TubeSize can't estimate its data usage.",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("No video found")).not.toBeInTheDocument();
+
+        unmount();
+        await setLanguage("ar");
+        renderApp(<Popup />);
+
+        expect(await screen.findByText("فيديو محمي بـ DRM")).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                "هذا الفيديو محمي بتقنية DRM، لذلك لا يمكن لـ TubeSize تقدير استهلاك بياناته.",
+            ),
+        ).toBeInTheDocument();
+    });
 });

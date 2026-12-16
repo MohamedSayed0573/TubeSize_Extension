@@ -1,8 +1,15 @@
 import type { GenericVideoSource, PageVideo, PageVideoScan } from "@app-types/types";
+import { getSiteKey, getSiteLabel } from "@shared/domain/domain";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parsePlatformMediaUrl } from "@shared/domain/platformUrl";
 
-import { classifyManifestUrl, type ObservedMedia } from "./mediaObserver";
+import {
+    classifyManifestUrl,
+    isManifest,
+    type ObservedManifest,
+    type ObservedMedia,
+    type ObservedProgressiveTrack,
+} from "./mediaObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";
 
 type GenericKind = GenericVideoSource["kind"];
@@ -20,7 +27,7 @@ function normalizeFrameUrl(rawUrl: string): string {
     }
 }
 
-function getFrameViewportRatios(frames: readonly FrameScanResult[]): Map<number, number> {
+export function getFrameViewportRatios(frames: readonly FrameScanResult[]): Map<number, number> {
     const ratios = new Map<number, number>();
     const resolving = new Set<number>();
 
@@ -56,7 +63,7 @@ function getFrameViewportRatios(frames: readonly FrameScanResult[]): Map<number,
     return ratios;
 }
 
-function effectiveViewportRatio(
+export function effectiveViewportRatio(
     frameId: number,
     elementRatio: number | undefined,
     frameRatios: ReadonlyMap<number, number>,
@@ -68,7 +75,7 @@ type ManifestGroup = {
     id: number;
     frameId: number;
     kind: "hls" | "dash";
-    primary: ObservedMedia;
+    primary: ObservedManifest;
     urls: Set<string>;
     latestObservedAt: number;
 };
@@ -93,6 +100,8 @@ type Placement = {
 type MountedCandidate =
     | (Placement & { kind: "ready"; video: Omit<PageVideo, "id"> })
     | (Placement & { kind: "mse"; player: ScannedVideo });
+
+type TrackRole = "video" | "audio" | "muxed";
 
 function classifySourceUrl(url: string, mimeType?: string): GenericKind | undefined {
     let parsed: URL;
@@ -125,7 +134,7 @@ function isRelatedHlsManifest(primaryUrl: string, candidateUrl: string): boolean
     return candidate.dir.startsWith(primary.dir);
 }
 
-function groupObservedManifests(manifests: readonly ObservedMedia[]): ManifestGroup[] {
+function groupObservedManifests(manifests: readonly ObservedManifest[]): ManifestGroup[] {
     const ordered = manifests.toSorted((a, b) => a.observedAt - b.observedAt);
     const groups: ManifestGroup[] = [];
     let nextId = 0;
@@ -172,6 +181,13 @@ function groupObservedManifests(manifests: readonly ObservedMedia[]): ManifestGr
     }
 
     return groups;
+}
+
+export function isMseVideo(video: ScannedVideo): boolean {
+    return (
+        Boolean(video.currentSrc?.startsWith("blob:")) ||
+        (!video.currentSrc && video.sources.length === 0 && Boolean(video.hasLoadedMedia))
+    );
 }
 
 function orderPlayersByPlayback(players: readonly ScannedVideo[]): ScannedVideo[] {
@@ -227,11 +243,28 @@ function toGenericSource(
     return { kind, url, ...(durationSeconds ? { durationSeconds } : undefined) };
 }
 
+function toProgressiveSource(
+    track: ObservedProgressiveTrack,
+    audio: ObservedProgressiveTrack | undefined,
+    player: ScannedVideo,
+): DirectVideoSource {
+    const combinedSizeBytes =
+        track.totalBytes !== undefined ? track.totalBytes + (audio?.totalBytes ?? 0) : undefined;
+    return {
+        ...toDirectSource(track.url, player),
+        ...(combinedSizeBytes ? { sizeBytes: combinedSizeBytes } : undefined),
+    };
+}
+
 function findPlayableSource(
     video: ScannedVideo,
-    observedByUrl: ReadonlyMap<string, ObservedMedia>,
+    observedManifestByUrl: ReadonlyMap<string, ObservedManifest>,
 ): { url: string; kind: GenericKind } | "mse" | undefined {
     if (video.currentSrc?.startsWith("blob:")) return "mse";
+    // Media attached via srcObject reports no source URL at all.
+    if (!video.currentSrc && video.sources.length === 0) {
+        return video.hasLoadedMedia ? "mse" : undefined;
+    }
     const candidates = [
         ...(video.currentSrc
             ? [
@@ -250,7 +283,7 @@ function findPlayableSource(
             continue;
         }
         const kind =
-            observedByUrl.get(candidate.url)?.kind ??
+            observedManifestByUrl.get(candidate.url)?.kind ??
             classifySourceUrl(candidate.url, candidate.type);
         if (kind) return { url: candidate.url, kind };
     }
@@ -348,6 +381,13 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
+// A lone video borrows its frame's page title, unless that title is only the bare site name.
+function soleVideoPageTitle(frame: FrameScanResult): string | undefined {
+    if (frame.videos.length !== 1 || !frame.pageTitle) return undefined;
+    const siteLabel = getSiteLabel(getSiteKey(frame.frameUrl));
+    return frame.pageTitle.toLowerCase() === siteLabel.toLowerCase() ? undefined : frame.pageTitle;
+}
+
 function toEmbedCandidate(
     canonicalUrl: string,
     placement: Omit<Placement, "isPlaying">,
@@ -362,7 +402,7 @@ function collectMountedCandidates(
     frames: readonly FrameScanResult[],
     embedFrameStates: ReadonlyMap<string, EmbedFrameState>,
     embedFrameIds: ReadonlySet<number>,
-    observedByUrl: ReadonlyMap<string, ObservedMedia>,
+    observedManifestByUrl: ReadonlyMap<string, ObservedManifest>,
     frameRatios: ReadonlyMap<number, number>,
 ): MountedCandidate[] {
     const mounted: MountedCandidate[] = [];
@@ -394,8 +434,9 @@ function collectMountedCandidates(
 
         if (embedFrameIds.has(frame.frameId)) continue;
 
+        const pageTitle = soleVideoPageTitle(frame);
         for (const video of frame.videos) {
-            const title = video.title ?? (frame.videos.length === 1 ? frame.pageTitle : undefined);
+            const title = video.title ?? pageTitle;
             const placement: Placement = {
                 frameId: frame.frameId,
                 order: video.order,
@@ -406,7 +447,7 @@ function collectMountedCandidates(
                     frameRatios,
                 ),
             };
-            const playable = findPlayableSource(video, observedByUrl);
+            const playable = findPlayableSource(video, observedManifestByUrl);
             if (playable === "mse") {
                 mounted.push({ kind: "mse", ...placement, player: { ...video, title } });
             } else if (playable) {
@@ -438,6 +479,108 @@ function collectMountedCandidates(
     return mounted;
 }
 
+function getTrackRole(track: ObservedProgressiveTrack): TrackRole {
+    if (track.probe?.role) return track.probe.role;
+    return track.mimeHint === "audio" ? "audio" : "video";
+}
+
+function durationsMatch(
+    trackDuration: number | undefined,
+    targetDuration: number | undefined,
+): boolean {
+    if (!trackDuration || !targetDuration) return false;
+    return Math.abs(trackDuration - targetDuration) <= Math.max(2, targetDuration * 0.03);
+}
+
+function hasDurationConflict(
+    trackDuration: number | undefined,
+    targetDuration: number | undefined,
+): boolean {
+    return (
+        Boolean(trackDuration && targetDuration) && !durationsMatch(trackDuration, targetDuration)
+    );
+}
+
+function resolutionMatchScore(track: ObservedProgressiveTrack, player: ScannedVideo): number {
+    const probeW = track.probe?.width;
+    const probeH = track.probe?.height;
+    if (!probeW || !probeH || !player.videoHeight) return 0;
+    if (player.videoWidth && probeW === player.videoWidth && probeH === player.videoHeight) {
+        return 2;
+    }
+    return probeH === player.videoHeight || probeW === player.videoHeight ? 1 : 0;
+}
+
+function compareTrackActivity(a: ObservedProgressiveTrack, b: ObservedProgressiveTrack): number {
+    return b.observedBytes - a.observedBytes || b.observedAt - a.observedAt;
+}
+
+// Progressive tracks per manifest-less frame. Tracks a plain <video src> already plays
+// are not MSE tracks.
+function indexProgressiveTracks(
+    media: readonly ObservedMedia[],
+    manifestFrameIds: ReadonlySet<number>,
+    directUrls: ReadonlySet<string>,
+): Map<number, ObservedProgressiveTrack[]> {
+    const byFrame = new Map<number, ObservedProgressiveTrack[]>();
+    for (const entry of media) {
+        if (isManifest(entry) || manifestFrameIds.has(entry.frameId) || directUrls.has(entry.url)) {
+            continue;
+        }
+        const list = byFrame.get(entry.frameId) ?? [];
+        list.push(entry);
+        byFrame.set(entry.frameId, list);
+    }
+    return byFrame;
+}
+
+function pickBestTrack(
+    tracks: readonly ObservedProgressiveTrack[],
+    usedUrls: ReadonlySet<string>,
+    matchesRole: (role: TrackRole) => boolean,
+    targetDuration: number | undefined,
+    compare: (a: ObservedProgressiveTrack, b: ObservedProgressiveTrack) => number,
+): ObservedProgressiveTrack | undefined {
+    const pool = tracks.filter(
+        (track) =>
+            !usedUrls.has(track.url) &&
+            matchesRole(getTrackRole(track)) &&
+            !hasDurationConflict(track.probe?.durationSeconds, targetDuration),
+    );
+    if (pool.length === 0) return undefined;
+    const durationMatched = pool.filter((track) =>
+        durationsMatch(track.probe?.durationSeconds, targetDuration),
+    );
+    return (durationMatched.length > 0 ? durationMatched : pool).toSorted(compare)[0];
+}
+
+function selectProgressiveTrackForPlayer(
+    player: ScannedVideo,
+    tracks: readonly ObservedProgressiveTrack[],
+    usedUrls: ReadonlySet<string>,
+): { video: ObservedProgressiveTrack; audio?: ObservedProgressiveTrack } | undefined {
+    const video = pickBestTrack(
+        tracks,
+        usedUrls,
+        (role) => role !== "audio",
+        player.durationSeconds,
+        (a, b) =>
+            resolutionMatchScore(b, player) - resolutionMatchScore(a, player) ||
+            compareTrackActivity(a, b),
+    );
+    if (!video) return undefined;
+    if (getTrackRole(video) === "muxed") return { video };
+
+    const audio = pickBestTrack(
+        tracks,
+        usedUrls,
+        (role) => role === "audio",
+        player.durationSeconds ?? video.probe?.durationSeconds,
+        compareTrackActivity,
+    );
+    return { video, audio };
+}
+
 function createViewportFilter(candidates: readonly Placement[]): (candidate: Placement) => boolean {
     const ratio = (candidate: Placement) => candidate.viewportRatio ?? 1;
     const isPrimary = (candidate: Placement) =>
@@ -463,34 +606,44 @@ export function selectPageVideos(
     const { embedFrameStates, embedFrameIds } = indexEmbedFrames(frames);
     const frameRatios = getFrameViewportRatios(frames);
 
-    const observedByUrl = new Map<string, ObservedMedia>();
-    for (const entry of observedMedia) {
-        const existing = observedByUrl.get(entry.url);
+    const observedManifestByUrl = new Map<string, ObservedManifest>();
+    for (const entry of observedMedia.filter(isManifest)) {
+        const existing = observedManifestByUrl.get(entry.url);
         if (!existing || entry.observedAt >= existing.observedAt) {
-            observedByUrl.set(entry.url, entry);
+            observedManifestByUrl.set(entry.url, entry);
         }
     }
 
     const pageMedia = observedMedia.filter((entry) => !embedFrameIds.has(entry.frameId));
-    const manifestGroups = groupObservedManifests(pageMedia);
+    const manifestGroups = groupObservedManifests(pageMedia.filter(isManifest));
     const manifestFrameIds = new Set(manifestGroups.map((group) => group.frameId));
 
     const mounted = collectMountedCandidates(
         frames,
         embedFrameStates,
         embedFrameIds,
-        observedByUrl,
+        observedManifestByUrl,
         frameRatios,
     );
+    const directUrls = new Set<string>();
     const playedManifestUrls = new Set<string>();
     for (const candidate of mounted) {
         if (candidate.kind !== "ready") continue;
         const { source } = candidate.video;
-        if (source.kind === "hls" || source.kind === "dash") playedManifestUrls.add(source.url);
+        if (source.kind === "direct") directUrls.add(source.url);
+        else if (source.kind === "hls" || source.kind === "dash")
+            playedManifestUrls.add(source.url);
     }
+    const tracksByFrame = indexProgressiveTracks(pageMedia, manifestFrameIds, directUrls);
 
     const eligible = mounted.filter(
-        (candidate) => candidate.kind === "ready" || manifestFrameIds.has(candidate.frameId),
+        (candidate) =>
+            candidate.kind === "ready" ||
+            manifestFrameIds.has(candidate.frameId) ||
+            (tracksByFrame
+                .get(candidate.frameId)
+                ?.some((track) => getTrackRole(track) !== "audio") ??
+                false),
     );
     const isShown = createViewportFilter(eligible);
     const shown = eligible.filter(isShown);
@@ -506,15 +659,31 @@ export function selectPageVideos(
     );
 
     for (const [frameId, players] of groupPlayersByFrame(shown)) {
-        if (!manifestFrameIds.has(frameId)) continue;
-        // Older manifest groups beyond the active player count are typically
-        // stale streams from in-page video switches.
-        const frameGroups = openGroups
-            .filter((group) => group.frameId === frameId)
-            .toSorted((a, b) => b.latestObservedAt - a.latestObservedAt);
-        for (const { player, match: group } of pairPlayers(players, frameGroups)) {
+        if (manifestFrameIds.has(frameId)) {
+            // Older manifest groups beyond the active player count are typically
+            // stale streams from in-page video switches.
+            const frameGroups = openGroups
+                .filter((group) => group.frameId === frameId)
+                .toSorted((a, b) => b.latestObservedAt - a.latestObservedAt);
+            for (const { player, match: group } of pairPlayers(players, frameGroups)) {
+                collector.add(
+                    toPlayerVideo(toGenericSource(group.kind, group.primary.url, player), player),
+                    { frameId, order: player.order },
+                );
+            }
+            continue;
+        }
+
+        const frameTracks = tracksByFrame.get(frameId);
+        if (!frameTracks) continue;
+        const usedTrackUrls = new Set<string>();
+        for (const player of orderPlayersByPlayback(players)) {
+            const matched = selectProgressiveTrackForPlayer(player, frameTracks, usedTrackUrls);
+            if (!matched) continue;
+            usedTrackUrls.add(matched.video.url);
+            if (matched.audio) usedTrackUrls.add(matched.audio.url);
             collector.add(
-                toPlayerVideo(toGenericSource(group.kind, group.primary.url, player), player),
+                toPlayerVideo(toProgressiveSource(matched.video, matched.audio, player), player),
                 { frameId, order: player.order },
             );
         }
@@ -533,8 +702,26 @@ export function selectPageVideos(
     }
 
     const videos = collector.toSortedVideos();
+    const hasProtectedVideo =
+        videos.length === 0 &&
+        frames.some(
+            (frame) =>
+                !embedFrameIds.has(frame.frameId) &&
+                frame.videos.some(
+                    (video) =>
+                        video.hasMediaKeys &&
+                        (video.isPlaying ||
+                            effectiveViewportRatio(
+                                frame.frameId,
+                                video.viewportRatio,
+                                frameRatios,
+                            ) > 0),
+                ),
+        );
     return {
         videos,
-        hasOffscreenVideo: videos.length === 0 && shown.length < eligible.length,
+        hasOffscreenVideo:
+            videos.length === 0 && !hasProtectedVideo && shown.length < eligible.length,
+        ...(hasProtectedVideo ? { hasProtectedVideo: true } : undefined),
     };
 }
