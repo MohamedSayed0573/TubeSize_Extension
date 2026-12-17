@@ -47,6 +47,10 @@
         "message": "إلغاء",
         "description": "Cancel button"
     },
+    "common_close": {
+        "message": "إغلاق",
+        "description": "Close button"
+    },
     "common_continue": {
         "message": "متابعة",
         "description": "Continue button"
@@ -620,6 +624,34 @@
     "dashboard_noUsageToExport": {
         "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
         "description": "Empty export error"
+    },
+    "dashboard_exportPng": {
+        "message": "تصدير PNG",
+        "description": "Opens the PNG Export dialog"
+    },
+    "dashboard_exportPngEmpty": {
+        "message": "لا يوجد استهلاك في آخر 30 يومًا لتصديره",
+        "description": "Tooltip on the disabled Export PNG button"
+    },
+    "dashboard_downloadPng": {
+        "message": "تنزيل PNG",
+        "description": "Saves the PNG Export image"
+    },
+    "dashboard_copyImage": {
+        "message": "نسخ الصورة",
+        "description": "Copies the PNG Export image to the clipboard"
+    },
+    "dashboard_imageCopied": {
+        "message": "تم النسخ",
+        "description": "Copy image button label right after copying"
+    },
+    "dashboard_dailyAverage": {
+        "message": "المتوسط اليومي",
+        "description": "PNG Export: total divided by 30 days"
+    },
+    "dashboard_busiestDay": {
+        "message": "اليوم الأعلى استهلاكًا",
+        "description": "PNG Export: the day with the most usage"
     },
     "dashboard_pagination_nav": {
         "message": "ترقيم صفحات الجدول",
