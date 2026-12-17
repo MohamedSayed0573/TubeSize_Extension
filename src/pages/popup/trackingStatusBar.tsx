@@ -1,8 +1,10 @@
 import useTrackingPolicy from "@hooks/useTrackingPolicy";
+import { cn } from "@shared/utils/utils";
 import { Pause, Play } from "lucide-react";
 
 import { t } from "@/i18n/t";
 
+/** Header row of the usage panel: tracking state + pause/resume. */
 export function TrackingStatusBar() {
     const { query, updateMutation } = useTrackingPolicy();
     if (query.data === undefined) return null;
@@ -13,15 +15,17 @@ export function TrackingStatusBar() {
     return (
         <div
             data-tracking-status={isPaused ? "paused" : "track"}
-            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${
-                isPaused
-                    ? "border-amber-500/25 bg-amber-500/10 text-amber-200"
-                    : "border-emerald-500/20 bg-emerald-500/8 text-emerald-300"
-            }`}
+            className={cn(
+                "flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] transition-colors",
+                isPaused ? "bg-amber-500/12 text-amber-200" : "text-zinc-400",
+            )}
         >
             <div className="flex min-w-0 items-center gap-1.5">
                 <span
-                    className={`size-1.5 shrink-0 rounded-full ${isPaused ? "bg-amber-400" : "bg-emerald-400"}`}
+                    className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        isPaused ? "bg-amber-400" : "bg-emerald-400",
+                    )}
                     aria-hidden="true"
                 />
                 <span className="truncate font-medium">
@@ -34,11 +38,12 @@ export function TrackingStatusBar() {
                 disabled={isPending}
                 aria-label={t(isPaused ? "popup_tracking_resumeAria" : "popup_tracking_pauseAria")}
                 onClick={() => updateMutation.mutate(isPaused)}
-                className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[10.5px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+                className={cn(
+                    "inline-flex h-5.5 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[10.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-white/40 disabled:pointer-events-none disabled:opacity-50",
                     isPaused
-                        ? "border-amber-400/30 bg-amber-400/15 text-amber-100 hover:bg-amber-400/25"
-                        : "border-white/12 bg-white/8 text-neutral-100 hover:bg-white/15"
-                }`}
+                        ? "bg-amber-400/20 text-amber-100 hover:bg-amber-400/30"
+                        : "text-zinc-400 hover:bg-white/8 hover:text-zinc-100",
+                )}
             >
                 {isPaused ? (
                     <Play className="size-2.5 shrink-0" aria-hidden="true" />
