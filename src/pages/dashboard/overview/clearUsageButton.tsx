@@ -22,8 +22,7 @@ export default function ClearUsageButton() {
         <AlertDialogBasic
             descriptionText={t("dashboard_clearWarning")}
             buttonText={t("dashboard_clearAllUsage")}
-            variant="destructive"
-            className="h-9"
+            className="w-full"
             disabled={isClearingPending}
             onConfirm={clearUsage}
         />

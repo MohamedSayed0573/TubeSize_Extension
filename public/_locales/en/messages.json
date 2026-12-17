@@ -455,6 +455,10 @@
         "message": "Days",
         "description": "Plural day label (count shown separately)"
     },
+    "dashboard_allSites": {
+        "message": "All",
+        "description": "All sites chart label"
+    },
     "dashboard_moreSites": {
         "message": "+$1 more",
         "description": "Hidden sites count in chart tooltip",

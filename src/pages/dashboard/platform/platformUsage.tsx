@@ -1,5 +1,6 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
@@ -29,7 +30,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                 leading={<PlatformLogo platform={platform} />}
                 meta={
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="bg-dash-accent-muted text-dash-accent rounded-full px-2.5 py-0.5 text-xs font-medium">
+                        <span className="rounded-full border border-teal-900/60 bg-teal-950/40 px-2.5 py-0.5 text-xs font-medium text-teal-400">
                             {getScopeLabel(scope)}
                         </span>
                         <span className="border-dash-border rounded-full border px-2.5 py-0.5 text-xs text-zinc-400">
@@ -40,7 +41,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                     </div>
                 }
             />
-            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-6">
+            <DashboardBody className="flex-1">
                 {rows.length === 0 ? (
                     <NoUsageData />
                 ) : (
@@ -52,7 +53,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                         />
                     </div>
                 )}
-            </div>
+            </DashboardBody>
         </>
     );
 }

@@ -7,7 +7,3 @@
 @source "../layouts";
 @source "../pages/dashboard";
 @source "../entrypoints/dashboard";
-
-.recharts-text {
-    font-family: var(--font-mono);
-}

@@ -21,7 +21,7 @@ export default function PlatformCards({ scope }: { scope: UsageScope }) {
                     key={platform}
                     to={buildPlatformPath(platform, scope)}
                     className={cn(
-                        "group border-dash-border bg-dash-surface hover:border-dash-border-strong hover:bg-dash-surface-raised focus-visible:outline-dash-accent/60 flex items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                        "group border-dash-border bg-dash-surface hover:border-dash-border-strong hover:bg-dash-surface-raised focus-visible:outline-dash-accent/60 flex items-center gap-3 rounded-xl border border-l-6 p-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
                         PLATFORM_THEME[platform].card,
                     )}
                 >

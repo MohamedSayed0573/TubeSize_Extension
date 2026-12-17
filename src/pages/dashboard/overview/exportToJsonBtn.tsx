@@ -27,7 +27,7 @@ export function ExportToJsonBtn({
     return (
         <Button
             variant="outline"
-            size="lg"
+            className="w-full"
             onClick={() => {
                 exportData().catch((err: unknown) =>
                     setError(err instanceof Error ? err : new Error(String(err))),

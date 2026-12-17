@@ -15,7 +15,7 @@ export function ShareBar({ share }: { share: number }) {
         <div className="flex items-center gap-2.5">
             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-white/6" aria-hidden="true">
                 <div
-                    className="bg-dash-accent/80 h-full rounded-full"
+                    className="h-full rounded-full bg-stone-400"
                     style={{ width: `${Math.min(100, Math.max(share, 0))}%` }}
                 />
             </div>

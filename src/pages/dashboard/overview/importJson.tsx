@@ -49,7 +49,7 @@ export function ImportJson({
 
     if (!siteUsage || siteUsage.length === 0)
         return (
-            <Button variant="outline" size="lg" onClick={handleImport}>
+            <Button variant="outline" onClick={handleImport} className="w-full">
                 {t("dashboard_importJson")}
             </Button>
         );
@@ -58,7 +58,7 @@ export function ImportJson({
         <AlertDialogBasic
             descriptionText={t("dashboard_importWarning")}
             buttonText={t("dashboard_importJson")}
-            className="h-9"
+            className="w-full"
             onConfirm={handleImport}
         />
     );

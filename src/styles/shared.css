@@ -127,14 +127,13 @@ body {
 /* Dashboard surface tokens (`dash-*`). Defined here so every entry point and the
    oxlint Tailwind plugin (entryPoint: popup.css) resolve them; the dashboard is dark-only. */
 .dark {
-    --dash-bg: #111214;
-    --dash-surface: #17181b;
-    --dash-surface-raised: #1d1e22;
-    --dash-border: oklch(1 0 0 / 7%);
-    --dash-border-strong: oklch(1 0 0 / 12%);
+    --dash-bg: #111111;
+    --dash-surface: #171717;
+    --dash-surface-raised: #262626;
+    --dash-border: #262626;
+    --dash-border-strong: #404040;
     --dash-accent: #2dd4bf;
     --dash-accent-muted: oklch(0.78 0.12 182 / 14%);
-    --chart-1: var(--dash-accent);
 }
 
 @theme inline {

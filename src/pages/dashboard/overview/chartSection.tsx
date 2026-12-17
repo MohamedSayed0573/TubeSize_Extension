@@ -1,7 +1,7 @@
 import { Skeleton } from "@components/ui/skeleton";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { cn } from "@shared/utils/utils";
-import { CalendarDays, Globe, type LucideIcon } from "lucide-react";
+import { CalendarDays, Database, Globe, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { NavLink } from "react-router";
 
@@ -13,13 +13,10 @@ import NoUsageData from "../shared/noUsageData";
 
 const ChartSites = lazy(async () => import("../chart/chartSites"));
 
-export const CHART_PANEL_CLASS =
-    "flex flex-col rounded-xl border border-dash-border bg-dash-surface p-5";
-
 function ChartFallback() {
     return (
-        <div className="flex flex-col pt-4">
-            <Skeleton className="h-[clamp(18rem,calc(100vh-26rem),34rem)] w-full" />
+        <div className="my-2 flex min-h-60 flex-1 flex-col rounded-lg bg-[#1d1d1d] p-3">
+            <Skeleton className="min-h-60 flex-1" />
         </div>
     );
 }
@@ -38,14 +35,12 @@ function ChartSwitchBtn({
             to={to}
             className={({ isActive }) =>
                 cn(
-                    "focus-visible:outline-dash-accent/60 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2",
-                    isActive
-                        ? "bg-dash-surface-raised ring-dash-border-strong text-zinc-50 shadow-sm ring-1"
-                        : "text-zinc-400 hover:text-zinc-100",
+                    "flex gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold ring-0 transition-colors",
+                    isActive ? "bg-zinc-700 text-zinc-100" : "text-zinc-500 hover:text-zinc-200",
                 )
             }
         >
-            <Icon className="size-3.5" aria-hidden="true" />
+            <Icon className="size-4" />
             {label}
         </NavLink>
     );
@@ -64,38 +59,48 @@ export function UsageChartSection({
 
     const dayCount = usage.length;
     return (
-        <section className={CHART_PANEL_CLASS}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-col gap-0.5">
-                    <h2 className="text-sm font-semibold text-zinc-100">
+        <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-white/8 bg-[#1d1d1d] px-4 pt-3.5">
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1">
+                    <span className="flex items-center justify-center rounded-md bg-emerald-500/10 p-1 text-emerald-400">
+                        <Database className="size-4" />
+                    </span>
+                    <h2 className="text-base font-bold text-stone-200">
                         {t(
                             chart === "daily"
                                 ? "dashboard_dataUsagePerDay"
                                 : "dashboard_dataUsagePerSite",
                         )}
                     </h2>
-                    <span className="text-xs text-zinc-400">
-                        <span className="font-mono tabular-nums">{dayCount}</span>{" "}
-                        {tPlural("dashboard_days", dayCount)}
-                    </span>
                 </div>
-                <div className="border-dash-border bg-dash-bg flex rounded-lg border p-0.5">
-                    <ChartSwitchBtn
-                        label={t("dashboard_byDay")}
-                        to={DASHBOARD_ROUTES.daily}
-                        icon={CalendarDays}
-                    />
-                    <ChartSwitchBtn
-                        label={t("dashboard_bySite")}
-                        to={DASHBOARD_ROUTES.sites}
-                        icon={Globe}
-                    />
+                <div className="flex gap-3">
+                    <div className="flex rounded-md border border-white/8 bg-black/20 p-0.5">
+                        <ChartSwitchBtn
+                            label={t("dashboard_byDay")}
+                            to={DASHBOARD_ROUTES.daily}
+                            icon={CalendarDays}
+                        />
+                        <ChartSwitchBtn
+                            label={t("dashboard_bySite")}
+                            to={DASHBOARD_ROUTES.sites}
+                            icon={Globe}
+                        />
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-md border border-teal-400/20 bg-teal-400/10 px-2 py-1">
+                        <CalendarDays className="size-3.5 text-teal-400" />
+                        <span className="font-mono text-sm font-semibold text-teal-300">
+                            {dayCount}
+                        </span>
+                        <span className="text-sm text-teal-400/70">
+                            {tPlural("dashboard_days", dayCount)}
+                        </span>
+                    </div>
                 </div>
             </div>
 
             <Suspense fallback={<ChartFallback />}>
                 {chart === "daily" ? <ChartDaily usage={usage} /> : <ChartSites usage={usage} />}
             </Suspense>
-        </section>
+        </div>
     );
 }

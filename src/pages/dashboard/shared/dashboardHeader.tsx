@@ -6,6 +6,8 @@ import { Link } from "react-router";
 
 import { t } from "@/i18n/t";
 
+import DashboardBanner from "../overview/dashboardBanner";
+
 interface DashboardHeaderProps {
     title: string;
     totalDataUsage: number;
@@ -20,35 +22,38 @@ export default function DashboardHeader({
     meta,
 }: DashboardHeaderProps) {
     return (
-        <div className="border-dash-border bg-dash-surface/40 border-b">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-5">
-                <Link
-                    to={DASHBOARD_ROUTES.daily}
-                    className="focus-visible:outline-dash-accent/60 flex w-fit items-center gap-1.5 rounded-md text-xs text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-2"
-                >
-                    <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-                    {t("common_backToDashboard")}
-                </Link>
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-4">
-                        {leading}
-                        <div className="flex min-w-0 flex-col gap-2">
-                            <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-50">
-                                {title}
-                            </h1>
-                            {meta}
+        <>
+            <DashboardBanner />
+            <div className="border-dash-border bg-dash-surface border-b">
+                <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-5">
+                    <Link
+                        to={DASHBOARD_ROUTES.daily}
+                        className="focus-visible:outline-dash-accent/60 flex w-fit items-center gap-1.5 rounded-md text-xs text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-2"
+                    >
+                        <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+                        {t("common_backToDashboard")}
+                    </Link>
+                    <div className="flex flex-wrap items-end justify-between gap-4">
+                        <div className="flex min-w-0 items-center gap-4">
+                            {leading}
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <h1 className="truncate text-xl font-semibold tracking-tight text-stone-100">
+                                    {title}
+                                </h1>
+                                {meta}
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex flex-col items-start gap-0.5 sm:items-end">
-                        <span className="text-[11px] font-medium tracking-wider text-zinc-400 uppercase">
-                            {t("dashboard_totalDataUsed")}
-                        </span>
-                        <span className="text-dash-accent font-mono text-2xl font-semibold tabular-nums">
-                            {formatBytes(totalDataUsage)}
-                        </span>
+                        <div className="flex flex-col items-start gap-0.5 sm:items-end">
+                            <span className="text-[11px] font-medium tracking-wider text-teal-400 uppercase">
+                                {t("dashboard_totalDataUsed")}
+                            </span>
+                            <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
+                                {formatBytes(totalDataUsage)}
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
+        </>
     );
 }
