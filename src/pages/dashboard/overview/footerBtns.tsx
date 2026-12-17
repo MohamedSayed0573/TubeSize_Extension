@@ -8,16 +8,12 @@ export function FooterBtns({
     setError: React.Dispatch<React.SetStateAction<Error | undefined>>;
 }) {
     return (
-        <div className="mt-2.5 flex items-center gap-1">
-            <div className="flex-3">
-                <ClearUsageButton />
-            </div>
-            <div className="flex-1">
+        <div className="border-dash-border bg-dash-surface flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <ExportToJsonBtn setError={setError} />
-            </div>
-            <div className="flex-1">
                 <ImportJson setError={setError} />
             </div>
+            <ClearUsageButton />
         </div>
     );
 }

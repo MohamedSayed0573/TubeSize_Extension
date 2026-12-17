@@ -1,4 +1,4 @@
-import DashboardBanner from "@pages/dashboard/overview/dashboardBanner";
+import DashboardBanner from "@components/dashboardBanner";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 import { t } from "@/i18n/t";
@@ -7,7 +7,7 @@ export default function DashboardErrorPage({ error }: { error: unknown }) {
     const message = error instanceof Error ? error.message : String(error);
 
     return (
-        <div className="flex h-screen flex-col">
+        <div className="bg-dash-bg flex min-h-screen flex-col">
             <DashboardBanner />
             <div className="flex flex-1 items-center justify-center overflow-x-clip px-6 py-10">
                 <div

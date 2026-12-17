@@ -1,4 +1,9 @@
 import type { PlatformId } from "@app-types/types";
+import {
+    TABLE_BYTES_CELL_CLASS,
+    TABLE_INDEX_CELL_CLASS,
+    TABLE_ROW_CLASS,
+} from "@pages/dashboard/shared/tableStyles";
 import { buildPlatformVideoUrl, getPlatformDisplayName } from "@shared/domain/platformUrl";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
@@ -35,59 +40,72 @@ export default function VideoTableRow({
     const videoTitle = videoDetails.title || getPlatformDisplayName(platform);
 
     return (
-        <TableRow className="text-stone-200 hover:cursor-pointer hover:bg-neutral-800">
-            <TableCell className="p-3 text-center text-neutral-500">{index}</TableCell>
+        <TableRow className={TABLE_ROW_CLASS}>
+            <TableCell className={TABLE_INDEX_CELL_CLASS}>{index}</TableCell>
 
-            <TableCell className="flex items-center gap-5 p-3">
-                <AspectRatio ratio={16 / 9} className="w-32">
-                    <a target="_blank" rel="noreferrer" href={url}>
-                        <img
-                            className="size-full rounded-lg object-cover"
-                            src={imageUrl}
-                            alt={t("common_video")}
-                            loading="lazy"
-                            decoding="async"
-                            onError={(e) => {
-                                e.currentTarget.src = PLATFORM_THEME[platform].placeholderImage;
-                            }}
-                        />
-                    </a>
-                </AspectRatio>
+            <TableCell className="p-3">
+                <div className="flex min-w-0 items-center gap-4">
+                    <AspectRatio
+                        ratio={16 / 9}
+                        className="bg-dash-bg ring-dash-border w-28 shrink-0 overflow-hidden rounded-md ring-1"
+                    >
+                        <a target="_blank" rel="noreferrer" href={url} tabIndex={-1}>
+                            <img
+                                className="size-full object-cover"
+                                src={imageUrl}
+                                alt={t("common_video")}
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => {
+                                    e.currentTarget.src = PLATFORM_THEME[platform].placeholderImage;
+                                }}
+                            />
+                        </a>
+                    </AspectRatio>
 
-                <div className="flex flex-col gap-1">
-                    <span className="truncate text-base">
-                        <a href={url} target="_blank" rel="noreferrer" className="font-sans">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="hover:text-dash-accent line-clamp-2 font-medium text-zinc-100"
+                        >
                             {videoTitle}
                         </a>
-                    </span>
-                    {videoDetails.channelName && (
-                        <span className="truncate text-sm text-gray-500">
-                            {channelUrl ? (
-                                <a
-                                    className="hover:underline"
-                                    href={channelUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {videoDetails.channelName}
-                                </a>
-                            ) : (
-                                videoDetails.channelName
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+                            {videoDetails.channelName && (
+                                <span className="truncate">
+                                    {channelUrl ? (
+                                        <a
+                                            className="hover:text-zinc-100 hover:underline"
+                                            href={channelUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {videoDetails.channelName}
+                                        </a>
+                                    ) : (
+                                        videoDetails.channelName
+                                    )}
+                                </span>
                             )}
-                        </span>
-                    )}
-                    <span className="truncate text-sm font-normal">
-                        <Link
-                            className="text-gray-400 no-underline hover:underline"
-                            to={buildDatePath(date)}
-                        >
-                            {date}
-                        </Link>
-                    </span>
+                            {videoDetails.channelName && (
+                                <span aria-hidden="true" className="text-zinc-600">
+                                    ·
+                                </span>
+                            )}
+                            <Link
+                                className="font-mono no-underline hover:text-zinc-100 hover:underline"
+                                to={buildDatePath(date)}
+                            >
+                                {date}
+                            </Link>
+                        </div>
+                    </div>
                 </div>
             </TableCell>
 
-            <TableCell className="text-center text-base">{formatBytes(usage)}</TableCell>
+            <TableCell className={TABLE_BYTES_CELL_CLASS}>{formatBytes(usage)}</TableCell>
         </TableRow>
     );
 }

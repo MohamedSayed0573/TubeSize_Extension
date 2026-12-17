@@ -44,14 +44,16 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
         return (
             <>
                 <DashboardHeader title={getTitle(scope)} totalDataUsage={0} />
-                <NoUsageData />
+                <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-6">
+                    <NoUsageData />
+                </div>
             </>
         );
 
     return (
         <>
             <DashboardHeader title={getTitle(scope)} totalDataUsage={getUsageNumber(usage)} />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-6">
                 <PlatformCards scope={scope} />
                 <AllSitesTable
                     key={scope.type === "date" ? scope.date : scope.range}

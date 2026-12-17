@@ -17,7 +17,9 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
         return (
             <>
                 <DashboardHeader title={siteName} totalDataUsage={0} />
-                <NoUsageData />
+                <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-6">
+                    <NoUsageData />
+                </div>
             </>
         );
     }
@@ -25,7 +27,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
     return (
         <>
             <DashboardHeader title={siteName} totalDataUsage={report.totalBytes} />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <div className="mx-auto flex w-full max-w-6xl flex-col px-6 py-6">
                 <DailyUsageTable
                     key={targetSite}
                     usage={report.days}

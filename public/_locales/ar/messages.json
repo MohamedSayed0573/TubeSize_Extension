@@ -467,10 +467,6 @@
         "message": "أيام",
         "description": "Other days label"
     },
-    "dashboard_allSites": {
-        "message": "الكل",
-        "description": "All sites chart label"
-    },
     "dashboard_moreSites": {
         "message": "+$1 أخرى",
         "description": "Hidden sites count in chart tooltip",

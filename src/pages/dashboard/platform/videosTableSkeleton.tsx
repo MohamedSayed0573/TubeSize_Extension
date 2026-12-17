@@ -2,40 +2,26 @@ import { Skeleton } from "@components/ui/skeleton";
 
 import VideoTableRowSkeleton from "./videoTableRowSkeleton";
 
-function HeaderStatSkeleton() {
-    return (
-        <div className="flex flex-col items-end gap-1.5">
-            <Skeleton className="h-2.5 w-24" />
-            <Skeleton className="h-5 w-16" />
-        </div>
-    );
-}
-
 export default function VideosTableSkeleton({ rows = 8 }: { rows?: number }) {
     return (
         <>
-            <div className="flex items-center justify-between gap-5 border-b border-neutral-800 bg-neutral-900 px-4 py-3">
-                <div className="flex flex-1 justify-start">
-                    <Skeleton className="h-9 w-40 rounded-lg" />
-                </div>
-                <div className="flex flex-1 justify-center">
-                    <Skeleton className="h-6 w-32" />
-                </div>
-                <div className="flex flex-1 justify-end">
-                    <HeaderStatSkeleton />
+            <div className="border-dash-border bg-dash-surface/40 border-b">
+                <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-5">
+                    <Skeleton className="h-4 w-32" />
+                    <div className="flex items-end justify-between gap-4">
+                        <Skeleton className="h-7 w-64" />
+                        <div className="flex flex-col items-end gap-1.5">
+                            <Skeleton className="h-3 w-24" />
+                            <Skeleton className="h-7 w-20" />
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div className="flex flex-1 bg-neutral-950 p-8">
-                <div className="flex flex-1 flex-col rounded-2xl border border-neutral-800 bg-neutral-900">
-                    <table className="border-collapse border-spacing-0">
-                        <thead className="border-b border-neutral-800 font-mono text-sm uppercase">
-                            <tr>
-                                <th className="w-15 p-3.5 text-center">#</th>
-                                <th className="p-3.5 text-left">VIDEO</th>
-                                <th className="p-3.5 text-left">DATA USED</th>
-                            </tr>
-                        </thead>
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-6">
+                <div className="border-dash-border bg-dash-surface overflow-hidden rounded-xl border">
+                    <div className="border-dash-border bg-dash-surface-raised h-10 border-b" />
+                    <table className="w-full border-collapse">
                         <tbody>
                             {Array.from({ length: rows }, (_, index) => (
                                 <VideoTableRowSkeleton key={index} />
