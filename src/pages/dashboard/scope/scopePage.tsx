@@ -1,6 +1,7 @@
 import type { UsageScope } from "@app-types/types";
 import { useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getUsageNumber } from "@shared/domain/usageAggregation";
@@ -44,20 +45,22 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
         return (
             <>
                 <DashboardHeader title={getTitle(scope)} totalDataUsage={0} />
-                <NoUsageData />
+                <DashboardBody className="flex-1">
+                    <NoUsageData />
+                </DashboardBody>
             </>
         );
 
     return (
         <>
             <DashboardHeader title={getTitle(scope)} totalDataUsage={getUsageNumber(usage)} />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <DashboardBody className="gap-5">
                 <PlatformCards scope={scope} />
                 <AllSitesTable
                     key={scope.type === "date" ? scope.date : scope.range}
                     usage={usage}
                 />
-            </div>
+            </DashboardBody>
         </>
     );
 }

@@ -2,6 +2,7 @@ import type { PlatformId } from "@app-types/types";
 import { usePagination } from "@hooks/usePagination";
 import { useWatchHistoryMetadataBackfill } from "@hooks/useUsage";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import { TABLE_HEAD_ROW_CLASS, TABLE_HEADER_CLASS } from "@pages/dashboard/shared/tableStyles";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { useRef } from "react";
 
@@ -23,12 +24,12 @@ export default function VideosTable({
 
     return (
         <div ref={containerRef} className="flex flex-1 flex-col justify-between">
-            <Table className="font-mono">
-                <TableHeader className="uppercase">
-                    <TableRow>
-                        <TableHead className="text-center">#</TableHead>
-                        <TableHead className="ps-4">{t("common_video")}</TableHead>
-                        <TableHead>{t("common_dataUsed")}</TableHead>
+            <Table className="text-sm">
+                <TableHeader className={TABLE_HEADER_CLASS}>
+                    <TableRow className={TABLE_HEAD_ROW_CLASS}>
+                        <TableHead className="w-12 text-center">#</TableHead>
+                        <TableHead className="ps-3">{t("common_video")}</TableHead>
+                        <TableHead className="w-36 px-4 text-end">{t("common_dataUsed")}</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -1,5 +1,6 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
@@ -20,39 +21,39 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
     if (isPending) return <VideosTableSkeleton />;
 
     const totalDataUsage = rows.reduce((sum, current) => sum + current.usage, 0);
-    const label = getPlatformDisplayName(platform);
 
     return (
         <>
-            <DashboardHeader title={getTitle(scope, platform)} totalDataUsage={totalDataUsage} />
-            <div className="flex flex-1 flex-col bg-neutral-950 p-8">
-                <div className="mb-4 flex flex-wrap items-center gap-4">
-                    <PlatformLogo platform={platform} />
-                    <h2 className="font-mono text-xl font-bold text-stone-100">{label}</h2>
+            <DashboardHeader
+                title={getTitle(scope, platform)}
+                totalDataUsage={totalDataUsage}
+                leading={<PlatformLogo platform={platform} />}
+                meta={
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full border border-teal-900/60 bg-teal-950/40 px-3 py-1 font-mono text-xs font-medium text-teal-400">
+                        <span className="rounded-full border border-teal-900/60 bg-teal-950/40 px-2.5 py-0.5 text-xs font-medium text-teal-400">
                             {getScopeLabel(scope)}
                         </span>
-                        <span className="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 font-mono text-xs text-stone-400">
+                        <span className="border-dash-border rounded-full border px-2.5 py-0.5 text-xs text-zinc-400">
                             {rows.length === 0
                                 ? t("dashboard_noVideos")
                                 : tPlural("dashboard_videosCount", rows.length, [rows.length])}
                         </span>
                     </div>
-                </div>
-
-                <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900">
-                    {rows.length === 0 ? (
-                        <NoUsageData />
-                    ) : (
+                }
+            />
+            <DashboardBody className="flex-1">
+                {rows.length === 0 ? (
+                    <NoUsageData />
+                ) : (
+                    <div className="border-dash-border bg-dash-surface overflow-hidden rounded-xl border">
                         <VideosTable
                             key={`${platform}:${scope.type === "date" ? scope.date : scope.range}`}
                             rows={rows}
                             platform={platform}
                         />
-                    )}
-                </div>
-            </div>
+                    </div>
+                )}
+            </DashboardBody>
         </>
     );
 }
