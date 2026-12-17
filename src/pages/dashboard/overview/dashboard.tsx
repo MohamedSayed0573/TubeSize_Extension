@@ -23,7 +23,7 @@ export default function Dashboard({ chart }: { chart: "daily" | "sites" }) {
             <div className="flex flex-1 flex-col bg-neutral-950/70 px-6 pt-1 pb-3.5">
                 <StatsRow usage={usage} />
                 <UsageChartSection chart={chart} usage={usage} />
-                <FooterBtns setError={setError} />
+                <FooterBtns usage={usage} setError={setError} />
             </div>
         </>
     );
