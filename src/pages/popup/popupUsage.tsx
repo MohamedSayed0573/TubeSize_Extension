@@ -2,7 +2,8 @@ import SiteIcon from "@components/siteIcon";
 import { chromeNavigate } from "@shared/extension/browser";
 import type { ExtensionPageTarget } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { Calendar, ChevronRight } from "lucide-react";
+import { useState } from "react";
 
 function splitSize(formatted: string): { value: string; unit: string } {
     const [value, unit] = formatted.split(" ");
@@ -29,9 +30,9 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
             onClick={() => chromeNavigate(navigateTo)}
             className="group flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-start transition-colors hover:bg-white/5 focus-visible:bg-white/6 focus-visible:outline-none"
         >
-            <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-sm">
+            <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm">
                 {variant === "todayUsage" ? (
-                    <CalendarDays className="size-4.5 text-zinc-400" aria-hidden="true" />
+                    <TodayIcon />
                 ) : (
                     <SiteIcon origin={origin} className="size-full object-cover text-zinc-400" />
                 )}
@@ -50,5 +51,19 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
                 aria-hidden="true"
             />
         </button>
+    );
+}
+
+/** Calendar glyph with today's day of the month inside it. */
+function TodayIcon() {
+    const [date] = useState(() => new Date());
+
+    return (
+        <span className="relative flex size-6 text-zinc-300" aria-hidden="true">
+            <Calendar className="size-6" strokeWidth={2} />
+            <span className="absolute inset-0 flex items-center justify-center pt-1.5 text-[10px] font-semibold tabular-nums">
+                {date.getDate()}
+            </span>
+        </span>
     );
 }
