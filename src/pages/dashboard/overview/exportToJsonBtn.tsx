@@ -3,6 +3,8 @@ import { exportSiteUsageJson } from "@shared/domain/usage";
 
 import { t } from "@/i18n/t";
 
+import { downloadBlob } from "./downloadBlob";
+
 export function ExportToJsonBtn({
     setError,
 }: {
@@ -12,16 +14,10 @@ export function ExportToJsonBtn({
         const json = await exportSiteUsageJson();
         if (!json) return setError(new Error(t("dashboard_noUsageToExport")));
 
-        const blob = new Blob([json], { type: "application/json" });
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = `tubesize-${new Date().toISOString().split("T")[0]}.json`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        downloadBlob(
+            new Blob([json], { type: "application/json" }),
+            `tubesize-${new Date().toISOString().split("T")[0]}.json`,
+        );
     }
 
     return (

@@ -47,6 +47,10 @@
         "message": "Cancel",
         "description": "Cancel button"
     },
+    "common_close": {
+        "message": "Close",
+        "description": "Close button"
+    },
     "common_continue": {
         "message": "Continue",
         "description": "Continue button"
@@ -578,6 +582,34 @@
     "dashboard_noUsageToExport": {
         "message": "Nothing to export — start browsing to collect usage",
         "description": "Empty export error"
+    },
+    "dashboard_exportPng": {
+        "message": "Export PNG",
+        "description": "Opens the PNG Export dialog"
+    },
+    "dashboard_exportPngEmpty": {
+        "message": "No usage in the last 30 days to export",
+        "description": "Tooltip on the disabled Export PNG button"
+    },
+    "dashboard_downloadPng": {
+        "message": "Download PNG",
+        "description": "Saves the PNG Export image"
+    },
+    "dashboard_copyImage": {
+        "message": "Copy image",
+        "description": "Copies the PNG Export image to the clipboard"
+    },
+    "dashboard_imageCopied": {
+        "message": "Copied",
+        "description": "Copy image button label right after copying"
+    },
+    "dashboard_dailyAverage": {
+        "message": "Daily average",
+        "description": "PNG Export: total divided by 30 days"
+    },
+    "dashboard_busiestDay": {
+        "message": "Busiest day",
+        "description": "PNG Export: the day with the most usage"
     },
     "dashboard_pagination_nav": {
         "message": "Table pagination",
