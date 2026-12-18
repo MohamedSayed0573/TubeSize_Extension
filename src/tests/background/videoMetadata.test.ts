@@ -458,6 +458,48 @@ describe("backfillVideoMetadata", () => {
         });
     });
 
+    test("repairs a legacy mixed-case Twitch VideoKey under that exact key", async () => {
+        const twitchLdJson = JSON.stringify({
+            "@graph": [
+                {
+                    "@type": "VideoObject",
+                    description: "Legacy live title",
+                    thumbnailUrl: "https://static-cdn.jtvnw.net/shroud.jpg",
+                },
+            ],
+        });
+        const fetchSpy = stubFetch((input) =>
+            input.toString() === "https://www.twitch.tv/shroud"
+                ? Promise.resolve(
+                      new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
+                          status: 200,
+                      }),
+                  )
+                : Promise.reject(new Error(`Unexpected URL: ${input.toString()}`)),
+        );
+        await addVideoMetadata({
+            type: "twitch",
+            mediaId: "shroud",
+            contentType: "live",
+            title: "Complete lowercase row",
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
+            thumbnailUrl: "https://static-cdn.jtvnw.net/other.jpg",
+        });
+
+        await backfillVideoMetadata([toVideoKey("twitch", "Shroud")]);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "Shroud"))).toMatchObject({
+            title: "Legacy live title",
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
+        });
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
+            title: "Complete lowercase row",
+        });
+    });
+
     test("keeps existing incomplete metadata when retry still yields incomplete fallback", async () => {
         stubFetchSequence([new Response("Not found", { status: 404 })]);
 
