@@ -78,12 +78,15 @@ interface RenderAppOptions extends Omit<RenderOptions, "wrapper"> {
     retry?: boolean;
     gcTime?: number;
     wrapper?: ComponentType<{ children: ReactNode }>;
+    /** Initial `MemoryRouter` location for `providers: "app"`, e.g. `/platform/youtube?date=2026-03-15`. */
+    route?: string;
 }
 
 function buildWrapper(
     providers: ProviderMode,
     queryClient: QueryClient,
     InnerWrapper?: ComponentType<{ children: ReactNode }>,
+    route = "/",
 ) {
     return function TestProviders({ children }: { children: ReactNode }) {
         let tree = InnerWrapper ? <InnerWrapper>{children}</InnerWrapper> : children;
@@ -92,7 +95,7 @@ function buildWrapper(
             tree = (
                 <AppProviders>
                     <QueryClientProvider client={queryClient}>
-                        <MemoryRouter>{tree}</MemoryRouter>
+                        <MemoryRouter initialEntries={[route]}>{tree}</MemoryRouter>
                     </QueryClientProvider>
                 </AppProviders>
             );
@@ -114,13 +117,14 @@ export function renderApp(ui: ReactElement, options: RenderAppOptions = {}) {
             ...(gcTime !== undefined && { gcTime }),
         }),
         wrapper,
+        route,
         ...renderOptions
     } = options;
 
     didRenderReact = true;
     const user = userEvent.setup();
     const view = rtlRender(ui, {
-        wrapper: buildWrapper(providers, queryClient, wrapper),
+        wrapper: buildWrapper(providers, queryClient, wrapper, route),
         ...renderOptions,
     });
 
