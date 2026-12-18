@@ -12,6 +12,7 @@ The usage warning toaster is an in-page alert banner (`#TubeSize-Toast-Host`) in
 - `toaster-snooze-24h` unmounts the toast on `Snooze 24h`, persists `local:toasterSnoozedUntil` 24 hours ahead, keeps `sync:toasterEnabled` at `true`, and suppresses toasts across resolution changes, reloads, and new toaster instances until the timestamp passes or alerts are re-enabled.
 - `toaster-disable-alerts` unmounts the toast on `Disable alerts`, persists `sync:toasterEnabled = false`, and prevents re-showing across resolution changes and reloads until re-enabled in Settings.
 - `toaster-disabled-setting` suppresses all toasts when `High data usage alert` (`sync:toasterEnabled`) is off.
+- `toaster-live-settings` applies `sync:toasterEnabled` / `sync:toasterThreshold` changes made mid-session (popup Settings) on the next resolution change, without a page reload.
 - `toaster-spa-unmount` unmounts `#TubeSize-Toast-Host` and cancels in-flight resolution checks on `wxt:locationchange` SPA navigations across YouTube, Twitch, and Kick (ignoring hash-only changes).
 - `toaster-rtl` renders translated Arabic copy and `dir="rtl"` (`lang="ar"`) inside `.container` when language is set to `ar`.
 
