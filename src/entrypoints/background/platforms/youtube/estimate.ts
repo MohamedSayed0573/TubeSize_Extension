@@ -65,7 +65,16 @@ export async function estimateYoutube(
         };
     }
 
-    await saveMediaCache("youtube", mediaId, estimate, isLive ? CONFIG.LIVE_CACHE_TTL : undefined);
+    // Format picks above 1080p depend on AV1 support, so don't cache picks made
+    // before detection ran (e.g. metadata fetched right after install).
+    if (context.av1Supported !== undefined) {
+        await saveMediaCache(
+            "youtube",
+            mediaId,
+            estimate,
+            isLive ? CONFIG.LIVE_CACHE_TTL : undefined,
+        );
+    }
     return applyYoutubeShortsFlag(estimate, media.isShorts);
 }
 
