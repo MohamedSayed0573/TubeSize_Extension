@@ -5,7 +5,7 @@ import { useWatchHistoryMetadataBackfill } from "@hooks/useUsage";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
 import TableToolbar, { NoSearchResults } from "@pages/dashboard/shared/tableToolbar";
-import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
+import { isMetadataMissingOrInvalid, type PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { VIDEO_TABLE_QUERY, type VideoSortKey } from "@shared/domain/usageTableQuery";
 import { useRef, type ReactNode } from "react";
 
@@ -40,7 +40,12 @@ export default function VideosTable({
     const pagination = usePagination(table.rows, {
         resetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
     });
-    useWatchHistoryMetadataBackfill(platform, pagination.pageItems);
+    // Rows without metadata have no title to match, so a search hides them and
+    // they would never be repaired. While searching, also repair a page-sized batch.
+    const unsearchableRows = table.query.trim()
+        ? rows.filter((row) => isMetadataMissingOrInvalid(row)).slice(0, pagination.pageSize)
+        : [];
+    useWatchHistoryMetadataBackfill(platform, [...pagination.pageItems, ...unsearchableRows]);
 
     return (
         <div ref={containerRef} className="flex flex-1 flex-col">
