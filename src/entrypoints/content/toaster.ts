@@ -99,7 +99,6 @@ function mountToast(
 type ShowToastOptions = {
     formats: readonly DisplayFormat[];
     currentQuality: number;
-    thresholdMbph: number;
 };
 
 type Toaster = {
@@ -133,24 +132,23 @@ export function createToaster(signal?: AbortSignal): Toaster {
 
     signal?.addEventListener("abort", dismiss, { once: true });
 
-    const show = async ({ formats, currentQuality, thresholdMbph }: ShowToastOptions) => {
+    const show = async ({ formats, currentQuality }: ShowToastOptions) => {
         if (disabled || signal?.aborted) return;
 
         const currentShowId = ++showId;
 
         try {
-            const format = formats.find((candidate) => candidate.resolution === currentQuality);
-            if (!format || megabytesPerHour(format.sizePerSecondBytes) <= thresholdMbph) {
-                unmountToast();
-                return;
-            }
-
-            const [{ toasterEnabled }, snoozed] = await Promise.all([
-                getSettings(),
-                isToasterSnoozed(),
-            ]);
+            const [{ toasterEnabled, toasterThreshold: thresholdMbph }, snoozed] =
+                await Promise.all([getSettings(), isToasterSnoozed()]);
             if (disabled || signal?.aborted || currentShowId !== showId) return;
-            if (!toasterEnabled || snoozed) {
+
+            const format = formats.find((candidate) => candidate.resolution === currentQuality);
+            if (
+                !toasterEnabled ||
+                snoozed ||
+                !format ||
+                megabytesPerHour(format.sizePerSecondBytes) <= thresholdMbph
+            ) {
                 unmountToast();
                 return;
             }
