@@ -75,12 +75,14 @@ function resolveBackfillTarget(
     videoKey: VideoKey,
     existing: VideoMetadata | undefined,
 ): { media: ParsedPlatformMedia; url: string } | undefined {
+    const { platform, mediaId } = parseVideoKey(videoKey);
+    // Keep the requested mediaId so a legacy key (e.g. `twitch:Shroud`, from
+    // before Twitch channels were lowercased) is repaired under that same key.
     if (existing?.url) {
         const matched = parsePlatformMediaUrl(existing.url);
-        if (matched) return { media: matched.parsed, url: existing.url };
+        if (matched) return { media: { ...matched.parsed, mediaId }, url: existing.url };
     }
 
-    const { platform, mediaId } = parseVideoKey(videoKey);
     const url = buildPlatformVideoUrl(
         platform,
         mediaId,
@@ -88,7 +90,9 @@ function resolveBackfillTarget(
         existing?.channelName || undefined,
     );
     const matched = parsePlatformMediaUrl(url);
-    return matched ? { media: matched.parsed, url: matched.canonicalUrl } : undefined;
+    return matched
+        ? { media: { ...matched.parsed, mediaId }, url: matched.canonicalUrl }
+        : undefined;
 }
 
 export async function backfillVideoMetadata(
