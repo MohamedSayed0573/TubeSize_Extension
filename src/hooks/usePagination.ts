@@ -22,6 +22,8 @@ export function usePagination<T>(
     options: {
         defaultPageSize?: number;
         pageSizeOptions?: readonly number[];
+        /** Returns to page 1 whenever this value changes (e.g. a new search query). */
+        resetKey?: string;
     } = {},
 ): PaginationState<T> {
     const pageSizeOptions = options.pageSizeOptions ?? PAGE_SIZE_OPTIONS;
@@ -30,6 +32,11 @@ export function usePagination<T>(
 
     const [rawPage, setRawPage] = useState(1);
     const [pageSize, setRawPageSize] = useState(defaultPageSize);
+    const [lastResetKey, setLastResetKey] = useState(options.resetKey);
+    if (options.resetKey !== lastResetKey) {
+        setLastResetKey(options.resetKey);
+        setRawPage(1);
+    }
 
     const totalItems = items.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
