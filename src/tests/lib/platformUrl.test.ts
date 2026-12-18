@@ -142,10 +142,35 @@ describe("parsePlatformUrl", () => {
             "https://www.twitch.tv/Directory",
             "https://www.twitch.tv/somechannel/about",
             "https://www.twitch.tv/live/somechannel",
+            "https://www.twitch.tv/login",
+            "https://www.twitch.tv/signup",
+            "https://www.twitch.tv/activate",
+            "https://www.twitch.tv/subscriptions",
+            "https://www.twitch.tv/inventory",
+            "https://www.twitch.tv/wallet",
+            "https://www.twitch.tv/Wallet",
+            "https://www.twitch.tv/some-channel",
+            "https://www.twitch.tv/abcdefghijklmnopqrstuvwxyz",
         ]) {
             expect(parsePlatformUrl(pageUrl)).toEqual({
                 kind: "page",
                 platform: "twitch",
+            });
+        }
+    });
+
+    test("canonicalizes mixed-case Twitch channels to one lowercase VideoKey", () => {
+        for (const url of [
+            "https://www.twitch.tv/Shroud",
+            "https://www.twitch.tv/SHROUD/",
+            "https://www.twitch.tv/shroud",
+        ]) {
+            expect(parsePlatformUrl(url)).toEqual({
+                kind: "media",
+                platform: "twitch",
+                contentType: "live",
+                mediaId: "shroud",
+                channelName: "shroud",
             });
         }
     });
@@ -181,6 +206,11 @@ describe("parsePlatformUrl", () => {
             "https://kick.com/xqc/about",
             "https://kick.com/xqc/videos",
             "https://kick.com/video/not-a-uuid",
+            "https://kick.com/categories",
+            "https://kick.com/community-guidelines",
+            "https://kick.com/privacy-policy",
+            "https://kick.com/terms-of-service",
+            "https://kick.com/dmca-policy",
         ]) {
             expect(parsePlatformUrl(pageUrl)).toEqual({
                 kind: "page",
@@ -327,6 +357,9 @@ describe("parseEmbeddedPlatformUrl", () => {
             },
             canonicalUrl: "https://www.twitch.tv/shroud",
         });
+        expect(
+            parseEmbeddedPlatformUrl("https://player.twitch.tv/?channel=Shroud&parent=example.com"),
+        ).toMatchObject({ parsed: { mediaId: "shroud", channelName: "shroud" } });
 
         expect(
             parseEmbeddedPlatformUrl("https://player.twitch.tv/?video=v2748008198&parent=site.com"),
@@ -388,7 +421,10 @@ describe("parseEmbeddedPlatformUrl", () => {
             "https://example.com/embed/yaodD79Q4iE",
             "https://www.youtube.com/embed/short",
             "https://player.twitch.tv/?parent=example.com",
+            "https://player.twitch.tv/?channel=login&parent=example.com",
+            "https://player.twitch.tv/?channel=a/b&parent=example.com",
             "https://player.kick.com/browse",
+            "https://player.kick.com/categories",
         ]) {
             expect(parseEmbeddedPlatformUrl(url)).toBeUndefined();
         }
