@@ -1,5 +1,6 @@
 import type { PlatformId } from "@app-types/types";
 import { buildPlatformVideoUrl, getPlatformDisplayName } from "@shared/domain/platformUrl";
+import { deleteWatchedVideo } from "@shared/domain/usage";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
@@ -9,6 +10,7 @@ import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n/t";
 
+import DeleteDataButton from "../shared/deleteDataButton";
 import { PLATFORM_THEME } from "./platformTheme";
 
 export default function VideoTableRow({
@@ -88,6 +90,15 @@ export default function VideoTableRow({
             </TableCell>
 
             <TableCell className="text-center text-base">{formatBytes(usage)}</TableCell>
+
+            <TableCell className="p-3 text-center">
+                <DeleteDataButton
+                    iconOnly
+                    label={t("dashboard_deleteVideo")}
+                    warning={t("dashboard_deleteVideoWarning", [videoTitle, date])}
+                    onDelete={() => deleteWatchedVideo(platform, mediaId, date)}
+                />
+            </TableCell>
         </TableRow>
     );
 }

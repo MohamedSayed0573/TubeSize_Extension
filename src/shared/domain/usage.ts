@@ -5,6 +5,9 @@ import { typedEntries } from "@shared/utils/utils";
 import { refreshUsageBadge } from "@/badge";
 import {
     clearDatabaseData,
+    deleteSiteUsageOrigins,
+    deleteUsageDay,
+    deleteWatchHistoryEntry,
     getAllSiteUsage,
     getAllWatchHistory,
     getSiteUsage,
@@ -17,8 +20,8 @@ import {
     type WatchHistory,
 } from "@/db";
 
-import { isOrigin, sumBySite } from "./domain";
-import { parseVideoKey } from "./platformUrl";
+import { getSiteKey, isOrigin, sumBySite } from "./domain";
+import { parseVideoKey, toVideoKey } from "./platformUrl";
 import {
     aggregatePlatformTotals,
     aggregateSiteDailyUsage,
@@ -164,4 +167,25 @@ export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]
 export async function clearAllUsage(): Promise<void> {
     await clearDatabaseData();
     await refreshUsageBadge();
+}
+
+/** Deletes a site's recorded traffic across every day. Watch history is untouched. */
+export async function deleteSiteUsage(siteKey: SiteKey): Promise<void> {
+    await deleteSiteUsageOrigins((origin) => getSiteKey(origin) === siteKey);
+    await refreshUsageBadge();
+}
+
+/** Deletes all site usage and watch history recorded on one day. */
+export async function deleteDayUsage(day: DateKey): Promise<void> {
+    await deleteUsageDay(day);
+    await refreshUsageBadge();
+}
+
+/** Deletes one watched video's entry for one day (site usage is untouched). */
+export async function deleteWatchedVideo(
+    platform: PlatformId,
+    mediaId: string,
+    day: DateKey,
+): Promise<void> {
+    await deleteWatchHistoryEntry(day, toVideoKey(platform, mediaId));
 }
