@@ -4,7 +4,7 @@ import type {
     VodMediaEstimate,
 } from "@app-types/platforms.types";
 import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
-import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
+import { isTwitchLogin, type ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
 import { storage } from "@wxt-dev/storage";
@@ -359,10 +359,6 @@ interface TwitchPageMetadata {
     title: string;
     channelName: string;
     thumbnailUrl: string;
-}
-
-function isTwitchLogin(value: string | null | undefined): value is string {
-    return typeof value === "string" && /^[a-zA-Z0-9_]{1,25}$/.test(value);
 }
 
 function parseTwitchPageMetadata(
