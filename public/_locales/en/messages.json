@@ -635,6 +635,54 @@
         "message": "Last page",
         "description": "Accessible label for jumping to the last page"
     },
+    "dashboard_search_sites": {
+        "message": "Search sites",
+        "description": "Search box placeholder for the sites table"
+    },
+    "dashboard_search_videos": {
+        "message": "Search titles or channels",
+        "description": "Search box placeholder for the videos table"
+    },
+    "dashboard_search_noResults": {
+        "message": "No matches for “$1”",
+        "description": "Empty state when a table search matches nothing; $1 is the search text"
+    },
+    "dashboard_sort_label": {
+        "message": "Sort by",
+        "description": "Accessible label for the table sort menu"
+    },
+    "dashboard_sort_largest": {
+        "message": "Largest first",
+        "description": "Sort option: most data used first"
+    },
+    "dashboard_sort_smallest": {
+        "message": "Smallest first",
+        "description": "Sort option: least data used first"
+    },
+    "dashboard_sort_newest": {
+        "message": "Newest first",
+        "description": "Sort option: most recent date first"
+    },
+    "dashboard_sort_oldest": {
+        "message": "Oldest first",
+        "description": "Sort option: oldest date first"
+    },
+    "dashboard_sort_name": {
+        "message": "Name (A–Z)",
+        "description": "Sort option: alphabetical by site name"
+    },
+    "dashboard_sort_title": {
+        "message": "Title (A–Z)",
+        "description": "Sort option: alphabetical by video title"
+    },
+    "dashboard_filter_range": {
+        "message": "Date range",
+        "description": "Accessible label for the date range filter"
+    },
+    "dashboard_filter_platform": {
+        "message": "Platform",
+        "description": "Accessible label for the platform filter"
+    },
     "toast_title": {
         "message": "TubeSize | Warning: High Data Usage",
         "description": "High usage toast title"
