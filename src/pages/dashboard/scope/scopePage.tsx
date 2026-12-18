@@ -3,6 +3,7 @@ import { useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import { deleteDayUsage } from "@shared/domain/usage";
 import { getUsageNumber } from "@shared/domain/usageAggregation";
 import { parseScopeParam } from "@shared/extension/routes";
 import { getLastNDays } from "@shared/utils/dateUtils";
@@ -11,6 +12,7 @@ import { useParams } from "react-router";
 
 import { t } from "@/i18n/t";
 
+import DeleteDataButton from "../shared/deleteDataButton";
 import DashboardNotFound from "../shared/notFound";
 import AllSitesTable from "./allSitesTable";
 import PlatformCards from "./platformCards";
@@ -57,6 +59,15 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                     key={scope.type === "date" ? scope.date : scope.range}
                     usage={usage}
                 />
+                {scope.type === "date" && (
+                    <div className="mx-auto flex w-full max-w-4xl justify-end px-4 pb-4">
+                        <DeleteDataButton
+                            label={t("dashboard_deleteDayData")}
+                            warning={t("dashboard_deleteDayWarning", [scope.date])}
+                            onDelete={() => deleteDayUsage(scope.date)}
+                        />
+                    </div>
+                )}
             </div>
         </>
     );
