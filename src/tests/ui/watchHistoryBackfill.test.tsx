@@ -63,6 +63,24 @@ describe("watch history visible-rows metadata back-fill", () => {
         expect(calls[1]).toEqual([toVideoKey("youtube", "page2miss01")]);
     });
 
+    test("requests back-fill for rows a search hides because their metadata is missing", async () => {
+        const calls = stubBackfill();
+        const rows: PlatformWatchRow[] = [
+            ...Array.from({ length: 25 }, (_, i) => makeRow(i)),
+            makeRow(25, { mediaId: "page2miss01", title: undefined, thumbnailUrl: undefined }),
+        ];
+
+        const { user } = renderApp(<VideosTable rows={rows} platform="youtube" />);
+        await user.type(
+            screen.getByRole("searchbox", { name: "Search titles or channels" }),
+            "python",
+        );
+
+        expect(await screen.findByText("No matches for “python”")).toBeInTheDocument();
+        await waitFor(() => expect(calls).toHaveLength(1));
+        expect(calls[0]).toEqual([toVideoKey("youtube", "page2miss01")]);
+    });
+
     test("does not request back-fill when all visible rows have valid metadata", async () => {
         const calls = stubBackfill();
         const rows = [makeRow(0), makeRow(1)];

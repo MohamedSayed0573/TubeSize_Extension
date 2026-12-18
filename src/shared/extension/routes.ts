@@ -31,6 +31,11 @@ export function parseScopeParam(param: string | undefined): UsageScope | undefin
     return undefined;
 }
 
+/** Inverse of `parseScopeParam`: the route segment that selects `scope`. */
+export function formatScopeParam(scope: UsageScope): string {
+    return scope.type === "date" ? scope.date : scope.range;
+}
+
 export function parseScopeSearch(searchParams: URLSearchParams): UsageScope {
     const date = searchParams.get("date");
     if (date && isValidDateKey(date)) return { type: "date", date };
@@ -49,11 +54,16 @@ export function buildDatePath(date: DateKey): DashboardPath {
     return `/${date}`;
 }
 
+export function buildScopePath(scope: UsageScope): DashboardPath {
+    return `/${formatScopeParam(scope)}`;
+}
+
 export function buildSitePath(site: SiteKey): DashboardPath {
     return `/site/${encodeURIComponent(site)}`;
 }
 
-export function buildPlatformPath(platform: PlatformId, scope: UsageScope): DashboardPath {
+export function buildPlatformPath(platform: PlatformId, scope?: UsageScope): DashboardPath {
+    if (!scope) return `/platform/${platform}`;
     const search = scope.type === "date" ? `?date=${scope.date}` : `?range=${scope.range}`;
     return `/platform/${platform}${search}`;
 }
