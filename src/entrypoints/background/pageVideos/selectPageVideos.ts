@@ -2,7 +2,7 @@ import type { GenericVideoSource, PageVideo } from "@app-types/types";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
 import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
 
-import { classifyManifestUrl, type ObservedMedia } from "./manifestObserver";
+import { classifyManifestUrl, type ObservedMedia } from "./mediaObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";
 
 type GenericKind = GenericVideoSource["kind"];

@@ -34,7 +34,7 @@ Preconditions:
 
 ## Gotchas
 
-- Wait for fixture readiness text (`Embed ready`, `HLS manifests loaded`, `DASH manifest loaded`, `Second Clip playing`) before calling `bun run verify popup open`. `ManifestObserver` records manifests from completed `webRequest` events, and `scanTabVideos` checks `video.readyState > 2` to mark a video as playing.
+- Wait for fixture readiness text (`Embed ready`, `HLS manifests loaded`, `DASH manifest loaded`, `Second Clip playing`) before calling `bun run verify popup open`. `MediaObserver` records manifests from completed `webRequest` events, and `scanTabVideos` checks `video.readyState > 2` to mark a video as playing.
 - Generic HLS, DASH, and direct estimates use `platform: "generic"` and do not write to `mediaCacheKeys`, whereas `platform-embed` estimates reuse the platform cache (`youtube:*`, `twitch:*`, `kick:*`).
 - `Include audio in sizes` lives only in the popup's `FormatView` while `Advanced view` is on (not on the Settings page); reset `Include audio in sizes` in the popup before navigating to Settings to turn off `Advanced view`.
 - Offline fixtures cover `fixture:embed-youtube`; Twitch and Kick iframe embed detection is verified by `src/tests/background/scanTabVideos/` and `src/tests/lib/platformUrl.test.ts`.
