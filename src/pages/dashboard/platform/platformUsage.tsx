@@ -97,5 +97,5 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         return t("dashboard_titleOnPlatformLifetime", [label]);
     }
 
-    return t("dashboard_titleOnPlatformDate", [scope.date, label]);
+    return t("dashboard_titleOnPlatformDate", [formatDate(scope.date), label]);
 }
