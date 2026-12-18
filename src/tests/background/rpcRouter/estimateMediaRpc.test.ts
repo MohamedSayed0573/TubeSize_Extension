@@ -44,10 +44,14 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         ensureRpcRouterAttached();
         const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
 
+        // Real callers (mediaEstimateClient) always send detected AV1 support;
+        // estimates made without it are not cached, and the Shorts call below
+        // must be served from this call's cache entry.
         const ok = await sendBackgroundMessage("estimateMedia", {
             kind: "platform",
             url: "https://www.youtube.com/watch?v=I82j7AzMU80",
             html,
+            av1Supported: false,
         });
         expect(ok.success).toBe(true);
         if (ok.success) {
