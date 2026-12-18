@@ -103,6 +103,7 @@ describe("createToaster", () => {
         expect(container).toHaveTextContent("Current Quality: 2160p");
         expect(container).toHaveTextContent("Total Usage: 900 MB");
         expect(container).toHaveTextContent("Per Hour Usage: 900 MB");
+        expect(container).not.toHaveTextContent("900 MB/hour");
         expect(container).toHaveAttribute("dir", "ltr");
     });
 
@@ -140,6 +141,9 @@ describe("createToaster", () => {
         expect(container).toHaveAttribute("dir", "rtl");
         expect(container).toHaveAttribute("lang", "ar");
         expect(container).not.toHaveTextContent("Total Usage:");
+        expect(container).toHaveTextContent("(500 ميجابايت/ساعة)");
+        expect(container).toHaveTextContent("الاستهلاك في الساعة: 900 MB");
+        expect(container).not.toHaveTextContent(/hour/i);
     });
 
     test("OK button inside Shadow DOM unmounts toast without disabling alerts", async () => {

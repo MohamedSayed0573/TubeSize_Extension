@@ -682,7 +682,7 @@
         "description": "High usage toast title"
     },
     "toast_body": {
-        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 MB/hour).",
+        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 ميجابايت/ساعة).",
         "description": "High usage toast body with quality and threshold",
         "placeholders": {
             "quality": {
