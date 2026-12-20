@@ -32,6 +32,7 @@ describe("verify help groups", () => {
         applyVerifyHelpGroups(program);
         const help = program.helpInformation();
         for (const heading of Object.keys(VERIFY_HELP_GROUPS)) expect(help).toContain(heading);
+        expect(help).toContain("Help:");
         expect(help).not.toContain("Commands:");
     });
 
