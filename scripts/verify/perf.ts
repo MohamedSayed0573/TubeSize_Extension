@@ -695,9 +695,11 @@ export async function measureDashboardPerf(opts: {
                 expectsChart,
                 { timeout: 10_000 },
             );
-            await opts.mainPage.evaluate(async () => {
+            // Read the page's clock at the ready moment, so later reads (CPU, timings) are excluded.
+            const navToDataReadyMs = await opts.mainPage.evaluate(async () => {
                 if (document.fonts?.ready) await document.fonts.ready;
                 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+                return performance.now();
             });
             const wallToDataReadyMs = performance.now() - t0;
             // End the CPU window before our own timing/heap reads run in the page.
@@ -714,7 +716,7 @@ export async function measureDashboardPerf(opts: {
             samples.push({
                 run: i,
                 wallToDataReadyMs: round1(wallToDataReadyMs),
-                navToDataReadyMs: round1(timings.navNowMs),
+                navToDataReadyMs: round1(navToDataReadyMs),
                 domContentLoadedMs:
                     timings.domContentLoadedMs !== null ? round1(timings.domContentLoadedMs) : null,
                 fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
