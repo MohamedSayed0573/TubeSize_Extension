@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { applyVerifyHelpGroups } from "./cli/helpGroups";
 import { registerInspectCommands } from "./cli/inspectCommand";
 import { registerPerfCommand } from "./cli/perfCommand";
 import { registerSessionCommands } from "./cli/sessionCommand";
@@ -25,6 +26,7 @@ async function main(): Promise<number> {
     registerSessionCommands(program, setExitCode);
     registerInspectCommands(program, setExitCode);
     registerPerfCommand(program, setExitCode);
+    applyVerifyHelpGroups(program);
 
     if (process.argv.length <= 2) {
         program.outputHelp();
