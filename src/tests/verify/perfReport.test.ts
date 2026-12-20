@@ -64,4 +64,8 @@ describe("cpuBetween", () => {
         expect(cpuBetween(totals(900, 500, 100, 50), totals(300, 200, 40, 20)).taskMs).toBe(300);
         expect(cpuBetween(null, totals(300, 200, 40, 20)).otherMs).toBe(40);
     });
+
+    test("treats any counter going down as a restart, even if the task total did not", () => {
+        expect(cpuBetween(totals(100, 90, 5, 5), totals(150, 60, 10, 10)).scriptMs).toBe(60);
+    });
 });

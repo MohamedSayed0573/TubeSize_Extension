@@ -380,10 +380,12 @@ async function readCpuTotals(cdp: CdpSession): Promise<CpuTotals> {
 
 /**
  * CPU spent between two readings. A cross-process navigation restarts the counters, so when
- * `after` is lower than `before` the `after` totals alone are the load's CPU.
+ * any `after` counter is lower than in `before` the `after` totals alone are the load's CPU.
  */
 export function cpuBetween(before: CpuTotals | null, after: CpuTotals): CpuBreakdown {
-    const reset = before !== null && after.taskMs < before.taskMs;
+    const reset =
+        before !== null &&
+        (Object.keys(after) as (keyof CpuTotals)[]).some((key) => after[key] < before[key]);
     const base = before === null || reset ? null : before;
     const d = (key: keyof CpuTotals) => Math.max(0, after[key] - (base?.[key] ?? 0));
     const taskMs = d("taskMs");
@@ -404,22 +406,43 @@ interface PageCdpMetrics {
     totalHeapBytes: number | null;
     domNodes: number | null;
     jsEventListeners: number | null;
-    cpu: CpuBreakdown | null;
 }
 
-/**
- * Reads CPU (since `cpuBefore`, or since the page's renderer started) and then heap/DOM
- * metrics. CPU is read before forcing garbage collection so the GC isn't counted.
- */
+interface CpuWindow {
+    cdp: CdpSession;
+    before: CpuTotals;
+}
+
+/** Opens a CDP session and takes the starting CPU reading, or returns null if CDP fails. */
+async function startCpuWindow(page: Page): Promise<CpuWindow | null> {
+    let cdp: CdpSession | null = null;
+    try {
+        cdp = await page.context().newCDPSession(page);
+        await cdp.send("Performance.enable");
+        return { cdp, before: await readCpuTotals(cdp) };
+    } catch {
+        await cdp?.detach().catch(() => {});
+        return null;
+    }
+}
+
+async function endCpuWindow(window: CpuWindow): Promise<CpuBreakdown | null> {
+    try {
+        return cpuBetween(window.before, await readCpuTotals(window.cdp));
+    } catch {
+        return null;
+    }
+}
+
+/** Reads heap/DOM metrics, reusing `opts.cdp` when the caller already has a session. */
 async function readPageCdpMetrics(
     page: Page,
-    opts: { cdp?: CdpSession; cpuBefore?: CpuTotals | null } = {},
+    opts: { cdp?: CdpSession } = {},
 ): Promise<PageCdpMetrics> {
     try {
         const cdp = opts.cdp ?? (await page.context().newCDPSession(page));
         try {
             await cdp.send("Performance.enable");
-            const cpu = cpuBetween(opts.cpuBefore ?? null, await readCpuTotals(cdp));
             // Collect garbage first so heap readings exclude memory that is merely unreclaimed.
             await cdp.send("HeapProfiler.collectGarbage");
             const { metrics } = await cdp.send("Performance.getMetrics");
@@ -429,7 +452,6 @@ async function readPageCdpMetrics(
                 totalHeapBytes: map.get("JSHeapTotalSize") ?? null,
                 domNodes: map.get("Nodes") ?? null,
                 jsEventListeners: map.get("JSEventListeners") ?? null,
-                cpu,
             };
         } finally {
             if (!opts.cdp) await cdp.detach().catch(() => {});
@@ -440,7 +462,6 @@ async function readPageCdpMetrics(
             totalHeapBytes: null,
             domNodes: null,
             jsEventListeners: null,
-            cpu: null,
         };
     }
 }
@@ -658,14 +679,8 @@ export async function measureDashboardPerf(opts: {
         await opts.mainPage.goto("about:blank", { waitUntil: "domcontentloaded" });
         const isLastRun = i === opts.runs;
         // The main tab is reused across runs, so CPU is measured as a delta around this load.
-        const cdp = isLastRun ? await opts.mainPage.context().newCDPSession(opts.mainPage) : null;
+        const cpuWindow = isLastRun ? await startCpuWindow(opts.mainPage) : null;
         try {
-            let cpuBefore: CpuTotals | null = null;
-            if (cdp) {
-                await cdp.send("Performance.enable");
-                cpuBefore = await readCpuTotals(cdp);
-            }
-
             const t0 = performance.now();
             await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
             await opts.mainPage.waitForFunction(
@@ -685,14 +700,15 @@ export async function measureDashboardPerf(opts: {
                 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             });
             const wallToDataReadyMs = performance.now() - t0;
+            // End the CPU window before our own timing/heap reads run in the page.
+            if (cpuWindow) pageCpu = await endCpuWindow(cpuWindow);
             const timings = await readPageTimings(opts.mainPage);
 
-            if (cdp) {
-                const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp, cpuBefore });
+            if (cpuWindow) {
+                const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp: cpuWindow.cdp });
                 pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
                 pageDomNodes = cdpMetrics.domNodes;
                 pageEventListeners = cdpMetrics.jsEventListeners;
-                pageCpu = cdpMetrics.cpu;
             }
 
             samples.push({
@@ -705,7 +721,7 @@ export async function measureDashboardPerf(opts: {
             });
         } finally {
             // Detach even when a run times out, so Performance is not left enabled.
-            await cdp?.detach().catch(() => {});
+            await cpuWindow?.cdp.detach().catch(() => {});
         }
     }
 
