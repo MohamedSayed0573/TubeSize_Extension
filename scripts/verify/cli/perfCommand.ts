@@ -201,6 +201,7 @@ async function withPerfSession(
     reuse: boolean,
     log: (line: string) => void,
     json: boolean,
+    startTarget: "blank" | "daily",
     measure: (session: SessionState) => Promise<number>,
 ): Promise<number> {
     const existing = readSession();
@@ -237,8 +238,7 @@ async function withPerfSession(
     try {
         log("Starting a temporary verify session for perf…");
         const startCode = await runStart(
-            // Start on a blank page so a first dashboard measurement is genuinely cold.
-            { target: "blank", seed: "full", lang: "en", build: false, timeout: 40_000, json },
+            { target: startTarget, seed: "full", lang: "en", build: false, timeout: 40_000, json },
             log,
             (pid) => {
                 spawnedPid = pid;
@@ -372,108 +372,121 @@ Timings:
                 }
 
                 setExitCode(
-                    await withPerfSession(opts.reuseSession, log, opts.json, async (session) => {
-                        const perfCall = (endpoint: string, payload: Record<string, unknown>) =>
-                            call(endpoint, payload, session);
-                        if (sub === "popup") {
-                            const data = await perfCall("/perf/popup", {
-                                target: opts.target ?? "fixture:youtube-vod",
+                    await withPerfSession(
+                        opts.reuseSession,
+                        log,
+                        opts.json,
+                        // Timing runs start on a blank page so the first dashboard load is
+                        // genuinely cold; memory alone needs an extension page to measure.
+                        sub === "memory" ? "daily" : "blank",
+                        async (session) => {
+                            const perfCall = (endpoint: string, payload: Record<string, unknown>) =>
+                                call(endpoint, payload, session);
+                            if (sub === "popup") {
+                                const data = await perfCall("/perf/popup", {
+                                    target: opts.target ?? "fixture:youtube-vod",
+                                    runs: opts.runs,
+                                    cached: opts.cached,
+                                });
+                                const perfReport = data.report as PopupPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printPopupPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
+
+                            if (sub === "dashboard") {
+                                const data = await perfCall("/perf/dashboard", {
+                                    target: opts.target ?? "daily",
+                                    runs: opts.runs,
+                                    seed: opts.seed,
+                                });
+                                const perfReport = data.report as DashboardPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printDashboardPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
+
+                            if (sub === "memory") {
+                                const data = await perfCall("/perf/memory", {});
+                                const perfReport = data.report as MemoryPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printMemoryPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
+
+                            const bundleReport = measureBundle(ROOT);
+                            const ytUncached = await perfCall("/perf/popup", {
+                                target: "fixture:youtube-vod",
                                 runs: opts.runs,
-                                cached: opts.cached,
+                                cached: false,
                             });
-                            const perfReport = data.report as PopupPerfReport;
-                            return finish(
-                                perfReport,
-                                () => printPopupPerf(perfReport),
-                                data.newIssues,
-                            );
-                        }
-
-                        if (sub === "dashboard") {
-                            const data = await perfCall("/perf/dashboard", {
-                                target: opts.target ?? "daily",
+                            const ytCached = await perfCall("/perf/popup", {
+                                target: "fixture:youtube-vod",
                                 runs: opts.runs,
-                                seed: opts.seed,
+                                cached: true,
                             });
-                            const perfReport = data.report as DashboardPerfReport;
+                            const twUncached = await perfCall("/perf/popup", {
+                                target: "fixture:twitch-live",
+                                runs: opts.runs,
+                                cached: false,
+                            });
+                            const dashDaily = await perfCall("/perf/dashboard", {
+                                target: "daily",
+                                runs: opts.runs,
+                                seed: opts.seed ?? "full",
+                            });
+                            const dashSites = await perfCall("/perf/dashboard", {
+                                target: "sites",
+                                runs: opts.runs,
+                            });
+                            const mem = await perfCall("/perf/memory", {});
+
+                            const combined = {
+                                bundle: bundleReport,
+                                popup: {
+                                    youtubeVodUncached: ytUncached.report as PopupPerfReport,
+                                    youtubeVodCached: ytCached.report as PopupPerfReport,
+                                    twitchLiveUncached: twUncached.report as PopupPerfReport,
+                                },
+                                dashboard: {
+                                    daily: dashDaily.report as DashboardPerfReport,
+                                    sites: dashSites.report as DashboardPerfReport,
+                                },
+                                memory: mem.report as MemoryPerfReport,
+                            };
+                            const sections = [
+                                () => printBundlePerf(combined.bundle),
+                                () => printPopupPerf(combined.popup.youtubeVodUncached),
+                                () => printPopupPerf(combined.popup.youtubeVodCached),
+                                () => printPopupPerf(combined.popup.twitchLiveUncached),
+                                () => printDashboardPerf(combined.dashboard.daily),
+                                () => printDashboardPerf(combined.dashboard.sites),
+                                () => printMemoryPerf(combined.memory),
+                            ];
                             return finish(
-                                perfReport,
-                                () => printDashboardPerf(perfReport),
-                                data.newIssues,
+                                combined,
+                                () =>
+                                    sections.forEach((print, idx) => {
+                                        if (idx > 0) out("");
+                                        print();
+                                    }),
+                                [
+                                    ytUncached,
+                                    ytCached,
+                                    twUncached,
+                                    dashDaily,
+                                    dashSites,
+                                    mem,
+                                ].flatMap((r) => r.newIssues ?? []),
                             );
-                        }
-
-                        if (sub === "memory") {
-                            const data = await perfCall("/perf/memory", {});
-                            const perfReport = data.report as MemoryPerfReport;
-                            return finish(
-                                perfReport,
-                                () => printMemoryPerf(perfReport),
-                                data.newIssues,
-                            );
-                        }
-
-                        const bundleReport = measureBundle(ROOT);
-                        const ytUncached = await perfCall("/perf/popup", {
-                            target: "fixture:youtube-vod",
-                            runs: opts.runs,
-                            cached: false,
-                        });
-                        const ytCached = await perfCall("/perf/popup", {
-                            target: "fixture:youtube-vod",
-                            runs: opts.runs,
-                            cached: true,
-                        });
-                        const twUncached = await perfCall("/perf/popup", {
-                            target: "fixture:twitch-live",
-                            runs: opts.runs,
-                            cached: false,
-                        });
-                        const dashDaily = await perfCall("/perf/dashboard", {
-                            target: "daily",
-                            runs: opts.runs,
-                            seed: opts.seed ?? "full",
-                        });
-                        const dashSites = await perfCall("/perf/dashboard", {
-                            target: "sites",
-                            runs: opts.runs,
-                        });
-                        const mem = await perfCall("/perf/memory", {});
-
-                        const combined = {
-                            bundle: bundleReport,
-                            popup: {
-                                youtubeVodUncached: ytUncached.report as PopupPerfReport,
-                                youtubeVodCached: ytCached.report as PopupPerfReport,
-                                twitchLiveUncached: twUncached.report as PopupPerfReport,
-                            },
-                            dashboard: {
-                                daily: dashDaily.report as DashboardPerfReport,
-                                sites: dashSites.report as DashboardPerfReport,
-                            },
-                            memory: mem.report as MemoryPerfReport,
-                        };
-                        const sections = [
-                            () => printBundlePerf(combined.bundle),
-                            () => printPopupPerf(combined.popup.youtubeVodUncached),
-                            () => printPopupPerf(combined.popup.youtubeVodCached),
-                            () => printPopupPerf(combined.popup.twitchLiveUncached),
-                            () => printDashboardPerf(combined.dashboard.daily),
-                            () => printDashboardPerf(combined.dashboard.sites),
-                            () => printMemoryPerf(combined.memory),
-                        ];
-                        return finish(
-                            combined,
-                            () =>
-                                sections.forEach((print, idx) => {
-                                    if (idx > 0) out("");
-                                    print();
-                                }),
-                            [ytUncached, ytCached, twUncached, dashDaily, dashSites, mem].flatMap(
-                                (r) => r.newIssues ?? [],
-                            ),
-                        );
-                    }),
+                        },
+                    ),
                 );
             },
         );
