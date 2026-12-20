@@ -39,7 +39,8 @@ export function buildSmokePlaywrightArgs(opts: {
     grep?: string;
 }): string[] {
     const project = opts.browser === "firefox" ? "firefox" : "chromium";
-    const args = [opts.playwrightBin, "test", `--project=${project}`];
+    // Run Playwright Test on Bun: `--bun` overrides the CLI's `#!/usr/bin/env node` shebang.
+    const args = [process.execPath, "--bun", opts.playwrightBin, "test", `--project=${project}`];
     if (opts.json) args.push("--reporter=json");
     const trimmedGrep = opts.grep?.trim();
     if (trimmedGrep) args.push("--grep", trimmedGrep);
