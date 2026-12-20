@@ -659,50 +659,54 @@ export async function measureDashboardPerf(opts: {
         const isLastRun = i === opts.runs;
         // The main tab is reused across runs, so CPU is measured as a delta around this load.
         const cdp = isLastRun ? await opts.mainPage.context().newCDPSession(opts.mainPage) : null;
-        let cpuBefore: CpuTotals | null = null;
-        if (cdp) {
-            await cdp.send("Performance.enable");
-            cpuBefore = await readCpuTotals(cdp);
+        try {
+            let cpuBefore: CpuTotals | null = null;
+            if (cdp) {
+                await cdp.send("Performance.enable");
+                cpuBefore = await readCpuTotals(cdp);
+            }
+
+            const t0 = performance.now();
+            await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
+            await opts.mainPage.waitForFunction(
+                (needChart: boolean) => {
+                    const root = document.getElementById("root");
+                    if (!root) return false;
+                    if (root.innerText.trim().length === 0) return false;
+                    if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
+                    if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
+                    return true;
+                },
+                expectsChart,
+                { timeout: 10_000 },
+            );
+            await opts.mainPage.evaluate(async () => {
+                if (document.fonts?.ready) await document.fonts.ready;
+                await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            });
+            const wallToDataReadyMs = performance.now() - t0;
+            const timings = await readPageTimings(opts.mainPage);
+
+            if (cdp) {
+                const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp, cpuBefore });
+                pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
+                pageDomNodes = cdpMetrics.domNodes;
+                pageEventListeners = cdpMetrics.jsEventListeners;
+                pageCpu = cdpMetrics.cpu;
+            }
+
+            samples.push({
+                run: i,
+                wallToDataReadyMs: round1(wallToDataReadyMs),
+                navToDataReadyMs: round1(timings.navNowMs),
+                domContentLoadedMs:
+                    timings.domContentLoadedMs !== null ? round1(timings.domContentLoadedMs) : null,
+                fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
+            });
+        } finally {
+            // Detach even when a run times out, so Performance is not left enabled.
+            await cdp?.detach().catch(() => {});
         }
-
-        const t0 = performance.now();
-        await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
-        await opts.mainPage.waitForFunction(
-            (needChart: boolean) => {
-                const root = document.getElementById("root");
-                if (!root) return false;
-                if (root.innerText.trim().length === 0) return false;
-                if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
-                if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
-                return true;
-            },
-            expectsChart,
-            { timeout: 10_000 },
-        );
-        await opts.mainPage.evaluate(async () => {
-            if (document.fonts?.ready) await document.fonts.ready;
-            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        });
-        const wallToDataReadyMs = performance.now() - t0;
-        const timings = await readPageTimings(opts.mainPage);
-
-        if (cdp) {
-            const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp, cpuBefore });
-            await cdp.detach().catch(() => {});
-            pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
-            pageDomNodes = cdpMetrics.domNodes;
-            pageEventListeners = cdpMetrics.jsEventListeners;
-            pageCpu = cdpMetrics.cpu;
-        }
-
-        samples.push({
-            run: i,
-            wallToDataReadyMs: round1(wallToDataReadyMs),
-            navToDataReadyMs: round1(timings.navNowMs),
-            domContentLoadedMs:
-                timings.domContentLoadedMs !== null ? round1(timings.domContentLoadedMs) : null,
-            fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
-        });
     }
 
     return {
