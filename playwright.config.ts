@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 const fixturePort = Number(process.env.TUBESIZE_FIXTURE_PORT ?? 43123);
 
 export default defineConfig({
-    testDir: "./scripts/verify/e2e",
+    testDir: "./scripts/verify/smoke",
     testMatch: "**/*.pw.ts",
     fullyParallel: false,
     workers: 1,
