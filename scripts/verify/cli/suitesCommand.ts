@@ -14,6 +14,7 @@ import {
     withManagedSession,
 } from "../browser";
 import { launchFirefoxExtension } from "../firefox/browser";
+import { FIXTURE_PORT_ENV } from "../fixturePort";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,
@@ -78,7 +79,7 @@ async function runSmokeCommand(opts: {
         cwd: ROOT,
         env: {
             ...process.env,
-            TUBESIZE_FIXTURE_PORT: String(fixturePort),
+            [FIXTURE_PORT_ENV]: String(fixturePort),
             TUBESIZE_LAUNCH_TIMEOUT_MS: String(opts.timeoutMs),
             ...(isFirefox
                 ? { TUBESIZE_FIREFOX_EXT_DIR: extDir }

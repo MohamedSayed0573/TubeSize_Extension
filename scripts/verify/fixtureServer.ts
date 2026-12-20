@@ -1,10 +1,11 @@
+import { readFixturePort } from "./fixturePort";
 import {
     FIXTURE_WEBSOCKET_HANDLER,
     handleUsageFixtureRequest,
     upgradeFixtureWebSocket,
 } from "./fixtures";
 
-const port = Number(process.env.TUBESIZE_FIXTURE_PORT ?? 43123);
+const port = readFixturePort();
 
 const server = Bun.serve({
     hostname: "127.0.0.1",
