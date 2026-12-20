@@ -5,7 +5,7 @@ import {
     saveSettings,
     snoozeToaster,
 } from "@shared/extension/settings";
-import { formatBytes, formatRate, megabytesPerHour } from "@shared/utils/format";
+import { formatBytes, megabytesPerHour } from "@shared/utils/format";
 import { BellOff, Check, Clock, createElement, type IconNode } from "lucide";
 import van from "vanjs-core";
 
@@ -54,7 +54,7 @@ function createToast({
             span({ class: "metric" }, t("toast_currentQuality", [currentQuality])),
             span(
                 { class: "metric" },
-                t("toast_perHourUsage", [formatRate(format.sizePerSecondBytes, "hour")]),
+                t("toast_perHourUsage", [formatBytes(format.sizePerSecondBytes * 3600)]),
             ),
             format.kind === "vod"
                 ? span({ class: "metric" }, t("toast_totalUsage", [formatBytes(format.sizeBytes)]))

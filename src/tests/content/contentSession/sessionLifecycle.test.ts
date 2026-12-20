@@ -181,7 +181,7 @@ describe("createContentSession", () => {
             url: "https://www.twitch.tv/shroud",
             isFromPopup: false,
         });
-        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(getToastContainer()).toHaveTextContent("Per Hour Usage: 1.8 GB");
         expect(getToastContainer()).not.toHaveTextContent("Total Usage:");
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
@@ -194,7 +194,7 @@ describe("createContentSession", () => {
             url: "https://kick.com/xqc",
             isFromPopup: false,
         });
-        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(getToastContainer()).toHaveTextContent("Per Hour Usage: 1.8 GB");
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 
