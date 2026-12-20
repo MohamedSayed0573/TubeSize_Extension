@@ -1,6 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-const fixturePort = Number(process.env.TUBESIZE_FIXTURE_PORT ?? 43123);
+import { FIXTURE_PORT_ENV, readFixturePort } from "./scripts/verify/fixturePort";
+
+const fixturePort = readFixturePort();
 
 export default defineConfig({
     testDir: "./scripts/verify/smoke",
@@ -20,9 +22,9 @@ export default defineConfig({
     webServer: {
         command: "bun scripts/verify/fixtureServer.ts",
         url: `http://127.0.0.1:${fixturePort}/__fixture__/usage-site`,
-        reuseExistingServer: !process.env.CI && !process.env.TUBESIZE_FIXTURE_PORT,
+        reuseExistingServer: !process.env.CI && !process.env[FIXTURE_PORT_ENV],
         env: {
-            TUBESIZE_FIXTURE_PORT: String(fixturePort),
+            [FIXTURE_PORT_ENV]: String(fixturePort),
         },
     },
     projects: [
