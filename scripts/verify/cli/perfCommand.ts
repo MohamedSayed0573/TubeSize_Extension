@@ -5,6 +5,7 @@ import type { Command } from "commander";
 import {
     type BundlePerfReport,
     type ColdWarmSummary,
+    type CpuBreakdown,
     type DashboardPerfReport,
     measureBundle,
     type MemoryPerfReport,
@@ -37,6 +38,12 @@ function formatColdWarm(s: ColdWarmSummary | null): string {
     const w = s.warm;
     const p95 = w.runs >= MIN_RUNS_FOR_P95 ? `, p95 ${w.p95}` : "";
     return `${cold} · warm median ${w.median} ms (min ${w.min}${p95}, max ${w.max}, n=${w.runs})`;
+}
+
+function formatCpu(cpu: CpuBreakdown | null, runs: number): string {
+    if (!cpu) return "n/a";
+    const which = runs > 1 ? "last (warm) run" : "single run";
+    return `${cpu.taskMs} ms total — script ${cpu.scriptMs} · layout ${cpu.layoutMs} · style ${cpu.recalcStyleMs} · other ${cpu.otherMs} (${which})`;
 }
 
 function printBundlePerf(rep: BundlePerfReport): void {
@@ -97,6 +104,7 @@ function printDashboardPerf(rep: DashboardPerfReport): void {
             `  Page heap / DOM:       ${formatSiBytes(rep.pageHeapUsedBytes)} / ${rep.pageDomNodes ?? "?"} nodes / ${rep.pageEventListeners ?? "?"} listeners`,
         );
     }
+    out(`  Main-thread CPU:       ${formatCpu(rep.pageCpu, rep.runs)}`);
 }
 
 function printMemoryPerf(rep: MemoryPerfReport): void {
@@ -294,7 +302,9 @@ Sessions:
 
 Timings:
   Each measurement reports the first run as cold (one-off startup costs) and the median of
-  the remaining runs as warm (p95 appears from --runs 21, max 50). Heap figures are read after forcing garbage collection.`,
+  the remaining runs as warm (p95 appears from --runs 21, max 50). Heap figures are read after forcing garbage collection.
+  Dashboard main-thread CPU splits the last run's CPU time into script, layout, style recalculation
+  and other (parsing, paint, GC, …), to show whether a page is JS-bound or rendering-bound.`,
         )
         .action(
             async (
