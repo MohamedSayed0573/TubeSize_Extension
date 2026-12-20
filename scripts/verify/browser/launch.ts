@@ -101,6 +101,8 @@ export function resolveTargetUrl(
     viewport?: { width: number; height: number };
 } {
     const extBase = `chrome-extension://${extId}/`;
+    // Neutral page that loads no extension UI (e.g. so a first perf run is genuinely cold).
+    if (raw === "blank") return { url: "about:blank" };
     const today = new Intl.DateTimeFormat("en-CA").format(new Date());
     if (raw === "popup")
         return {

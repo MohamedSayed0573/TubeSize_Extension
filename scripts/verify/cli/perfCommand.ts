@@ -1,13 +1,17 @@
+import { readFileSync } from "node:fs";
+
 import type { Command } from "commander";
 
 import {
     type BundlePerfReport,
+    type ColdWarmSummary,
     type DashboardPerfReport,
     measureBundle,
     type MemoryPerfReport,
-    type MetricSummary,
     type PopupPerfReport,
 } from "../perf";
+import type { SessionState, VerifyResponse } from "../protocol";
+import { runStart } from "./sessionCommand";
 import {
     call,
     formatSiBytes,
@@ -15,13 +19,24 @@ import {
     out,
     parsePositiveIntOption,
     report,
+    readSession,
     ROOT,
+    runStop,
     type SetExitCode,
 } from "./shared";
 
-function formatSummaryMs(s: MetricSummary | null): string {
+const PERF_SUBCOMMANDS = new Set(["bundle", "popup", "dashboard", "memory", "all"]);
+
+/** p95 is only meaningful with enough samples; below this it just repeats the max. */
+const MIN_RUNS_FOR_P95 = 20;
+
+function formatColdWarm(s: ColdWarmSummary | null): string {
     if (!s) return "n/a";
-    return `median ${s.median} ms (min ${s.min}, p95 ${s.p95}, max ${s.max}, n=${s.runs})`;
+    const cold = `cold ${s.coldMs} ms`;
+    if (!s.warm) return cold;
+    const w = s.warm;
+    const p95 = w.runs >= MIN_RUNS_FOR_P95 ? `, p95 ${w.p95}` : "";
+    return `${cold} · warm median ${w.median} ms (min ${w.min}${p95}, max ${w.max}, n=${w.runs})`;
 }
 
 function printBundlePerf(rep: BundlePerfReport): void {
@@ -59,12 +74,10 @@ function printBundlePerf(rep: BundlePerfReport): void {
 
 function printPopupPerf(rep: PopupPerfReport): void {
     out(`Popup Size Estimation Perf — ${rep.target} (${rep.cached ? "cached" : "uncached"})`);
-    out(`  Popup internal settle: ${formatSummaryMs(rep.summary.popupNavToSettledMs)}`);
-    out(`  End-to-end open→ready: ${formatSummaryMs(rep.summary.openToSettledMs)}`);
-    out(`  DOMContentLoaded:      ${formatSummaryMs(rep.summary.domContentLoadedMs)}`);
-    out(
-        `  First Contentful Paint:${rep.summary.fcpMs ? ` ${formatSummaryMs(rep.summary.fcpMs)}` : " n/a"}`,
-    );
+    out(`  Popup internal settle: ${formatColdWarm(rep.summary.popupNavToSettledMs)}`);
+    out(`  End-to-end open→ready: ${formatColdWarm(rep.summary.openToSettledMs)}`);
+    out(`  DOMContentLoaded:      ${formatColdWarm(rep.summary.domContentLoadedMs)}`);
+    out(`  First Contentful Paint: ${formatColdWarm(rep.summary.fcpMs)}`);
     if (rep.popupHeapUsedBytes !== null) {
         out(
             `  Popup heap / DOM:      ${formatSiBytes(rep.popupHeapUsedBytes)} / ${rep.popupDomNodes ?? "?"} nodes`,
@@ -75,12 +88,10 @@ function printPopupPerf(rep: PopupPerfReport): void {
 
 function printDashboardPerf(rep: DashboardPerfReport): void {
     out(`Dashboard Load Perf — ${rep.target} (DB: ${rep.dbDays} days, ${rep.dbVideos} videos)`);
-    out(`  Nav→data ready:        ${formatSummaryMs(rep.summary.navToDataReadyMs)}`);
-    out(`  Wall→data ready:       ${formatSummaryMs(rep.summary.wallToDataReadyMs)}`);
-    out(`  DOMContentLoaded:      ${formatSummaryMs(rep.summary.domContentLoadedMs)}`);
-    out(
-        `  First Contentful Paint:${rep.summary.fcpMs ? ` ${formatSummaryMs(rep.summary.fcpMs)}` : " n/a"}`,
-    );
+    out(`  Nav→data ready:        ${formatColdWarm(rep.summary.navToDataReadyMs)}`);
+    out(`  Wall→data ready:       ${formatColdWarm(rep.summary.wallToDataReadyMs)}`);
+    out(`  DOMContentLoaded:      ${formatColdWarm(rep.summary.domContentLoadedMs)}`);
+    out(`  First Contentful Paint: ${formatColdWarm(rep.summary.fcpMs)}`);
     if (rep.pageHeapUsedBytes !== null) {
         out(
             `  Page heap / DOM:       ${formatSiBytes(rep.pageHeapUsedBytes)} / ${rep.pageDomNodes ?? "?"} nodes / ${rep.pageEventListeners ?? "?"} listeners`,
@@ -104,7 +115,7 @@ function printMemoryPerf(rep: MemoryPerfReport): void {
         `  chrome.storage:        local=${formatSiBytes(rep.storage.localBytes)}, sync=${formatSiBytes(rep.storage.syncBytes)}`,
     );
     out(
-        `  IndexedDB:             ${rep.indexedDb.siteUsageDays} days, ${rep.indexedDb.videoMetaCount} videos, ${formatSiBytes(rep.indexedDb.totalBytes)} recorded`,
+        `  IndexedDB:             ${rep.indexedDb.siteUsageDays} days, ${rep.indexedDb.videoMetaCount} videos (usage recorded in data: ${formatSiBytes(rep.indexedDb.totalBytes)})`,
     );
     if (rep.chromiumProcesses) {
         const types = Object.entries(rep.chromiumProcesses.byType)
@@ -112,8 +123,142 @@ function printMemoryPerf(rep: MemoryPerfReport): void {
             .map(([t, info]) => `${t}x${info.count}=${formatSiBytes(info.rssBytes)}`)
             .join(", ");
         out(
-            `  Chromium session RSS:  ${formatSiBytes(rep.chromiumProcesses.totalRssBytes)} (${rep.chromiumProcesses.processCount} procs: ${types})`,
+            `  Chromium RSS (whole browser): ${formatSiBytes(rep.chromiumProcesses.totalRssBytes)} (${rep.chromiumProcesses.processCount} procs: ${types})`,
         );
+    }
+}
+
+/** Leaf keys that are per-run detail or redundant with `median`; skipped when comparing. */
+const COMPARE_SKIP_KEYS = new Set([
+    "samples",
+    "fileBytes",
+    "largestFiles",
+    "mediaCacheKeysAfter",
+    "byType",
+    "min",
+    "max",
+    "mean",
+    "p95",
+    "runs",
+]);
+
+/** Flattens a report's numeric leaves to `a.b.c` paths for comparison. */
+export function flattenMetrics(value: unknown, prefix = "", into = new Map<string, number>()) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        into.set(prefix, value);
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        for (const [key, child] of Object.entries(value)) {
+            if (COMPARE_SKIP_KEYS.has(key)) continue;
+            flattenMetrics(child, prefix ? `${prefix}.${key}` : key, into);
+        }
+    }
+    return into;
+}
+
+export interface MetricDelta {
+    metric: string;
+    baseline: number;
+    current: number;
+    delta: number;
+    /** null when the baseline is 0. */
+    percent: number | null;
+}
+
+/** Metrics present in both reports, largest relative change first. */
+export function compareReports(baseline: unknown, current: unknown): MetricDelta[] {
+    const before = flattenMetrics(baseline);
+    const rows: MetricDelta[] = [];
+    for (const [metric, value] of flattenMetrics(current)) {
+        const old = before.get(metric);
+        if (old === undefined) continue;
+        const delta = Math.round((value - old) * 10) / 10;
+        const percent = old === 0 ? null : Math.round(((value - old) / old) * 1000) / 10;
+        rows.push({ metric, baseline: old, current: value, delta, percent });
+    }
+    return rows.toSorted((a, b) => Math.abs(b.percent ?? 0) - Math.abs(a.percent ?? 0));
+}
+
+function printComparison(file: string, rows: MetricDelta[]): void {
+    out(`\nCompared with ${file} (${rows.length} shared metrics, largest change first):`);
+    if (rows.length === 0) {
+        out("  No shared metrics. Was the baseline saved from the same perf subcommand?");
+        return;
+    }
+    const width = Math.max(...rows.map((r) => r.metric.length));
+    for (const r of rows) {
+        const pct = r.percent === null ? "n/a" : `${r.percent > 0 ? "+" : ""}${r.percent}%`;
+        out(`  ${r.metric.padEnd(width)}  ${r.baseline} → ${r.current}  (${pct})`);
+    }
+}
+
+/**
+ * Runs `measure` against a session: by default a temporary one started and stopped here
+ * (so an agent's own session is left untouched), or the running one with `reuse`. The
+ * session is pinned for every request, and only the process started here is ever stopped,
+ * including on Ctrl+C or a startup timeout.
+ */
+async function withPerfSession(
+    reuse: boolean,
+    log: (line: string) => void,
+    json: boolean,
+    startTarget: "blank" | "daily",
+    measure: (session: SessionState) => Promise<number>,
+): Promise<number> {
+    const existing = readSession();
+    if (reuse) {
+        if (existing) return await measure(existing);
+        log('INCONCLUSIVE: --reuse-session needs a running session. Run "bun run verify start".');
+        return 2;
+    }
+    if (existing) {
+        log(
+            `INCONCLUSIVE: A verify session is already running (pid ${existing.pid}). Pass --reuse-session to measure it, or run "bun run verify stop" first.`,
+        );
+        return 2;
+    }
+
+    let spawnedPid: number | undefined;
+    // The server shuts its browser down and removes its profile on SIGTERM.
+    const killSpawned = () => {
+        try {
+            if (spawnedPid) process.kill(spawnedPid, "SIGTERM");
+        } catch {
+            // Already stopped.
+        }
+    };
+    // Bun skips "exit" listeners on signals, so Ctrl+C needs its own handlers.
+    const onSignal = (signal: NodeJS.Signals) => {
+        killSpawned();
+        process.exit(signal === "SIGINT" ? 130 : 143);
+    };
+    process.once("SIGINT", onSignal);
+    process.once("SIGTERM", onSignal);
+    // `call` exits the process on failure; make sure the temporary browser dies with it.
+    process.once("exit", killSpawned);
+    try {
+        log("Starting a temporary verify session for perf…");
+        const startCode = await runStart(
+            { target: startTarget, seed: "full", lang: "en", build: false, timeout: 40_000, json },
+            log,
+            (pid) => {
+                spawnedPid = pid;
+            },
+        );
+        if (startCode !== 0) return startCode;
+        const session = readSession();
+        if (!session || session.pid !== spawnedPid) {
+            log("FAIL: The session state file does not belong to the temporary perf session.");
+            return 1;
+        }
+        return await measure(session);
+    } finally {
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+        process.off("exit", killSpawned);
+        // Stops it cleanly (and removes its state file) only if the state file is still ours…
+        await runStop(true, spawnedPid);
+        // …and covers a server that never published state (e.g. startup timed out).
+        killSpawned();
     }
 }
 
@@ -122,11 +267,35 @@ export function registerPerfCommand(program: Command, setExitCode: SetExitCode):
         .command("perf [subcmd]")
         .description("Benchmark performance: bundle | popup | dashboard | memory | all")
         .option("--target <target>", "Target fixture or dashboard route")
-        .option("--runs <n>", "Number of benchmark iterations", parsePositiveIntOption, 3)
+        .option(
+            "--runs <n>",
+            "Runs per measurement: run 1 is reported as cold, the rest as warm",
+            parsePositiveIntOption,
+            5,
+        )
         .option("--cached", "Measure cached popup open", false)
         .option("--seed <mode>", "Seed mode before dashboard benchmark (full|heavy|empty)")
         .option("--json", "Emit JSON report", false)
         .option("--save <file>", "Save JSON report to a file")
+        .option("--compare <file>", "Compare against a report saved earlier with --save")
+        .option(
+            "--reuse-session",
+            "Measure the running verify session instead of a temporary one",
+            false,
+        )
+        .addHelpText(
+            "after",
+            `
+Sessions:
+  bundle reads .output/ and needs no browser.
+  popup, dashboard, memory and all start a temporary verify session, measure, and stop it.
+  With --reuse-session they measure the session from "bun run verify start" instead; it is
+  left navigated and with a changed media cache afterwards.
+
+Timings:
+  Each measurement reports the first run as cold (one-off startup costs) and the median of
+  the remaining runs as warm (p95 appears from --runs 21, max 50). Heap figures are read after forcing garbage collection.`,
+        )
         .action(
             async (
                 sub = "all",
@@ -137,134 +306,188 @@ export function registerPerfCommand(program: Command, setExitCode: SetExitCode):
                     seed?: string;
                     json: boolean;
                     save?: string;
+                    compare?: string;
+                    reuseSession: boolean;
                 },
             ) => {
+                // Diagnostics go to stderr under --json so stdout stays parseable.
+                const log = opts.json ? (line: string) => process.stderr.write(`${line}\n`) : out;
+
+                if (!PERF_SUBCOMMANDS.has(sub)) {
+                    log(
+                        `Unknown perf subcommand "${sub}". Use: bundle | popup | dashboard | memory | all`,
+                    );
+                    setExitCode(1);
+                    return;
+                }
+
+                let baseline: unknown;
+                if (opts.compare) {
+                    try {
+                        baseline = JSON.parse(readFileSync(opts.compare, "utf8"));
+                    } catch (err) {
+                        log(
+                            `FAIL: Cannot read --compare file ${opts.compare}: ${err instanceof Error ? err.message : String(err)}`,
+                        );
+                        setExitCode(1);
+                        return;
+                    }
+                }
+
+                /** Prints or emits the report (plus comparison) and saves it; returns the exit code. */
+                const finish = (
+                    perfReport: unknown,
+                    print: () => void,
+                    newIssues: VerifyResponse["newIssues"] = [],
+                ): number => {
+                    const comparison =
+                        baseline === undefined ? undefined : compareReports(baseline, perfReport);
+                    if (opts.json) {
+                        out(
+                            JSON.stringify(
+                                comparison ? { report: perfReport, comparison } : perfReport,
+                                null,
+                                2,
+                            ),
+                        );
+                    } else {
+                        print();
+                        if (comparison) printComparison(opts.compare!, comparison);
+                    }
+                    maybeSaveJson(opts.save, perfReport, opts.json);
+                    return report({ newIssues });
+                };
+
                 if (sub === "bundle") {
                     const bundleReport = measureBundle(ROOT);
                     if (!bundleReport.chrome && !bundleReport.firefox) {
-                        out(
+                        log(
                             'INCONCLUSIVE: No build found under .output/. Run "bun run build" first.',
                         );
                         setExitCode(2);
                         return;
                     }
-                    if (opts.json) out(JSON.stringify(bundleReport, null, 2));
-                    else printBundlePerf(bundleReport);
-                    maybeSaveJson(opts.save, bundleReport, opts.json);
-                    setExitCode(0);
+                    setExitCode(finish(bundleReport, () => printBundlePerf(bundleReport)));
                     return;
                 }
 
-                if (sub === "popup") {
-                    const target = opts.target ?? "fixture:youtube-vod";
-                    const data = await call("/perf/popup", {
-                        target,
-                        runs: opts.runs,
-                        cached: opts.cached,
-                    });
-                    const perfReport = data.report as PopupPerfReport;
-                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
-                    else printPopupPerf(perfReport);
-                    maybeSaveJson(opts.save, perfReport, opts.json);
-                    setExitCode(report(data));
-                    return;
-                }
+                setExitCode(
+                    await withPerfSession(
+                        opts.reuseSession,
+                        log,
+                        opts.json,
+                        // Timing runs start on a blank page so the first dashboard load is
+                        // genuinely cold; memory alone needs an extension page to measure.
+                        sub === "memory" ? "daily" : "blank",
+                        async (session) => {
+                            const perfCall = (endpoint: string, payload: Record<string, unknown>) =>
+                                call(endpoint, payload, session);
+                            if (sub === "popup") {
+                                const data = await perfCall("/perf/popup", {
+                                    target: opts.target ?? "fixture:youtube-vod",
+                                    runs: opts.runs,
+                                    cached: opts.cached,
+                                });
+                                const perfReport = data.report as PopupPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printPopupPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
 
-                if (sub === "dashboard") {
-                    const target = opts.target ?? "daily";
-                    const data = await call("/perf/dashboard", {
-                        target,
-                        runs: opts.runs,
-                        seed: opts.seed,
-                    });
-                    const perfReport = data.report as DashboardPerfReport;
-                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
-                    else printDashboardPerf(perfReport);
-                    maybeSaveJson(opts.save, perfReport, opts.json);
-                    setExitCode(report(data));
-                    return;
-                }
+                            if (sub === "dashboard") {
+                                const data = await perfCall("/perf/dashboard", {
+                                    target: opts.target ?? "daily",
+                                    runs: opts.runs,
+                                    seed: opts.seed,
+                                });
+                                const perfReport = data.report as DashboardPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printDashboardPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
 
-                if (sub === "memory") {
-                    const data = await call("/perf/memory", {});
-                    const perfReport = data.report as MemoryPerfReport;
-                    if (opts.json) out(JSON.stringify(perfReport, null, 2));
-                    else printMemoryPerf(perfReport);
-                    maybeSaveJson(opts.save, perfReport, opts.json);
-                    setExitCode(report(data));
-                    return;
-                }
+                            if (sub === "memory") {
+                                const data = await perfCall("/perf/memory", {});
+                                const perfReport = data.report as MemoryPerfReport;
+                                return finish(
+                                    perfReport,
+                                    () => printMemoryPerf(perfReport),
+                                    data.newIssues,
+                                );
+                            }
 
-                if (sub === "all") {
-                    const bundleReport = measureBundle(ROOT);
-                    const ytCold = await call("/perf/popup", {
-                        target: "fixture:youtube-vod",
-                        runs: opts.runs,
-                        cached: false,
-                    });
-                    const ytWarm = await call("/perf/popup", {
-                        target: "fixture:youtube-vod",
-                        runs: opts.runs,
-                        cached: true,
-                    });
-                    const twCold = await call("/perf/popup", {
-                        target: "fixture:twitch-live",
-                        runs: opts.runs,
-                        cached: false,
-                    });
-                    const dashDaily = await call("/perf/dashboard", {
-                        target: "daily",
-                        runs: opts.runs,
-                        seed: opts.seed ?? "full",
-                    });
-                    const dashSites = await call("/perf/dashboard", {
-                        target: "sites",
-                        runs: opts.runs,
-                    });
-                    const mem = await call("/perf/memory", {});
+                            const bundleReport = measureBundle(ROOT);
+                            const ytUncached = await perfCall("/perf/popup", {
+                                target: "fixture:youtube-vod",
+                                runs: opts.runs,
+                                cached: false,
+                            });
+                            const ytCached = await perfCall("/perf/popup", {
+                                target: "fixture:youtube-vod",
+                                runs: opts.runs,
+                                cached: true,
+                            });
+                            const twUncached = await perfCall("/perf/popup", {
+                                target: "fixture:twitch-live",
+                                runs: opts.runs,
+                                cached: false,
+                            });
+                            const dashDaily = await perfCall("/perf/dashboard", {
+                                target: "daily",
+                                runs: opts.runs,
+                                seed: opts.seed ?? "full",
+                            });
+                            const dashSites = await perfCall("/perf/dashboard", {
+                                target: "sites",
+                                runs: opts.runs,
+                            });
+                            const mem = await perfCall("/perf/memory", {});
 
-                    const combined = {
-                        bundle: bundleReport,
-                        popup: {
-                            youtubeVodUncached: ytCold.report as PopupPerfReport,
-                            youtubeVodCached: ytWarm.report as PopupPerfReport,
-                            twitchLiveUncached: twCold.report as PopupPerfReport,
+                            const combined = {
+                                bundle: bundleReport,
+                                popup: {
+                                    youtubeVodUncached: ytUncached.report as PopupPerfReport,
+                                    youtubeVodCached: ytCached.report as PopupPerfReport,
+                                    twitchLiveUncached: twUncached.report as PopupPerfReport,
+                                },
+                                dashboard: {
+                                    daily: dashDaily.report as DashboardPerfReport,
+                                    sites: dashSites.report as DashboardPerfReport,
+                                },
+                                memory: mem.report as MemoryPerfReport,
+                            };
+                            const sections = [
+                                () => printBundlePerf(combined.bundle),
+                                () => printPopupPerf(combined.popup.youtubeVodUncached),
+                                () => printPopupPerf(combined.popup.youtubeVodCached),
+                                () => printPopupPerf(combined.popup.twitchLiveUncached),
+                                () => printDashboardPerf(combined.dashboard.daily),
+                                () => printDashboardPerf(combined.dashboard.sites),
+                                () => printMemoryPerf(combined.memory),
+                            ];
+                            return finish(
+                                combined,
+                                () =>
+                                    sections.forEach((print, idx) => {
+                                        if (idx > 0) out("");
+                                        print();
+                                    }),
+                                [
+                                    ytUncached,
+                                    ytCached,
+                                    twUncached,
+                                    dashDaily,
+                                    dashSites,
+                                    mem,
+                                ].flatMap((r) => r.newIssues ?? []),
+                            );
                         },
-                        dashboard: {
-                            daily: dashDaily.report as DashboardPerfReport,
-                            sites: dashSites.report as DashboardPerfReport,
-                        },
-                        memory: mem.report as MemoryPerfReport,
-                    };
-                    if (opts.json) {
-                        out(JSON.stringify(combined, null, 2));
-                    } else {
-                        printBundlePerf(combined.bundle);
-                        out("");
-                        printPopupPerf(combined.popup.youtubeVodUncached);
-                        out("");
-                        printPopupPerf(combined.popup.youtubeVodCached);
-                        out("");
-                        printPopupPerf(combined.popup.twitchLiveUncached);
-                        out("");
-                        printDashboardPerf(combined.dashboard.daily);
-                        out("");
-                        printDashboardPerf(combined.dashboard.sites);
-                        out("");
-                        printMemoryPerf(combined.memory);
-                    }
-                    maybeSaveJson(opts.save, combined, opts.json);
-                    const allIssues = [ytCold, ytWarm, twCold, dashDaily, dashSites, mem].flatMap(
-                        (r) => r.newIssues ?? [],
-                    );
-                    setExitCode(report({ newIssues: allIssues }));
-                    return;
-                }
-
-                out(
-                    `Unknown perf subcommand "${sub}". Use: bundle | popup | dashboard | memory | all`,
+                    ),
                 );
-                setExitCode(1);
             },
         );
 }

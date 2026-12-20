@@ -13,13 +13,19 @@ import {
 } from "./browser";
 import { inspectDb } from "./seed";
 
-export interface MetricSummary {
+interface MetricSummary {
     runs: number;
     min: number;
     median: number;
     p95: number;
     max: number;
     mean: number;
+}
+
+/** First run (cold: includes one-off startup costs) reported apart from the rest (warm). */
+export interface ColdWarmSummary {
+    coldMs: number;
+    warm: MetricSummary | null;
 }
 
 interface BundleFileEntry {
@@ -60,10 +66,10 @@ export interface PopupPerfReport {
     runs: number;
     samples: PopupPerfSample[];
     summary: {
-        openToSettledMs: MetricSummary;
-        popupNavToSettledMs: MetricSummary;
-        domContentLoadedMs: MetricSummary | null;
-        fcpMs: MetricSummary | null;
+        openToSettledMs: ColdWarmSummary;
+        popupNavToSettledMs: ColdWarmSummary;
+        domContentLoadedMs: ColdWarmSummary | null;
+        fcpMs: ColdWarmSummary | null;
     };
     popupHeapUsedBytes: number | null;
     popupDomNodes: number | null;
@@ -87,10 +93,10 @@ export interface DashboardPerfReport {
     dbVideos: number;
     samples: DashboardPerfSample[];
     summary: {
-        wallToDataReadyMs: MetricSummary;
-        navToDataReadyMs: MetricSummary;
-        domContentLoadedMs: MetricSummary | null;
-        fcpMs: MetricSummary | null;
+        wallToDataReadyMs: ColdWarmSummary;
+        navToDataReadyMs: ColdWarmSummary;
+        domContentLoadedMs: ColdWarmSummary | null;
+        fcpMs: ColdWarmSummary | null;
     };
     pageHeapUsedBytes: number | null;
     pageDomNodes: number | null;
@@ -148,9 +154,16 @@ function summarizeNumbers(raw: number[]): MetricSummary {
     };
 }
 
-function summarizeOptional(raw: Array<number | null>): MetricSummary | null {
-    const nums = raw.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-    return nums.length > 0 ? summarizeNumbers(nums) : null;
+/** Splits run-ordered samples into the first (cold) run and a summary of the rest (warm). */
+export function summarizeColdWarm(raw: number[]): ColdWarmSummary {
+    if (raw.length === 0) return { coldMs: 0, warm: null };
+    const [cold, ...warm] = raw;
+    return { coldMs: round1(cold!), warm: warm.length > 0 ? summarizeNumbers(warm) : null };
+}
+
+function summarizeColdWarmOptional(raw: Array<number | null>): ColdWarmSummary | null {
+    if (raw.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
+    return summarizeColdWarm(raw as number[]);
 }
 
 function categorizeBundleFile(relPath: string): string {
@@ -288,7 +301,8 @@ async function queryServiceWorkerHeap(
                 resolvePromise(null);
             }, 3000);
             ws.addEventListener("open", () => {
-                ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
+                // Collect garbage (id 0) and only read the heap (id 1) once that has finished.
+                ws.send(JSON.stringify({ id: 0, method: "HeapProfiler.collectGarbage" }));
             });
             ws.addEventListener("message", (ev) => {
                 try {
@@ -300,6 +314,10 @@ async function queryServiceWorkerHeap(
                             embedderHeapUsedSize?: number;
                         };
                     };
+                    if (msg.id === 0) {
+                        ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
+                        return;
+                    }
                     if (msg.id !== 1) return;
                     clearTimeout(timer);
                     ws.close();
@@ -333,6 +351,8 @@ async function readPageCdpMetrics(page: Page): Promise<{
     try {
         const cdp = await page.context().newCDPSession(page);
         try {
+            // Collect garbage first so heap readings exclude memory that is merely unreclaimed.
+            await cdp.send("HeapProfiler.collectGarbage");
             await cdp.send("Performance.enable");
             const { metrics } = await cdp.send("Performance.getMetrics");
             const map = new Map(metrics.map((m) => [m.name, m.value]));
@@ -524,10 +544,10 @@ export async function measurePopupPerf(opts: {
         runs: opts.runs,
         samples,
         summary: {
-            openToSettledMs: summarizeNumbers(samples.map((s) => s.openToSettledMs)),
-            popupNavToSettledMs: summarizeNumbers(samples.map((s) => s.popupNavToSettledMs)),
-            domContentLoadedMs: summarizeOptional(samples.map((s) => s.domContentLoadedMs)),
-            fcpMs: summarizeOptional(samples.map((s) => s.fcpMs)),
+            openToSettledMs: summarizeColdWarm(samples.map((s) => s.openToSettledMs)),
+            popupNavToSettledMs: summarizeColdWarm(samples.map((s) => s.popupNavToSettledMs)),
+            domContentLoadedMs: summarizeColdWarmOptional(samples.map((s) => s.domContentLoadedMs)),
+            fcpMs: summarizeColdWarmOptional(samples.map((s) => s.fcpMs)),
         },
         popupHeapUsedBytes,
         popupDomNodes,
@@ -610,10 +630,10 @@ export async function measureDashboardPerf(opts: {
         dbVideos: db.videoMetaCount,
         samples,
         summary: {
-            wallToDataReadyMs: summarizeNumbers(samples.map((s) => s.wallToDataReadyMs)),
-            navToDataReadyMs: summarizeNumbers(samples.map((s) => s.navToDataReadyMs)),
-            domContentLoadedMs: summarizeOptional(samples.map((s) => s.domContentLoadedMs)),
-            fcpMs: summarizeOptional(samples.map((s) => s.fcpMs)),
+            wallToDataReadyMs: summarizeColdWarm(samples.map((s) => s.wallToDataReadyMs)),
+            navToDataReadyMs: summarizeColdWarm(samples.map((s) => s.navToDataReadyMs)),
+            domContentLoadedMs: summarizeColdWarmOptional(samples.map((s) => s.domContentLoadedMs)),
+            fcpMs: summarizeColdWarmOptional(samples.map((s) => s.fcpMs)),
         },
         pageHeapUsedBytes,
         pageDomNodes,
