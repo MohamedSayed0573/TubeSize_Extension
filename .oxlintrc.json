@@ -620,7 +620,7 @@
             }
         },
         {
-            "files": ["scripts/verify/e2e/**/*.ts"],
+            "files": ["scripts/verify/smoke/**/*.ts"],
             "rules": {
                 "no-empty-pattern": "off",
                 "react/rules-of-hooks": "off"
