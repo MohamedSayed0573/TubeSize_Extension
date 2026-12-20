@@ -22,6 +22,19 @@ interface MetricSummary {
     mean: number;
 }
 
+/**
+ * Main-thread CPU time for one page load, from CDP `Performance.getMetrics`. `taskMs` is all
+ * main-thread task time; `otherMs` is what script, layout and style recalculation don't cover
+ * (parsing, paint, GC, idle-time tasks, …).
+ */
+export interface CpuBreakdown {
+    taskMs: number;
+    scriptMs: number;
+    layoutMs: number;
+    recalcStyleMs: number;
+    otherMs: number;
+}
+
 /** First run (cold: includes one-off startup costs) reported apart from the rest (warm). */
 export interface ColdWarmSummary {
     coldMs: number;
@@ -101,6 +114,8 @@ export interface DashboardPerfReport {
     pageHeapUsedBytes: number | null;
     pageDomNodes: number | null;
     pageEventListeners: number | null;
+    /** CPU for the last run, from navigation start until data was ready. */
+    pageCpu: CpuBreakdown | null;
 }
 
 export interface MemoryPerfReport {
@@ -342,18 +357,71 @@ async function queryServiceWorkerHeap(
     }
 }
 
-async function readPageCdpMetrics(page: Page): Promise<{
+type CdpSession = Awaited<ReturnType<ReturnType<Page["context"]>["newCDPSession"]>>;
+
+interface CpuTotals {
+    taskMs: number;
+    scriptMs: number;
+    layoutMs: number;
+    recalcStyleMs: number;
+}
+
+/** Cumulative main-thread CPU totals for the page's renderer (CDP reports seconds). */
+async function readCpuTotals(cdp: CdpSession): Promise<CpuTotals> {
+    const { metrics } = await cdp.send("Performance.getMetrics");
+    const ms = (name: string) => (metrics.find((m) => m.name === name)?.value ?? 0) * 1000;
+    return {
+        taskMs: ms("TaskDuration"),
+        scriptMs: ms("ScriptDuration"),
+        layoutMs: ms("LayoutDuration"),
+        recalcStyleMs: ms("RecalcStyleDuration"),
+    };
+}
+
+/**
+ * CPU spent between two readings. A cross-process navigation restarts the counters, so when
+ * `after` is lower than `before` the `after` totals alone are the load's CPU.
+ */
+export function cpuBetween(before: CpuTotals | null, after: CpuTotals): CpuBreakdown {
+    const reset = before !== null && after.taskMs < before.taskMs;
+    const base = before === null || reset ? null : before;
+    const d = (key: keyof CpuTotals) => Math.max(0, after[key] - (base?.[key] ?? 0));
+    const taskMs = d("taskMs");
+    const scriptMs = d("scriptMs");
+    const layoutMs = d("layoutMs");
+    const recalcStyleMs = d("recalcStyleMs");
+    return {
+        taskMs: round1(taskMs),
+        scriptMs: round1(scriptMs),
+        layoutMs: round1(layoutMs),
+        recalcStyleMs: round1(recalcStyleMs),
+        otherMs: round1(Math.max(0, taskMs - scriptMs - layoutMs - recalcStyleMs)),
+    };
+}
+
+interface PageCdpMetrics {
     usedHeapBytes: number | null;
     totalHeapBytes: number | null;
     domNodes: number | null;
     jsEventListeners: number | null;
-}> {
+    cpu: CpuBreakdown | null;
+}
+
+/**
+ * Reads CPU (since `cpuBefore`, or since the page's renderer started) and then heap/DOM
+ * metrics. CPU is read before forcing garbage collection so the GC isn't counted.
+ */
+async function readPageCdpMetrics(
+    page: Page,
+    opts: { cdp?: CdpSession; cpuBefore?: CpuTotals | null } = {},
+): Promise<PageCdpMetrics> {
     try {
-        const cdp = await page.context().newCDPSession(page);
+        const cdp = opts.cdp ?? (await page.context().newCDPSession(page));
         try {
+            await cdp.send("Performance.enable");
+            const cpu = cpuBetween(opts.cpuBefore ?? null, await readCpuTotals(cdp));
             // Collect garbage first so heap readings exclude memory that is merely unreclaimed.
             await cdp.send("HeapProfiler.collectGarbage");
-            await cdp.send("Performance.enable");
             const { metrics } = await cdp.send("Performance.getMetrics");
             const map = new Map(metrics.map((m) => [m.name, m.value]));
             return {
@@ -361,9 +429,10 @@ async function readPageCdpMetrics(page: Page): Promise<{
                 totalHeapBytes: map.get("JSHeapTotalSize") ?? null,
                 domNodes: map.get("Nodes") ?? null,
                 jsEventListeners: map.get("JSEventListeners") ?? null,
+                cpu,
             };
         } finally {
-            await cdp.detach().catch(() => {});
+            if (!opts.cdp) await cdp.detach().catch(() => {});
         }
     } catch {
         return {
@@ -371,6 +440,7 @@ async function readPageCdpMetrics(page: Page): Promise<{
             totalHeapBytes: null,
             domNodes: null,
             jsEventListeners: null,
+            cpu: null,
         };
     }
 }
@@ -428,7 +498,10 @@ export async function measureMemoryPerf(opts: {
         activePage: {
             url: opts.activePage.url(),
             surface: opts.surface,
-            ...pageMetrics,
+            usedHeapBytes: pageMetrics.usedHeapBytes,
+            totalHeapBytes: pageMetrics.totalHeapBytes,
+            domNodes: pageMetrics.domNodes,
+            jsEventListeners: pageMetrics.jsEventListeners,
         },
         storage,
         indexedDb: {
@@ -579,9 +652,18 @@ export async function measureDashboardPerf(opts: {
     let pageHeapUsedBytes: number | null = null;
     let pageDomNodes: number | null = null;
     let pageEventListeners: number | null = null;
+    let pageCpu: CpuBreakdown | null = null;
 
     for (let i = 1; i <= opts.runs; i++) {
         await opts.mainPage.goto("about:blank", { waitUntil: "domcontentloaded" });
+        const isLastRun = i === opts.runs;
+        // The main tab is reused across runs, so CPU is measured as a delta around this load.
+        const cdp = isLastRun ? await opts.mainPage.context().newCDPSession(opts.mainPage) : null;
+        let cpuBefore: CpuTotals | null = null;
+        if (cdp) {
+            await cdp.send("Performance.enable");
+            cpuBefore = await readCpuTotals(cdp);
+        }
 
         const t0 = performance.now();
         await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
@@ -604,11 +686,13 @@ export async function measureDashboardPerf(opts: {
         const wallToDataReadyMs = performance.now() - t0;
         const timings = await readPageTimings(opts.mainPage);
 
-        if (i === opts.runs) {
-            const cdpMetrics = await readPageCdpMetrics(opts.mainPage);
+        if (cdp) {
+            const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp, cpuBefore });
+            await cdp.detach().catch(() => {});
             pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
             pageDomNodes = cdpMetrics.domNodes;
             pageEventListeners = cdpMetrics.jsEventListeners;
+            pageCpu = cdpMetrics.cpu;
         }
 
         samples.push({
@@ -638,5 +722,6 @@ export async function measureDashboardPerf(opts: {
         pageHeapUsedBytes,
         pageDomNodes,
         pageEventListeners,
+        pageCpu,
     };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { compareReports, flattenMetrics } from "../../../scripts/verify/cli/perfCommand";
-import { summarizeColdWarm } from "../../../scripts/verify/perf";
+import { cpuBetween, summarizeColdWarm } from "../../../scripts/verify/perf";
 
 describe("summarizeColdWarm", () => {
     test("reports the first run as cold and summarizes the rest as warm", () => {
@@ -39,5 +39,29 @@ describe("perf --compare", () => {
             { metric: "a.median", baseline: 100, current: 110, delta: 10, percent: 10 },
             { metric: "zero", baseline: 0, current: 3, delta: 3, percent: null },
         ]);
+    });
+});
+
+const totals = (taskMs: number, scriptMs: number, layoutMs: number, recalcStyleMs: number) => ({
+    taskMs,
+    scriptMs,
+    layoutMs,
+    recalcStyleMs,
+});
+
+describe("cpuBetween", () => {
+    test("subtracts the baseline and derives other from what script/layout/style don't cover", () => {
+        expect(cpuBetween(totals(100, 40, 10, 5), totals(400, 240, 50, 25))).toEqual({
+            taskMs: 300,
+            scriptMs: 200,
+            layoutMs: 40,
+            recalcStyleMs: 20,
+            otherMs: 40,
+        });
+    });
+
+    test("uses the after totals alone when counters restarted (cross-process navigation)", () => {
+        expect(cpuBetween(totals(900, 500, 100, 50), totals(300, 200, 40, 20)).taskMs).toBe(300);
+        expect(cpuBetween(null, totals(300, 200, 40, 20)).otherMs).toBe(40);
     });
 });
