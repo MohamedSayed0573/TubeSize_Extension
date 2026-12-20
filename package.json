@@ -15,7 +15,7 @@
         "zip:firefox": "wxt zip -b firefox",
         "analyze": "rm -rf ./stats && ANALYZE=true wxt build && bunx serve ./stats",
         "postinstall": "bun scripts/checkBun.ts && wxt prepare",
-        "test": "bun test",
+        "test": "bun test --randomize",
         "test:coverage": "bun test --coverage",
         "prettier:write": "bun fmt . --write",
         "prettier:check": "bun fmt --check",
