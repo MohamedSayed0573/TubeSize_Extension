@@ -52,22 +52,25 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
 
     return (
         <>
-            <DashboardHeader title={getTitle(scope)} totalDataUsage={getUsageNumber(usage)} />
+            <DashboardHeader
+                title={getTitle(scope)}
+                totalDataUsage={getUsageNumber(usage)}
+                actions={
+                    scope.type === "date" ? (
+                        <DeleteDataButton
+                            label={t("dashboard_deleteDayData")}
+                            warning={t("dashboard_deleteDayWarning", [scope.date])}
+                            onDelete={() => deleteDayUsage(scope.date)}
+                        />
+                    ) : undefined
+                }
+            />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <PlatformCards scope={scope} />
                 <AllSitesTable
                     key={scope.type === "date" ? scope.date : scope.range}
                     usage={usage}
                 />
-                {scope.type === "date" && (
-                    <div className="mx-auto flex w-full max-w-4xl justify-end px-4 pb-4">
-                        <DeleteDataButton
-                            label={t("dashboard_deleteDayData")}
-                            warning={t("dashboard_deleteDayWarning", [scope.date])}
-                            onDelete={() => deleteDayUsage(scope.date)}
-                        />
-                    </div>
-                )}
             </div>
         </>
     );

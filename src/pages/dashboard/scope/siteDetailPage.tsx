@@ -28,20 +28,23 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
 
     return (
         <>
-            <DashboardHeader title={siteName} totalDataUsage={report.totalBytes} />
+            <DashboardHeader
+                title={siteName}
+                totalDataUsage={report.totalBytes}
+                actions={
+                    <DeleteDataButton
+                        label={t("dashboard_deleteSiteData")}
+                        warning={t("dashboard_deleteSiteWarning", [targetSite])}
+                        onDelete={() => deleteSiteUsage(targetSite)}
+                    />
+                }
+            />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <DailyUsageTable
                     key={targetSite}
                     usage={report.days}
                     totalUsage={report.totalBytes}
                 />
-                <div className="mx-auto flex w-full max-w-4xl justify-end p-4">
-                    <DeleteDataButton
-                        label={t("dashboard_deleteSiteData")}
-                        warning={t("dashboard_deleteSiteWarning", [targetSite])}
-                        onDelete={() => deleteSiteUsage(targetSite)}
-                    />
-                </div>
             </div>
         </>
     );
