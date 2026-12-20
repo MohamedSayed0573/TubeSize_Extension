@@ -10,7 +10,7 @@ import {
     type MemoryPerfReport,
     type PopupPerfReport,
 } from "../perf";
-import type { VerifyResponse } from "../protocol";
+import type { SessionState, VerifyResponse } from "../protocol";
 import { runStart } from "./sessionCommand";
 import {
     call,
@@ -193,51 +193,72 @@ function printComparison(file: string, rows: MetricDelta[]): void {
 
 /**
  * Runs `measure` against a session: by default a temporary one started and stopped here
- * (so an agent's own session is left untouched), or the running one with `reuse`.
+ * (so an agent's own session is left untouched), or the running one with `reuse`. The
+ * session is pinned for every request, and only the process started here is ever stopped,
+ * including on Ctrl+C or a startup timeout.
  */
 async function withPerfSession(
     reuse: boolean,
+    log: (line: string) => void,
     json: boolean,
-    measure: () => Promise<number>,
+    measure: (session: SessionState) => Promise<number>,
 ): Promise<number> {
-    const log = json ? (line: string) => process.stderr.write(`${line}\n`) : out;
     const existing = readSession();
     if (reuse) {
-        if (existing) return await measure();
-        out('INCONCLUSIVE: --reuse-session needs a running session. Run "bun run verify start".');
+        if (existing) return await measure(existing);
+        log('INCONCLUSIVE: --reuse-session needs a running session. Run "bun run verify start".');
         return 2;
     }
     if (existing) {
-        out(
+        log(
             `INCONCLUSIVE: A verify session is already running (pid ${existing.pid}). Pass --reuse-session to measure it, or run "bun run verify stop" first.`,
         );
         return 2;
     }
 
-    log("Starting a temporary verify session for perf…");
-    const startCode = await runStart(
-        { target: "daily", seed: "full", lang: "en", build: false, timeout: 40_000 },
-        log,
-    );
-    if (startCode !== 0) {
-        await runStop(true);
-        return startCode;
-    }
-    // `call` exits the process on failure; make sure the temporary browser dies with it.
-    const pid = readSession()?.pid;
-    const killOnExit = () => {
+    let spawnedPid: number | undefined;
+    // The server shuts its browser down and removes its profile on SIGTERM.
+    const killSpawned = () => {
         try {
-            if (pid) process.kill(pid, "SIGTERM");
+            if (spawnedPid) process.kill(spawnedPid, "SIGTERM");
         } catch {
             // Already stopped.
         }
     };
-    process.once("exit", killOnExit);
+    // Bun skips "exit" listeners on signals, so Ctrl+C needs its own handlers.
+    const onSignal = (signal: NodeJS.Signals) => {
+        killSpawned();
+        process.exit(signal === "SIGINT" ? 130 : 143);
+    };
+    process.once("SIGINT", onSignal);
+    process.once("SIGTERM", onSignal);
+    // `call` exits the process on failure; make sure the temporary browser dies with it.
+    process.once("exit", killSpawned);
     try {
-        return await measure();
+        log("Starting a temporary verify session for perf…");
+        const startCode = await runStart(
+            // Start on a blank page so a first dashboard measurement is genuinely cold.
+            { target: "blank", seed: "full", lang: "en", build: false, timeout: 40_000, json },
+            log,
+            (pid) => {
+                spawnedPid = pid;
+            },
+        );
+        if (startCode !== 0) return startCode;
+        const session = readSession();
+        if (!session || session.pid !== spawnedPid) {
+            log("FAIL: The session state file does not belong to the temporary perf session.");
+            return 1;
+        }
+        return await measure(session);
     } finally {
-        process.off("exit", killOnExit);
-        await runStop(true);
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+        process.off("exit", killSpawned);
+        // Stops it cleanly (and removes its state file) only if the state file is still ours…
+        await runStop(true, spawnedPid);
+        // …and covers a server that never published state (e.g. startup timed out).
+        killSpawned();
     }
 }
 
@@ -273,7 +294,7 @@ Sessions:
 
 Timings:
   Each measurement reports the first run as cold (one-off startup costs) and the median of
-  the remaining runs as warm. Heap figures are read after forcing garbage collection.`,
+  the remaining runs as warm (p95 appears from --runs 21, max 50). Heap figures are read after forcing garbage collection.`,
         )
         .action(
             async (
@@ -289,8 +310,11 @@ Timings:
                     reuseSession: boolean;
                 },
             ) => {
+                // Diagnostics go to stderr under --json so stdout stays parseable.
+                const log = opts.json ? (line: string) => process.stderr.write(`${line}\n`) : out;
+
                 if (!PERF_SUBCOMMANDS.has(sub)) {
-                    out(
+                    log(
                         `Unknown perf subcommand "${sub}". Use: bundle | popup | dashboard | memory | all`,
                     );
                     setExitCode(1);
@@ -302,7 +326,7 @@ Timings:
                     try {
                         baseline = JSON.parse(readFileSync(opts.compare, "utf8"));
                     } catch (err) {
-                        out(
+                        log(
                             `FAIL: Cannot read --compare file ${opts.compare}: ${err instanceof Error ? err.message : String(err)}`,
                         );
                         setExitCode(1);
@@ -337,7 +361,7 @@ Timings:
                 if (sub === "bundle") {
                     const bundleReport = measureBundle(ROOT);
                     if (!bundleReport.chrome && !bundleReport.firefox) {
-                        out(
+                        log(
                             'INCONCLUSIVE: No build found under .output/. Run "bun run build" first.',
                         );
                         setExitCode(2);
@@ -348,9 +372,11 @@ Timings:
                 }
 
                 setExitCode(
-                    await withPerfSession(opts.reuseSession, opts.json, async () => {
+                    await withPerfSession(opts.reuseSession, log, opts.json, async (session) => {
+                        const perfCall = (endpoint: string, payload: Record<string, unknown>) =>
+                            call(endpoint, payload, session);
                         if (sub === "popup") {
-                            const data = await call("/perf/popup", {
+                            const data = await perfCall("/perf/popup", {
                                 target: opts.target ?? "fixture:youtube-vod",
                                 runs: opts.runs,
                                 cached: opts.cached,
@@ -364,7 +390,7 @@ Timings:
                         }
 
                         if (sub === "dashboard") {
-                            const data = await call("/perf/dashboard", {
+                            const data = await perfCall("/perf/dashboard", {
                                 target: opts.target ?? "daily",
                                 runs: opts.runs,
                                 seed: opts.seed,
@@ -378,7 +404,7 @@ Timings:
                         }
 
                         if (sub === "memory") {
-                            const data = await call("/perf/memory", {});
+                            const data = await perfCall("/perf/memory", {});
                             const perfReport = data.report as MemoryPerfReport;
                             return finish(
                                 perfReport,
@@ -388,31 +414,31 @@ Timings:
                         }
 
                         const bundleReport = measureBundle(ROOT);
-                        const ytUncached = await call("/perf/popup", {
+                        const ytUncached = await perfCall("/perf/popup", {
                             target: "fixture:youtube-vod",
                             runs: opts.runs,
                             cached: false,
                         });
-                        const ytCached = await call("/perf/popup", {
+                        const ytCached = await perfCall("/perf/popup", {
                             target: "fixture:youtube-vod",
                             runs: opts.runs,
                             cached: true,
                         });
-                        const twUncached = await call("/perf/popup", {
+                        const twUncached = await perfCall("/perf/popup", {
                             target: "fixture:twitch-live",
                             runs: opts.runs,
                             cached: false,
                         });
-                        const dashDaily = await call("/perf/dashboard", {
+                        const dashDaily = await perfCall("/perf/dashboard", {
                             target: "daily",
                             runs: opts.runs,
                             seed: opts.seed ?? "full",
                         });
-                        const dashSites = await call("/perf/dashboard", {
+                        const dashSites = await perfCall("/perf/dashboard", {
                             target: "sites",
                             runs: opts.runs,
                         });
-                        const mem = await call("/perf/memory", {});
+                        const mem = await perfCall("/perf/memory", {});
 
                         const combined = {
                             bundle: bundleReport,

@@ -301,9 +301,8 @@ async function queryServiceWorkerHeap(
                 resolvePromise(null);
             }, 3000);
             ws.addEventListener("open", () => {
-                // Collect garbage (id 0) before reading the heap (id 1); CDP answers in order.
+                // Collect garbage (id 0) and only read the heap (id 1) once that has finished.
                 ws.send(JSON.stringify({ id: 0, method: "HeapProfiler.collectGarbage" }));
-                ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
             });
             ws.addEventListener("message", (ev) => {
                 try {
@@ -315,6 +314,10 @@ async function queryServiceWorkerHeap(
                             embedderHeapUsedSize?: number;
                         };
                     };
+                    if (msg.id === 0) {
+                        ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
+                        return;
+                    }
                     if (msg.id !== 1) return;
                     clearTimeout(timer);
                     ws.close();

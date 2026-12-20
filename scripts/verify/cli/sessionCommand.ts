@@ -35,18 +35,23 @@ export interface StartOptions {
     prevVersion?: string;
     build: boolean;
     timeout: number;
+    /** Route preflight diagnostics to stderr so stdout stays pure JSON. */
+    json?: boolean;
 }
 
 /** Launches the verify session server (stopping any prior session) and waits until it is ready. */
 export async function runStart(
     opts: StartOptions,
     log: (line: string) => void = out,
+    /** Called with the server's pid as soon as it is spawned, before it is ready. */
+    onSpawn?: (pid: number) => void,
 ): Promise<number> {
     const startTimeoutMs = opts.timeout;
     const preflight = ensureVerifyPrereqs({
         browser: "chrome",
         build: opts.build,
         checkStale: false,
+        json: opts.json,
     });
     if (!preflight.ok) {
         return preflight.exitCode;
@@ -82,6 +87,7 @@ export async function runStart(
         console.error(`Failed to start verify server: ${err.message}`);
     });
     child.unref();
+    if (child.pid) onSpawn?.(child.pid);
     closeSync(fd);
 
     const deadline = Date.now() + startTimeoutMs;
