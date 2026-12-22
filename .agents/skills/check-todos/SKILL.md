@@ -33,11 +33,7 @@ Never judge a trigger from memory. Check the authoritative source:
 For each trigger confirmed met:
 
 1. Update every file in the trigger group in one cohesive edit and delete the resolved `TODO` comments.
-2. For the Bun stable `lint` / `fmt` group:
-    - Update `packageManager` in [package.json](../../../package.json) to the new stable Bun version.
-    - Remove `bun-version: canary` in [.github/workflows/ci.yml](../../../.github/workflows/ci.yml) and [.github/workflows/release.yml](../../../.github/workflows/release.yml) so `oven-sh/setup-bun` reads `package.json`.
-    - Update [scripts/checkBun.ts](../../../scripts/checkBun.ts) to drop the canary requirement and switch upgrade hints to `bun upgrade`.
-3. Do not touch unrelated files or backlog TODOs.
+2. Do not touch unrelated files or backlog TODOs.
 
 ## 4. Verify changes
 

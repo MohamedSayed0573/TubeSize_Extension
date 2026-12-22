@@ -3,7 +3,6 @@ import { projectEstimateFormats } from "@shared/domain/mediaEstimate";
 import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
 import { isExpectedMediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { parsePlatformUrl } from "@shared/domain/platformUrl";
-import { getSettings } from "@shared/extension/settings";
 
 import {
     CONTENT_PLATFORM_HOOKS,
@@ -92,17 +91,12 @@ export function createContentSession(): ContentSession {
             const formats = projectEstimateFormats(estimate);
             hooks?.onFormatsLoaded?.(formats, signal);
 
-            const { toasterEnabled, toasterThreshold } = await getSettings();
-            if (!toasterEnabled || signal.aborted) return;
-
+            // The toaster reads toasterEnabled/toasterThreshold on every resolution
+            // change, so settings changed mid-session apply without a reload.
             const toaster = createToaster(signal);
             await trackResolutionChanges((resolution) => {
                 if (signal.aborted) return;
-                void toaster.show({
-                    formats,
-                    currentQuality: resolution,
-                    thresholdMbph: toasterThreshold,
-                });
+                void toaster.show({ formats, currentQuality: resolution });
             }, signal);
         } catch (err) {
             if (signal.aborted) return;

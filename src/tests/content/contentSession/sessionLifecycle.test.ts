@@ -95,7 +95,7 @@ describe("createContentSession", () => {
         const playerScript = document.createElement("script");
         playerScript.textContent =
             'var ytInitialPlayerResponse = {"videoDetails":{"videoId":"I82j7AzMU80"}};';
-        document.body.append(referenceScript, nullAssignScript, playerScript);
+        document.body.append(referenceScript, nullAssignScript, playerScript, createVideo(1080));
 
         await getSession().navigate();
 
@@ -125,6 +125,47 @@ describe("createContentSession", () => {
 
         expect(document.querySelector(".tubesize-quality-menu-panel")).toHaveTextContent("900 MB");
         expect(getToastHost()).not.toBeInTheDocument();
+    });
+
+    test("applies a threshold changed mid-session on the next resolution change", async () => {
+        messageCleanups.push(
+            onBackgroundMessage("estimateMedia", () => ({ success: true, data: HIGH_BITRATE_VOD })),
+        );
+        const video = createVideo(1080);
+        document.body.append(video);
+
+        await getSession().navigate();
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        await saveSettings({ toasterThreshold: 2000 });
+        setVideoHeight(video, 2160);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        await saveSettings({ toasterThreshold: 600 });
+        setVideoHeight(video, 1080);
+        setVideoHeight(video, 2160);
+        await waitFor(() => {
+            expect(getToastContainer()).toHaveTextContent("crosses your 600 MB/hour threshold");
+        });
+    });
+
+    test("shows alerts enabled mid-session on the next resolution change without a reload", async () => {
+        await saveSettings({ toasterEnabled: false });
+        messageCleanups.push(
+            onBackgroundMessage("estimateMedia", () => ({ success: true, data: HIGH_BITRATE_VOD })),
+        );
+        const video = createVideo(1080);
+        document.body.append(video);
+
+        await getSession().navigate();
+        expect(getToastHost()).not.toBeInTheDocument();
+
+        await saveSettings({ toasterEnabled: true });
+        setVideoHeight(video, 2160);
+        await waitFor(() => {
+            expect(getToastContainer()).toHaveTextContent("Current Quality: 2160p");
+        });
     });
 
     test("clears toast, quality menu badges, and resize tracking when navigating to a non-video page", async () => {
@@ -184,7 +225,7 @@ describe("createContentSession", () => {
             url: "https://www.twitch.tv/shroud",
             isFromPopup: false,
         });
-        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(getToastContainer()).toHaveTextContent("Per Hour Usage: 1.8 GB");
         expect(getToastContainer()).not.toHaveTextContent("Total Usage:");
         expect(
             [...twitchMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
@@ -203,7 +244,7 @@ describe("createContentSession", () => {
             url: "https://kick.com/xqc",
             isFromPopup: false,
         });
-        expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(getToastContainer()).toHaveTextContent("Per Hour Usage: 1.8 GB");
         expect(
             [...kickMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
                 (el) => el.textContent,
@@ -263,3 +304,8 @@ describe("createContentSession", () => {
         });
     });
 });
+
+function setVideoHeight(video: HTMLVideoElement, height: number) {
+    Object.defineProperty(video, "videoHeight", { value: height, configurable: true });
+    fireEvent.resize(video);
+}
