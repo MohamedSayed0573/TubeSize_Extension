@@ -463,10 +463,6 @@ export function parsePlatformMediaUrl(
     );
 }
 
-export function parseEmbeddedPlatformUrl(url: string): ParsedPlatformMediaMatch | undefined {
-    return parsePlatformMediaUrl(url, { includeEmbeds: true });
-}
-
 export function extractYoutubePlaylistId(url: string): string | undefined {
     const parsed = parsePlatformUrl(url);
     return parsed?.kind === "playlist" ? parsed.playlistId : undefined;

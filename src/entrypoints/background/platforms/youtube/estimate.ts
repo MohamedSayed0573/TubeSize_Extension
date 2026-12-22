@@ -1,5 +1,4 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@shared/domain/platformUrl";
 import { getCachedAv1Support } from "@shared/extension/codecSupport";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
@@ -28,10 +27,6 @@ export async function estimateYoutube(
     context: { html?: string; av1Supported?: boolean } = {},
 ): Promise<MediaEstimate> {
     const { mediaId } = media;
-    if (!mediaId) {
-        throw new MediaEstimateError("unsupported_url", "No media ID provided");
-    }
-
     const cached = await getMediaCache("youtube", mediaId);
     if (cached) {
         return applyYoutubeShortsFlag(cached, media.isShorts);
