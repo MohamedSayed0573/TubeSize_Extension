@@ -25,6 +25,7 @@ describe("downloadReconciler", () => {
                 [7, { id: 7, startTime: pausedItem.startTime, bytesReceived: 20_000 }],
             ]),
             pendingCreateIds: new Set(),
+            unchargedIds: new Set(),
             trackingEnabled: true,
             baselineIfNew: "received",
         });

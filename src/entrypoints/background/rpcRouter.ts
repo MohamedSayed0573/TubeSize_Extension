@@ -8,6 +8,8 @@ import type {
 
 import { onBackgroundMessage, toBackgroundResponse } from "@/messaging";
 
+import { isExtensionUrl } from "./usage";
+
 interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
@@ -16,6 +18,11 @@ interface RpcHandlers {
     importUsage: (jsonText: string) => Promise<null>;
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
+}
+
+/** Content scripts share the message channel, but only extension pages may replace usage. */
+function assertExtensionPage(sender: chrome.runtime.MessageSender): void {
+    if (!isExtensionUrl(sender.url)) throw new Error("Only extension pages can change usage");
 }
 
 export function attachRpcRouter(handlers: RpcHandlers): void {
@@ -30,9 +37,17 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     onBackgroundMessage("addUsage", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),
     );
-    onBackgroundMessage("clearUsage", () => toBackgroundResponse(() => handlers.clearUsage()));
-    onBackgroundMessage("importUsage", ({ data }) =>
-        toBackgroundResponse(() => handlers.importUsage(data.jsonText)),
+    onBackgroundMessage("clearUsage", ({ sender }) =>
+        toBackgroundResponse(async () => {
+            assertExtensionPage(sender);
+            return await handlers.clearUsage();
+        }),
+    );
+    onBackgroundMessage("importUsage", ({ data, sender }) =>
+        toBackgroundResponse(async () => {
+            assertExtensionPage(sender);
+            return await handlers.importUsage(data.jsonText);
+        }),
     );
     onBackgroundMessage("scanTabVideos", ({ data }) =>
         toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),

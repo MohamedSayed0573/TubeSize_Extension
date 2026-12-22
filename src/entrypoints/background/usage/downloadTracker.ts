@@ -24,6 +24,8 @@ interface TrackedDownload {
     checkpoint?: DownloadCheckpoint;
     polling: boolean;
     pendingCreate: boolean;
+    /** Set by a clear or import until a commit moves the checkpoint past the old bytes. */
+    skipNextCharge: boolean;
 }
 
 export interface DownloadApi {
@@ -66,7 +68,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     function getOrCreateTracked(id: number): TrackedDownload {
         let entry = tracked.get(id);
         if (!entry) {
-            entry = { polling: false, pendingCreate: false };
+            entry = { polling: false, pendingCreate: false, skipNextCharge: false };
             tracked.set(id, entry);
         }
         return entry;
@@ -96,6 +98,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             const entry = getOrCreateTracked(update.id);
             entry.checkpoint = update.checkpoint;
             entry.pendingCreate = false;
+            entry.skipNextCharge = false;
             entry.polling = update.polling;
 
             if (update.urlAction === "track") {
@@ -197,16 +200,17 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         items: ReadonlyArray<chrome.downloads.DownloadItem>,
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
-        chargeUsage = true,
     ) {
-        const trackingEnabled = chargeUsage && (await isTrackingEnabled());
+        const trackingEnabled = await isTrackingEnabled();
         if (isDisposed) return;
 
         const checkpoints = new Map<number, DownloadCheckpoint>();
         const pendingCreateIds = new Set<number>();
+        const unchargedIds = new Set<number>();
         for (const [id, entry] of tracked) {
             if (entry.checkpoint) checkpoints.set(id, entry.checkpoint);
             if (entry.pendingCreate) pendingCreateIds.add(id);
+            if (entry.skipNextCharge) unchargedIds.add(id);
         }
 
         const { batch, updates } = reconcileDownloads({
@@ -214,6 +218,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             removedIds,
             checkpoints,
             pendingCreateIds,
+            unchargedIds,
             trackingEnabled,
             baselineIfNew,
         });
@@ -228,7 +233,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         syncPolling();
     }
 
-    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>, chargeUsage = true) {
+    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>) {
         const inProgress = await safeSearch({ state: "in_progress" });
         if (!inProgress) return;
 
@@ -261,20 +266,23 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             itemsToReconcile.push(item);
         }
 
-        await reconcile(itemsToReconcile, removedIds, "received", chargeUsage);
+        await reconcile(itemsToReconcile, removedIds, "received");
     }
 
-    function replaceUsage(replace: () => Promise<void>): Promise<void> {
+    async function replaceUsage(replace: () => Promise<void>): Promise<void> {
         const previous = operationQueue;
         const replaced = (async () => {
             await previous;
             await replace();
+            for (const entry of tracked.values()) entry.skipNextCharge = true;
         })();
         enqueue(async () => {
             await replaced;
-            await syncActiveAndTracked(Array.from(tracked.keys()), false);
+            await syncActiveAndTracked(Array.from(tracked.keys()));
         });
-        return replaced;
+        const checkpointsMoved = operationQueue;
+        await replaced;
+        await checkpointsMoved;
     }
 
     async function hydrate() {

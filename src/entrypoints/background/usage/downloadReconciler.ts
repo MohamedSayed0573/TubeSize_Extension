@@ -40,6 +40,8 @@ export interface ReconcileDownloadsInput {
     removedIds: ReadonlyArray<number>;
     checkpoints: ReadonlyMap<number, DownloadCheckpoint>;
     pendingCreateIds: ReadonlySet<number>;
+    /** Downloads whose bytes since the last checkpoint predate a clear or import. */
+    unchargedIds: ReadonlySet<number>;
     trackingEnabled: boolean;
     baselineIfNew: "zero" | "received";
 }
@@ -146,7 +148,7 @@ export function reconcileDownloads(input: ReconcileDownloadsInput): ReconcileDow
               ? 0
               : received;
         const delta = computeDelta(received, prior);
-        if (delta > 0 && input.trackingEnabled) {
+        if (delta > 0 && input.trackingEnabled && !input.unchargedIds.has(item.id)) {
             batch.usage[origin] = addSafeBytes(batch.usage[origin] ?? 0, delta);
         }
 

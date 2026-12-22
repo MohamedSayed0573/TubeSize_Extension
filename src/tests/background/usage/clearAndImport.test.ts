@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { exportSiteUsageJson } from "@shared/domain/usage";
@@ -170,6 +170,36 @@ describe("clearUsage", () => {
         controller.emitChanged({ id: 1, state: { current: "complete" } });
         await tracker.whenDownloadsIdle();
 
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({ [DOWNLOAD_HOST]: 250_000 });
+    });
+
+    test("download bytes stay cleared when resetting the checkpoint fails", async () => {
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        cleanups.push(() => consoleErrorSpy.mockRestore());
+        let failCommits = false;
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: {
+                commitDownloadProgress: async (batch) => {
+                    if (failCommits) throw new Error("commit failed");
+                    await commitDownloadProgress(batch);
+                },
+            },
+        });
+        await tracker.whenDownloadsIdle();
+        controller.emitCreated(makeDownloadItem({ id: 1, bytesReceived: 1_000_000 }));
+        await tracker.whenDownloadsIdle();
+        controller.updateItem(1, { bytesReceived: 9_000_000 });
+
+        failCommits = true;
+        await tracker.clearUsage();
+        failCommits = false;
+        controller.emitChanged({ id: 1, paused: { current: false } });
+        await tracker.whenDownloadsIdle();
+        expect(await getAllSiteUsage()).toEqual([]);
+
+        controller.updateItem(1, { bytesReceived: 9_250_000, state: "complete" });
+        controller.emitChanged({ id: 1, state: { current: "complete" } });
+        await tracker.whenDownloadsIdle();
         expect((await getAllSiteUsage())[0]?.usage).toEqual({ [DOWNLOAD_HOST]: 250_000 });
     });
 
