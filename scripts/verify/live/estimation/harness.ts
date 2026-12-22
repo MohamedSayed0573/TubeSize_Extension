@@ -8,7 +8,11 @@ import {
     type LiveCheckKind,
     NETWORK_INCONCLUSIVE_RE,
 } from "../types";
-import { waitForRealPopupReady } from "./popup";
+import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
+
+// Live estimates download sample segments while the page's own player streams, so
+// a slow network can need well over 15s. The wait ends as soon as the popup settles.
+const POPUP_SETTLE_TIMEOUT_MS = 45_000;
 
 export interface ObservedManifest {
     url: string;
@@ -20,6 +24,13 @@ export interface LivePrepareResult {
     videoDurationSeconds?: number;
     directVideoUrl?: string;
     embedVideoId?: string;
+    /**
+     * Independent proof the media is playable right now (a live master
+     * playlist, the page's own player response). With it, a popup error that
+     * claims the media is unavailable fails the check instead of reading as
+     * upstream flakiness, which is how extractor breakage often surfaces.
+     */
+    availabilityEvidence?: string;
 }
 
 export interface EstimationCheckSpec {
@@ -100,6 +111,11 @@ export async function waitForEmbedFrame(
     }
 }
 
+export function contradictUpstreamError(err: unknown, evidence: string | undefined): unknown {
+    if (!evidence || !(err instanceof PopupUpstreamError) || !err.claimsUnavailable) return err;
+    return new Error(`${err.message}; but ${evidence}, so the extractor is broken`);
+}
+
 export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
     return {
         name: spec.name,
@@ -145,9 +161,14 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
 
                 await Promise.race([Promise.allSettled(pendingReads), Bun.sleep(5_000)]);
 
-                const popupText = await ctx.withToolbarPopup(
-                    async (popupPage) => await waitForRealPopupReady(popupPage, 15_000),
-                );
+                const popupText = await ctx
+                    .withToolbarPopup(
+                        async (popupPage) =>
+                            await waitForRealPopupReady(popupPage, POPUP_SETTLE_TIMEOUT_MS),
+                    )
+                    .catch((err: unknown) => {
+                        throw contradictUpstreamError(err, prepared.availabilityEvidence);
+                    });
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);
                 const result = await spec.assertPopup({
                     popupText,

@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 
 import { inspectUiReadiness, waitForSettle } from "../../browser";
 import { formatSiBytes } from "../../cli/shared";
-import { RELATIVE_TOLERANCE, toSiBytes } from "../shared";
+import { assertWithinTolerance, RELATIVE_TOLERANCE, toSiBytes } from "../shared";
 import { InconclusiveError } from "../types";
+import type { LiveHlsGroundTruth, YoutubePlayerGroundTruth } from "./groundTruth";
 
 export interface PopupFormatRow {
     resolution: number; // 0 for generic "Video"
@@ -80,6 +81,108 @@ export function assertRateMatchesDuration(
     }
 }
 
+const UPSTREAM_ERROR_CODES = new Set([
+    "sign_in_required",
+    "rate_limited",
+    "geo_blocked",
+    "stream_offline",
+    "unavailable",
+    "network_error",
+]);
+
+// Codes that claim the media cannot be played. Independent proof that it can
+// turns them into extractor failures; rate limits and network errors stay
+// inconclusive either way.
+const AVAILABILITY_ERROR_CODES = new Set([
+    "sign_in_required",
+    "geo_blocked",
+    "stream_offline",
+    "unavailable",
+]);
+
+/** The popup showed an error card whose code blames the upstream site. */
+export class PopupUpstreamError extends InconclusiveError {
+    readonly code: string;
+
+    constructor(code: string, message: string) {
+        super(message);
+        this.name = "PopupUpstreamError";
+        this.code = code;
+    }
+
+    get claimsUnavailable(): boolean {
+        return AVAILABILITY_ERROR_CODES.has(this.code);
+    }
+}
+
+/**
+ * Twitch and Kick popups sample live segment sizes (average VBR) while master
+ * BANDWIDTH is a peak, so each rate must land in [0.2x, 1.5x] of its tier. That
+ * still proves real bitrate magnitude and unit scaling. Returns matched tiers.
+ */
+export function assertLiveRatesMatchMaster(
+    rows: readonly PopupFormatRow[],
+    truth: LiveHlsGroundTruth,
+    platform: string,
+): number {
+    let verifiedCount = 0;
+    for (const row of rows) {
+        const masterBw = truth.bandwidthByResolution.get(row.resolution);
+        if (!masterBw) continue;
+        const masterBytesPerMin = (masterBw / 8) * 60;
+        const actualBytesPerMin = row.rateBytesPerMin ?? 0;
+        if (
+            actualBytesPerMin < masterBytesPerMin * 0.2 ||
+            actualBytesPerMin > masterBytesPerMin * 1.5
+        ) {
+            throw new Error(
+                `${platform} ${row.label} rate ${formatSiBytes(actualBytesPerMin * 60)}/hour outside plausible VBR bounds for master BANDWIDTH ${formatSiBytes(masterBytesPerMin * 60)}/hour`,
+            );
+        }
+        verifiedCount++;
+    }
+    if (verifiedCount < 2) {
+        throw new Error(
+            `Only matched ${verifiedCount} resolution(s) against the ${platform} master playlist for ${truth.channel}`,
+        );
+    }
+    return verifiedCount;
+}
+
+/**
+ * Each popup row must equal one of YouTube's own formats at that nominal
+ * resolution plus one audio track, because the default popup view always counts
+ * audio. Matching any codec keeps the check independent of the extension's codec
+ * preference. VOD rows compare total bytes, live rows bytes per hour.
+ */
+export function assertRowsMatchYoutubePlayer(
+    rows: readonly PopupFormatRow[],
+    truth: YoutubePlayerGroundTruth,
+): { verifiedCount: number; maxErrPct: number } {
+    const audioOptions = truth.audioBytes.length > 0 ? truth.audioBytes : [0];
+    let maxErrPct = 0;
+    for (const row of rows) {
+        const videoSizes = truth.videoBytesByHeight.get(row.resolution);
+        if (!videoSizes) {
+            throw new Error(
+                `Popup listed ${row.label}, but YouTube's player response has no ${row.label} video format (has ${[...truth.videoBytesByHeight.keys()].join(", ")})`,
+            );
+        }
+        const actualBytes = truth.isLive ? (row.rateBytesPerMin ?? 0) * 60 : row.sizeBytes;
+        const candidates = videoSizes.flatMap((video) => audioOptions.map((a) => video + a));
+        const nearest = candidates.reduce((best, c) =>
+            Math.abs(c - actualBytes) < Math.abs(best - actualBytes) ? c : best,
+        );
+        const err = assertWithinTolerance({
+            label: `YouTube ${row.label}${truth.isLive ? " hourly" : ""}`,
+            actualBytes,
+            expectedBytes: nearest,
+        });
+        maxErrPct = Math.max(maxErrPct, err * 100);
+    }
+    return { verifiedCount: rows.length, maxErrPct };
+}
+
 export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number): Promise<string> {
     const settled = await waitForSettle(popupPage, { timeoutMs, settleDelayMs: 0 });
     if (!settled) {
@@ -96,17 +199,9 @@ export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number):
             const el = document.querySelector<HTMLElement>("[data-error-code]");
             return (el?.innerText || "").replaceAll(/\s+/g, " ").trim();
         });
-        const upstreamCodes = new Set([
-            "sign_in_required",
-            "rate_limited",
-            "geo_blocked",
-            "stream_offline",
-            "unavailable",
-            "network_error",
-        ]);
         const msg = `Popup rendered estimation error card (${state.errorCode}): ${errorText}`;
-        if (upstreamCodes.has(state.errorCode)) {
-            throw new InconclusiveError(msg);
+        if (UPSTREAM_ERROR_CODES.has(state.errorCode)) {
+            throw new PopupUpstreamError(state.errorCode, msg);
         }
         throw new Error(msg);
     }

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { PROBE_TIMEOUT_MS } from "../shared";
 
 function parseIsoDurationSeconds(raw: string | undefined): number | undefined {
@@ -85,7 +87,8 @@ const TWITCH_GQL_URL = "https://gql.twitch.tv/gql";
 const TWITCH_PUBLIC_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
 const TWITCH_ACCESS_TOKEN_HASH = "0828119ded1c13477966434e15800ff57ddacf13ba1911c129dc2200705b0712";
 
-export interface TwitchLiveGroundTruth {
+/** A live channel whose master playlist was fetched independently of the extension. */
+export interface LiveHlsGroundTruth {
     channel: string;
     bandwidthByResolution: Map<number, number>;
 }
@@ -139,7 +142,15 @@ async function fetchTwitchMasterManifest(channel: string): Promise<string | null
     return await m3u8Res.text();
 }
 
-export async function discoverLiveTwitchGroundTruth(): Promise<TwitchLiveGroundTruth | null> {
+let twitchDiscovery: Promise<LiveHlsGroundTruth | null> | undefined;
+
+/** One discovery per run, so every Twitch check targets the same channel. */
+export function discoverLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
+    twitchDiscovery ??= findLiveTwitchGroundTruth();
+    return twitchDiscovery;
+}
+
+async function findLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
     const res = await fetch(TWITCH_GQL_URL, {
         method: "POST",
         headers: {
@@ -164,7 +175,7 @@ export async function discoverLiveTwitchGroundTruth(): Promise<TwitchLiveGroundT
         .filter((login): login is string => Boolean(login && /^[a-z0-9_]+$/.test(login)));
 
     for (const channel of logins) {
-        const manifest = await fetchTwitchMasterManifest(channel);
+        const manifest = await fetchTwitchMasterManifest(channel).catch(() => null);
         if (!manifest) continue;
         const bandwidthByResolution = parseHlsMasterBandwidths(manifest);
         if (bandwidthByResolution.size >= 2) {
@@ -172,4 +183,150 @@ export async function discoverLiveTwitchGroundTruth(): Promise<TwitchLiveGroundT
         }
     }
     return null;
+}
+
+const KICK_LIVESTREAMS_URL =
+    "https://web.kick.com/api/v1/livestreams?limit=10&sort=viewer_count_desc";
+
+const kickLivestreamsSchema = z.object({
+    data: z.object({
+        livestreams: z.array(z.object({ channel: z.object({ slug: z.string() }) })),
+    }),
+});
+
+const kickChannelSchema = z.object({ playback_url: z.string().nullish() });
+
+async function fetchKickJson<T>(url: string, schema: z.ZodType<T>): Promise<T | null> {
+    const res = await fetch(url, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const parsed = schema.safeParse(await res.json());
+    return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Picks a popular live Kick channel and reads its master playlist through the
+ * public channel API, a different path from the extension's page scrape plus
+ * `web.kick.com/api/v1/stream/{id}/playback`.
+ */
+export async function discoverLiveKickGroundTruth(): Promise<LiveHlsGroundTruth | null> {
+    const listing = await fetchKickJson(KICK_LIVESTREAMS_URL, kickLivestreamsSchema);
+    const slugs = (listing?.data.livestreams ?? [])
+        .map((stream) => stream.channel.slug.trim().toLowerCase())
+        .filter((slug) => /^[a-z0-9_-]+$/.test(slug));
+
+    for (const channel of slugs) {
+        const bandwidthByResolution = await fetchKickChannelBandwidths(channel).catch(() => null);
+        if (bandwidthByResolution && bandwidthByResolution.size >= 2) {
+            return { channel, bandwidthByResolution };
+        }
+    }
+    return null;
+}
+
+async function fetchKickChannelBandwidths(channel: string): Promise<Map<number, number> | null> {
+    const info = await fetchKickJson(
+        `https://kick.com/api/v2/channels/${encodeURIComponent(channel)}`,
+        kickChannelSchema,
+    );
+    if (!info?.playback_url) return null;
+    const res = await fetch(info.playback_url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    return res.ok ? parseHlsMasterBandwidths(await res.text()) : null;
+}
+
+const youtubePlayerResponseSchema = z.object({
+    playabilityStatus: z.object({ status: z.string() }).optional(),
+    videoDetails: z
+        .object({
+            videoId: z.string(),
+            isLive: z.boolean().optional(),
+            lengthSeconds: z.coerce.number().optional(),
+        })
+        .optional(),
+    streamingData: z
+        .object({
+            adaptiveFormats: z
+                .array(
+                    z.object({
+                        itag: z.number(),
+                        mimeType: z.string().optional(),
+                        qualityLabel: z.string().optional(),
+                        height: z.number().optional(),
+                        contentLength: z.coerce.number().optional(),
+                        bitrate: z.number().optional(),
+                    }),
+                )
+                .default([]),
+        })
+        .optional(),
+});
+
+/**
+ * Sizes YouTube's own watch page reports. VOD values are total bytes from
+ * `contentLength`; live values are bytes per hour from `bitrate`, matching the
+ * unit the popup shows for each content type.
+ */
+export interface YoutubePlayerGroundTruth {
+    videoId: string;
+    isLive: boolean;
+    playabilityStatus: string;
+    durationSeconds?: number;
+    videoBytesByHeight: Map<number, number[]>;
+    audioBytes: number[];
+}
+
+export function parseYoutubePlayerGroundTruth(raw: unknown): YoutubePlayerGroundTruth | null {
+    const parsed = youtubePlayerResponseSchema.safeParse(raw);
+    if (!parsed.success || !parsed.data.videoDetails) return null;
+    const { playabilityStatus, videoDetails, streamingData } = parsed.data;
+    const isLive = videoDetails.isLive ?? false;
+
+    const videoBytesByHeight = new Map<number, number[]>();
+    const audioBytes: number[] = [];
+    for (const format of streamingData?.adaptiveFormats ?? []) {
+        const bytes = isLive ? ((format.bitrate ?? 0) * 3600) / 8 : (format.contentLength ?? 0);
+        if (!(bytes > 0)) continue;
+        if (format.mimeType?.startsWith("audio/")) {
+            audioBytes.push(bytes);
+            continue;
+        }
+        if (!format.mimeType?.startsWith("video/")) continue;
+        // Nominal resolution: YouTube's own qualityLabel, not the pixel height.
+        const labelHeight = Number.parseInt(format.qualityLabel ?? "", 10);
+        const height = Number.isNaN(labelHeight) ? (format.height ?? 0) : labelHeight;
+        if (height <= 0) continue;
+        videoBytesByHeight.set(height, [...(videoBytesByHeight.get(height) ?? []), bytes]);
+    }
+
+    return {
+        videoId: videoDetails.videoId,
+        isLive,
+        playabilityStatus: playabilityStatus?.status ?? "UNKNOWN",
+        ...(videoDetails.lengthSeconds ? { durationSeconds: videoDetails.lengthSeconds } : {}),
+        videoBytesByHeight,
+        audioBytes,
+    };
+}
+
+/**
+ * Resolves a channel's `/live` page to the watch URL of its current broadcast,
+ * so the canary never pins a live video ID that rots when the stream restarts.
+ */
+export async function resolveYoutubeChannelLiveUrl(channelLiveUrl: string): Promise<string | null> {
+    const res = await fetch(channelLiveUrl, {
+        headers: { "accept-language": "en-US,en;q=0.9" },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    return parseYoutubeCanonicalWatchUrl(await res.text());
+}
+
+export function parseYoutubeCanonicalWatchUrl(html: string): string | null {
+    const href = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+    const videoId = href
+        ? /^https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})$/.exec(href)?.[1]
+        : undefined;
+    return videoId ? `https://www.youtube.com/watch?v=${videoId}` : null;
 }
