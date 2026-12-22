@@ -22,6 +22,10 @@ export type AddUsageMessage = {
     bytes: number;
 };
 
+export type ImportUsageMessage = {
+    jsonText: string;
+};
+
 export type EstimateMediaMessage =
     | {
           kind: "platform";

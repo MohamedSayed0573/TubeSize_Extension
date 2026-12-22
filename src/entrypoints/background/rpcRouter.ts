@@ -12,6 +12,8 @@ interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
+    clearUsage: () => Promise<null>;
+    importUsage: (jsonText: string) => Promise<null>;
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
@@ -27,6 +29,10 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     );
     onBackgroundMessage("addUsage", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),
+    );
+    onBackgroundMessage("clearUsage", () => toBackgroundResponse(() => handlers.clearUsage()));
+    onBackgroundMessage("importUsage", ({ data }) =>
+        toBackgroundResponse(() => handlers.importUsage(data.jsonText)),
     );
     onBackgroundMessage("scanTabVideos", ({ data }) =>
         toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),

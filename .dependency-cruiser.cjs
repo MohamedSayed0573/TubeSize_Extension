@@ -49,7 +49,7 @@ module.exports = {
         },
         {
             from: { path: "^src/shared/" },
-            to: { path: "^(?:src/(?:shared|types|i18n)/|src/(?:db|badge|messaging)\\.ts$)" },
+            to: { path: "^(?:src/(?:shared|types|i18n)/|src/(?:db|messaging)\\.ts$)" },
         },
 
         // React UI layers
@@ -670,12 +670,12 @@ module.exports = {
             },
         },
         {
-            name: "no-badge-in-ui",
+            name: "badge-background-only",
             severity: "error",
             comment:
-                "UI layers must not import src/badge.ts directly; badge refreshes belong in background or src/shared/domain/usage.ts.",
+                "Only the background may import src/badge.ts: badge refreshes serialize through module state, which a second context would not share. Send a background message instead.",
             from: {
-                path: "^src/(?:pages|layouts|components|hooks)/",
+                pathNot: "^src/(?:entrypoints/background|tests)/",
             },
             to: {
                 path: "^src/badge\\.ts$",

@@ -2,16 +2,13 @@ import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from 
 import { getLastNDays, isValidDateKey } from "@shared/utils/dateUtils";
 import { typedEntries } from "@shared/utils/utils";
 
-import { refreshUsageBadge } from "@/badge";
 import {
-    clearDatabaseData,
     getAllSiteUsage,
     getAllWatchHistory,
     getSiteUsage,
     getSiteUsageByDate,
     getVideoMetadataByVideoKey,
     getWatchHistoryByDate,
-    setAllSiteUsage,
     type SiteUsage,
     type VideoMetadata,
     type WatchHistory,
@@ -146,22 +143,4 @@ export async function exportSiteUsageJson(): Promise<string | undefined> {
 
     if (filtered.length === 0) return undefined;
     return JSON.stringify(filtered);
-}
-
-export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]> {
-    const { ImportSchema } = await import("@shared/utils/schema");
-    const parsed: unknown = JSON.parse(jsonText);
-    const result = ImportSchema.safeParse(parsed);
-    if (!result.success) {
-        throw new Error(result.error.message);
-    }
-
-    await setAllSiteUsage(result.data);
-    await refreshUsageBadge();
-    return result.data;
-}
-
-export async function clearAllUsage(): Promise<void> {
-    await clearDatabaseData();
-    await refreshUsageBadge();
 }

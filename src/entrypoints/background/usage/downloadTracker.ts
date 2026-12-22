@@ -42,6 +42,11 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
+    /**
+     * Runs `replace` between download commits, then moves every checkpoint up to the
+     * bytes already received so they are not charged on top of the replaced usage.
+     */
+    replaceUsage(replace: () => Promise<void>): Promise<void>;
     dispose(): void;
 }
 
@@ -192,8 +197,9 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         items: ReadonlyArray<chrome.downloads.DownloadItem>,
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
+        chargeUsage = true,
     ) {
-        const trackingEnabled = await isTrackingEnabled();
+        const trackingEnabled = chargeUsage && (await isTrackingEnabled());
         if (isDisposed) return;
 
         const checkpoints = new Map<number, DownloadCheckpoint>();
@@ -222,7 +228,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         syncPolling();
     }
 
-    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>) {
+    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>, chargeUsage = true) {
         const inProgress = await safeSearch({ state: "in_progress" });
         if (!inProgress) return;
 
@@ -255,7 +261,20 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             itemsToReconcile.push(item);
         }
 
-        await reconcile(itemsToReconcile, removedIds, "received");
+        await reconcile(itemsToReconcile, removedIds, "received", chargeUsage);
+    }
+
+    function replaceUsage(replace: () => Promise<void>): Promise<void> {
+        const previous = operationQueue;
+        const replaced = (async () => {
+            await previous;
+            await replace();
+        })();
+        enqueue(async () => {
+            await replaced;
+            await syncActiveAndTracked(Array.from(tracked.keys()), false);
+        });
+        return replaced;
     }
 
     async function hydrate() {
@@ -346,6 +365,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         whenIdle() {
             return operationQueue;
         },
+        replaceUsage,
         dispose() {
             if (isDisposed) return;
             isDisposed = true;
