@@ -92,6 +92,24 @@ export function buildCursorExpression(
     return [(start * scale).toFixed(2), ...terms].join("+");
 }
 
+/** Ripple images with display times. A click cuts off the ripple before it, so later ones stay on time. */
+export function buildRippleTimeline(
+    clicks: ReadonlyArray<{ at: number }>,
+    sprites: { ripple: string[]; blank: string },
+): Array<{ file: string; seconds: number }> {
+    const images: Array<{ file: string; seconds: number }> = [];
+    const starts = clicks.map((click) => Math.round(click.at * FPS));
+    let end = 0;
+    for (const [i, start] of starts.entries()) {
+        const ripple = sprites.ripple.slice(0, (starts[i + 1] ?? Infinity) - start);
+        if (start > end) images.push({ file: sprites.blank, seconds: (start - end) / FPS });
+        for (const file of ripple) images.push({ file, seconds: 1 / FPS });
+        end = start + ripple.length;
+    }
+    images.push({ file: sprites.blank, seconds: 1 });
+    return images;
+}
+
 /** Renders the MP4 and one before/after still per step. Returns the MP4 size in bytes. */
 export async function renderDemo(opts: {
     workDir: string;
@@ -119,17 +137,7 @@ export async function renderDemo(opts: {
         captionList,
         opts.cues.map((cue, i) => ({ file: sprites.strips[i]!, seconds: cue.seconds })),
     );
-    const rippleSeconds = RIPPLE_FRAMES / FPS;
-    writeConcatList(rippleList, [
-        ...clicks.flatMap((click, i) => {
-            const previousEnd = i === 0 ? 0 : clicks[i - 1]!.at + rippleSeconds;
-            return [
-                { file: sprites.blank, seconds: click.at - previousEnd },
-                ...sprites.ripple.map((file) => ({ file, seconds: 1 / FPS })),
-            ];
-        }),
-        { file: sprites.blank, seconds: 1 },
-    ]);
+    writeConcatList(rippleList, buildRippleTimeline(clicks, sprites));
 
     const { width, height } = CANVAS;
     const left = (width - opts.viewport.width * scale) / 2;

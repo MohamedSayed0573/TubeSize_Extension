@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { type Command, Option } from "commander";
 
 import { LangSchema, SeedModeSchema } from "../protocol";
-import { recordDemo, type Story } from "../record";
+import { describeIssue, recordDemo, type Story } from "../record";
 import { findDemoWarnings } from "../recordRender";
 import type { SeedMode } from "../seed";
 import { ensureVerifyPrereqs } from "./preflight";
@@ -68,9 +68,7 @@ async function runRecordCommand(script: string, opts: RecordCliOptions): Promise
         out(`  ${String(i + 1).padStart(2, "0")}.png  ${at}s  ${step.label}`);
     }
     for (const warning of findDemoWarnings(report)) out(`  [!] ${warning}`);
-    for (const issue of report.issues) {
-        out(`  [✗] ${issue.source}/${issue.level}: ${issue.message}`);
-    }
+    for (const issue of report.issues) out(describeIssue(issue));
     return report.issues.length > 0 ? 1 : 0;
 }
 

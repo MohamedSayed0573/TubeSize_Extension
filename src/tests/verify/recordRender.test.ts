@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
     buildCaptionTimeline,
     buildCursorExpression,
+    buildRippleTimeline,
     findDemoWarnings,
 } from "../../../scripts/verify/recordRender";
 import { easeCursor } from "../../../scripts/verify/recordStage";
@@ -74,6 +75,34 @@ describe("buildCursorExpression", () => {
     test("draws the same curve the real mouse follows while filming", () => {
         const y = buildCursorExpression(50, moves, "y", 2);
         expect(evaluateAt(y, 3.3)).toBeCloseTo((50 + 350 * easeCursor(0.3)) * 2, 1);
+    });
+});
+
+describe("buildRippleTimeline", () => {
+    const sprites = {
+        ripple: Array.from({ length: 24 }, (_, i) => `r${i}`),
+        blank: "blank",
+    };
+    /** When each ripple's first image appears, in seconds. */
+    const rippleStarts = (clicks: Array<{ at: number }>) => {
+        let at = 0;
+        const starts: number[] = [];
+        for (const image of buildRippleTimeline(clicks, sprites)) {
+            if (image.file === "r0") starts.push(at);
+            at += image.seconds;
+        }
+        return starts;
+    };
+
+    test("starts every ripple at its click, even when clicks come faster than a ripple", () => {
+        const clicks = [{ at: 1 }, { at: 1.3 }, { at: 1.5 }, { at: 4 }];
+        const starts = rippleStarts(clicks);
+        expect(starts).toHaveLength(clicks.length);
+        for (const [i, click] of clicks.entries()) expect(starts[i]).toBeCloseTo(click.at, 5);
+    });
+
+    test("shows nothing when there are no clicks", () => {
+        expect(buildRippleTimeline([], sprites)).toEqual([{ file: "blank", seconds: 1 }]);
     });
 });
 

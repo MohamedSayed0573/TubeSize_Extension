@@ -121,6 +121,9 @@ async function renderSprites(
     return { strips, cursor, ripple, blank };
 }
 
+export const describeIssue = (issue: RuntimeIssue) =>
+    `  [✗] ${issue.source}/${issue.level}: ${issue.message}`;
+
 const failurePath = (opts: RecordOptions) => join(dirname(opts.outPath), "failure.aria.txt");
 
 interface Take {
@@ -265,6 +268,10 @@ export async function recordDemo(
         await runTake(session, opts, null);
         return session.issues;
     });
+    if (rehearsalIssues.length > 0) {
+        const list = rehearsalIssues.map(describeIssue).join("\n");
+        throw new Error(`The rehearsal hit browser errors, so nothing was filmed:\n${list}`);
+    }
     onProgress("Rehearsal passed. Recording…");
 
     return await withManagedSession(async (ctl) => {
@@ -297,7 +304,7 @@ export async function recordDemo(
             seconds,
             bytes,
             steps,
-            issues: [...rehearsalIssues, ...session.issues],
+            issues: session.issues,
         };
     });
 }
