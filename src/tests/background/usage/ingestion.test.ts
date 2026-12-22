@@ -316,10 +316,17 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
     test("flushes pending usage and refreshes the badge when tracking is paused and resumed", async () => {
         const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
-        await tracker.recordSenderUsage(
-            { tab: { url: "https://example.com/page" } as chrome.tabs.Tab },
-            4_000,
+        const tab = await fakeBrowser.tabs.create({ url: "https://example.com/page" });
+        fakeWebRequest.onCompleted.trigger(
+            makeCompletedDetails({
+                tabId: tab.id,
+                responseHeaders: [{ name: "Content-Length", value: "4000" }],
+            }),
         );
+        await waitFor(() => {
+            expect(tracker.hasPendingUsage).toBe(true);
+        });
+        expect(await getAllSiteUsage()).toEqual([]);
 
         await setTrackingEnabled(false);
         await waitFor(async () => {
