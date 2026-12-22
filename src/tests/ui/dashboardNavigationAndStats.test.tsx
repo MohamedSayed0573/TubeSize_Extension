@@ -164,10 +164,10 @@ describe("ScopePage day-to-day navigation", () => {
         expect(screen.getByRole("searchbox", { name: "Search sites" })).toHaveValue("git");
 
         await user.click(screen.getByRole("button", { name: "Change range" }));
-        await user.click(screen.getByRole("button", { name: "Last 14 days" }));
+        await user.click(screen.getByRole("button", { name: "This month" }));
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe(
-                "/2026-05-07..2026-05-20?q=git&sort=name",
+                "/2026-05-01..2026-05-20?q=git&sort=name",
             );
         });
     });

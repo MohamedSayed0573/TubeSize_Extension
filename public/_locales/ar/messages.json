@@ -785,10 +785,6 @@
         "message": "نطاقات سريعة",
         "description": "Section heading for quick date range preset buttons"
     },
-    "dashboard_presetLast14Days": {
-        "message": "آخر 14 يومًا",
-        "description": "Quick preset button for the last 14 days"
-    },
     "dashboard_presetThisMonth": {
         "message": "هذا الشهر",
         "description": "Quick preset button for the current calendar month"

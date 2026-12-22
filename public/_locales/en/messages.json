@@ -743,10 +743,6 @@
         "message": "Quick Presets",
         "description": "Section heading for quick date range preset buttons"
     },
-    "dashboard_presetLast14Days": {
-        "message": "Last 14 days",
-        "description": "Quick preset button for the last 14 days"
-    },
     "dashboard_presetThisMonth": {
         "message": "This month",
         "description": "Quick preset button for the current calendar month"

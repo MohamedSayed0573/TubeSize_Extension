@@ -53,11 +53,6 @@ export default function CustomDateRangePicker({
 
     const presets: Array<{ label: string; from: DateKey; to: DateKey }> = [
         {
-            label: t("dashboard_presetLast14Days"),
-            from: shiftDateKey(today, -13),
-            to: today,
-        },
-        {
             label: t("dashboard_presetThisMonth"),
             from: getCurrentMonthStart(today),
             to: today,
