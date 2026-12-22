@@ -99,12 +99,14 @@ module.exports = {
         },
         {
             from: { path: "^src/entrypoints/popup/" },
-            to: { path: "^src/(?:entrypoints/popup|pages|layouts|components|ui|shared|styles)/" },
+            to: {
+                path: "^src/(?:entrypoints/popup|pages|layouts|components|ui|shared|styles|i18n)/",
+            },
         },
         {
             from: { path: "^src/entrypoints/dashboard/" },
             to: {
-                path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles)/",
+                path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles|i18n)/",
             },
         },
     ],
