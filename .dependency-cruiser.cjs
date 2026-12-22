@@ -59,7 +59,7 @@ module.exports = {
         },
         {
             from: { path: "^src/hooks/" },
-            to: { path: "^(?:src/(?:hooks|ui|shared|types|i18n)/|src/(?:badge|messaging)\\.ts$)" },
+            to: { path: "^(?:src/(?:hooks|ui|shared|types|i18n)/|src/messaging\\.ts$)" },
         },
         {
             from: { path: "^src/components/" },
@@ -673,9 +673,9 @@ module.exports = {
             name: "no-badge-in-ui",
             severity: "error",
             comment:
-                "UI layers must not import src/badge.ts directly; badge refreshes belong in background, hooks, or lib/usage.ts.",
+                "UI layers must not import src/badge.ts directly; badge refreshes belong in background or src/shared/domain/usage.ts.",
             from: {
-                path: "^src/(?:pages|layouts|components)/",
+                path: "^src/(?:pages|layouts|components|hooks)/",
             },
             to: {
                 path: "^src/badge\\.ts$",

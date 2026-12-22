@@ -313,6 +313,28 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         );
     });
 
+    test("flushes pending usage and refreshes the badge when tracking is paused and resumed", async () => {
+        const tracker = createUsageTracker({ downloads: null });
+        cleanups.push(tracker.start());
+        await tracker.recordSenderUsage(
+            { tab: { url: "https://example.com/page" } as chrome.tabs.Tab },
+            4_000,
+        );
+
+        await setTrackingEnabled(false);
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("OFF");
+        });
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            [origin("https://example.com")]: 4_000,
+        });
+
+        await setTrackingEnabled(true);
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("4K");
+        });
+    });
+
     test("skips recording sender usage when tracking is paused", async () => {
         await setTrackingEnabled(false);
         const tracker = createUsageTracker({ downloads: null });
