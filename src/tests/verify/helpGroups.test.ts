@@ -5,6 +5,7 @@ import { Command } from "commander";
 import { applyVerifyHelpGroups, VERIFY_HELP_GROUPS } from "../../../scripts/verify/cli/helpGroups";
 import { registerInspectCommands } from "../../../scripts/verify/cli/inspectCommand";
 import { registerPerfCommand } from "../../../scripts/verify/cli/perfCommand";
+import { registerRecordCommand } from "../../../scripts/verify/cli/recordCommand";
 import { registerSessionCommands } from "../../../scripts/verify/cli/sessionCommand";
 import { registerSuitesCommands } from "../../../scripts/verify/cli/suitesCommand";
 
@@ -16,6 +17,7 @@ function buildProgram(): Command {
     registerSessionCommands(program, noop);
     registerInspectCommands(program, noop);
     registerPerfCommand(program, noop);
+    registerRecordCommand(program, noop);
     return program;
 }
 
