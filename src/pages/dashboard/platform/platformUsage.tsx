@@ -108,5 +108,5 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         return t("dashboard_titleOnPlatformCustom", [formatDate([scope.from, scope.to]), label]);
     }
 
-    return t("dashboard_titleOnPlatformDate", [scope.date, label]);
+    return t("dashboard_titleOnPlatformDate", [formatDate(scope.date), label]);
 }

@@ -28,6 +28,96 @@ import {
     toLocatorPayload,
 } from "./shared";
 
+export interface StartOptions {
+    target: string;
+    seed: string;
+    lang: string;
+    prevVersion?: string;
+    build: boolean;
+    timeout: number;
+    /** Route preflight diagnostics to stderr so stdout stays pure JSON. */
+    json?: boolean;
+}
+
+/** Launches the verify session server (stopping any prior session) and waits until it is ready. */
+export async function runStart(
+    opts: StartOptions,
+    log: (line: string) => void = out,
+    /** Called with the server's pid as soon as it is spawned, before it is ready. */
+    onSpawn?: (pid: number) => void,
+): Promise<number> {
+    const startTimeoutMs = opts.timeout;
+    const preflight = ensureVerifyPrereqs({
+        browser: "chrome",
+        build: opts.build,
+        checkStale: false,
+        json: opts.json,
+    });
+    if (!preflight.ok) {
+        return preflight.exitCode;
+    }
+    if (preflight.stale) {
+        log(`Warning: Build is STALE — run "bun run ${preflight.buildCmd}" or pass --build.`);
+    }
+    await runStop(true);
+    mkdirSync(EVIDENCE_DIR, { recursive: true });
+    const fd = openSync(LOG_FILE, "w");
+    const serverArgs = [
+        SERVER_PATH,
+        "--ext-dir",
+        EXT_DIR,
+        "--state-file",
+        STATE_FILE,
+        "--seed",
+        opts.seed,
+        "--lang",
+        opts.lang,
+        "--target",
+        opts.target,
+        "--timeout",
+        String(startTimeoutMs),
+        ...(opts.prevVersion ? ["--prev-version", opts.prevVersion] : []),
+    ];
+    const child = spawn(process.execPath, serverArgs, {
+        cwd: ROOT,
+        detached: true,
+        stdio: ["ignore", fd, fd],
+    });
+    child.on("error", (err) => {
+        console.error(`Failed to start verify server: ${err.message}`);
+    });
+    child.unref();
+    if (child.pid) onSpawn?.(child.pid);
+    closeSync(fd);
+
+    const deadline = Date.now() + startTimeoutMs;
+    while (Date.now() < deadline) {
+        const s = readSession();
+        if (s) {
+            const res = await fetch(`http://127.0.0.1:${s.port}/health`, {
+                signal: AbortSignal.timeout(2000),
+            }).catch(() => null);
+            if (res?.ok) {
+                const data = VerifyResponseSchema.parse(await res.json());
+                const failed =
+                    (data.issueCount ?? 0) > 0 ||
+                    data.ready === false ||
+                    data.page?.hasErrorBoundary;
+                log(
+                    `Session ${failed ? "STARTED WITH ERRORS" : "READY"} (pid ${s.pid}, ext ${s.extId}) → ${data.page?.url} (dir=${data.page?.dir}, errors=${data.issueCount}, ready=${data.ready})`,
+                );
+                if (failed) log('  Run "bun run verify state" for details.');
+                return failed ? 1 : 0;
+            }
+        }
+        await Bun.sleep(150);
+    }
+    log(
+        `FAIL: Session timed out.\n${existsSync(LOG_FILE) ? readFileSync(LOG_FILE, "utf8").slice(-600) : ""}`,
+    );
+    return 1;
+}
+
 export function registerSessionCommands(program: Command, setExitCode: SetExitCode): void {
     program
         .command("start")
@@ -42,89 +132,9 @@ export function registerSessionCommands(program: Command, setExitCode: SetExitCo
         .option("--prev-version <version>", "Seed lastSeenVersion for changelog testing")
         .option("--build", "Rebuild extension and restart session", false)
         .option("--timeout <ms>", "Startup timeout in ms", parsePositiveIntOption, 40_000)
-        .action(
-            async (opts: {
-                target: string;
-                seed: string;
-                lang: string;
-                prevVersion?: string;
-                build: boolean;
-                timeout: number;
-            }) => {
-                const startTimeoutMs = opts.timeout;
-                const preflight = ensureVerifyPrereqs({
-                    browser: "chrome",
-                    build: opts.build,
-                    checkStale: false,
-                });
-                if (!preflight.ok) {
-                    setExitCode(preflight.exitCode);
-                    return;
-                }
-                if (preflight.stale) {
-                    out(
-                        `Warning: Build is STALE — run "bun run ${preflight.buildCmd}" or pass --build.`,
-                    );
-                }
-                await runStop(true);
-                mkdirSync(EVIDENCE_DIR, { recursive: true });
-                const fd = openSync(LOG_FILE, "w");
-                const serverArgs = [
-                    SERVER_PATH,
-                    "--ext-dir",
-                    EXT_DIR,
-                    "--state-file",
-                    STATE_FILE,
-                    "--seed",
-                    opts.seed,
-                    "--lang",
-                    opts.lang,
-                    "--target",
-                    opts.target,
-                    "--timeout",
-                    String(startTimeoutMs),
-                    ...(opts.prevVersion ? ["--prev-version", opts.prevVersion] : []),
-                ];
-                const child = spawn(process.execPath, serverArgs, {
-                    cwd: ROOT,
-                    detached: true,
-                    stdio: ["ignore", fd, fd],
-                });
-                child.on("error", (err) => {
-                    console.error(`Failed to start verify server: ${err.message}`);
-                });
-                child.unref();
-                closeSync(fd);
-
-                const deadline = Date.now() + startTimeoutMs;
-                while (Date.now() < deadline) {
-                    const s = readSession();
-                    if (s) {
-                        const res = await fetch(`http://127.0.0.1:${s.port}/health`, {
-                            signal: AbortSignal.timeout(2000),
-                        }).catch(() => null);
-                        if (res?.ok) {
-                            const data = VerifyResponseSchema.parse(await res.json());
-                            const failed =
-                                (data.issueCount ?? 0) > 0 ||
-                                data.ready === false ||
-                                data.page?.hasErrorBoundary;
-                            out(
-                                `Session ${failed ? "STARTED WITH ERRORS" : "READY"} (pid ${s.pid}, ext ${s.extId}) → ${data.page?.url} (dir=${data.page?.dir}, errors=${data.issueCount}, ready=${data.ready})`,
-                            );
-                            if (failed) out('  Run "bun run verify state" for details.');
-                            setExitCode(failed ? 1 : 0);
-                            return;
-                        }
-                    }
-                    await Bun.sleep(150);
-                }
-                out(
-                    `FAIL: Session timed out.\n${existsSync(LOG_FILE) ? readFileSync(LOG_FILE, "utf8").slice(-600) : ""}`,
-                );
-                setExitCode(1);
-            },
-        );
+        .action(async (opts: StartOptions) => {
+            setExitCode(await runStart(opts));
+        });
 
     program
         .command("stop")

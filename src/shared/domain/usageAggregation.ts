@@ -54,10 +54,17 @@ export interface PlatformWatchRow {
     date: DateKey;
 }
 
+/** Placeholder older builds stored when a Twitch VOD page named no channel login. */
+const LEGACY_TWITCH_CHANNEL_SENTINEL = "Twitch Channel";
+
 export function isMetadataMissingOrInvalid(
-    metadata: { title?: string; thumbnailUrl?: string } | undefined,
+    metadata: { title?: string; thumbnailUrl?: string; channelName?: string } | undefined,
 ): boolean {
-    return !metadata?.title?.trim() || !metadata.thumbnailUrl?.trim();
+    return (
+        !metadata?.title?.trim() ||
+        !metadata.thumbnailUrl?.trim() ||
+        metadata.channelName === LEGACY_TWITCH_CHANNEL_SENTINEL
+    );
 }
 
 export function sumOriginBytes(origins: Readonly<Record<Origin, number>>): number {

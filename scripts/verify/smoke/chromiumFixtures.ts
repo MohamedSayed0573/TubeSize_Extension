@@ -1,6 +1,4 @@
-import { resolve } from "node:path";
-
-import { test as base, expect, type Page, type Worker } from "@playwright/test";
+import type { Page, Worker } from "@playwright/test";
 
 import {
     type ChromiumExtensionSession,
@@ -9,20 +7,18 @@ import {
     readPageSummary,
     waitForSettle,
 } from "../browser";
-import { type FixtureTarget, installPlatformRoutes, resolveFixtureTarget } from "../fixtures";
-
-const DEFAULT_CHROME_EXT_DIR = resolve(
-    import.meta.dirname,
-    "..",
-    "..",
-    "..",
-    ".output",
-    "chrome-mv3",
-);
+import { installPlatformRoutes } from "../fixtures";
+import {
+    expect,
+    expectNoNewIssues,
+    readLaunchTimeoutMs,
+    resolveExtDir,
+    smokeTest,
+    useSessionWithIssueChecks,
+} from "./sharedFixtures";
 
 export interface ChromiumWorkerFixtures {
     extensionSession: ChromiumExtensionSession;
-    fixturePort: number;
 }
 
 export interface ChromiumTestFixtures {
@@ -30,10 +26,6 @@ export interface ChromiumTestFixtures {
     serviceWorker: Worker;
     extId: string;
     profileDir: string;
-    fixtureTarget: (target: FixtureTarget) => {
-        url: string;
-        viewport: { width: number; height: number };
-    };
     getBadgeText: () => Promise<string>;
     navigateMainPage: (target: {
         url: string;
@@ -48,38 +40,24 @@ export interface ChromiumTestFixtures {
     verifyNoRuntimeIssues: void;
 }
 
-export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
-    fixturePort: [
-        async ({}, use) => {
-            await use(Number(process.env.TUBESIZE_FIXTURE_PORT ?? 43123));
-        },
-        { scope: "worker" },
-    ],
-
+export const test = smokeTest.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
     extensionSession: [
         async ({}, use, workerInfo) => {
-            const extDir = process.env.TUBESIZE_CHROME_EXT_DIR ?? DEFAULT_CHROME_EXT_DIR;
-            const timeoutMs = Number(process.env.TUBESIZE_LAUNCH_TIMEOUT_MS ?? 30_000);
-            const session = await launchExtension(workerInfo, extDir, timeoutMs, {
+            const extDir = resolveExtDir("TUBESIZE_CHROME_EXT_DIR", "chrome-mv3");
+            const session = await launchExtension(workerInfo, extDir, readLaunchTimeoutMs(), {
                 enableCdp: true,
             });
-            try {
-                if (!session.cdpPort) {
-                    throw new Error("CDP port was not assigned for Chromium smoke session.");
-                }
-                await installPlatformRoutes(session.context);
-                expect(
-                    session.issues,
-                    "Unexpected Chromium extension startup runtime issue(s)",
-                ).toEqual([]);
-                await use(session);
-                expect(
-                    session.issues,
-                    "Unexpected trailing Chromium extension runtime issue(s)",
-                ).toEqual([]);
-            } finally {
-                await session.close();
-            }
+            await useSessionWithIssueChecks(
+                session,
+                "Chromium",
+                async (s) => {
+                    if (!s.cdpPort) {
+                        throw new Error("CDP port was not assigned for Chromium smoke session.");
+                    }
+                    await installPlatformRoutes(s.context);
+                },
+                use,
+            );
         },
         { scope: "worker" },
     ],
@@ -98,10 +76,6 @@ export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
 
     profileDir: async ({ extensionSession }, use) => {
         await use(extensionSession.profileDir);
-    },
-
-    fixtureTarget: async ({ fixturePort }, use) => {
-        await use((target) => resolveFixtureTarget(target, fixturePort));
     },
 
     getBadgeText: async ({ serviceWorker }, use) => {
@@ -168,8 +142,7 @@ export const test = base.extend<ChromiumTestFixtures, ChromiumWorkerFixtures>({
     verifyNoRuntimeIssues: [
         async ({ extensionSession }, use) => {
             await use();
-            const stepIssues = extensionSession.issues.splice(0);
-            expect(stepIssues, "Unexpected extension runtime issue(s)").toEqual([]);
+            expectNoNewIssues(extensionSession.issues, "Chromium");
         },
         { auto: true },
     ],
