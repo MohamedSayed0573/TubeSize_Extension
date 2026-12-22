@@ -115,6 +115,20 @@ export class PopupUpstreamError extends InconclusiveError {
     }
 }
 
+function assertEveryTierListed(
+    rows: readonly PopupFormatRow[],
+    expected: Iterable<number>,
+    platform: string,
+): void {
+    const listed = new Set(rows.map((row) => row.resolution));
+    const missing = [...expected].filter((resolution) => !listed.has(resolution));
+    if (missing.length > 0) {
+        throw new Error(
+            `Popup is missing ${platform} tier(s) ${missing.map((m) => `${m}p`).join(", ")} (listed ${[...listed].map((l) => `${l}p`).join(", ")})`,
+        );
+    }
+}
+
 /**
  * Twitch and Kick popups sample live segment sizes (average VBR) while master
  * BANDWIDTH is a peak, so each rate must land in [0.2x, 1.5x] of its tier. That
@@ -125,6 +139,7 @@ export function assertLiveRatesMatchMaster(
     truth: LiveHlsGroundTruth,
     platform: string,
 ): number {
+    assertEveryTierListed(rows, truth.bandwidthByResolution.keys(), platform);
     let verifiedCount = 0;
     for (const row of rows) {
         const masterBw = truth.bandwidthByResolution.get(row.resolution);
@@ -141,11 +156,6 @@ export function assertLiveRatesMatchMaster(
         }
         verifiedCount++;
     }
-    if (verifiedCount < 2) {
-        throw new Error(
-            `Only matched ${verifiedCount} resolution(s) against the ${platform} master playlist for ${truth.channel}`,
-        );
-    }
     return verifiedCount;
 }
 
@@ -159,6 +169,7 @@ export function assertRowsMatchYoutubePlayer(
     rows: readonly PopupFormatRow[],
     truth: YoutubePlayerGroundTruth,
 ): { verifiedCount: number; maxErrPct: number } {
+    assertEveryTierListed(rows, truth.videoBytesByHeight.keys(), "YouTube");
     const audioOptions = truth.audioBytes.length > 0 ? truth.audioBytes : [0];
     let maxErrPct = 0;
     for (const row of rows) {

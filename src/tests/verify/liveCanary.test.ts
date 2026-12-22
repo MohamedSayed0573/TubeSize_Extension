@@ -133,8 +133,19 @@ describe("assertRowsMatchYoutubePlayer", () => {
         expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(/size mismatch/);
     });
 
+    test("rejects a popup that lost its HD tiers but kept enough rows", () => {
+        const rows = extractorVodRows().filter((row) => row.resolution <= 480);
+        expect(rows).toHaveLength(4);
+        expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(
+            /missing YouTube tier\(s\) 2160p, 1440p, 1080p, 720p/,
+        );
+    });
+
     test("rejects a tier YouTube does not offer", () => {
-        const rows = [{ resolution: 4320, label: "4320p", sizeBytes: 1_000_000_000 }];
+        const rows = [
+            { resolution: 4320, label: "4320p", sizeBytes: 1_000_000_000 },
+            ...extractorVodRows(),
+        ];
         expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(/no 4320p/);
     });
 });
@@ -159,10 +170,11 @@ describe("assertLiveRatesMatchMaster", () => {
         );
     });
 
-    test("rejects fewer than two matched tiers", () => {
-        expect(() =>
-            assertLiveRatesMatchMaster([rateRow(1080, 5_000_000)], truth, "Twitch"),
-        ).toThrow(/Only matched 1 resolution/);
+    test("rejects a popup that dropped a tier the playlist lists", () => {
+        const rows = [rateRow(720, 2_000_000), rateRow(160, 1)];
+        expect(() => assertLiveRatesMatchMaster(rows, truth, "Twitch")).toThrow(
+            /missing Twitch tier\(s\) 1080p/,
+        );
     });
 });
 
