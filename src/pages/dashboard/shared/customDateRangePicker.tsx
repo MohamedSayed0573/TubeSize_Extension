@@ -2,43 +2,42 @@ import type { DateKey, UsageScope } from "@app-types/types";
 import { Button } from "@components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@components/ui/popover";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
-import { buildScopePath } from "@shared/extension/routes";
 import {
     countDaysInclusive,
     getCurrentMonthStart,
     getLastCalendarMonthRange,
+    getScopeDates,
     shiftDateKey,
     toDateKey,
 } from "@shared/utils/dateUtils";
 import { CalendarRange } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";
 
 interface CustomDateRangePickerProps {
-    initialFrom?: DateKey;
-    initialTo?: DateKey;
+    /** Scope the current page shows. Omit on the overview, which is not scoped. */
+    scope?: UsageScope;
+    onScopeChange: (scope: UsageScope) => void;
 }
 
 export default function CustomDateRangePicker({
-    initialFrom,
-    initialTo,
+    scope,
+    onScopeChange,
 }: CustomDateRangePickerProps) {
     const today = useCurrentDateKey();
-    const navigate = useNavigate();
-    const { search } = useLocation();
     const fromId = useId();
     const toId = useId();
 
+    const initial = (scope && getScopeDates(scope, today)) ?? {
+        from: shiftDateKey(today, -6),
+        to: today,
+    };
     const [open, setOpen] = useState(false);
-    const [fromInput, setFromInput] = useState<string>(initialFrom ?? shiftDateKey(today, -6));
-    const [toInput, setToInput] = useState<string>(initialTo ?? today);
+    const [fromInput, setFromInput] = useState<string>(initial.from);
+    const [toInput, setToInput] = useState<string>(initial.to);
 
-    const isEditingExistingRange = initialFrom !== undefined && initialTo !== undefined;
-    const triggerLabel = t(
-        isEditingExistingRange ? "dashboard_changeRange" : "dashboard_customRange",
-    );
+    const triggerLabel = t(scope ? "dashboard_changeRange" : "dashboard_customRange");
 
     const fromKey = toDateKey(fromInput);
     const toKey = toDateKey(toInput);
@@ -71,24 +70,21 @@ export default function CustomDateRangePicker({
 
     function handleOpenChange(nextOpen: boolean) {
         if (nextOpen) {
-            setFromInput(initialFrom ?? shiftDateKey(today, -6));
-            setToInput(initialTo ?? today);
+            setFromInput(initial.from);
+            setToInput(initial.to);
         }
         setOpen(nextOpen);
     }
 
-    function navigateToRange(from: DateKey, to: DateKey) {
+    function selectRange(from: DateKey, to: DateKey) {
         setOpen(false);
-        const scope: UsageScope =
-            from === to ? { type: "date", date: from } : { type: "custom", from, to };
-        // Keep table search/sort (`?q=&sort=`) when moving between scopes.
-        void navigate({ pathname: buildScopePath(scope), search });
+        onScopeChange(from === to ? { type: "date", date: from } : { type: "custom", from, to });
     }
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!fromKey || !toKey || fromKey > toKey || fromKey > today || toKey > today) return;
-        navigateToRange(fromKey, toKey);
+        selectRange(fromKey, toKey);
     }
 
     return (
@@ -118,7 +114,7 @@ export default function CustomDateRangePicker({
                                 variant="outline"
                                 size="xs"
                                 className="border-neutral-700 bg-neutral-800/80 font-mono text-stone-200 hover:border-teal-500/40 hover:bg-neutral-800 hover:text-teal-300"
-                                onClick={() => navigateToRange(preset.from, preset.to)}
+                                onClick={() => selectRange(preset.from, preset.to)}
                             >
                                 {preset.label}
                             </Button>

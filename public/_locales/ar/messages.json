@@ -717,10 +717,6 @@
         "message": "العنوان (أ–ي)",
         "description": "Sort option: alphabetical by video title"
     },
-    "dashboard_filter_range": {
-        "message": "النطاق الزمني",
-        "description": "Accessible label for the date range filter"
-    },
     "dashboard_filter_platform": {
         "message": "المنصة",
         "description": "Accessible label for the platform filter"
@@ -783,7 +779,7 @@
     },
     "dashboard_changeRange": {
         "message": "تغيير النطاق",
-        "description": "Trigger label for adjusting an active custom date range"
+        "description": "Trigger label for changing the date range from the header of a dashboard page"
     },
     "dashboard_quickPresets": {
         "message": "نطاقات سريعة",

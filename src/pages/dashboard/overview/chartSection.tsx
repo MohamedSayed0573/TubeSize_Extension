@@ -1,9 +1,9 @@
 import { Skeleton } from "@components/ui/skeleton";
-import { DASHBOARD_ROUTES } from "@shared/extension/routes";
+import { buildScopePath, DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { cn } from "@shared/utils/utils";
 import { CalendarDays, Database, Globe, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { t, tPlural } from "@/i18n/t";
@@ -54,6 +54,8 @@ export function UsageChartSection({
     usage: SiteUsage[];
     chart: "daily" | "sites";
 }) {
+    const navigate = useNavigate();
+
     if (usage.length === 0) {
         return <NoUsageData />;
     }
@@ -87,7 +89,11 @@ export function UsageChartSection({
                             icon={Globe}
                         />
                     </div>
-                    <CustomDateRangePicker />
+                    <CustomDateRangePicker
+                        onScopeChange={(scope) => {
+                            void navigate(buildScopePath(scope));
+                        }}
+                    />
                     <div className="flex items-center gap-1.5 rounded-md border border-teal-400/20 bg-teal-400/10 px-2 py-1">
                         <CalendarDays className="size-3.5 text-teal-400" />
                         <span className="font-mono text-sm font-semibold text-teal-300">

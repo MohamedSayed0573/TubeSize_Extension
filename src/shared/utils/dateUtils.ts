@@ -1,4 +1,4 @@
-import type { DateKey } from "@app-types/types";
+import type { DateKey, UsageScope } from "@app-types/types";
 
 export function getLastNDays(n: number): DateKey[] {
     const lastNDays: DateKey[] = [];
@@ -64,6 +64,29 @@ export function shiftDateKey(dateKey: DateKey, deltaDays: number): DateKey {
     const date = parseDateKey(dateKey);
     date.setDate(date.getDate() + deltaDays);
     return getDateKey(date);
+}
+
+/** First and last day covered by `scope`, or `undefined` for lifetime. */
+export function getScopeDates(
+    scope: UsageScope,
+    today: DateKey,
+): { from: DateKey; to: DateKey } | undefined {
+    if (scope.type === "date") return { from: scope.date, to: scope.date };
+    if (scope.type === "custom") return { from: scope.from, to: scope.to };
+    switch (scope.range) {
+        case "today": {
+            return { from: today, to: today };
+        }
+        case "week": {
+            return { from: shiftDateKey(today, -6), to: today };
+        }
+        case "month": {
+            return { from: shiftDateKey(today, -29), to: today };
+        }
+        case "lifetime": {
+            return undefined;
+        }
+    }
 }
 
 export function countDaysInclusive(from: DateKey, to: DateKey): number {

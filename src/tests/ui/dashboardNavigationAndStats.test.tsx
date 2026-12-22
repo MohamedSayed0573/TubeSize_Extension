@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 
 import { AppProviders } from "@layouts/appProviders";
+import { UsageChartSection } from "@pages/dashboard/overview/chartSection";
 import { StatsRow } from "@pages/dashboard/overview/statsRow";
 import PlatformUsage from "@pages/dashboard/platform/platformUsage";
 import ScopePage from "@pages/dashboard/scope/scopePage";
-import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import { toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { toDateKey } from "@shared/utils/dateUtils";
@@ -38,6 +38,10 @@ function LocationProbe() {
     return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 }
 
+const OVERVIEW_USAGE: SiteUsage[] = [
+    { day: dateKey("2026-05-20"), usage: { [origin("https://github.com")]: 5_000_000 } },
+];
+
 function renderDashboardRoute(initialPath: string) {
     return renderApp(
         <AppProviders>
@@ -46,7 +50,10 @@ function renderDashboardRoute(initialPath: string) {
                 <Routes>
                     <Route path="/:date" element={<ScopePage />} />
                     <Route path="/platform/:platformId" element={<PlatformUsage />} />
-                    <Route path="/picker" element={<CustomDateRangePicker />} />
+                    <Route
+                        path="/overview"
+                        element={<UsageChartSection usage={OVERVIEW_USAGE} chart="daily" />}
+                    />
                 </Routes>
             </MemoryRouter>
         </AppProviders>,
@@ -140,7 +147,7 @@ describe("ScopePage day-to-day navigation", () => {
         });
     });
 
-    test("keeps the table search and sort while stepping days and leaving a custom range", async () => {
+    test("keeps the table search and sort while stepping days and changing range from the header", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
         const gh = origin("https://github.com");
         await setAllSiteUsage([
@@ -156,12 +163,36 @@ describe("ScopePage day-to-day navigation", () => {
         });
         expect(screen.getByRole("searchbox", { name: "Search sites" })).toHaveValue("git");
 
-        await user.click(screen.getByRole("combobox", { name: "Date range" }));
-        await user.click(await screen.findByRole("option", { name: "Last 7 days" }));
+        await user.click(screen.getByRole("button", { name: "Change range" }));
+        await user.click(screen.getByRole("button", { name: "Last 14 days" }));
         await waitFor(() => {
-            expect(screen.getByTestId("location").textContent).toBe("/week?q=git&sort=name");
+            expect(screen.getByTestId("location").textContent).toBe(
+                "/2026-05-07..2026-05-20?q=git&sort=name",
+            );
         });
     });
+
+    test.each([
+        ["/today", "2026-05-20", "2026-05-20"],
+        ["/2026-05-03", "2026-05-03", "2026-05-03"],
+        ["/week", "2026-05-14", "2026-05-20"],
+        ["/month", "2026-04-21", "2026-05-20"],
+        ["/lifetime", "2026-05-14", "2026-05-20"],
+        ["/2026-05-01..2026-05-05", "2026-05-01", "2026-05-05"],
+        ["/platform/youtube?range=month", "2026-04-21", "2026-05-20"],
+    ])(
+        "%s changes dates only from the header, prefilled with the current scope",
+        async (path, from, to) => {
+            setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
+            const { user } = renderDashboardRoute(path);
+
+            await user.click(await screen.findByRole("button", { name: "Change range" }));
+
+            expect(screen.getByLabelText("From")).toHaveValue(from);
+            expect(screen.getByLabelText("To")).toHaveValue(to);
+            expect(screen.queryByRole("combobox", { name: "Date range" })).toBeNull();
+        },
+    );
 
     test("renders custom date range scope with Change range picker even when empty", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
@@ -181,7 +212,7 @@ describe("ScopePage day-to-day navigation", () => {
 describe("CustomDateRangePicker", () => {
     test("navigates via quick presets, validates inverted ranges, and collapses single-day ranges", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-        const { user } = renderDashboardRoute("/picker");
+        const { user } = renderDashboardRoute("/overview");
 
         await user.click(screen.getByRole("button", { name: "Custom Range" }));
 
@@ -223,7 +254,7 @@ describe("CustomDateRangePicker", () => {
 
     test("applies quick presets in one click", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-        const { user } = renderDashboardRoute("/picker");
+        const { user } = renderDashboardRoute("/overview");
 
         await user.click(screen.getByRole("button", { name: "Custom Range" }));
         await user.click(screen.getByRole("button", { name: "Last month" }));
@@ -272,6 +303,19 @@ describe("PlatformUsage with custom date range query params", () => {
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
             `Total Usage (${formattedRange}) on YouTube`,
         );
-        expect(screen.getByText(formattedRange)).toBeTruthy();
+    });
+
+    test("changes range from the header and keeps the platform, search and sort", async () => {
+        setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
+        const { user } = renderDashboardRoute("/platform/youtube?range=week&q=py&sort=newest");
+
+        await user.click(await screen.findByRole("button", { name: "Change range" }));
+        await user.click(screen.getByRole("button", { name: "Last month" }));
+
+        await waitFor(() => {
+            expect(screen.getByTestId("location").textContent).toBe(
+                "/platform/youtube?q=py&sort=newest&from=2026-04-01&to=2026-04-30",
+            );
+        });
     });
 });

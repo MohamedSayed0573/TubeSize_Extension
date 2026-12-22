@@ -1,7 +1,7 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
+import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import ScopeSelect from "@pages/dashboard/shared/scopeSelect";
 import { ToolbarSelect } from "@pages/dashboard/shared/tableToolbar";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
 import {
@@ -41,7 +41,15 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
 
     return (
         <>
-            <DashboardHeader title={getTitle(scope, platform)} totalDataUsage={totalDataUsage} />
+            <DashboardHeader
+                titleContent={
+                    <div className="flex min-w-0 flex-wrap items-center justify-center gap-2.5">
+                        <h1 className="max-w-full truncate">{getTitle(scope, platform)}</h1>
+                        <CustomDateRangePicker scope={scope} onScopeChange={changeScope} />
+                    </div>
+                }
+                totalDataUsage={totalDataUsage}
+            />
             <div className="flex flex-1 flex-col bg-neutral-950 p-8">
                 <div className="mb-4 flex flex-wrap items-center gap-4">
                     <PlatformLogo platform={platform} />
@@ -59,18 +67,15 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                         platform={platform}
                         pageResetKey={`${platform}:${formatScopeParam(scope)}`}
                         filters={
-                            <>
-                                <ToolbarSelect
-                                    label={t("dashboard_filter_platform")}
-                                    value={platform}
-                                    options={CONFIG.PLATFORMS.map((id) => ({
-                                        value: id,
-                                        label: getPlatformDisplayName(id),
-                                    }))}
-                                    onValueChange={changePlatform}
-                                />
-                                <ScopeSelect scope={scope} onScopeChange={changeScope} />
-                            </>
+                            <ToolbarSelect
+                                label={t("dashboard_filter_platform")}
+                                value={platform}
+                                options={CONFIG.PLATFORMS.map((id) => ({
+                                    value: id,
+                                    label: getPlatformDisplayName(id),
+                                }))}
+                                onValueChange={changePlatform}
+                            />
                         }
                     />
                 </div>

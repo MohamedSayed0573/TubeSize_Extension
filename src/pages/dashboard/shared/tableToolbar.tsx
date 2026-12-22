@@ -69,7 +69,7 @@ export default function TableToolbar<SortKey extends string>({
     sort: SortKey;
     sortLabels: Readonly<Record<SortKey, MessageKey>>;
     onSortChange: (sort: SortKey) => void;
-    /** Scope filters (date range, platform) shown between search and sort. */
+    /** Extra filters shown between search and sort. */
     children?: ReactNode;
 }) {
     const sortOptions = typedEntries(sortLabels).map(([value, labelKey]) => ({
