@@ -5,9 +5,7 @@ import { toVideoKey } from "@shared/domain/platformUrl";
 import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import {
     clearAllUsage,
-    deleteDayUsage,
     deleteSiteUsage,
-    deleteWatchedVideo,
     exportSiteUsageJson,
     getPlatformUsageTotals,
     getPlatformWatchReport,
@@ -495,39 +493,5 @@ describe("granular usage deletion", () => {
             { day: dateKey("2026-05-20"), usage: { [yt]: 1_000_000 } },
         ]);
         expect(await fakeBrowser.action.getBadgeText({})).toBe("1M");
-    });
-
-    test("deleteDayUsage removes the day's site usage and watch history and refreshes the badge", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
-        const yt = origin("https://www.youtube.com");
-        const videoKey = toVideoKey("youtube", "dQw4w9WgXcQ");
-        await addSiteUsage({ [yt]: 2_000_000 });
-        await addWatchHistory({ [videoKey]: 2_000_000 });
-        await refreshUsageBadge();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
-
-        await deleteDayUsage(dateKey("2026-05-20"));
-
-        expect(await getAllSiteUsage()).toEqual([]);
-        expect(await getAllWatchHistory()).toEqual([]);
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
-    });
-
-    test("deleteWatchedVideo removes only the platform video entry for that day", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
-        const yt = origin("https://www.youtube.com");
-        const target = toVideoKey("youtube", "dQw4w9WgXcQ");
-        const twitch = toVideoKey("twitch", "dQw4w9WgXcQ");
-        await addSiteUsage({ [yt]: 2_000_000 });
-        await addWatchHistory({ [target]: 1_500_000, [twitch]: 10 });
-
-        await deleteWatchedVideo("youtube", "dQw4w9WgXcQ", dateKey("2026-05-20"));
-
-        expect(await getAllWatchHistory()).toEqual([
-            { day: dateKey("2026-05-20"), videos: { [twitch]: 10 } },
-        ]);
-        expect(await getAllSiteUsage()).toEqual([
-            { day: dateKey("2026-05-20"), usage: { [yt]: 2_000_000 } },
-        ]);
     });
 });

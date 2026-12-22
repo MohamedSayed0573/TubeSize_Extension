@@ -105,6 +105,9 @@ describe("granular data deletion", () => {
         ]);
         expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
         expect(await getVideoMetadataByVideoKey(videoB)).toBeUndefined();
+        await waitFor(async () => {
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("");
+        });
     });
 
     test("range pages do not offer day deletion", async () => {
@@ -158,24 +161,28 @@ describe("granular data deletion", () => {
     test("logs failures and re-enables the trigger", async () => {
         await seed();
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        const badgeError = new Error("badge update failed");
         spies.push(
             consoleErrorSpy,
-            spyOn(fakeBrowser.action, "setBadgeText").mockImplementation(() =>
-                Promise.reject(badgeError),
-            ),
+            spyOn(IDBObjectStore.prototype, "delete").mockImplementation(() => {
+                throw new Error("delete failed");
+            }),
         );
-        const { user } = renderAt("/site/github.com", "/site/:siteName", <SiteDetailPage />);
+        const { user } = renderAt("/2026-05-20", "/:date", <ScopePage />);
 
-        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteSiteData") });
+        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteDayData") });
         await user.click(trigger);
         await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(() => {
             expect(consoleErrorSpy).toHaveBeenCalledWith(
                 "Failed to delete usage data:",
-                badgeError,
+                expect.objectContaining({ message: expect.stringContaining("delete failed") }),
             );
         });
+        await waitFor(() => {
+            expect(trigger).toBeEnabled();
+        });
+        expect(trigger).toBeInTheDocument();
+        expect(await getAllSiteUsage()).toHaveLength(2);
     });
 });

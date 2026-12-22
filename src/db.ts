@@ -265,51 +265,30 @@ export async function clearDatabaseData() {
     );
 }
 
-async function pruneOrphanVideoMetadataInTx(candidates: Iterable<VideoKey>) {
-    const orphans = new Set(candidates);
-    if (orphans.size === 0) return;
-
+/** Deletes metadata for the given videos, except those another day still references. */
+async function pruneOrphanVideoMetadataInTx(videoKeys: VideoKey[]) {
+    const orphans = new Set(videoKeys);
     await database.watchHistory.each(({ videos }) => {
         for (const [videoKey] of typedEntries(videos)) orphans.delete(videoKey);
     });
-
-    if (orphans.size > 0) {
-        await database.videoMetaData.bulkDelete([...orphans]);
-    }
+    await database.videoMetaData.bulkDelete([...orphans]);
 }
 
-/**
- * Removes every `siteUsage` origin entry accepted by `matchOrigin` across all
- * days, deleting day records left empty.
- */
+/** Removes matching origins from every day, dropping days left empty. */
 export async function deleteSiteUsageOrigins(
     matchOrigin: (origin: Origin) => boolean,
 ): Promise<void> {
-    await database.transaction("readwrite", database.siteUsage, async () => {
-        const updated: SiteUsage[] = [];
-        const emptied: DateKey[] = [];
-
-        await database.siteUsage.each((record) => {
-            let changed = false;
-            for (const [origin] of typedEntries(record.usage)) {
-                if (!matchOrigin(origin)) continue;
-                delete record.usage[origin];
-                changed = true;
-            }
-            if (!changed) return;
-            if (Object.keys(record.usage).length === 0) emptied.push(record.day);
-            else updated.push(record);
-        });
-
-        if (updated.length > 0) await database.siteUsage.bulkPut(updated);
-        if (emptied.length > 0) await database.siteUsage.bulkDelete(emptied);
+    await database.siteUsage.toCollection().modify((record, ref) => {
+        const origins = typedEntries(record.usage).map(([origin]) => origin);
+        const matched = origins.filter((origin) => matchOrigin(origin));
+        if (matched.length === 0) return false;
+        for (const origin of matched) delete record.usage[origin];
+        if (matched.length === origins.length) delete (ref as Partial<typeof ref>).value;
+        return true;
     });
 }
 
-/**
- * Deletes one day's `siteUsage` and `watchHistory` records, plus metadata for
- * videos no longer referenced by any remaining day.
- */
+/** Deletes one day's site usage and watch history. */
 export async function deleteUsageDay(day: DateKey): Promise<void> {
     await database.transaction(
         "readwrite",
@@ -326,26 +305,17 @@ export async function deleteUsageDay(day: DateKey): Promise<void> {
     );
 }
 
-/**
- * Removes one video's bytes from one day's `watchHistory`, deleting the day
- * record if left empty and the video's metadata if no other day references it.
- * `siteUsage` is untouched: origin traffic is measured independently of video
- * attribution.
- */
+/** Removes one video from one day. Site usage stays: it is measured separately from videos. */
 export async function deleteWatchHistoryEntry(day: DateKey, videoKey: VideoKey): Promise<void> {
     await database.transaction(
         "readwrite",
         [database.watchHistory, database.videoMetaData],
         async () => {
             const record = await database.watchHistory.get(day);
-            if (!record || !Object.hasOwn(record.videos, videoKey)) return;
-
+            if (!record) return;
             delete record.videos[videoKey];
-            if (Object.keys(record.videos).length === 0) {
-                await database.watchHistory.delete(day);
-            } else {
-                await database.watchHistory.put(record);
-            }
+            if (Object.keys(record.videos).length > 0) await database.watchHistory.put(record);
+            else await database.watchHistory.delete(day);
             await pruneOrphanVideoMetadataInTx([videoKey]);
         },
     );

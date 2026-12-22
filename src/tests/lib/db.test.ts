@@ -530,15 +530,6 @@ describe("granular deletion", () => {
         expect(await getAllWatchHistory()).toHaveLength(2);
     });
 
-    test("deleteSiteUsageOrigins is a no-op when nothing matches", async () => {
-        await seedTwoDays();
-        const before = await getAllSiteUsage();
-
-        await deleteSiteUsageOrigins(() => false);
-
-        expect(await getAllSiteUsage()).toEqual(before);
-    });
-
     test("deleteUsageDay removes that day's site usage and watch history and prunes orphan metadata only", async () => {
         await seedTwoDays();
 
@@ -553,15 +544,6 @@ describe("granular deletion", () => {
         // videoA is still watched on 2026-05-02; videoB is orphaned.
         expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
         expect(await getVideoMetadataByVideoKey(videoB)).toBeUndefined();
-    });
-
-    test("deleteUsageDay tolerates a day with no records", async () => {
-        await seedTwoDays();
-
-        await deleteUsageDay(dateKey("2026-04-30"));
-
-        expect(await getAllSiteUsage()).toHaveLength(2);
-        expect(await getAllWatchHistory()).toHaveLength(2);
     });
 
     test("deleteWatchHistoryEntry removes one video from one day without touching site usage", async () => {

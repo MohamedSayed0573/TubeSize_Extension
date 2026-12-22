@@ -11,41 +11,30 @@ import {
     AlertDialogTrigger,
 } from "@components/ui/alertDialog";
 import { Button } from "@components/ui/button";
+import { Trash2 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { t } from "@/i18n/t";
 
-const mediaClassName = "bg-destructive/10 text-destructive";
-
 export function AlertDialogBasic({
     descriptionText,
     buttonText,
-    icon,
-    leadingIcon,
     disabled,
     variant = "outline",
     size,
+    title,
     className,
-    confirmText,
-    confirmVariant = "default",
-    media,
+    destructive = false,
     onConfirm,
 }: {
     descriptionText: string;
-    /** Trigger label; becomes the accessible name only when `icon` is given. */
-    buttonText: string;
-    /** Renders an icon-only trigger labelled by `buttonText`. */
-    icon?: ReactNode;
-    /** Icon rendered before `buttonText` on a labelled trigger. */
-    leadingIcon?: ReactNode;
+    buttonText: ReactNode;
     disabled?: boolean;
     className?: string;
     size?: ComponentProps<typeof Button>["size"];
-    /** Confirm button label; defaults to "Continue". */
-    confirmText?: string;
-    confirmVariant?: ComponentProps<typeof Button>["variant"];
-    /** Optional icon badge shown beside the dialog title. */
-    media?: ReactNode;
+    title?: string;
+    /** Warning icon and a red "Delete" button instead of "Continue". */
+    destructive?: boolean;
     variant?:
         | "link"
         | "default"
@@ -64,32 +53,31 @@ export function AlertDialogBasic({
                     <Button
                         variant={variant}
                         size={size}
+                        title={title}
                         className={className}
                         disabled={disabled}
-                        aria-label={icon ? buttonText : undefined}
-                        title={icon ? buttonText : undefined}
                     >
-                        {icon ?? (
-                            <>
-                                {leadingIcon}
-                                {buttonText}
-                            </>
-                        )}
+                        {buttonText}
                     </Button>
                 }
             />
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    {media && (
-                        <AlertDialogMedia className={mediaClassName}>{media}</AlertDialogMedia>
+                    {destructive && (
+                        <AlertDialogMedia className="bg-destructive/10 text-destructive">
+                            <Trash2 />
+                        </AlertDialogMedia>
                     )}
                     <AlertDialogTitle>{t("common_areYouSure")}</AlertDialogTitle>
                     <AlertDialogDescription>{descriptionText}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>{t("common_cancel")}</AlertDialogCancel>
-                    <AlertDialogAction variant={confirmVariant} onClick={onConfirm}>
-                        {confirmText ?? t("common_continue")}
+                    <AlertDialogAction
+                        variant={destructive ? "destructive" : "default"}
+                        onClick={onConfirm}
+                    >
+                        {t(destructive ? "common_delete" : "common_continue")}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

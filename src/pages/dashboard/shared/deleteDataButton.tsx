@@ -1,9 +1,6 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
-import { cn } from "@shared/utils/utils";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-
-import { t } from "@/i18n/t";
 
 const HEADER_TRIGGER_CLASS =
     "font-mono text-stone-300 hover:border-red-900/70 hover:bg-red-950/40 hover:text-red-400 aria-expanded:border-red-900/70 aria-expanded:bg-red-950/40 aria-expanded:text-red-400";
@@ -21,13 +18,11 @@ export default function DeleteDataButton({
     warning,
     onDelete,
     iconOnly = false,
-    className,
 }: {
     label: string;
     warning: string;
     onDelete: () => Promise<void>;
     iconOnly?: boolean;
-    className?: string;
 }) {
     const [isPending, setIsPending] = useState(false);
 
@@ -45,16 +40,18 @@ export default function DeleteDataButton({
     return (
         <AlertDialogBasic
             descriptionText={warning}
-            buttonText={label}
-            icon={iconOnly ? <Trash2 /> : undefined}
-            leadingIcon={iconOnly ? undefined : <Trash2 />}
+            buttonText={
+                <>
+                    <Trash2 />
+                    {!iconOnly && label}
+                </>
+            }
+            title={iconOnly ? label : undefined}
             size={iconOnly ? "icon-sm" : "lg"}
             variant={iconOnly ? "ghost" : "outline"}
-            className={cn(iconOnly ? ROW_TRIGGER_CLASS : HEADER_TRIGGER_CLASS, className)}
+            className={iconOnly ? ROW_TRIGGER_CLASS : HEADER_TRIGGER_CLASS}
             disabled={isPending}
-            media={<Trash2 />}
-            confirmText={t("common_delete")}
-            confirmVariant="destructive"
+            destructive
             onConfirm={handleConfirm}
         />
     );
