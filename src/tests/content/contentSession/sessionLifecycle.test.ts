@@ -8,6 +8,8 @@ import { onBackgroundMessage } from "@/messaging";
 
 import { waitFor } from "../../waitFor";
 import {
+    createKickQualityMenu,
+    createTwitchQualityMenu,
     createVideo,
     createYoutubeQualityMenu,
     getToastContainer,
@@ -155,7 +157,7 @@ describe("createContentSession", () => {
         expect(getToastHost()).not.toBeInTheDocument();
     });
 
-    test("passes isFromPopup=false for Twitch and Kick live pages and shows live toasts without quality menu injection", async () => {
+    test("passes isFromPopup=false for Twitch and Kick live pages and injects live quality menu badges alongside live toasts", async () => {
         const requests: EstimateMediaMessage[] = [];
         messageCleanups.push(
             onBackgroundMessage("estimateMedia", ({ data }) => {
@@ -171,6 +173,7 @@ describe("createContentSession", () => {
         );
 
         document.body.append(createVideo(1080));
+        const twitchMenu = createTwitchQualityMenu(["Auto", "1080p60<span>(Source)</span>"]);
 
         await getSession().navigate("https://www.twitch.tv/shroud");
         await waitFor(() => {
@@ -183,7 +186,13 @@ describe("createContentSession", () => {
         });
         expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
         expect(getToastContainer()).not.toHaveTextContent("Total Usage:");
-        expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
+        expect(
+            [...twitchMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
+                (el) => el.textContent,
+            ),
+        ).toEqual(["1.8 GB/hour"]);
+
+        const kickMenu = createKickQualityMenu(["1080p60", "Auto"]);
 
         await getSession().navigate("https://kick.com/xqc");
         await waitFor(() => {
@@ -195,6 +204,14 @@ describe("createContentSession", () => {
             isFromPopup: false,
         });
         expect(getToastContainer()).toHaveTextContent("1.8 GB/hour");
+        expect(
+            [...kickMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
+                (el) => el.textContent,
+            ),
+        ).toEqual(["1.8 GB/hour"]);
+        expect(twitchMenu.querySelector(".tubesize-quality-menu-panel")).not.toBeInTheDocument();
+
+        await getSession().navigate("https://kick.com/browse");
         expect(document.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
     });
 
