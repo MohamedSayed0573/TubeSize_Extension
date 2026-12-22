@@ -360,6 +360,11 @@
                         ],
                         "patterns": [
                             {
+                                "regex": "^(?:@/db|(?:\\.\\./)+db)(?:\\.[cm]?[jt]sx?)?$",
+                                "importNamePattern": "^(?!get[A-Z]|[A-Z])",
+                                "message": "src/shared/** may only read from @/db (get* functions and types); usage writes belong to the background. Send a background message instead."
+                            },
+                            {
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
                                 "importNames": [
                                     "onBackgroundMessage",
