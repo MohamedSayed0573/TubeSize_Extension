@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 
 import { scopeDepKey, useCurrentDateKey, useLiveDbQuery } from "@hooks/useLiveDbQuery";
 import { usePlatformWatchReport } from "@hooks/useUsage";
@@ -87,6 +87,30 @@ describe("useLiveDbQuery and useCurrentDateKey React hooks", () => {
         fireEvent(document, new Event("visibilitychange"));
 
         expect(result.current).toBe(requireDateKey("2026-05-16"));
+    });
+
+    test("useCurrentDateKey advances at each local midnight while the tab stays visible", () => {
+        jest.useFakeTimers({ now: new Date(2026, 4, 15, 23, 59, 0) });
+        try {
+            const { result } = renderAppHook(() => useCurrentDateKey());
+
+            act(() => {
+                jest.advanceTimersByTime(30_000);
+            });
+            expect(result.current).toBe(requireDateKey("2026-05-15"));
+
+            act(() => {
+                jest.advanceTimersByTime(60_000);
+            });
+            expect(result.current).toBe(requireDateKey("2026-05-16"));
+
+            act(() => {
+                jest.advanceTimersByTime(24 * 60 * 60_000);
+            });
+            expect(result.current).toBe(requireDateKey("2026-05-17"));
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test("useLiveDbQuery settles from pending and updates reactively when IndexedDB changes", async () => {

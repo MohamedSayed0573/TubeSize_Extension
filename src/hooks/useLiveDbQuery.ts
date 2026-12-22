@@ -1,5 +1,5 @@
 import type { DateKey, UsageScope } from "@app-types/types";
-import { getDateKey } from "@shared/utils/dateUtils";
+import { getDateKey, getNextLocalMidnightMs } from "@shared/utils/dateUtils";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 
@@ -10,22 +10,28 @@ export type LiveQueryResult<T> =
     | { data: T; isPending: false };
 
 /**
- * Returns today's local `DateKey` and updates when a backgrounded tab becomes
- * visible on a new calendar day.
+ * Returns today's local `DateKey`, updating at local midnight and when a
+ * backgrounded tab (whose timers may be throttled) becomes visible again.
  */
 export function useCurrentDateKey(): DateKey {
     const [today, setToday] = useState<DateKey>(() => getDateKey());
 
     useEffect(() => {
+        let midnightTimer: ReturnType<typeof setTimeout> | undefined;
+
+        const refresh = () => {
+            setToday(getDateKey());
+            clearTimeout(midnightTimer);
+            midnightTimer = setTimeout(refresh, getNextLocalMidnightMs() - Date.now());
+        };
         const onVisibilityChange = () => {
-            if (document.visibilityState === "visible") {
-                const next = getDateKey();
-                setToday((prev) => (prev === next ? prev : next));
-            }
+            if (document.visibilityState === "visible") refresh();
         };
 
+        refresh();
         document.addEventListener("visibilitychange", onVisibilityChange);
         return () => {
+            clearTimeout(midnightTimer);
             document.removeEventListener("visibilitychange", onVisibilityChange);
         };
     }, []);
