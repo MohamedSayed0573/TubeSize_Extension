@@ -46,18 +46,16 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         refetchOnReconnect: true,
     });
 
-    const startMutation = useMutation({
+    // A retry passes the error it is retrying, so the error card stays up while pending.
+    const startMutation = useMutation<PlaylistEstimate | null, Error, { retryingError: unknown }>({
         mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
 
     const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
 
-    const activeError = startMutation.isError
-        ? startMutation.error
-        : query.isError
-          ? query.error
-          : null;
+    const retryingError = startMutation.isPending ? startMutation.variables.retryingError : null;
+    const activeError = startMutation.error ?? retryingError ?? query.error;
     const estimate = query.data ?? null;
     const header = formatPlaylistHeader(estimate, { includeDuration: activeError === null });
 
@@ -67,10 +65,7 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
             header,
             error: activeError,
             isRetrying: startMutation.isPending || query.isFetching,
-            retry: () => {
-                startMutation.reset();
-                startMutation.mutate();
-            },
+            retry: () => startMutation.mutate({ retryingError: activeError }),
         };
     }
 
@@ -85,7 +80,7 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         return {
             status: "idle",
             header,
-            start: () => startMutation.mutate(),
+            start: () => startMutation.mutate({ retryingError: null }),
         };
     }
 

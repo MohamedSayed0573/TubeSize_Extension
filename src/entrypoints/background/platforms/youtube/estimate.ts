@@ -1,5 +1,4 @@
 import type { MediaEstimate } from "@app-types/platforms.types";
-import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { getPlatformDisplayName, type ParsedYoutubeMedia } from "@shared/domain/platformUrl";
 import { getCachedAv1Support } from "@shared/extension/codecSupport";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
@@ -28,10 +27,6 @@ export async function estimateYoutube(
     context: { html?: string; av1Supported?: boolean } = {},
 ): Promise<MediaEstimate> {
     const { mediaId } = media;
-    if (!mediaId) {
-        throw new MediaEstimateError("unsupported_url", "No media ID provided");
-    }
-
     const cached = await getMediaCache("youtube", mediaId);
     if (cached) {
         return applyYoutubeShortsFlag(cached, media.isShorts);
@@ -65,7 +60,16 @@ export async function estimateYoutube(
         };
     }
 
-    await saveMediaCache("youtube", mediaId, estimate, isLive ? CONFIG.LIVE_CACHE_TTL : undefined);
+    // Format picks above 1080p depend on AV1 support, so don't cache picks made
+    // before detection ran (e.g. metadata fetched right after install).
+    if (context.av1Supported !== undefined) {
+        await saveMediaCache(
+            "youtube",
+            mediaId,
+            estimate,
+            isLive ? CONFIG.LIVE_CACHE_TTL : undefined,
+        );
+    }
     return applyYoutubeShortsFlag(estimate, media.isShorts);
 }
 

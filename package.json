@@ -15,7 +15,7 @@
         "zip:firefox": "wxt zip -b firefox",
         "analyze": "rm -rf ./stats && ANALYZE=true wxt build && bunx serve ./stats",
         "postinstall": "bun scripts/checkBun.ts && wxt prepare",
-        "test": "bun test",
+        "test": "bun test --randomize",
         "test:coverage": "bun test --coverage",
         "prettier:write": "bun fmt . --write",
         "prettier:check": "bun fmt --check",
@@ -90,9 +90,9 @@
         "wxt": "^0.21.5"
     },
     "overrides": {
-        "bun-types": "1.4.5-canary.20261203T141404"
+        "bun-types": "1.5.0"
     },
-    "packageManager": "bun@1.4.6-canary.1",
+    "packageManager": "bun@1.5.0",
     "trustedDependencies": [
         "@parcel/watcher",
         "unrs-resolver"

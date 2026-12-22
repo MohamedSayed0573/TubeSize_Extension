@@ -1,4 +1,5 @@
 import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { sumOriginBytes } from "@shared/domain/usageAggregation";
 import { formatBadge } from "@shared/utils/format";
 
 import { getSiteUsage } from "@/db";
@@ -22,12 +23,7 @@ async function runRefreshUsageBadge() {
         return;
     }
 
-    let totalBytes = 0;
-    if (siteUsage) {
-        for (const bytes of Object.values(siteUsage.usage)) {
-            totalBytes += bytes;
-        }
-    }
+    const totalBytes = siteUsage ? sumOriginBytes(siteUsage.usage) : 0;
     await setBadge(totalBytes > 0 ? formatBadge(totalBytes) : "", ACTIVE_BADGE_COLOR);
 }
 

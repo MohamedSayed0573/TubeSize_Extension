@@ -6,8 +6,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { refreshUsageBadge } from "@/badge";
-
 export default function useTrackingPolicy() {
     const queryClient = useQueryClient();
     const query = useQuery({
@@ -23,12 +21,7 @@ export default function useTrackingPolicy() {
 
     const updateMutation = useMutation({
         mutationFn: setTrackingEnabled,
-        onSuccess: async () => {
-            await queryClient.invalidateQueries({ queryKey: ["trackingEnabled"] });
-            await refreshUsageBadge().catch((err) => {
-                console.error("Failed to refresh usage badge:", err);
-            });
-        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["trackingEnabled"] }),
     });
 
     return { query, updateMutation };

@@ -19,6 +19,7 @@ import { waitFor } from "../waitFor";
 
 beforeEach(async () => {
     await setLanguage("en");
+    await saveSettings({ toasterEnabled: true, toasterThreshold: 500 });
 });
 
 afterEach(async () => {
@@ -77,13 +78,13 @@ describe("createToaster", () => {
     test("mounts total and hourly usage inside an open Shadow DOM with encapsulated styles and skips below threshold", async () => {
         const toaster = createToaster();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 720, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 720 });
         expect(getToastHost()).not.toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 480, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 480 });
         expect(getToastHost()).not.toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const host = getToastHost();
         expect(host).toBeInTheDocument();
         expect(host).toBeEmptyDOMElement();
@@ -103,19 +104,20 @@ describe("createToaster", () => {
         expect(container).toHaveTextContent("Current Quality: 2160p");
         expect(container).toHaveTextContent("Total Usage: 900 MB");
         expect(container).toHaveTextContent("Per Hour Usage: 900 MB");
+        expect(container).not.toHaveTextContent("900 MB/hour");
         expect(container).toHaveAttribute("dir", "ltr");
     });
 
     test("re-mounting updates toast content inside the existing Shadow DOM without duplicating style nodes", async () => {
         const toaster = createToaster();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const initialHost = getToastHost();
         const initialShadowRoot = getToastShadowRoot();
         const initialStyle = initialShadowRoot?.querySelector("style");
         expect(getToastContainer()).toHaveTextContent("Current Quality: 2160p");
 
-        await toaster.show({ formats: vodFormats, currentQuality: 1440, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 1440 });
         const updatedHost = getToastHost();
         const updatedShadowRoot = getToastShadowRoot();
         expect(updatedHost).toBe(initialHost);
@@ -131,7 +133,7 @@ describe("createToaster", () => {
         await setLanguage("ar");
         const toaster = createToaster();
 
-        await toaster.show({ formats: liveFormats, currentQuality: 1080, thresholdMbph: 500 });
+        await toaster.show({ formats: liveFormats, currentQuality: 1080 });
         const host = getToastHost();
         expect(host).toBeInTheDocument();
         expect(host).toBeEmptyDOMElement();
@@ -140,6 +142,9 @@ describe("createToaster", () => {
         expect(container).toHaveAttribute("dir", "rtl");
         expect(container).toHaveAttribute("lang", "ar");
         expect(container).not.toHaveTextContent("Total Usage:");
+        expect(container).toHaveTextContent("(500 ميجابايت/ساعة)");
+        expect(container).toHaveTextContent("الاستهلاك في الساعة: 900 MB");
+        expect(container).not.toHaveTextContent(/hour/i);
     });
 
     test("OK button inside Shadow DOM unmounts toast without disabling alerts", async () => {
@@ -147,14 +152,14 @@ describe("createToaster", () => {
         const controller = new AbortController();
         const toaster = createToaster(controller.signal);
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const okBtn = within(getToastContainer()).getByRole("button", { name: "OK" });
 
         await user.click(okBtn);
         expect(getToastHost()).not.toBeInTheDocument();
         expect((await getSettings()).toasterEnabled).toBe(true);
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
         controller.abort();
@@ -165,20 +170,19 @@ describe("createToaster", () => {
         const controller = new AbortController();
         const toaster = createToaster(controller.signal);
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const okBtn = within(getToastContainer()).getByRole("button", { name: "OK" });
 
         const pendingShow = toaster.show({
             formats: vodFormats,
             currentQuality: 2160,
-            thresholdMbph: 500,
         });
         fireEvent.click(okBtn);
         await pendingShow;
 
         expect(getToastHost()).not.toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
     });
 
@@ -186,7 +190,7 @@ describe("createToaster", () => {
         const user = userEvent.setup();
         const toaster = createToaster();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const ui = within(getToastContainer());
         expect(ui.getByText(/Settings/)).toBeInTheDocument();
 
@@ -199,15 +203,15 @@ describe("createToaster", () => {
             expect((await getSettings()).toasterEnabled).toBe(false);
         });
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
 
         await saveSettings({ toasterEnabled: true });
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
 
         const nextToaster = createToaster();
-        await nextToaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await nextToaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
     });
 
@@ -215,7 +219,7 @@ describe("createToaster", () => {
         const user = userEvent.setup();
         const toaster = createToaster();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         const ui = within(getToastContainer());
         expect(ui.getAllByRole("button").map((btn) => btn.textContent)).toEqual([
             "OK",
@@ -228,11 +232,11 @@ describe("createToaster", () => {
         expect((await getSettings()).toasterEnabled).toBe(true);
         expect(await isToasterSnoozed()).toBe(true);
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
 
         const nextToaster = createToaster();
-        await nextToaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await nextToaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
     });
 
@@ -240,7 +244,7 @@ describe("createToaster", () => {
         await snoozeToaster(Date.now() - CONFIG.TOASTER_SNOOZE_MS - 1);
 
         const toaster = createToaster();
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
 
         expect(getToastHost()).toBeInTheDocument();
     });
@@ -248,7 +252,7 @@ describe("createToaster", () => {
     test("saveSettings leaves an active snooze untouched unless alerts are enabled", async () => {
         await snoozeToaster();
 
-        await saveSettings({ toasterThreshold: 900 });
+        await saveSettings({ toasterThreshold: 800 });
 
         expect(await isToasterSnoozed()).toBe(true);
 
@@ -256,38 +260,40 @@ describe("createToaster", () => {
 
         expect(await isToasterSnoozed()).toBe(false);
         const toaster = createToaster();
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
     });
 
     test("unmounts an existing toast when quality drops at or below threshold or becomes unmapped", async () => {
         const toaster = createToaster();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 720, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 720 });
         expect(getToastHost()).not.toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
         // Exact threshold boundary (250_000 B/s * 3600 = 900 MB/h <= 900)
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 900 });
+        await saveSettings({ toasterThreshold: 900 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
 
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await saveSettings({ toasterThreshold: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
         // Unmapped resolution (not present in vodFormats)
-        await toaster.show({ formats: vodFormats, currentQuality: 480, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 480 });
         expect(getToastHost()).not.toBeInTheDocument();
     });
 
     test("Disable alerts dismisses immediately and logs error without unhandled rejection when saveSettings fails", async () => {
         const user = userEvent.setup();
         const toaster = createToaster();
-        await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+        await toaster.show({ formats: vodFormats, currentQuality: 2160 });
 
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         const setSpy = spyOn(fakeBrowser.storage.sync, "set").mockImplementationOnce(() =>
@@ -307,7 +313,7 @@ describe("createToaster", () => {
             });
 
             // Further show() calls on this instance remain suppressed.
-            await toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 });
+            await toaster.show({ formats: vodFormats, currentQuality: 2160 });
             expect(getToastHost()).not.toBeInTheDocument();
         } finally {
             setSpy.mockRestore();
@@ -324,7 +330,7 @@ describe("createToaster", () => {
 
         try {
             await expect(
-                toaster.show({ formats: vodFormats, currentQuality: 2160, thresholdMbph: 500 }),
+                toaster.show({ formats: vodFormats, currentQuality: 2160 }),
             ).resolves.toBeUndefined();
             expect(getToastHost()).not.toBeInTheDocument();
             expect(consoleErrorSpy).toHaveBeenCalled();

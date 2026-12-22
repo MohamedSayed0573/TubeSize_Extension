@@ -95,8 +95,6 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
 
             if (update.urlAction === "track") {
                 dedupIndex.addUrls(update.id, update.urls);
-            } else if (update.urlAction === "keep") {
-                dedupIndex.addUrls(update.id, update.urls);
             } else {
                 dedupIndex.markFinished(update.id, update.urls);
                 pruneTracked(update.id);

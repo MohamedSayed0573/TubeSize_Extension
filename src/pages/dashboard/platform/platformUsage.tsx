@@ -6,6 +6,7 @@ import { ToolbarSelect } from "@pages/dashboard/shared/tableToolbar";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
 import { buildPlatformPath, formatScopeParam, parseScopeSearch } from "@shared/extension/routes";
 import CONFIG from "@shared/utils/constants";
+import { formatDate } from "@shared/utils/format";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";
@@ -100,5 +101,5 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         return t("dashboard_titleOnPlatformLifetime", [label]);
     }
 
-    return t("dashboard_titleOnPlatformDate", [scope.date, label]);
+    return t("dashboard_titleOnPlatformDate", [formatDate(scope.date), label]);
 }
