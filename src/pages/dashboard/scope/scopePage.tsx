@@ -3,7 +3,6 @@ import { useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
-import { deleteDayUsage } from "@shared/domain/usage";
 import { getUsageNumber } from "@shared/domain/usageAggregation";
 import { parseScopeParam } from "@shared/extension/routes";
 import { getLastNDays } from "@shared/utils/dateUtils";
@@ -60,7 +59,7 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                         <DeleteDataButton
                             label={t("dashboard_deleteDayData")}
                             warning={t("dashboard_deleteDayWarning", [scope.date])}
-                            onDelete={() => deleteDayUsage(scope.date)}
+                            deletion={{ type: "day", day: scope.date }}
                         />
                     ) : undefined
                 }

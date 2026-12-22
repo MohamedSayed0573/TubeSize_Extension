@@ -14,6 +14,7 @@ import {
     withManagedSession,
 } from "../browser";
 import { launchFirefoxExtension } from "../firefox/browser";
+import { FIXTURE_PORT_ENV } from "../fixturePort";
 import {
     isLiveCheckName,
     LIVE_CHECK_NAMES,
@@ -39,7 +40,8 @@ export function buildSmokePlaywrightArgs(opts: {
     grep?: string;
 }): string[] {
     const project = opts.browser === "firefox" ? "firefox" : "chromium";
-    const args = [opts.playwrightBin, "test", `--project=${project}`];
+    // Run Playwright Test on Bun: `--bun` overrides the CLI's `#!/usr/bin/env node` shebang.
+    const args = [process.execPath, "--bun", opts.playwrightBin, "test", `--project=${project}`];
     if (opts.json) args.push("--reporter=json");
     const trimmedGrep = opts.grep?.trim();
     if (trimmedGrep) args.push("--grep", trimmedGrep);
@@ -77,7 +79,7 @@ async function runSmokeCommand(opts: {
         cwd: ROOT,
         env: {
             ...process.env,
-            TUBESIZE_FIXTURE_PORT: String(fixturePort),
+            [FIXTURE_PORT_ENV]: String(fixturePort),
             TUBESIZE_LAUNCH_TIMEOUT_MS: String(opts.timeoutMs),
             ...(isFirefox
                 ? { TUBESIZE_FIREFOX_EXT_DIR: extDir }

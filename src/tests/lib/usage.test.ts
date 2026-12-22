@@ -4,15 +4,12 @@ import { getSiteKey, toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import {
-    clearAllUsage,
-    deleteSiteUsage,
     exportSiteUsageJson,
     getPlatformUsageTotals,
     getPlatformWatchReport,
     getScopedSiteUsage,
     getSiteDailyUsage,
     getTodayUsageSummary,
-    importSiteUsageJson,
 } from "@shared/domain/usage";
 import {
     aggregateSitesUsage,
@@ -34,9 +31,6 @@ import {
     addVideoMetadata,
     addWatchHistory,
     clearDatabaseData,
-    getAllSiteUsage,
-    getAllWatchHistory,
-    getVideoMetadataByVideoKey,
     setAllSiteUsage,
     type SiteUsage,
 } from "@/db";
@@ -332,8 +326,8 @@ describe("watch history platform totals and indexed metadata join", () => {
     });
 });
 
-describe("exportSiteUsageJson and importSiteUsageJson", () => {
-    test("returns undefined when database is empty and round-trips valid exports through import", async () => {
+describe("exportSiteUsageJson", () => {
+    test("returns undefined when database is empty and exports every stored day", async () => {
         expect(await exportSiteUsageJson()).toBeUndefined();
 
         const yt = origin("https://www.youtube.com");
@@ -344,18 +338,10 @@ describe("exportSiteUsageJson and importSiteUsageJson", () => {
         ];
         await setAllSiteUsage(seeded);
 
-        const exported = await exportSiteUsageJson();
-        expect(exported).toBeDefined();
-
-        await clearDatabaseData();
-        expect(await getAllSiteUsage()).toEqual([]);
-
-        const imported = await importSiteUsageJson(exported!);
-        expect(imported).toEqual(seeded);
-        expect(await getAllSiteUsage()).toEqual(seeded);
+        expect(JSON.parse((await exportSiteUsageJson())!)).toEqual(seeded);
     });
 
-    test("preserves opaque origins and strips non-origin paths so exports always re-import cleanly", async () => {
+    test("preserves opaque origins and strips non-origin paths", async () => {
         const yt = origin("https://www.youtube.com");
         const opaque = origin("data:text/plain,opaque");
         const badPathKey = "https://example.com/watch?v=1" as unknown as typeof yt;
@@ -363,88 +349,17 @@ describe("exportSiteUsageJson and importSiteUsageJson", () => {
         await setAllSiteUsage([
             {
                 day: dateKey("2026-05-03"),
-                usage: {
-                    [yt]: 2_000,
-                    [opaque]: 512,
-                    [badPathKey]: 9_999,
-                },
+                usage: { [yt]: 2_000, [opaque]: 512, [badPathKey]: 9_999 },
             },
         ]);
 
-        const exported = await exportSiteUsageJson();
-        expect(exported).toBeDefined();
-
-        const reimported = await importSiteUsageJson(exported!);
-        expect(reimported).toEqual([
-            {
-                day: dateKey("2026-05-03"),
-                usage: {
-                    [yt]: 2_000,
-                    [opaque]: 512,
-                },
-            },
+        expect(JSON.parse((await exportSiteUsageJson())!)).toEqual([
+            { day: dateKey("2026-05-03"), usage: { [yt]: 2_000, [opaque]: 512 } },
         ]);
-    });
-
-    test("rejects malformed JSON and schema violations without modifying existing data", async () => {
-        const yt = origin("https://www.youtube.com");
-        const initial: SiteUsage[] = [{ day: dateKey("2026-05-01"), usage: { [yt]: 1_000 } }];
-        await setAllSiteUsage(initial);
-
-        await expect(importSiteUsageJson("not json")).rejects.toThrow();
-        await expect(importSiteUsageJson(JSON.stringify({ bad: true }))).rejects.toThrow();
-        await expect(
-            importSiteUsageJson(
-                JSON.stringify([
-                    { day: "2026-02-30", usage: { "https://www.youtube.com": 1_000 } },
-                ]),
-            ),
-        ).rejects.toThrow();
-
-        expect(await getAllSiteUsage()).toEqual(initial);
-    });
-
-    test("refreshes the toolbar usage badge after importing usage data", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
-        const yt = origin("https://www.youtube.com");
-        const payload: SiteUsage[] = [{ day: dateKey("2026-05-20"), usage: { [yt]: 2_500_000 } }];
-
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
-
-        await importSiteUsageJson(JSON.stringify(payload));
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
     });
 });
 
-describe("clearAllUsage and refreshUsageBadge", () => {
-    test("clears all IndexedDB tables and resets the toolbar usage badge", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
-        const yt = origin("https://www.youtube.com");
-        const gh = origin("https://github.com");
-        const videoKey = toVideoKey("youtube", "dQw4w9WgXcQ");
-
-        await addSiteUsage({ [yt]: 1_200_000, [gh]: 300_000 });
-        await addWatchHistory({ [videoKey]: 1_200_000 });
-        await addVideoMetadata({
-            type: "youtube",
-            mediaId: "dQw4w9WgXcQ",
-            title: "Never Gonna Give You Up",
-            channelName: "Rick Astley",
-            channelUrl: "https://www.youtube.com/@RickAstleyYT",
-            thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
-        });
-
-        await refreshUsageBadge();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
-
-        await clearAllUsage();
-
-        expect(await getAllSiteUsage()).toEqual([]);
-        expect(await getAllWatchHistory()).toEqual([]);
-        expect(await getVideoMetadataByVideoKey(videoKey)).toBeUndefined();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
-    });
-
+describe("refreshUsageBadge", () => {
     test("shows OFF badge on amber when paused and restores active usage badge on resume", async () => {
         setSystemTime(new Date("2026-05-20T12:00:00"));
         await addSiteUsage({ [origin("https://www.youtube.com")]: 2_500_000 });
@@ -469,29 +384,5 @@ describe("clearAllUsage and refreshUsageBadge", () => {
         } finally {
             badgeColorSpy.mockRestore();
         }
-    });
-});
-
-describe("granular usage deletion", () => {
-    test("deleteSiteUsage removes every origin sharing the site key across days and refreshes the badge", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
-        const www = origin("https://www.github.com");
-        const bare = origin("https://github.com");
-        const yt = origin("https://www.youtube.com");
-        expect(getSiteKey(www)).toBe(getSiteKey(bare));
-
-        await setAllSiteUsage([
-            { day: dateKey("2026-05-19"), usage: { [bare]: 500 } },
-            { day: dateKey("2026-05-20"), usage: { [www]: 2_000_000, [yt]: 1_000_000 } },
-        ]);
-        await refreshUsageBadge();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
-
-        await deleteSiteUsage(getSiteKey(bare));
-
-        expect(await getAllSiteUsage()).toEqual([
-            { day: dateKey("2026-05-20"), usage: { [yt]: 1_000_000 } },
-        ]);
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("1M");
     });
 });

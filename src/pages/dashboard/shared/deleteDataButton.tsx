@@ -1,4 +1,6 @@
+import type { UsageDeletion } from "@app-types/types";
 import { AlertDialogBasic } from "@components/alertDialogBasic";
+import { requestDeleteUsage } from "@shared/domain/usageClient";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -16,19 +18,19 @@ const ROW_TRIGGER_CLASS =
 export default function DeleteDataButton({
     label,
     warning,
-    onDelete,
+    deletion,
     iconOnly = false,
 }: {
     label: string;
     warning: string;
-    onDelete: () => Promise<void>;
+    deletion: UsageDeletion;
     iconOnly?: boolean;
 }) {
     const [isPending, setIsPending] = useState(false);
 
     const handleConfirm = () => {
         setIsPending(true);
-        void onDelete()
+        void requestDeleteUsage(deletion)
             .catch((err: unknown) => {
                 console.error("Failed to delete usage data:", err);
             })

@@ -2,26 +2,20 @@ import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from 
 import { getLastNDays, isValidDateKey } from "@shared/utils/dateUtils";
 import { typedEntries } from "@shared/utils/utils";
 
-import { refreshUsageBadge } from "@/badge";
 import {
-    clearDatabaseData,
-    deleteSiteUsageOrigins,
-    deleteUsageDay,
-    deleteWatchHistoryEntry,
     getAllSiteUsage,
     getAllWatchHistory,
     getSiteUsage,
     getSiteUsageByDate,
     getVideoMetadataByVideoKey,
     getWatchHistoryByDate,
-    setAllSiteUsage,
     type SiteUsage,
     type VideoMetadata,
     type WatchHistory,
 } from "@/db";
 
-import { getSiteKey, isOrigin, sumBySite } from "./domain";
-import { parseVideoKey, toVideoKey } from "./platformUrl";
+import { isOrigin, sumBySite } from "./domain";
+import { parseVideoKey } from "./platformUrl";
 import {
     aggregatePlatformTotals,
     aggregateSiteDailyUsage,
@@ -149,43 +143,4 @@ export async function exportSiteUsageJson(): Promise<string | undefined> {
 
     if (filtered.length === 0) return undefined;
     return JSON.stringify(filtered);
-}
-
-export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]> {
-    const { ImportSchema } = await import("@shared/utils/schema");
-    const parsed: unknown = JSON.parse(jsonText);
-    const result = ImportSchema.safeParse(parsed);
-    if (!result.success) {
-        throw new Error(result.error.message);
-    }
-
-    await setAllSiteUsage(result.data);
-    await refreshUsageBadge();
-    return result.data;
-}
-
-export async function clearAllUsage(): Promise<void> {
-    await clearDatabaseData();
-    await refreshUsageBadge();
-}
-
-/** Deletes a site's recorded traffic across every day. Watch history is untouched. */
-export async function deleteSiteUsage(siteKey: SiteKey): Promise<void> {
-    await deleteSiteUsageOrigins((origin) => getSiteKey(origin) === siteKey);
-    await refreshUsageBadge();
-}
-
-/** Deletes all site usage and watch history recorded on one day. */
-export async function deleteDayUsage(day: DateKey): Promise<void> {
-    await deleteUsageDay(day);
-    await refreshUsageBadge();
-}
-
-/** Deletes one watched video's entry for one day (site usage is untouched). */
-export async function deleteWatchedVideo(
-    platform: PlatformId,
-    mediaId: string,
-    day: DateKey,
-): Promise<void> {
-    await deleteWatchHistoryEntry(day, toVideoKey(platform, mediaId));
 }

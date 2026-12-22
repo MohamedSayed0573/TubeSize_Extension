@@ -1,6 +1,9 @@
 import type { PlatformId } from "@app-types/types";
-import { buildPlatformVideoUrl, getPlatformDisplayName } from "@shared/domain/platformUrl";
-import { deleteWatchedVideo } from "@shared/domain/usage";
+import {
+    buildPlatformVideoUrl,
+    getPlatformDisplayName,
+    toVideoKey,
+} from "@shared/domain/platformUrl";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
@@ -96,7 +99,11 @@ export default function VideoTableRow({
                     iconOnly
                     label={t("dashboard_deleteVideo")}
                     warning={t("dashboard_deleteVideoWarning", [videoTitle, date])}
-                    onDelete={() => deleteWatchedVideo(platform, mediaId, date)}
+                    deletion={{
+                        type: "video",
+                        day: date,
+                        videoKey: toVideoKey(platform, mediaId),
+                    }}
                 />
             </TableCell>
         </TableRow>

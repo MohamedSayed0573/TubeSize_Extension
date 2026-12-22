@@ -1,5 +1,5 @@
-import type { Origin, VideoKey } from "@app-types/types";
-import { toOrigin } from "@shared/domain/domain";
+import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
+import { getSiteKey, toOrigin } from "@shared/domain/domain";
 import {
     type ParsedPlatformMedia,
     parsePlatformMediaUrl,
@@ -9,7 +9,17 @@ import { getTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { typedEntries } from "@shared/utils/utils";
 
 import { refreshUsageBadge } from "@/badge";
-import { MAX_SAFE_BYTES, addSafeBytes, commitUsageBatch } from "@/db";
+import {
+    MAX_SAFE_BYTES,
+    type SiteUsage,
+    addSafeBytes,
+    clearDatabaseData,
+    commitUsageBatch,
+    deleteSiteUsageOrigins,
+    deleteUsageDay,
+    deleteWatchHistoryEntry,
+    setAllSiteUsage,
+} from "@/db";
 
 import { recordVideoMetadata } from "./videoMetadata";
 
@@ -32,6 +42,9 @@ export interface UsageIngestion {
     bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean;
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
+    clearUsage(): Promise<void>;
+    deleteUsage(deletion: UsageDeletion): Promise<void>;
+    replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void>;
     startAutoFlush(): () => void;
 }
 
@@ -66,6 +79,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     let origins: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
     let timerId: ReturnType<typeof setInterval> | undefined;
+    let lastWrite: Promise<unknown> = Promise.resolve();
 
     function drain(): UsageSnapshot {
         const snapshot = { origins, videos };
@@ -84,22 +98,70 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         }
     }
 
+    function hasPendingUsage(): boolean {
+        return Object.keys(origins).length > 0 || Object.keys(videos).length > 0;
+    }
+
+    /**
+     * Runs one database write at a time, so a failed write has restored its bytes
+     * before the next write (which may be a clear) drains them.
+     */
+    function writeDrained<T>(write: (snapshot: UsageSnapshot) => Promise<T>): Promise<T> {
+        const previous = lastWrite;
+        const current = (async () => {
+            await previous;
+            const snapshot = drain();
+            try {
+                return await write(snapshot);
+            } catch (err) {
+                restore(snapshot);
+                throw err;
+            }
+        })();
+        lastWrite = current.catch(() => {});
+        return current;
+    }
+
     async function flush(): Promise<void> {
-        if (Object.keys(origins).length === 0 && Object.keys(videos).length === 0) return;
+        if (!hasPendingUsage()) return;
 
-        const snapshot = drain();
-
-        let committedSiteUsage = false;
-        try {
-            committedSiteUsage = await persistUsageBatch(snapshot);
-        } catch (err) {
-            restore(snapshot);
-            throw err;
-        }
-
+        const committedSiteUsage = await writeDrained(persistUsageBatch);
         if (committedSiteUsage) {
             await refreshUsageBadge();
         }
+    }
+
+    function clearUsage(): Promise<void> {
+        return writeDrained(clearDatabaseData);
+    }
+
+    /** Saves buffered bytes first, so none counted before the deletion are written after it. */
+    async function deleteUsage(deletion: UsageDeletion): Promise<void> {
+        await writeDrained(persistUsageBatch);
+        switch (deletion.type) {
+            case "site": {
+                return await deleteSiteUsageOrigins(
+                    (origin) => getSiteKey(origin) === deletion.siteKey,
+                );
+            }
+            case "day": {
+                return await deleteUsageDay(deletion.day);
+            }
+            case "video": {
+                return await deleteWatchHistoryEntry(deletion.day, deletion.videoKey);
+            }
+        }
+    }
+
+    /**
+     * Buffered site bytes belong to the usage being replaced, so they are dropped.
+     * Watch History is not part of an import, so its bytes stay buffered.
+     */
+    function replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void> {
+        return writeDrained(async ({ videos: unsavedVideos }) => {
+            await setAllSiteUsage(siteUsage);
+            restore({ origins: {}, videos: unsavedVideos });
+        });
     }
 
     function bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean {
@@ -173,11 +235,14 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
     return {
         get hasPendingUsage() {
-            return Object.keys(origins).length > 0 || Object.keys(videos).length > 0;
+            return hasPendingUsage();
         },
         bufferTabUsage,
         recordSenderUsage,
         flush,
+        clearUsage,
+        deleteUsage,
+        replaceSiteUsage,
         startAutoFlush,
     };
 }

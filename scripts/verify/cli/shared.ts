@@ -70,11 +70,16 @@ export function report(data: VerifyResponse): number {
     return errs.length > 0 || data.ready === false || data.page?.hasErrorBoundary ? 1 : 0;
 }
 
+/**
+ * Sends a request to the verify session server. `session` pins the request to one session
+ * (e.g. the temporary one `perf` started) instead of whatever the state file names now.
+ */
 export async function call(
     endpoint: string,
     payload?: Record<string, unknown>,
+    session?: SessionState,
 ): Promise<VerifyResponse> {
-    const s = readSession();
+    const s = session ?? readSession();
     if (!s) {
         out('INCONCLUSIVE: No active session. Run "bun run verify start" first.');
         process.exit(2);
@@ -99,12 +104,14 @@ export async function call(
     }
 }
 
-export async function runStop(quiet = false): Promise<number> {
+/** Stops the active session; with `onlyPid`, only if the state file still names that pid. */
+export async function runStop(quiet = false, onlyPid?: number): Promise<number> {
     const s = readSession();
     if (!s) {
         if (!quiet) out("No active session.");
         return 0;
     }
+    if (onlyPid !== undefined && s.pid !== onlyPid) return 0;
     try {
         await fetch(`http://127.0.0.1:${s.port}/stop`, {
             method: "POST",

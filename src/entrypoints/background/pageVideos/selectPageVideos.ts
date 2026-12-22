@@ -1,6 +1,6 @@
 import type { GenericVideoSource, PageVideo } from "@app-types/types";
 import { resolveNominalResolution } from "@shared/domain/mediaEstimate";
-import { parseEmbeddedPlatformUrl } from "@shared/domain/platformUrl";
+import { parsePlatformMediaUrl } from "@shared/domain/platformUrl";
 
 import { classifyManifestUrl, type ObservedMedia } from "./manifestObserver";
 import type { FrameScanResult, ScannedVideo } from "./scanTabFrames";
@@ -242,7 +242,7 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     const embedFrameIds = new Set<number>();
 
     for (const frame of frames) {
-        const embedded = parseEmbeddedPlatformUrl(frame.frameUrl);
+        const embedded = parsePlatformMediaUrl(frame.frameUrl, { includeEmbeds: true });
         if (!embedded) continue;
         embedFrameIds.add(frame.frameId);
         const best = frame.videos.find((video) => video.isPlaying) ?? frame.videos[0];
@@ -272,7 +272,7 @@ function collectFrameCandidates(
 
     for (const frame of frames) {
         for (const iframe of frame.iframes) {
-            const embedded = parseEmbeddedPlatformUrl(iframe.url);
+            const embedded = parsePlatformMediaUrl(iframe.url, { includeEmbeds: true });
             if (!embedded) continue;
             const playerState = embedFrameStates.get(embedded.canonicalUrl)?.video;
             collector.add(

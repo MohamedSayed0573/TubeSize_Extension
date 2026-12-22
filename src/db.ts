@@ -165,10 +165,15 @@ export async function getAllSiteUsage(): Promise<SiteUsage[]> {
 }
 
 export async function setAllSiteUsage(data: SiteUsage[]) {
-    await database.transaction("readwrite", database.siteUsage, async () => {
-        await database.siteUsage.clear();
-        await database.siteUsage.bulkAdd(data);
-    });
+    await database.transaction(
+        "readwrite",
+        [database.siteUsage, database.downloadCheckpoints],
+        async () => {
+            await database.siteUsage.clear();
+            await database.siteUsage.bulkAdd(data);
+            await database.downloadCheckpoints.clear();
+        },
+    );
 }
 
 export async function getSiteUsageByDate(day: DateKey): Promise<SiteUsage | undefined>;

@@ -31,7 +31,7 @@ export type ReconciledDownloadUpdate =
           id: number;
           checkpoint?: DownloadCheckpoint;
           polling: boolean;
-          urlAction: "track" | "keep" | "finish";
+          urlAction: "track" | "finish";
           urls: string[];
       };
 
@@ -173,18 +173,12 @@ export function reconcileDownloads(input: ReconcileDownloadsInput): ReconcileDow
             batch.deletes.push(item.id);
         }
 
-        const urlAction: "track" | "keep" | "finish" = shouldPoll
-            ? "track"
-            : item.state === "in_progress"
-              ? "keep"
-              : "finish";
-
         updates.push({
             kind: "update",
             id: item.id,
             checkpoint: nextCheckpoint,
             polling: shouldPoll,
-            urlAction,
+            urlAction: item.state === "in_progress" ? "track" : "finish",
             urls,
         });
     }

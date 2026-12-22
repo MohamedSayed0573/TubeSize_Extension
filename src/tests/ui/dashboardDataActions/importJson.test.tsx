@@ -124,7 +124,8 @@ describe("ImportJson", () => {
         });
         const reportedError = setError.mock.calls[1]?.[0];
         expect(reportedError).toBeInstanceOf(Error);
-        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+        // Match the logged error itself: the spy is global, so async work from other files can log too.
+        expect(consoleErrorSpy).toHaveBeenCalledWith(reportedError);
         expect(await getAllSiteUsage()).toEqual(existingRows);
     });
 
@@ -167,7 +168,8 @@ describe("ImportJson", () => {
         });
         const reportedError = setError.mock.calls[1]?.[0];
         expect(reportedError).toBeInstanceOf(Error);
-        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+        // Match the logged error itself: the spy is global, so async work from other files can log too.
+        expect(consoleErrorSpy).toHaveBeenCalledWith(reportedError);
         expect(await getAllSiteUsage()).toEqual(existingRows);
     });
 

@@ -1,7 +1,7 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
 import { Button } from "@components/ui/button";
 import { useSiteUsage } from "@hooks/useUsage";
-import { importSiteUsageJson } from "@shared/domain/usage";
+import { requestImportUsage } from "@shared/domain/usageClient";
 
 import { t } from "@/i18n/t";
 
@@ -22,7 +22,7 @@ function importJson(): Promise<void> {
             if (!file) return;
             file.text()
                 .then(async (textFile) => {
-                    await importSiteUsageJson(textFile);
+                    await requestImportUsage(textFile);
                     return resolve();
                 })
                 .catch((err: unknown) => {

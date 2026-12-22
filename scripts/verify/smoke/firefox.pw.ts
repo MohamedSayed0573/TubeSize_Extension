@@ -85,13 +85,15 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
         expect(perms.origins).toContain("<all_urls>");
     });
 
-    test("usage-tracking", async ({ firefoxSession, page, fixtureTarget }) => {
+    test("usage-tracking", async ({ firefoxSession, mainPage, fixtureTarget }) => {
         await clearFirefoxDbAndBadge(firefoxSession);
         const target = fixtureTarget("fixture:usage-site");
         const origin = new URL(target.url).origin;
-        await page.goto(target.url, { waitUntil: "domcontentloaded" });
-        await page.locator("#btn-all").click();
-        await expect(page.locator("#usage-status")).toContainText("Done: 570000 bytes expected");
+        await mainPage.goto(target.url, { waitUntil: "domcontentloaded" });
+        await mainPage.locator("#btn-all").click();
+        await expect(mainPage.locator("#usage-status")).toContainText(
+            "Done: 570000 bytes expected",
+        );
 
         await expect
             .poll(
@@ -107,18 +109,20 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
             .toEqual({ bytes: EXPECTED_USAGE_BYTES, badge: "570K" });
 
         const [fileDownload] = await Promise.all([
-            page.waitForEvent("download", { timeout: 5_000 }),
-            page.locator("#btn-download").click(),
+            mainPage.waitForEvent("download", { timeout: 5_000 }),
+            mainPage.locator("#btn-download").click(),
         ]);
         expect(await fileDownload.failure()).toBeNull();
-        await expect(page.locator("#usage-status")).toContainText("Download 200000 triggered");
+        await expect(mainPage.locator("#usage-status")).toContainText("Download 200000 triggered");
 
         const [blobDownload] = await Promise.all([
-            page.waitForEvent("download", { timeout: 5_000 }),
-            page.locator("#btn-blob-download").click(),
+            mainPage.waitForEvent("download", { timeout: 5_000 }),
+            mainPage.locator("#btn-blob-download").click(),
         ]);
         expect(await blobDownload.failure()).toBeNull();
-        await expect(page.locator("#usage-status")).toContainText("Blob download 100000 triggered");
+        await expect(mainPage.locator("#usage-status")).toContainText(
+            "Blob download 100000 triggered",
+        );
 
         await delay(USAGE_FLUSH_SETTLE_MS);
         const snap2 = await readFirefoxDbAndBadge(firefoxSession);
@@ -126,19 +130,19 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
         expect(snap2.badge).toBe("570K");
     });
 
-    test("realtime-ws-and-worker", async ({ firefoxSession, page, fixtureTarget }) => {
+    test("realtime-ws-and-worker", async ({ firefoxSession, mainPage, fixtureTarget }) => {
         await clearFirefoxDbAndBadge(firefoxSession);
         const target = fixtureTarget("fixture:realtime-call");
         const origin = new URL(target.url).origin;
-        await page.goto(target.url, { waitUntil: "domcontentloaded" });
+        await mainPage.goto(target.url, { waitUntil: "domcontentloaded" });
 
-        await page.locator("#btn-ws").click();
-        await expect(page.locator("#ws-status")).toContainText(
+        await mainPage.locator("#btn-ws").click();
+        await expect(mainPage.locator("#ws-status")).toContainText(
             `WebSocket ${REALTIME_WS_EXPECTED_BYTES} done`,
         );
 
-        await page.locator("#btn-module-worker").click();
-        await expect(page.locator("#worker-status")).toContainText(
+        await mainPage.locator("#btn-module-worker").click();
+        await expect(mainPage.locator("#worker-status")).toContainText(
             `Module worker ${REALTIME_MODULE_WORKER_EXPECTED_BYTES} done`,
         );
 
@@ -151,25 +155,25 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
             .toBe(expectedTotal);
     });
 
-    test("youtube-vod-content", async ({ page, fixtureTarget }) => {
+    test("youtube-vod-content", async ({ mainPage, fixtureTarget }) => {
         const target = fixtureTarget("fixture:youtube-vod");
-        await page.goto(target.url, { waitUntil: "load" });
-        await page.waitForFunction(
+        await mainPage.goto(target.url, { waitUntil: "load" });
+        await mainPage.waitForFunction(
             () => (document.querySelector("video")?.videoHeight ?? 0) > 0,
             undefined,
             { timeout: 10_000 },
         );
-        await page.getByRole("button", { name: "Set video 2160p" }).click();
+        await mainPage.getByRole("button", { name: "Set video 2160p" }).click();
 
-        const toastHost = page.locator("#TubeSize-Toast-Host");
+        const toastHost = mainPage.locator("#TubeSize-Toast-Host");
         await expect(toastHost).toBeVisible();
         await expect(toastHost.locator(".container")).toContainText(/\b2160p\b/);
         await expect(toastHost.locator(".container")).toContainText(/\b500\b/);
         await toastHost.getByRole("button", { name: "OK", exact: true }).click();
         await expect(toastHost).toBeHidden();
 
-        await page.getByRole("button", { name: "Open Quality Menu" }).click();
-        const badges = page.locator(".ytp-quality-menu .tubesize-quality-menu-panel");
+        await mainPage.getByRole("button", { name: "Open Quality Menu" }).click();
+        const badges = mainPage.locator(".ytp-quality-menu .tubesize-quality-menu-panel");
         await expect(badges.first()).toBeVisible();
         expect(await badges.allTextContents()).toEqual(
             expect.arrayContaining([expect.stringContaining("100.92 MB")]),

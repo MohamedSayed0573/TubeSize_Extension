@@ -85,3 +85,9 @@ export type VideoContentType = "live" | "vod";
 export type UsageRange = (typeof CONFIG.RANGES)[number];
 
 export type UsageScope = { type: "date"; date: DateKey } | { type: "range"; range: UsageRange };
+
+/** One slice of stored usage the user can delete. */
+export type UsageDeletion =
+    | { type: "site"; siteKey: SiteKey }
+    | { type: "day"; day: DateKey }
+    | { type: "video"; day: DateKey; videoKey: VideoKey };
