@@ -2,6 +2,7 @@ import { expect, type Page, type Response as PlaywrightResponse } from "@playwri
 
 import { readMediaCacheKeys } from "../../browser";
 import {
+    BotGateError,
     InconclusiveError,
     type LiveCheck,
     type LiveCheckContext,
@@ -37,6 +38,12 @@ export interface EstimationCheckSpec {
     name: string;
     kind: LiveCheckKind;
     url: string | (() => Promise<string>);
+    /**
+     * The popup error code that proves the extractor still parsed a bot-gated
+     * page. When set, a gate does not end the check: any error the popup does
+     * not blame on the site still fails, so markup changes surface on CI IPs.
+     */
+    gatedPopupCode?: string;
     prepare: (page: Page, timeoutMs: number) => Promise<LivePrepareResult>;
     assertPopup: (ctx: {
         popupText: string;
@@ -145,7 +152,13 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
 
             try {
                 const targetUrl = typeof spec.url === "string" ? spec.url : await spec.url();
-                await ctx.navigate(targetUrl);
+                let gate: BotGateError | undefined;
+                try {
+                    await ctx.navigate(targetUrl);
+                } catch (err) {
+                    if (!(err instanceof BotGateError) || !spec.gatedPopupCode) throw err;
+                    gate = err;
+                }
                 let prepared: LivePrepareResult;
                 try {
                     prepared = await spec.prepare(ctx.page, ctx.timeoutMs);
@@ -167,6 +180,15 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                             await waitForRealPopupReady(popupPage, POPUP_SETTLE_TIMEOUT_MS),
                     )
                     .catch((err: unknown) => {
+                        if (
+                            gate &&
+                            err instanceof PopupUpstreamError &&
+                            err.code === spec.gatedPopupCode
+                        ) {
+                            throw new InconclusiveError(
+                                `${gate.message}. The extractor still parsed the page (${err.code}), but sizes could not be checked`,
+                            );
+                        }
                         throw contradictUpstreamError(err, prepared.availabilityEvidence);
                     });
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);

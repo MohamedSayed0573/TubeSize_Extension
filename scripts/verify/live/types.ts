@@ -69,5 +69,13 @@ export class InconclusiveError extends Error {
     }
 }
 
+/** The page loaded, but the site asked for a bot check or sign-in. */
+export class BotGateError extends InconclusiveError {
+    constructor(message: string) {
+        super(message);
+        this.name = "BotGateError";
+    }
+}
+
 export const NETWORK_INCONCLUSIVE_RE =
     /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE|NS_ERROR_UNKNOWN_HOST|Timeout \d+ms exceeded/i;

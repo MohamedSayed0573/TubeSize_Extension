@@ -9,7 +9,10 @@ import {
     parseYoutubePlayerGroundTruth,
     type YoutubePlayerGroundTruth,
 } from "../../../scripts/verify/live/estimation/groundTruth";
-import { contradictUpstreamError } from "../../../scripts/verify/live/estimation/harness";
+import {
+    contradictUpstreamError,
+    defineEstimationCheck,
+} from "../../../scripts/verify/live/estimation/harness";
 import { PLATFORM_CHECKS } from "../../../scripts/verify/live/estimation/platforms";
 import {
     assertLiveRatesMatchMaster,
@@ -17,7 +20,12 @@ import {
     PopupUpstreamError,
     type PopupFormatRow,
 } from "../../../scripts/verify/live/estimation/popup";
-import { InconclusiveError, type LiveReport } from "../../../scripts/verify/live/types";
+import {
+    BotGateError,
+    InconclusiveError,
+    type LiveCheckContext,
+    type LiveReport,
+} from "../../../scripts/verify/live/types";
 import {
     parseLiveFormats,
     parseVideoFormats,
@@ -181,6 +189,56 @@ describe("contradictUpstreamError", () => {
     test("keeps availability errors inconclusive without evidence", () => {
         const original = new PopupUpstreamError("unavailable", "x");
         expect(contradictUpstreamError(original, undefined)).toBe(original);
+    });
+});
+
+async function runGated(opts: { gatedPopupCode?: string; popupError: Error }) {
+    let popupOpened = false;
+    const check = defineEstimationCheck({
+        name: "gated",
+        kind: "platform-vod",
+        url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        ...(opts.gatedPopupCode && { gatedPopupCode: opts.gatedPopupCode }),
+        prepare: () => Promise.resolve({}),
+        assertPopup: () => Promise.resolve({ detail: "" }),
+    });
+    const ctx = {
+        page: { on: () => undefined, off: () => undefined },
+        timeoutMs: 1,
+        navigate: () => Promise.reject(new BotGateError("Blocked by upstream bot check")),
+        withToolbarPopup: () => {
+            popupOpened = true;
+            return Promise.reject(opts.popupError);
+        },
+    } as unknown as LiveCheckContext;
+    const error = await check.run(ctx).then(
+        () => undefined,
+        (err: unknown) => err,
+    );
+    return { error, popupOpened };
+}
+
+describe("bot-gated pages", () => {
+    test("fail when the extractor cannot parse the gated page", async () => {
+        const popupError = new Error("Popup rendered estimation error card (unknown)");
+        const { error } = await runGated({ gatedPopupCode: "sign_in_required", popupError });
+        expect(error).toBe(popupError);
+        expect(error).not.toBeInstanceOf(InconclusiveError);
+    });
+
+    test("stay inconclusive when the extractor reads the sign-in gate", async () => {
+        const { error } = await runGated({
+            gatedPopupCode: "sign_in_required",
+            popupError: new PopupUpstreamError("sign_in_required", "Sign in"),
+        });
+        expect(error).toBeInstanceOf(InconclusiveError);
+        expect((error as Error).message).toContain("extractor still parsed the page");
+    });
+
+    test("end the check without opening the popup when no gated code is set", async () => {
+        const { error, popupOpened } = await runGated({ popupError: new Error("unused") });
+        expect(error).toBeInstanceOf(BotGateError);
+        expect(popupOpened).toBe(false);
     });
 });
 

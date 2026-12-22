@@ -129,6 +129,8 @@ function defineYoutubeCheck(spec: {
         name: spec.name,
         kind: spec.kind,
         url: spec.url,
+        // Reported only after ytInitialPlayerResponse was found and parsed.
+        gatedPopupCode: "sign_in_required",
         async prepare(page, timeoutMs): Promise<LivePrepareResult> {
             // A missing player response must not hide a broken popup, so read
             // it best-effort and let the popup assertions run regardless.
@@ -204,7 +206,7 @@ export const PLATFORM_CHECKS: readonly LiveCheck[] = [
                 if (watchUrl) return watchUrl;
             }
             throw new InconclusiveError(
-                `None of the 24/7 YouTube channels is live right now: ${YOUTUBE_24_7_LIVE_CHANNELS.join(", ")}`,
+                `Could not resolve a current broadcast (channels offline, or YouTube blocked this IP): ${YOUTUBE_24_7_LIVE_CHANNELS.join(", ")}`,
             );
         },
     }),

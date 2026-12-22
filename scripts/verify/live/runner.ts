@@ -9,6 +9,7 @@ import {
 } from "../browser";
 import { applySeed } from "../seed";
 import {
+    BotGateError,
     InconclusiveError,
     type LiveCheck,
     type LiveCheckContext,
@@ -54,7 +55,7 @@ async function navigateLivePage(page: Page, url: string, timeoutMs: number): Pro
         return `${title}\n${sample}`;
     });
     if (BOT_OR_AUTH_GATE_RE.test(gateCheck)) {
-        throw new InconclusiveError(`Blocked by upstream bot check or sign-in gate at ${url}`);
+        throw new BotGateError(`Blocked by upstream bot check or sign-in gate at ${url}`);
     }
 }
 
