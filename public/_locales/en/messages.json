@@ -689,36 +689,6 @@
             }
         }
     },
-    "dashboard_trendVsYesterday": {
-        "message": "$1 vs. yesterday",
-        "description": "Accessible description for today's usage percentage change compared to yesterday",
-        "placeholders": {
-            "percent": {
-                "content": "$1",
-                "example": "+14%"
-            }
-        }
-    },
-    "dashboard_trendVsPreviousWeek": {
-        "message": "$1 vs. previous 7 days",
-        "description": "Accessible description for last 7 days usage percentage change compared to previous 7 days",
-        "placeholders": {
-            "percent": {
-                "content": "$1",
-                "example": "-9%"
-            }
-        }
-    },
-    "dashboard_trendVsPreviousMonth": {
-        "message": "$1 vs. previous 30 days",
-        "description": "Accessible description for last 30 days usage percentage change compared to previous 30 days",
-        "placeholders": {
-            "percent": {
-                "content": "$1",
-                "example": "+5%"
-            }
-        }
-    },
     "dashboard_dayNavigation": {
         "message": "Day navigation",
         "description": "Accessible label for previous/next day navigation controls"

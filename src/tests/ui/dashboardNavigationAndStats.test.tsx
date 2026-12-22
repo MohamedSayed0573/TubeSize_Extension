@@ -69,8 +69,8 @@ afterEach(() => {
     setSystemTime();
 });
 
-describe("StatsRow context badges and daily averages", () => {
-    test("renders trend badges and daily averages when history is sufficient", () => {
+describe("StatsRow daily averages", () => {
+    test("shows totals and daily averages without percentage changes", () => {
         setSystemTime(new Date(2026, 4, 31, 12, 0, 0));
         const yt = origin("https://www.youtube.com");
 
@@ -83,22 +83,8 @@ describe("StatsRow context badges and daily averages", () => {
 
         renderApp(<StatsRow usage={usage} />);
 
-        expect(screen.getByLabelText("+50% vs. yesterday").textContent).toContain("+50%");
-        expect(screen.getByLabelText("-37% vs. previous 7 days").textContent).toContain("-37%");
-        expect(screen.getByLabelText("-35% vs. previous 30 days").textContent).toContain("-35%");
         expect(screen.getAllByText(/^avg .+\/day$/)).toHaveLength(3);
-    });
-
-    test("omits trend badges when prior period history is unavailable", () => {
-        setSystemTime(new Date(2026, 4, 31, 12, 0, 0));
-        const yt = origin("https://www.youtube.com");
-
-        const usage: SiteUsage[] = [{ day: dateKey("2026-05-31"), usage: { [yt]: 2_000_000 } }];
-
-        renderApp(<StatsRow usage={usage} />);
-
-        expect(screen.queryByLabelText(/vs\./)).toBeNull();
-        expect(screen.getAllByText(/^avg .+\/day$/)).toHaveLength(3);
+        expect(screen.queryByText(/%/)).toBeNull();
     });
 });
 

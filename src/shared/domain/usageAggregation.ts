@@ -35,7 +35,6 @@ export interface SiteDailyUsageReport {
 export interface RangeUsageSummary {
     totalBytes: number;
     dailyAverageBytes?: number;
-    trendPercent?: number;
 }
 
 export interface PlatformUsageTotal {
@@ -80,26 +79,9 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-function buildRangeSummary(
-    totalBytes: number,
-    dailyAverageBytes?: number,
-    previousTotalBytes?: number,
-): RangeUsageSummary {
-    const summary: RangeUsageSummary = { totalBytes };
-    if (dailyAverageBytes !== undefined) {
-        summary.dailyAverageBytes = dailyAverageBytes;
-    }
-    if (previousTotalBytes !== undefined && previousTotalBytes > 0) {
-        const rounded = Math.round(((totalBytes - previousTotalBytes) / previousTotalBytes) * 100);
-        summary.trendPercent = rounded === 0 ? 0 : rounded;
-    }
-    return summary;
-}
-
 /**
  * Totals per `UsageRange`, plus a daily average over the observed span (the
- * window, capped at the days since the first stored record) and a trend versus
- * the previous equal window once enough history exists to compare.
+ * window, capped at the days since the first stored record).
  */
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
@@ -114,20 +96,12 @@ export function summarizeRangeUsage(
         };
     }
 
-    const yesterday = shiftDateKey(today, -1);
     const weekStart = shiftDateKey(today, -6);
-    const prevWeekStart = shiftDateKey(today, -13);
-    const prevWeekEnd = shiftDateKey(today, -7);
     const monthStart = shiftDateKey(today, -29);
-    const prevMonthStart = shiftDateKey(today, -59);
-    const prevMonthEnd = shiftDateKey(today, -30);
 
     let todayTotal = 0;
-    let yesterdayTotal = 0;
     let weekTotal = 0;
-    let prevWeekTotal = 0;
     let monthTotal = 0;
-    let prevMonthTotal = 0;
     let lifetimeTotal = 0;
     let earliestDay: DateKey | undefined;
 
@@ -139,32 +113,21 @@ export function summarizeRangeUsage(
             earliestDay = entry.day;
         }
         if (entry.day === today) todayTotal += dayBytes;
-        if (entry.day === yesterday) yesterdayTotal += dayBytes;
         if (entry.day >= weekStart && entry.day <= today) weekTotal += dayBytes;
-        if (entry.day >= prevWeekStart && entry.day <= prevWeekEnd) prevWeekTotal += dayBytes;
         if (entry.day >= monthStart && entry.day <= today) monthTotal += dayBytes;
-        if (entry.day >= prevMonthStart && entry.day <= prevMonthEnd) prevMonthTotal += dayBytes;
     }
 
     const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
-    const averageOver = (total: number, windowDays: number) =>
-        total > 0 && observedSpanDays > 0
-            ? total / Math.min(windowDays, observedSpanDays)
-            : undefined;
+    const summarize = (totalBytes: number, windowDays: number): RangeUsageSummary =>
+        totalBytes > 0 && observedSpanDays > 0
+            ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : { totalBytes };
 
     return {
-        today: buildRangeSummary(todayTotal, undefined, yesterdayTotal),
-        week: buildRangeSummary(
-            weekTotal,
-            averageOver(weekTotal, 7),
-            observedSpanDays >= 14 ? prevWeekTotal : undefined,
-        ),
-        month: buildRangeSummary(
-            monthTotal,
-            averageOver(monthTotal, 30),
-            observedSpanDays >= 60 ? prevMonthTotal : undefined,
-        ),
-        lifetime: buildRangeSummary(lifetimeTotal, averageOver(lifetimeTotal, Infinity)),
+        today: { totalBytes: todayTotal },
+        week: summarize(weekTotal, 7),
+        month: summarize(monthTotal, 30),
+        lifetime: summarize(lifetimeTotal, Infinity),
     };
 }
 

@@ -62,7 +62,7 @@ afterEach(async () => {
 });
 
 describe("getUsageNumber and summarizeRangeUsage", () => {
-    test("sums bytes across days and computes totals, averages, and gated trends in one pass", () => {
+    test("sums bytes across days and computes totals and averages in one pass", () => {
         setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
@@ -88,12 +88,10 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         expect(summarizeRangeUsage(usage)).toEqual({
             today: {
                 totalBytes: 1_500,
-                trendPercent: 50,
             },
             week: {
                 totalBytes: 4_500,
                 dailyAverageBytes: 4_500 / 7,
-                trendPercent: 50,
             },
             month: {
                 totalBytes: 11_500,
@@ -106,7 +104,7 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         });
     });
 
-    test("gates daily average divisor on observedSpanDays and computes month trend once 60+ days exist", () => {
+    test("gates daily average divisor on observedSpanDays", () => {
         const yt = origin("https://www.youtube.com");
         const today = dateKey("2026-05-31");
 
@@ -118,7 +116,6 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         expect(summarizeRangeUsage(shortHistory, today)).toEqual({
             today: {
                 totalBytes: 600,
-                trendPercent: 0,
             },
             week: {
                 totalBytes: 1_500,
@@ -146,12 +143,10 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             week: {
                 totalBytes: 2_000,
                 dailyAverageBytes: 2_000 / 7,
-                trendPercent: -50,
             },
             month: {
                 totalBytes: 6_000,
                 dailyAverageBytes: 6_000 / 30,
-                trendPercent: -40,
             },
             lifetime: {
                 totalBytes: 16_000,
