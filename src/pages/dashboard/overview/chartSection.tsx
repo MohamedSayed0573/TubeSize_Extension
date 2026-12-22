@@ -9,6 +9,7 @@ import type { SiteUsage } from "@/db";
 import { t, tPlural } from "@/i18n/t";
 
 import { Chart as ChartDaily } from "../chart/chart";
+import CustomDateRangePicker from "../shared/customDateRangePicker";
 import NoUsageData from "../shared/noUsageData";
 
 const ChartSites = lazy(async () => import("../chart/chartSites"));
@@ -73,7 +74,7 @@ export function UsageChartSection({
                         )}
                     </h2>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <div className="flex rounded-md border border-white/8 bg-black/20 p-0.5">
                         <ChartSwitchBtn
                             label={t("dashboard_byDay")}
@@ -86,6 +87,7 @@ export function UsageChartSection({
                             icon={Globe}
                         />
                     </div>
+                    <CustomDateRangePicker />
                     <div className="flex items-center gap-1.5 rounded-md border border-teal-400/20 bg-teal-400/10 px-2 py-1">
                         <CalendarDays className="size-3.5 text-teal-400" />
                         <span className="font-mono text-sm font-semibold text-teal-300">

@@ -4,8 +4,14 @@ import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import ScopeSelect from "@pages/dashboard/shared/scopeSelect";
 import { ToolbarSelect } from "@pages/dashboard/shared/tableToolbar";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
-import { buildPlatformPath, formatScopeParam, parseScopeSearch } from "@shared/extension/routes";
+import {
+    buildPlatformPath,
+    formatScopeParam,
+    parseScopeSearch,
+    withScopeSearch,
+} from "@shared/extension/routes";
 import CONFIG from "@shared/utils/constants";
+import { formatDate } from "@shared/utils/format";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";
@@ -27,13 +33,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
     const label = getPlatformDisplayName(platform);
 
     const changeScope = (next: UsageScope) => {
-        setSearchParams((prev) => {
-            const params = new URLSearchParams(prev);
-            params.delete("date");
-            params.delete("range");
-            params.set(next.type, formatScopeParam(next));
-            return params;
-        });
+        setSearchParams((prev) => withScopeSearch(prev, next));
     };
     const changePlatform = (next: PlatformId) => {
         void navigate({ pathname: buildPlatformPath(next), search });
@@ -98,6 +98,9 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         if (scope.range === "week") return t("dashboard_titleOnPlatformWeek", [label]);
         if (scope.range === "month") return t("dashboard_titleOnPlatformMonth", [label]);
         return t("dashboard_titleOnPlatformLifetime", [label]);
+    }
+    if (scope.type === "custom") {
+        return t("dashboard_titleOnPlatformCustom", [formatDate([scope.from, scope.to]), label]);
     }
 
     return t("dashboard_titleOnPlatformDate", [scope.date, label]);

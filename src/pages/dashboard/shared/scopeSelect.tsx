@@ -22,14 +22,24 @@ export default function ScopeSelect({
     onScopeChange: (scope: UsageScope) => void;
 }) {
     const options = CONFIG.RANGES.map((range) => ({ value: range, label: t(RANGE_LABELS[range]) }));
-    const dateOption =
-        scope.type === "date" ? [{ value: scope.date, label: formatDate(scope.date) }] : [];
+    // A single day or custom range is not one of the presets, so list it as the current choice.
+    const currentOption =
+        scope.type === "range"
+            ? []
+            : [
+                  {
+                      value: formatScopeParam(scope),
+                      label: formatDate(
+                          scope.type === "date" ? scope.date : [scope.from, scope.to],
+                      ),
+                  },
+              ];
 
     return (
         <ToolbarSelect<string>
             label={t("dashboard_filter_range")}
             value={formatScopeParam(scope)}
-            options={[...dateOption, ...options]}
+            options={[...currentOption, ...options]}
             onValueChange={(value) => {
                 const next = parseScopeParam(value);
                 if (next) onScopeChange(next);

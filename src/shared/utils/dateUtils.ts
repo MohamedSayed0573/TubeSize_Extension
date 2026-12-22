@@ -57,3 +57,36 @@ export function getNextLocalMidnightMs(now: Date = new Date()): number {
 export function toDateKey(value: string): DateKey | undefined {
     return isValidDateKey(value) ? value : undefined;
 }
+
+const MS_PER_DAY = 86_400_000;
+
+export function shiftDateKey(dateKey: DateKey, deltaDays: number): DateKey {
+    const date = parseDateKey(dateKey);
+    date.setDate(date.getDate() + deltaDays);
+    return getDateKey(date);
+}
+
+export function countDaysInclusive(from: DateKey, to: DateKey): number {
+    if (from > to) return 0;
+    const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
+    const [toYear, toMonth, toDay] = to.split("-").map(Number);
+    const diffMs =
+        Date.UTC(toYear!, toMonth! - 1, toDay) - Date.UTC(fromYear!, fromMonth! - 1, fromDay);
+    return Math.round(diffMs / MS_PER_DAY) + 1;
+}
+
+export function getCurrentMonthStart(today: DateKey): DateKey {
+    const date = parseDateKey(today);
+    date.setDate(1);
+    return getDateKey(date);
+}
+
+export function getLastCalendarMonthRange(today: DateKey): { from: DateKey; to: DateKey } {
+    const date = parseDateKey(today);
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    return {
+        from: getDateKey(new Date(year, month - 1, 1)),
+        to: getDateKey(new Date(year, month, 0)),
+    };
+}
