@@ -276,7 +276,7 @@ function buildTwitchMasterUrl(tokenData: TwitchTokenData, baseUrl: string): URL 
 
 async function estimateTwitchLive(
     channelName: string,
-    isFromPopup: boolean,
+    isFromPopup?: boolean,
 ): Promise<LiveMediaEstimate> {
     const twitchToken = await getTwitchTokenWithClientId(`https://www.twitch.tv/${channelName}`, {
         login: channelName,
@@ -352,7 +352,7 @@ export function estimateTwitch(
 ): Promise<MediaEstimate> {
     return media.contentType === "vod"
         ? estimateTwitchVod(media.mediaId)
-        : estimateTwitchLive(media.channelName, context.isFromPopup ?? true);
+        : estimateTwitchLive(media.channelName, context.isFromPopup);
 }
 
 interface TwitchPageMetadata {
