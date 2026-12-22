@@ -591,6 +591,59 @@ describe("backfillVideoMetadata", () => {
         });
     });
 
+    test("repairs the legacy Twitch Channel placeholder but leaves channel-less Kick VODs alone", async () => {
+        const vodLdJson = JSON.stringify({
+            "@graph": [
+                {
+                    "@type": "VideoObject",
+                    name: "Grand Finals - shroud on Twitch",
+                    thumbnailUrl: "https://static-cdn.jtvnw.net/cf_vods/thumb.jpg",
+                },
+            ],
+        });
+        const fetchSpy = stubFetch((input) =>
+            input.toString() === "https://www.twitch.tv/videos/2748008198"
+                ? Promise.resolve(
+                      new Response(`<script type="application/ld+json">${vodLdJson}</script>`, {
+                          status: 200,
+                      }),
+                  )
+                : Promise.reject(new Error(`Unexpected URL: ${input.toString()}`)),
+        );
+        const kickUuid = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+        await addVideoMetadata({
+            type: "twitch",
+            mediaId: "2748008198",
+            contentType: "vod",
+            title: "Grand Finals",
+            channelName: "Twitch Channel",
+            channelUrl: "https://www.twitch.tv/Twitch Channel",
+            thumbnailUrl: "https://static-cdn.jtvnw.net/cf_vods/old.jpg",
+            url: "https://www.twitch.tv/videos/2748008198",
+        });
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: kickUuid,
+            contentType: "vod",
+            title: "Kick VOD",
+            channelName: "",
+            channelUrl: "",
+            thumbnailUrl: "https://kick.com/thumb.jpg",
+            url: `https://kick.com/video/${kickUuid}`,
+        });
+
+        await backfillVideoMetadata([
+            toVideoKey("twitch", "2748008198"),
+            toVideoKey("kick", kickUuid),
+        ]);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "2748008198"))).toMatchObject({
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
+        });
+    });
+
     test("keeps existing incomplete metadata when retry still yields incomplete fallback", async () => {
         stubFetchSequence([new Response("Not found", { status: 404 })]);
 

@@ -386,7 +386,7 @@ function parseTwitchPageMetadata(
     const channelName =
         [personName, metaChannelName, descriptionChannelName, nameChannelName].find((candidate) =>
             isTwitchLogin(candidate),
-        ) ?? "Twitch Channel";
+        ) ?? "";
     const rawThumbnail = Array.isArray(item.thumbnailUrl)
         ? item.thumbnailUrl[0]
         : item.thumbnailUrl;
@@ -414,7 +414,7 @@ export async function fetchTwitchMetadata(
     return {
         ...metadata,
         channelName,
-        channelUrl: `https://www.twitch.tv/${channelName}`,
+        channelUrl: channelName ? `https://www.twitch.tv/${channelName}` : "",
         type: "twitch",
         contentType: media.contentType,
         mediaId: media.mediaId,
