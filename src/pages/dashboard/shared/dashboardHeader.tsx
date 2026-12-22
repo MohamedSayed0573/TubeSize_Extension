@@ -33,8 +33,9 @@ export default function DashboardHeader({ title, totalDataUsage, actions }: Dash
                 {title}
             </div>
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex items-center justify-end gap-4">
                 {actions}
+                {actions && <div aria-hidden className="h-9 w-px bg-neutral-800" />}
                 <div className="flex flex-col items-center gap-1">
                     <span className="font-mono text-[0.65rem] font-semibold tracking-wider text-teal-400 uppercase">
                         {t("dashboard_totalDataUsed")}

@@ -37,7 +37,7 @@ export default function VideoTableRow({
     const videoTitle = videoDetails.title || getPlatformDisplayName(platform);
 
     return (
-        <TableRow className="text-stone-200 hover:cursor-pointer hover:bg-neutral-800">
+        <TableRow className="group/row text-stone-200 hover:cursor-pointer hover:bg-neutral-800">
             <TableCell className="p-3 text-center text-neutral-500">{index}</TableCell>
 
             <TableCell className="flex items-center gap-5 p-3">

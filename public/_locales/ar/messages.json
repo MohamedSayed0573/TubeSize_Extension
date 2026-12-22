@@ -51,6 +51,10 @@
         "message": "متابعة",
         "description": "Continue button"
     },
+    "common_delete": {
+        "message": "حذف",
+        "description": "Confirm button in destructive delete dialogs"
+    },
     "common_total": {
         "message": "الإجمالي",
         "description": "Total label"

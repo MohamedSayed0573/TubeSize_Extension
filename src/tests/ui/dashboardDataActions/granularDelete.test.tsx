@@ -73,7 +73,7 @@ describe("granular data deletion", () => {
         expect(
             await screen.findByText(t("dashboard_deleteSiteWarning", ["youtube.com"])),
         ).toBeInTheDocument();
-        await user.click(await screen.findByRole("button", { name: t("common_continue") }));
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(async () => {
             expect(await getAllSiteUsage()).toEqual([
@@ -95,7 +95,7 @@ describe("granular data deletion", () => {
         expect(
             await screen.findByText(t("dashboard_deleteDayWarning", ["2026-05-20"])),
         ).toBeInTheDocument();
-        await user.click(await screen.findByRole("button", { name: t("common_continue") }));
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(async () => {
             expect(await getAllSiteUsage()).toHaveLength(1);
@@ -138,7 +138,7 @@ describe("granular data deletion", () => {
             warning.textContent.includes(title),
         );
         expect(deletedTitle).toBeDefined();
-        await user.click(await screen.findByRole("button", { name: t("common_continue") }));
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(() => {
             expect(
@@ -169,7 +169,7 @@ describe("granular data deletion", () => {
 
         const trigger = await screen.findByRole("button", { name: t("dashboard_deleteSiteData") });
         await user.click(trigger);
-        await user.click(await screen.findByRole("button", { name: t("common_continue") }));
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(() => {
             expect(consoleErrorSpy).toHaveBeenCalledWith(

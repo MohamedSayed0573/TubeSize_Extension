@@ -51,6 +51,10 @@
         "message": "Continue",
         "description": "Continue button"
     },
+    "common_delete": {
+        "message": "Delete",
+        "description": "Confirm button in destructive delete dialogs"
+    },
     "common_total": {
         "message": "Total",
         "description": "Total label"
