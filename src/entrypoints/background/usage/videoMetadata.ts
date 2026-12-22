@@ -174,7 +174,19 @@ function resolveBackfillTarget(
         : undefined;
 }
 
-const defaultRecorder = createVideoMetadataRecorder();
+type VideoMetadataRecorder = ReturnType<typeof createVideoMetadataRecorder>;
 
-export const recordVideoMetadata = defaultRecorder.record;
-export const backfillVideoMetadata = defaultRecorder.backfill;
+let defaultRecorder = createVideoMetadataRecorder();
+
+export const recordVideoMetadata: VideoMetadataRecorder["record"] = (...args) =>
+    defaultRecorder.record(...args);
+export const backfillVideoMetadata: VideoMetadataRecorder["backfill"] = (...args) =>
+    defaultRecorder.backfill(...args);
+
+/**
+ * Test isolation hook called from `src/tests/setup.ts`. Swaps the recorder instead of
+ * clearing it so a fetch still in flight can't write its outcome into the next test.
+ */
+export function resetVideoMetadataRecorder(): void {
+    defaultRecorder = createVideoMetadataRecorder();
+}
