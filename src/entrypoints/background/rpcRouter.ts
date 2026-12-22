@@ -21,8 +21,14 @@ interface RpcHandlers {
 }
 
 /** Content scripts share the message channel, but only extension pages may replace usage. */
-function assertExtensionPage(sender: chrome.runtime.MessageSender): void {
-    if (!isExtensionUrl(sender.url)) throw new Error("Only extension pages can change usage");
+function respondToExtensionPage(
+    sender: chrome.runtime.MessageSender,
+    resolve: () => Promise<null>,
+) {
+    return toBackgroundResponse(async () => {
+        if (!isExtensionUrl(sender.url)) throw new Error("Only extension pages can change usage");
+        return await resolve();
+    });
 }
 
 export function attachRpcRouter(handlers: RpcHandlers): void {
@@ -38,16 +44,10 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
         toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),
     );
     onBackgroundMessage("clearUsage", ({ sender }) =>
-        toBackgroundResponse(async () => {
-            assertExtensionPage(sender);
-            return await handlers.clearUsage();
-        }),
+        respondToExtensionPage(sender, handlers.clearUsage),
     );
     onBackgroundMessage("importUsage", ({ data, sender }) =>
-        toBackgroundResponse(async () => {
-            assertExtensionPage(sender);
-            return await handlers.importUsage(data.jsonText);
-        }),
+        respondToExtensionPage(sender, () => handlers.importUsage(data.jsonText)),
     );
     onBackgroundMessage("scanTabVideos", ({ data }) =>
         toBackgroundResponse(() => handlers.scanTabVideos(data.tabId)),
