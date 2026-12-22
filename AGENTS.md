@@ -60,6 +60,10 @@ For UI, settings, dashboard, routing, i18n/RTL, storage, or IndexedDB changes, f
 
 Do not run `bun run verify live` automatically unless the user asks (~150 MB of live internet traffic); ask the user first if live-internet verification would help.
 
+## PR Videos
+
+Make every video or demo with the CLI: write a story file for the change and run `bun run verify record <story>`. Follow [`.agents/skills/pr-video/SKILL.md`](./.agents/skills/pr-video/SKILL.md) when asked for a video, or when a commit changes UI that a PR's video already shows.
+
 ## Agent skills
 
 ### Issue tracker

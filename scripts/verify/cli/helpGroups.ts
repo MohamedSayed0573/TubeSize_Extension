@@ -2,7 +2,7 @@ import type { Command } from "commander";
 
 /** Help-only grouping for `bun run verify --help`; command names stay flat. */
 export const VERIFY_HELP_GROUPS = {
-    "Suites:": ["doctor", "smoke", "live", "perf"],
+    "Suites:": ["doctor", "smoke", "live", "perf", "record"],
     "Session:": ["start", "stop", "status"],
     "Navigate:": ["goto", "popup", "reload"],
     "Inspect:": ["snapshot", "screenshot", "state", "frames", "network"],

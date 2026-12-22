@@ -116,6 +116,7 @@ bun run verify reload                                         # Reload active su
 bun run verify seed <full|heavy|empty> [--lang en|ar]         # Re-seed IndexedDB (full=14d, heavy=90d, empty=0d) / language
 bun run verify state [--json]                                 # URL, surface, badge, dir, IndexedDB, chrome.storage, errors
 bun run verify perf <bundle|popup|dashboard|memory|all> [opts] # Measure bundle size, popup latency, dashboard load, and memory in a temporary session (--target, --runs, --cached, --seed, --json, --save, --compare, --reuse-session)
+bun run verify record <story> [opts]                      # Record a captioned MP4 demo of the built extension (see the pr-video skill)
 bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG of viewport, full scrollable page (--full-page), or auto-scrolled element/frame (--selector/--role/--frame)
 ```
 
@@ -172,6 +173,7 @@ bun run verify stop
 - [scripts/verify/smoke/](../../../scripts/verify/smoke/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
+- [scripts/verify/record.ts](../../../scripts/verify/record.ts) — Story runner behind `verify record`: rehearsal, then a take. `recordStage.ts` films on a frozen clock, frame by frame; `recordRender.ts` draws the cursor, click ripples, captions and per-step stills.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/frameMedia.ts](../../../scripts/verify/frameMedia.ts) — Frame target resolution (`--frame`), cross-frame `<iframe>` / `<video>` / `<audio>` inspection (`frames`), and playback control (`media`).
 - [scripts/verify/networkRecorder.ts](../../../scripts/verify/networkRecorder.ts) — Bounded context-level HTTP response recorder (using `req.sizes()` / headers, never `resp.body()` on binary media, plus `<= 64 KB` HLS/DASH manifest capture) and TubeSize IndexedDB byte-reconciliation (`network`). Kept across `goto` navigations; cleared by `network --clear` or `seed`.
