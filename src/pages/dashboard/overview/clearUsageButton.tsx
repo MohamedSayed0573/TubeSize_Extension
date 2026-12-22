@@ -1,5 +1,5 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
-import { clearAllUsage } from "@shared/domain/usage";
+import { requestClearUsage } from "@shared/domain/usageClient";
 import { useState } from "react";
 
 import { t } from "@/i18n/t";
@@ -9,7 +9,7 @@ export default function ClearUsageButton() {
 
     const clearUsage = () => {
         setIsClearingPending(true);
-        void clearAllUsage()
+        void requestClearUsage()
             .catch((err: unknown) => {
                 console.error("Failed to clear usage data:", err);
             })

@@ -46,6 +46,8 @@ interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
+    clearUsage(data: undefined): BackgroundResponse<null>;
+    importUsage(data: { jsonText: string }): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
     backfillVideoMetadata(data: BackfillVideoMetadataMessage): BackgroundResponse<null>;
 }
