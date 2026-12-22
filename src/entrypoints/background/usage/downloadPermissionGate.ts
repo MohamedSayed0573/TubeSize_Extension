@@ -19,6 +19,10 @@ export interface DownloadTrackingDeps {
 export interface DownloadTrackingHandle {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
+    /**
+     * Restarts the tracker around `replace`, which must delete all download checkpoints.
+     * A tracker without checkpoints counts only bytes received after it starts.
+     */
     replaceUsage(replace: () => Promise<void>): Promise<void>;
     stop(): void;
 }
@@ -36,20 +40,20 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
     let activeTracker: DownloadTracker | undefined;
     let isStopped = false;
 
-    const getDownloadsApi = (): DownloadApi | undefined =>
-        deps.downloads === undefined ? chrome.downloads : (deps.downloads ?? undefined);
+    const createTracker = (): DownloadTracker | undefined => {
+        const api = deps.downloads ?? chrome.downloads;
+        if (!api) return undefined;
+        return createDownloadTracker({
+            downloads: api,
+            isTrackingEnabled: deps.isTrackingEnabled,
+            commitProgress: deps.commitProgress,
+        });
+    };
 
     const syncDownloads = (granted: boolean) => {
         if (isStopped) return;
         if (granted) {
-            if (activeTracker) return;
-            const api = getDownloadsApi();
-            if (!api) return;
-            activeTracker = createDownloadTracker({
-                downloads: api,
-                isTrackingEnabled: deps.isTrackingEnabled,
-                commitProgress: deps.commitProgress,
-            });
+            activeTracker ??= createTracker();
             return;
         }
         activeTracker?.dispose();
@@ -79,7 +83,15 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
         },
         async replaceUsage(replace) {
             await initialCheck;
-            await (activeTracker ? activeTracker.replaceUsage(replace) : replace());
+            const previous = activeTracker;
+            previous?.dispose();
+            await previous?.whenIdle();
+            try {
+                await replace();
+            } finally {
+                // Unless permission was revoked or tracking stopped in the meantime.
+                if (previous && activeTracker === previous) activeTracker = createTracker();
+            }
         },
         stop() {
             if (isStopped) return;

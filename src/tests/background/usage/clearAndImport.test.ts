@@ -192,6 +192,7 @@ describe("clearUsage", () => {
 
         failCommits = true;
         await tracker.clearUsage();
+        await tracker.whenDownloadsIdle();
         failCommits = false;
         controller.emitChanged({ id: 1, paused: { current: false } });
         await tracker.whenDownloadsIdle();
@@ -339,6 +340,23 @@ describe("importUsage", () => {
         await tracker.whenDownloadsIdle();
 
         expect(await getAllSiteUsage()).toEqual(imported);
+    });
+
+    test("keeps charging an active download when the import fails", async () => {
+        const { controller, tracker } = startDownloadTracker(cleanups);
+        await tracker.whenDownloadsIdle();
+        controller.emitCreated(makeDownloadItem({ id: 1, bytesReceived: 1_000_000 }));
+        await tracker.whenDownloadsIdle();
+        controller.updateItem(1, { bytesReceived: 9_000_000 });
+        const duplicateDays = [
+            { day: "2026-05-01", usage: { [GITHUB]: 1 } },
+            { day: "2026-05-01", usage: { [GITHUB]: 2 } },
+        ];
+
+        await expect(tracker.importUsage(JSON.stringify(duplicateDays))).rejects.toThrow();
+        await tracker.whenDownloadsIdle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual({ [DOWNLOAD_HOST]: 9_000_000 });
     });
 
     test("keeps buffered usage when the database write fails", async () => {
