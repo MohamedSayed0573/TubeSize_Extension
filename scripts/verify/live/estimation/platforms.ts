@@ -15,10 +15,7 @@ import {
     parsePopupFormatRows,
 } from "./popup";
 
-// Run daily by .github/workflows/live-canary.yml. Ground truth must come from a
-// path the extension does not use, or breakage would hide in both.
-
-const YOUTUBE_VOD_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"; // Big Buck Bunny, Blender Foundation
+const YOUTUBE_VOD_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 const YOUTUBE_24_7_LIVE_CHANNELS = [
     "https://www.youtube.com/@LofiGirl/live",
     "https://www.youtube.com/@SkyNews/live",
@@ -57,11 +54,8 @@ function defineYoutubeCheck(spec: {
         name: spec.name,
         kind: spec.kind,
         url: spec.url,
-        // Reported only after ytInitialPlayerResponse was found and parsed.
         gatedPopupCode: "sign_in_required",
         async prepare(page, timeoutMs): Promise<LivePrepareResult> {
-            // A missing player response must not hide a broken popup, so read
-            // it best-effort and let the popup assertions run regardless.
             truth = parseYoutubePlayerGroundTruth(
                 await readYoutubePlayerResponse(page, timeoutMs).catch(() => null),
             );
@@ -73,7 +67,6 @@ function defineYoutubeCheck(spec: {
             };
         },
         async assertPopup({ popupText, mediaCacheKeys }) {
-            // First, because a broadcast that just ended leaves no live rows to count.
             if (truth && truth.isLive !== spec.isLive) {
                 throw new InconclusiveError(
                     `Expected a ${spec.isLive ? "live" : "VOD"} video, but ${truth.videoId} is ${truth.isLive ? "live" : "VOD"}`,

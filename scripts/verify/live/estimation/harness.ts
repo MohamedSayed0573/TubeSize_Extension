@@ -11,7 +11,6 @@ import {
 } from "../types";
 import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
 
-// A slow network can need well over 15s. The wait ends as soon as the popup settles.
 const POPUP_SETTLE_TIMEOUT_MS = 45_000;
 
 export interface ObservedManifest {
@@ -23,11 +22,6 @@ export interface ObservedManifest {
 export interface LivePrepareResult {
     videoDurationSeconds?: number;
     directVideoUrl?: string;
-    /**
-     * Independent proof that the media is playable, such as the page's own
-     * player response. With it, a popup error that claims otherwise fails the
-     * check instead of reading as an upstream issue.
-     */
     playableEvidence?: string;
 }
 
@@ -35,11 +29,6 @@ export interface EstimationCheckSpec {
     name: string;
     kind: LiveCheckKind;
     url: string | (() => Promise<string>);
-    /**
-     * The popup error code that proves the extractor still parsed a bot-gated
-     * page. When set, a gate does not end the check: any error the popup does
-     * not blame on the site still fails, so markup changes surface on CI IPs.
-     */
     gatedPopupCode?: string;
     prepare: (page: Page, timeoutMs: number) => Promise<LivePrepareResult>;
     assertPopup: (ctx: {

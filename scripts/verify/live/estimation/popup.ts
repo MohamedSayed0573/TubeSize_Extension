@@ -90,9 +90,6 @@ const UPSTREAM_ERROR_CODES = new Set([
     "network_error",
 ]);
 
-// Codes that claim the media cannot be played. Independent proof that it can
-// turns them into extractor failures; rate limits and network errors stay
-// inconclusive either way.
 const AVAILABILITY_ERROR_CODES = new Set([
     "sign_in_required",
     "geo_blocked",
@@ -100,7 +97,6 @@ const AVAILABILITY_ERROR_CODES = new Set([
     "unavailable",
 ]);
 
-/** The popup showed an error card whose code blames the upstream site. */
 export class PopupUpstreamError extends InconclusiveError {
     readonly code: string;
 
@@ -130,12 +126,6 @@ function assertSameTiers(rows: readonly PopupFormatRow[], expected: Iterable<num
     );
 }
 
-/**
- * Each popup row must equal one of YouTube's own formats at that nominal
- * resolution plus one audio track, because the default popup view always counts
- * audio. Matching any codec keeps the check independent of the extension's codec
- * preference. VOD rows compare total bytes, live rows bytes per hour.
- */
 export function assertRowsMatchYoutubePlayer(
     rows: readonly PopupFormatRow[],
     truth: YoutubePlayerGroundTruth,

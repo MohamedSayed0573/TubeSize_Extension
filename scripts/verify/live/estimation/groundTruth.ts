@@ -110,11 +110,6 @@ const youtubePlayerResponseSchema = z.object({
         .optional(),
 });
 
-/**
- * Sizes YouTube's own watch page reports. VOD values are total bytes from
- * `contentLength`; live values are bytes per hour from `bitrate`, matching the
- * unit the popup shows for each content type.
- */
 export interface YoutubePlayerGroundTruth {
     videoId: string;
     isLive: boolean;
@@ -140,7 +135,6 @@ export function parseYoutubePlayerGroundTruth(raw: unknown): YoutubePlayerGround
             continue;
         }
         if (!format.mimeType?.startsWith("video/")) continue;
-        // Nominal resolution: YouTube's own qualityLabel, not the pixel height.
         const labelHeight = Number.parseInt(format.qualityLabel ?? "", 10);
         const height = Number.isNaN(labelHeight) ? (format.height ?? 0) : labelHeight;
         if (height <= 0) continue;
@@ -157,10 +151,6 @@ export function parseYoutubePlayerGroundTruth(raw: unknown): YoutubePlayerGround
     };
 }
 
-/**
- * Resolves a channel's `/live` page to the watch URL of its current broadcast,
- * so the canary never pins a live video ID that rots when the stream restarts.
- */
 export async function resolveYoutubeChannelLiveUrl(channelLiveUrl: string): Promise<string | null> {
     const res = await fetch(channelLiveUrl, {
         headers: { "accept-language": "en-US,en;q=0.9" },

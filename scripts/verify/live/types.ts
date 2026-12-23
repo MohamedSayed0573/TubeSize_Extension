@@ -65,7 +65,6 @@ export class InconclusiveError extends Error {
     }
 }
 
-/** The page loaded, but the site asked for a bot check or sign-in. */
 export class BotGateError extends InconclusiveError {
     constructor(message: string) {
         super(message);

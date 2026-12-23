@@ -149,8 +149,6 @@ export async function runLiveChecks(opts: {
                 }
             } finally {
                 await popupController.close();
-                // Stop the previous check's player so a live stream left
-                // buffering cannot starve the next check's network.
                 await mainPage.goto("about:blank").catch(() => undefined);
             }
 

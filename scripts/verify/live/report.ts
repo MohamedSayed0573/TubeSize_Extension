@@ -6,11 +6,6 @@ const STATUS_LABEL: Record<LiveCheckStatus, string> = {
     inconclusive: "⚠️ inconclusive",
 };
 
-/**
- * Results quote stream titles and popup text that strangers control, so they go
- * in a code span, where links, images, and HTML stay plain text. Backticks and
- * backslashes could end the span or the table cell, so they are replaced.
- */
 function literalCell(text: string): string {
     const safe = text
         .replaceAll(/\s+/g, " ")
@@ -25,7 +20,6 @@ function checkSummary(check: LiveCheckResult): string {
     return check.status === "passed" ? check.detail : (check.error ?? "Failed");
 }
 
-/** GitHub-flavored Markdown for a CI job summary (`$GITHUB_STEP_SUMMARY`). */
 export function formatLiveReportMarkdown(report: LiveReport): string {
     const rows = report.checks.map(
         (check) =>

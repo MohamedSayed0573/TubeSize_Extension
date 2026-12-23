@@ -46,7 +46,6 @@ function vodTruth(): YoutubePlayerGroundTruth {
     return truth;
 }
 
-// Popup rows exactly as the real extractor would size them (video + audio).
 function extractorVodRows(unitScale = 1): PopupFormatRow[] {
     const { formats, audio } = parseVideoFormats(vodFixture, false);
     return formats.map((f) => ({
@@ -312,7 +311,6 @@ describe("formatLiveReportMarkdown", () => {
             ],
         });
         const row = md.split("\n").find((line) => line.includes("evil.example")) ?? "";
-        // Only the check name and the result are code spans.
         expect(row.split("`")).toHaveLength(5);
         expect(row).toContain(
             `\`x' <img src="https://evil.example/p"> [fix](https://evil.example) /\\| 'y\``,

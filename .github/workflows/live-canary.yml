@@ -1,12 +1,9 @@
 name: Live Canary
-# Daily health check of the YouTube extractor against real public videos
-# (scripts/verify/live/estimation/platforms.ts), so upstream markup or API
-# changes surface here before users hit broken estimates.
 permissions:
     contents: read
 on:
     schedule:
-        - cron: "17 6 * * *" # Every day 06:17 UTC
+        - cron: "17 6 * * *"
     workflow_dispatch:
         inputs:
             checks:
@@ -64,9 +61,6 @@ jobs:
               if: steps.playwright-cache.outputs.cache-hit == 'true'
               run: bunx playwright install-deps chromium
 
-            # Exit 1 (an extractor produced wrong or no estimates) fails the run,
-            # which emails the workflow owner. Exit 2 (upstream unreachable or bot
-            # gated) only warns, because it says nothing about the extractors.
             - name: Run live platform checks
               env:
                   TMPDIR: /tmp
@@ -77,7 +71,6 @@ jobs:
                   bun run verify live $CHECKS --summary-file "$GITHUB_STEP_SUMMARY"
                   code=$?
                   set -e
-                  # No report means no check ran (missing browser or build), which is our fault.
                   if [ "$code" -eq 2 ] && [ -s "$GITHUB_STEP_SUMMARY" ]; then
                       echo "::warning title=Live canary inconclusive::An upstream site was unreachable or bot gated; see the job summary."
                       exit 0
