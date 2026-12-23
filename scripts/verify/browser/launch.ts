@@ -297,6 +297,23 @@ export async function launchExtension(
     return isManagedSessionContext(ctl) ? await ctl.trackLaunch(promise) : await promise;
 }
 
+/**
+ * Every session is a fresh install, so the extension opens its welcome tab in front. Waits for it, then
+ * closes it so sessions start with their own page as the active tab.
+ */
+async function closeWelcomeTab(
+    context: BrowserContext,
+    extId: string,
+    timeoutMs: number,
+): Promise<void> {
+    const url = `chrome-extension://${extId}/${buildExtensionPagePath({ page: "welcome" })}`;
+    const isWelcomeTab = (page: Page) => page.url() === url;
+    const welcomeTab =
+        context.pages().find(isWelcomeTab) ??
+        (await context.waitForEvent("page", { predicate: isWelcomeTab, timeout: timeoutMs }));
+    await welcomeTab.close();
+}
+
 async function launchExtensionImpl(
     extDir: string,
     timeoutMs = 30_000,
@@ -385,6 +402,7 @@ async function launchExtensionImpl(
                 timeout: timeoutMs,
             }));
         await serviceWorkerMonitor.attachExisting();
+        await closeWelcomeTab(launchedContext, extId, timeoutMs);
 
         const listenerOpts = options?.filterExternalPageIssues
             ? {

@@ -30,6 +30,17 @@ const USAGE_FLUSH_SETTLE_MS = 3_500;
 let lastTrackedSiteLeftAt = 0;
 
 test.describe.serial("TubeSize Chromium MV3 smoke", () => {
+    // Launching already waited for the tab the install opened, so this only drives the page.
+    test("welcome", async ({ mainPage, extId, navigateMainPage }) => {
+        await navigateMainPage(resolveTargetUrl(extId, "welcome.html"));
+        await expect(
+            mainPage.getByRole("heading", { name: "Pin TubeSize to your toolbar" }),
+        ).toBeVisible();
+
+        await mainPage.getByRole("button", { name: "Skip for now" }).click();
+        await expect(mainPage.getByRole("heading", { name: "You're all set" })).toBeVisible();
+    });
+
     test("usage-tracking", async ({
         mainPage,
         serviceWorker,
