@@ -1,11 +1,11 @@
 import useWelcomeStep, { type WelcomeStep } from "@hooks/useWelcomeStep";
-import { getToolbarLayout, type ToolbarLayout } from "@shared/extension/toolbar";
+import { getBrowserDir, type BrowserDir } from "@shared/extension/toolbar";
 import { cn } from "@shared/utils/utils";
-import { ArrowUp, Puzzle } from "lucide-react";
+import { Puzzle } from "lucide-react";
 
 import { t, type MessageKey } from "@/i18n/t";
 
-import { CheckMark, MessageWithIcon, NamedIcon } from "./stepParts";
+import { CheckMark } from "./stepParts";
 import { AllSet, OpenDashboardStep, PinStep } from "./steps";
 
 const TITLES = {
@@ -18,14 +18,14 @@ export default function WelcomePage() {
     const { step, skip } = useWelcomeStep();
     if (!step) return null;
 
-    const toolbar = getToolbarLayout();
+    const browserDir = getBrowserDir();
 
     return (
         <main className="relative min-h-screen px-6 pt-36 pb-10 text-zinc-100 lg:px-[8%] lg:pt-[11vh]">
-            {step.name !== "done" && <ToolbarArrow toolbar={toolbar} step={step.name} />}
+            {step.name !== "done" && <ToolbarHint browserDir={browserDir} step={step.name} />}
             {/* Opposite the toolbar buttons: the browser's extensions menu covers their corner and stays open after pinning. */}
             <section
-                className={cn("w-full max-w-130", toolbar.dir === "rtl" ? "ml-auto" : "mr-auto")}
+                className={cn("w-full max-w-130", browserDir === "rtl" ? "ml-auto" : "mr-auto")}
             >
                 <div aria-live="polite">
                     <StatusLine
@@ -35,10 +35,10 @@ export default function WelcomePage() {
                     />
                     <h1 className="mt-5 text-3xl font-semibold">{t(TITLES[step.name])}</h1>
                 </div>
-                {step.name === "pin" && <PinStep browserDir={toolbar.dir} onSkip={skip} />}
+                {step.name === "pin" && <PinStep browserDir={browserDir} onSkip={skip} />}
                 {step.name === "open-dashboard" && (
                     <OpenDashboardStep
-                        browserDir={toolbar.dir}
+                        browserDir={browserDir}
                         popupOpen={step.popupOpen}
                         onSkip={skip}
                     />
@@ -64,49 +64,35 @@ function StatusLine({ pinned }: { pinned: boolean }) {
     );
 }
 
-function ToolbarArrow({
-    toolbar,
+/**
+ * Marks the stretch of toolbar the extension buttons are in and shows the one to look for. It doesn't point at
+ * an exact spot: no API reports one, and it moves with the browser, its window controls and other pinned extensions.
+ */
+function ToolbarHint({
+    browserDir,
     step,
 }: {
-    toolbar: ToolbarLayout;
+    browserDir: BrowserDir;
     step: Exclude<WelcomeStep["name"], "done">;
 }) {
-    const offset = step === "pin" ? toolbar.puzzleOffsetPx : toolbar.iconOffsetPx;
     return (
-        // Zero width, so the content is centered on the offset.
         <aside
-            className="absolute top-5 flex w-0 flex-col items-center gap-2"
-            style={toolbar.dir === "rtl" ? { left: offset } : { right: offset }}
+            className={cn(
+                "absolute top-0 flex w-80 max-w-[calc(100%-4.5rem)] flex-col items-center",
+                browserDir === "rtl" ? "left-18" : "right-18",
+            )}
         >
-            <ArrowUp
-                className="size-16 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
-                strokeWidth={2.5}
-                aria-hidden="true"
-            />
-            <p className="flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-sky-300">
+            <div className="h-1 w-full rounded-b-full bg-sky-400" />
+            <div className="h-7 w-full bg-linear-to-b from-sky-400/25 to-transparent" />
+            <div className="motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]">
                 {step === "pin" ? (
-                    <MessageWithIcon
-                        message="welcome_pin_arrow"
-                        icon={
-                            <NamedIcon
-                                icon={Puzzle}
-                                name={t("welcome_puzzlePiece")}
-                                className="size-4.5"
-                            />
-                        }
-                    />
+                    <Puzzle className="size-10 text-sky-300" aria-hidden="true" />
                 ) : (
-                    <MessageWithIcon
-                        message="welcome_open_arrow"
-                        icon={
-                            <img
-                                src="/icons/icon-32.png"
-                                alt={t("welcome_tubeSizeIcon")}
-                                className="size-5"
-                            />
-                        }
-                    />
+                    <img src="/icons/icon-48.png" alt="" className="size-10" />
                 )}
+            </div>
+            <p className="mt-2 text-center text-sm font-medium text-sky-300">
+                {t(step === "pin" ? "welcome_pin_hint" : "welcome_open_hint")}
             </p>
         </aside>
     );

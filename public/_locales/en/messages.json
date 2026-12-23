@@ -675,9 +675,9 @@
         "message": "The icon shows how much data you've used today. Your browser hides it until you pin it.",
         "description": "Why to pin the extension"
     },
-    "welcome_pin_arrow": {
-        "message": "Look for $1 up here",
-        "description": "Label under the arrow pointing at the browser's extensions button",
+    "welcome_pin_hint": {
+        "message": "Find this button in the bar above",
+        "description": "Hint under the toolbar, below the icon to look for",
         "placeholders": {
             "icon": {
                 "content": "$1",
@@ -727,9 +727,9 @@
         "message": "It shows how much data each site uses. It opens from the TubeSize icon.",
         "description": "What the dashboard is and where it opens from"
     },
-    "welcome_open_arrow": {
-        "message": "Click $1 up here",
-        "description": "Label under the arrow pointing at the pinned toolbar icon",
+    "welcome_open_hint": {
+        "message": "Click this icon in the bar above",
+        "description": "Hint under the toolbar, below the icon to look for",
         "placeholders": {
             "icon": {
                 "content": "$1",

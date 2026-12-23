@@ -144,14 +144,14 @@ describe("welcome steps", () => {
     });
 });
 
-describe("welcome arrow", () => {
-    test("points at the browser's toolbar side, whatever language TubeSize is in", async () => {
+describe("welcome toolbar hint", () => {
+    test("sits on the browser's toolbar side, whatever language TubeSize is in", async () => {
         stubBrowserDir("ltr");
         await setLanguage("ar");
         const { unmount } = renderApp(<WelcomePage />);
         await findTitle(t("welcome_pin_title"));
         expect(document.documentElement).toHaveAttribute("dir", "rtl");
-        expect(screen.getByRole("complementary")).toHaveStyle({ right: "114px" });
+        expect(screen.getByRole("complementary")).toHaveClass("right-18");
         unmount();
 
         stubBrowserDir("rtl");
@@ -159,20 +159,6 @@ describe("welcome arrow", () => {
         renderApp(<WelcomePage />);
         await findTitle(PIN);
         expect(document.documentElement).toHaveAttribute("dir", "ltr");
-        expect(screen.getByRole("complementary")).toHaveStyle({ left: "114px" });
-    });
-
-    test("points at Edge's buttons in Edge, then at the pinned icon beside the puzzle piece", async () => {
-        const userAgentSpy = spyOn(navigator, "userAgent", "get").mockReturnValue(
-            "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
-        );
-        restore.push(() => userAgentSpy.mockRestore());
-        renderApp(<WelcomePage />);
-        await findTitle(PIN);
-        expect(screen.getByRole("complementary")).toHaveStyle({ right: "248px" });
-
-        toolbar.pinned = true;
-        await findTitle(OPEN);
-        expect(screen.getByRole("complementary")).toHaveStyle({ right: "284px" });
+        expect(screen.getByRole("complementary")).toHaveClass("left-18");
     });
 });

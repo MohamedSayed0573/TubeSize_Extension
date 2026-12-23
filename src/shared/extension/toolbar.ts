@@ -15,23 +15,9 @@ function readOpenPage(): ToolbarState["open"] {
     return chrome.extension.getViews({ type: "popup" }).length > 0 ? "popup" : undefined;
 }
 
-export interface ToolbarLayout {
-    /** The browser's own direction, which can differ from TubeSize's. In "rtl" the toolbar buttons are on the left. */
-    dir: "ltr" | "rtl";
-    puzzleOffsetPx: number;
-    iconOffsetPx: number;
-}
+export type BrowserDir = "ltr" | "rtl";
 
-/**
- * Where the extensions button and a pinned TubeSize icon sit, as distances from the side of the page
- * the toolbar buttons are on. Measured in Chrome 159 and Edge 159. No API reports the position and extra
- * buttons ("Sign in", downloads) shift it, so treat it as a hint.
- */
-export function getToolbarLayout(): ToolbarLayout {
-    const puzzleOffsetPx = /\bEdg\//.test(navigator.userAgent) ? 248 : 114;
-    return {
-        dir: chrome.i18n.getMessage("@@bidi_dir") === "rtl" ? "rtl" : "ltr",
-        puzzleOffsetPx,
-        iconOffsetPx: puzzleOffsetPx + 36,
-    };
+/** The browser's own direction, which can differ from TubeSize's. In "rtl" the toolbar buttons are on the left. */
+export function getBrowserDir(): BrowserDir {
+    return chrome.i18n.getMessage("@@bidi_dir") === "rtl" ? "rtl" : "ltr";
 }
