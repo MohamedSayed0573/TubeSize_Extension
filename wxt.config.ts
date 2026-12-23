@@ -112,6 +112,7 @@ export default defineConfig({
             default_icon: {
                 48: "icons/icon-48.png",
             },
+            ...(browser === "firefox" && { default_area: "navbar" as const }),
         },
         host_permissions: ["<all_urls>"],
         permissions: [
