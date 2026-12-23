@@ -56,7 +56,7 @@ function renderAt(path: string, routePath: string, element: React.ReactElement) 
     );
 }
 
-describe("granular data deletion", () => {
+describe("selective deletion", () => {
     test("site detail page deletes that site across all days after confirmation, keeping watch history", async () => {
         await seed();
         await commitUsageBatch({
