@@ -102,7 +102,10 @@ describe("ScopePage day-to-day navigation", () => {
         });
 
         await user.click(screen.getByRole("link", { name: "Previous day" }));
-        expect(await screen.findByText("github.com")).toBeTruthy();
+        expect(await screen.findByRole("link", { name: "github.com" })).toHaveAttribute(
+            "href",
+            "/site/github.com",
+        );
 
         await user.click(screen.getByRole("link", { name: "Next day" }));
         await waitFor(() => {
