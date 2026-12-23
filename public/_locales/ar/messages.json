@@ -51,6 +51,10 @@
         "message": "متابعة",
         "description": "Continue button"
     },
+    "common_delete": {
+        "message": "حذف",
+        "description": "Confirm button in destructive delete dialogs"
+    },
     "common_total": {
         "message": "الإجمالي",
         "description": "Total label"
@@ -87,29 +91,33 @@
         "message": "اللغة",
         "description": "Language setting label"
     },
-    "settings_language_description": {
-        "message": "اختر الإنجليزية أو العربية.",
-        "description": "Explains the language dropdown"
+    "settings_group_usage": {
+        "message": "استهلاك البيانات",
+        "description": "Settings section heading for usage tracking options"
+    },
+    "settings_group_video": {
+        "message": "الفيديوهات",
+        "description": "Settings section heading for video options"
+    },
+    "settings_group_general": {
+        "message": "عام",
+        "description": "Settings section heading for language and display options"
     },
     "settings_language_saveError": {
         "message": "تعذّر حفظ اللغة. يُرجى المحاولة مرة أخرى.",
         "description": "Language preference save failure"
     },
-    "settings_toaster_legend": {
-        "message": "تنبيه تجاوز حد استهلاك الفيديو",
-        "description": "Toaster setting legend"
-    },
     "settings_toaster_description": {
-        "message": "أبلغني عندما يستهلك فيديو بيانات أكثر من الحد المسموح لكل ساعة.",
+        "message": "نبّهني في صفحة الفيديو عندما تستهلك جودته أكثر من هذا الحد.",
         "description": "Toaster setting description"
     },
     "settings_toaster_enable": {
-        "message": "تفعيل تنبيه تجاوز حد استهلاك الفيديو",
+        "message": "تنبيه الاستهلاك المرتفع للبيانات",
         "description": "Toaster enable checkbox label"
     },
-    "settings_toaster_usageLimit": {
-        "message": "حد الاستخدام (ميجابايت/ساعة): $1",
-        "description": "Toaster usage limit with threshold value",
+    "settings_toaster_limitValue": {
+        "message": "$1 ميجابايت/ساعة",
+        "description": "Usage alert hourly limit value with unit",
         "placeholders": {
             "threshold": {
                 "content": "$1",
@@ -118,51 +126,35 @@
         }
     },
     "settings_toaster_usageLimitAria": {
-        "message": "حد الاستخدام",
+        "message": "الحد لكل ساعة",
         "description": "Aria label for usage limit slider"
     },
-    "settings_advancedView_legend": {
-        "message": "العرض المتقدم",
-        "description": "Advanced view setting legend"
-    },
     "settings_advancedView_description": {
-        "message": "اعرض تفاصيل المطوّرين في النافذة المنبثقة، مثل itags وترميزات الفيديو ومعدّل الإطارات.",
+        "message": "اعرض التفاصيل التقنية في النافذة المنبثقة: itags وترميزات الفيديو ومعدّل الإطارات.",
         "description": "Advanced view setting description"
     },
     "settings_advancedView_enable": {
-        "message": "تفعيل العرض المتقدم",
+        "message": "العرض المتقدم",
         "description": "Advanced view switch label"
     },
-    "settings_hoverPreview_legend": {
-        "message": "عرض حجم الفيديو قبل التشغيل",
-        "description": "Thumbnail hover preview setting legend"
-    },
     "settings_hoverPreview_description": {
-        "message": "اعرض الحجم المتوقع عند الوقوف بالماوس على الفيديو في يوتيوب.",
+        "message": "قف بالماوس على صورة مصغّرة أو عنوان لترى الأحجام المتوقعة قبل التشغيل.",
         "description": "Thumbnail hover preview setting description"
     },
     "settings_hoverPreview_enable": {
-        "message": "تفعيل عرض الحجم على يوتيوب",
+        "message": "الأحجام على صور يوتيوب المصغّرة",
         "description": "Thumbnail hover preview switch label"
     },
-    "settings_downloadTracking_legend": {
-        "message": "تتبّع تنزيلات المتصفح",
-        "description": "Browser download tracking setting legend"
-    },
     "settings_downloadTracking_description": {
-        "message": "احسب تنزيلات الملفات من المتصفح ضمن استهلاكك اليومي. يتطلب إذن التنزيلات الاختياري.",
+        "message": "أضِف تنزيلات الملفات إلى الاستهلاك اليومي. يتطلب إذن التنزيلات.",
         "description": "Browser download tracking setting description"
     },
     "settings_downloadTracking_enable": {
         "message": "تتبّع تنزيلات ملفات المتصفح",
         "description": "Browser download tracking switch label"
     },
-    "settings_tracking_legend": {
-        "message": "تتبّع الاستهلاك",
-        "description": "Usage tracking settings section legend"
-    },
     "settings_tracking_description": {
-        "message": "أوقف تتبّع استهلاك بيانات المواقع مؤقتًا أو استأنفه.",
+        "message": "احسب البيانات التي تستهلكها المواقع التي تزورها. عند الإيقاف تعرض الشارة OFF.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {
@@ -617,6 +609,52 @@
         "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف بيانات الاستهلاك نهائيًا",
         "description": "Clear usage warning"
     },
+    "dashboard_deleteSiteData": {
+        "message": "حذف بيانات الموقع",
+        "description": "Button that deletes all recorded usage for one site"
+    },
+    "dashboard_deleteSiteWarning": {
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل الاستهلاك المسجل لموقع $1 في جميع الأيام نهائيًا. لن يتأثر سجل الفيديوهات التي تمت مشاهدتها.",
+        "description": "Confirmation text for deleting one site's usage",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "youtube.com"
+            }
+        }
+    },
+    "dashboard_deleteDayData": {
+        "message": "حذف بيانات هذا اليوم",
+        "description": "Button that deletes all usage recorded on one day"
+    },
+    "dashboard_deleteDayWarning": {
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها بتاريخ $1 نهائيًا.",
+        "description": "Confirmation text for deleting one day's usage",
+        "placeholders": {
+            "date": {
+                "content": "$1",
+                "example": "2024-01-01"
+            }
+        }
+    },
+    "dashboard_deleteVideo": {
+        "message": "حذف من السجل",
+        "description": "Accessible label for the button that deletes one watched video entry"
+    },
+    "dashboard_deleteVideoWarning": {
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف «$1» الذي تمت مشاهدته بتاريخ $2 من سجلك. لن يتأثر إجمالي استهلاك المواقع.",
+        "description": "Confirmation text for deleting one watched video entry",
+        "placeholders": {
+            "title": {
+                "content": "$1",
+                "example": "Video title"
+            },
+            "date": {
+                "content": "$2",
+                "example": "2024-01-01"
+            }
+        }
+    },
     "dashboard_exportJson": {
         "message": "تصدير إلى JSON",
         "description": "Export button"
@@ -689,12 +727,132 @@
         "message": "الصفحة الأخيرة",
         "description": "Accessible label for jumping to the last page"
     },
+    "dashboard_search_sites": {
+        "message": "ابحث في المواقع",
+        "description": "Search box placeholder for the sites table"
+    },
+    "dashboard_search_videos": {
+        "message": "ابحث بالعنوان أو القناة",
+        "description": "Search box placeholder for the videos table"
+    },
+    "dashboard_search_noResults": {
+        "message": "لا توجد نتائج مطابقة لـ “$1”",
+        "description": "Empty state when a table search matches nothing; $1 is the search text"
+    },
+    "dashboard_sort_label": {
+        "message": "ترتيب حسب",
+        "description": "Accessible label for the table sort menu"
+    },
+    "dashboard_sort_largest": {
+        "message": "الأكبر أولًا",
+        "description": "Sort option: most data used first"
+    },
+    "dashboard_sort_smallest": {
+        "message": "الأصغر أولًا",
+        "description": "Sort option: least data used first"
+    },
+    "dashboard_sort_newest": {
+        "message": "الأحدث أولًا",
+        "description": "Sort option: most recent date first"
+    },
+    "dashboard_sort_oldest": {
+        "message": "الأقدم أولًا",
+        "description": "Sort option: oldest date first"
+    },
+    "dashboard_sort_name": {
+        "message": "الاسم (أ–ي)",
+        "description": "Sort option: alphabetical by site name"
+    },
+    "dashboard_sort_title": {
+        "message": "العنوان (أ–ي)",
+        "description": "Sort option: alphabetical by video title"
+    },
+    "dashboard_filter_platform": {
+        "message": "المنصة",
+        "description": "Accessible label for the platform filter"
+    },
+    "dashboard_dailyAverage": {
+        "message": "متوسط $1/يوم",
+        "description": "Daily average bandwidth shown on dashboard stat cards",
+        "placeholders": {
+            "average": {
+                "content": "$1",
+                "example": "1.8 GB"
+            }
+        }
+    },
+    "dashboard_dayNavigation": {
+        "message": "التنقل بين الأيام",
+        "description": "Accessible label for previous/next day navigation controls"
+    },
+    "dashboard_previousDay": {
+        "message": "اليوم السابق",
+        "description": "Accessible label for navigating to the previous day"
+    },
+    "dashboard_nextDay": {
+        "message": "اليوم التالي",
+        "description": "Accessible label for navigating to the next day"
+    },
+    "dashboard_customRange": {
+        "message": "نطاق مخصص",
+        "description": "Trigger label for opening the custom date range picker on the dashboard overview"
+    },
+    "dashboard_changeRange": {
+        "message": "تغيير النطاق",
+        "description": "Trigger label for changing the date range from the header of a dashboard page"
+    },
+    "dashboard_quickPresets": {
+        "message": "نطاقات سريعة",
+        "description": "Section heading for quick date range preset buttons"
+    },
+    "dashboard_presetThisMonth": {
+        "message": "هذا الشهر",
+        "description": "Quick preset button for the current calendar month"
+    },
+    "dashboard_presetLastMonth": {
+        "message": "الشهر الماضي",
+        "description": "Quick preset button for the previous calendar month"
+    },
+    "dashboard_dateFrom": {
+        "message": "من",
+        "description": "Start date input label in the custom date range picker"
+    },
+    "dashboard_dateTo": {
+        "message": "إلى",
+        "description": "End date input label in the custom date range picker"
+    },
+    "dashboard_applyRange": {
+        "message": "تطبيق",
+        "description": "Submit button for applying a custom date range"
+    },
+    "dashboard_invalidDateRange": {
+        "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له",
+        "description": "Validation error shown when the selected start date is after the end date"
+    },
+    "dashboard_futureDateRange": {
+        "message": "لا يمكن اختيار تواريخ في المستقبل",
+        "description": "Validation error shown when a selected date is later than today"
+    },
+    "dashboard_titleOnPlatformCustom": {
+        "message": "إجمالي الاستهلاك ($1) على $2",
+        "description": "Platform usage title for a custom date range",
+        "placeholders": {
+            "range": {
+                "content": "$1",
+                "example": "May 1 – 14, 2026"
+            },
+            "platform": {
+                "content": "$2",
+                "example": "YouTube"
+            }
+        }
+    },
     "toast_title": {
         "message": "TubeSize | تحذير: استهلاك بيانات مرتفع",
         "description": "High usage toast title"
     },
     "toast_body": {
-        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 MB/hour).",
+        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 ميجابايت/ساعة).",
         "description": "High usage toast body with quality and threshold",
         "placeholders": {
             "quality": {

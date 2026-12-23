@@ -26,15 +26,27 @@ function installI18nStubs() {
     fakeBrowser.i18n.getMessage = () => "";
 }
 
+// fake-browser leaves runtime.getManifest unimplemented and `reset()` doesn't undo per-file
+// overrides, so without a default, UI tests calling getExtensionVersion depend on file order.
+function installManifestStub() {
+    fakeBrowser.runtime.getManifest = () =>
+        ({ version: "0.0.0-test" }) as ReturnType<typeof fakeBrowser.runtime.getManifest>;
+}
+
 installI18nStubs();
+installManifestStub();
 installFakeWebRequest();
 
 // eslint-disable-next-line unicorn/no-global-object-property-assignment
 globalThis.chrome = fakeBrowser as unknown as typeof chrome;
 
+// Loaded after `chrome` is stubbed: this module graph reads extension storage on import.
+const { resetVideoMetadataRecorder } = await import("@/entrypoints/background/usage/videoMetadata");
+
 beforeEach(() => {
     fakeBrowser.reset();
     installI18nStubs();
+    installManifestStub();
     installFakeWebRequest();
     (window as unknown as HappyDomWindow).happyDOM.setURL(DEFAULT_TEST_URL);
     document.head.innerHTML = "";
@@ -55,6 +67,7 @@ afterEach(async () => {
     jest.useRealTimers();
     restoreFetchStubs();
     removeAllMessageListeners();
+    resetVideoMetadataRecorder();
     for (const hook of globalAfterEachHooks) {
         await hook();
     }

@@ -1,12 +1,19 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
+import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import { ToolbarSelect } from "@pages/dashboard/shared/tableToolbar";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
-import { parseScopeSearch } from "@shared/extension/routes";
+import {
+    buildPlatformPath,
+    formatScopeParam,
+    parseScopeSearch,
+    withScopeSearch,
+} from "@shared/extension/routes";
+import CONFIG from "@shared/utils/constants";
 import { formatDate } from "@shared/utils/format";
-import { useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";
 
@@ -17,15 +24,30 @@ import VideosTableSkeleton from "./videosTableSkeleton";
 
 function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope: UsageScope }) {
     const { data: rows, isPending } = usePlatformWatchReport(platform, scope);
+    const navigate = useNavigate();
+    const [, setSearchParams] = useSearchParams();
+    const { search } = useLocation();
 
     if (isPending) return <VideosTableSkeleton />;
 
     const totalDataUsage = rows.reduce((sum, current) => sum + current.usage, 0);
 
+    const changeScope = (next: UsageScope) => {
+        setSearchParams((prev) => withScopeSearch(prev, next));
+    };
+    const changePlatform = (next: PlatformId) => {
+        void navigate({ pathname: buildPlatformPath(next), search });
+    };
+
     return (
         <>
             <DashboardHeader
-                title={getTitle(scope, platform)}
+                titleContent={
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                        <h1 className="max-w-full truncate">{getTitle(scope, platform)}</h1>
+                        <CustomDateRangePicker scope={scope} onScopeChange={changeScope} />
+                    </div>
+                }
                 totalDataUsage={totalDataUsage}
                 leading={<PlatformLogo platform={platform} />}
                 meta={
@@ -42,17 +64,24 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                 }
             />
             <DashboardBody className="flex-1">
-                {rows.length === 0 ? (
-                    <NoUsageData />
-                ) : (
-                    <div className="border-dash-border bg-dash-surface overflow-hidden rounded-xl border">
-                        <VideosTable
-                            key={`${platform}:${scope.type === "date" ? scope.date : scope.range}`}
-                            rows={rows}
-                            platform={platform}
-                        />
-                    </div>
-                )}
+                <div className="border-dash-border bg-dash-surface flex flex-1 flex-col overflow-hidden rounded-xl border">
+                    <VideosTable
+                        rows={rows}
+                        platform={platform}
+                        pageResetKey={`${platform}:${formatScopeParam(scope)}`}
+                        filters={
+                            <ToolbarSelect
+                                label={t("dashboard_filter_platform")}
+                                value={platform}
+                                options={CONFIG.PLATFORMS.map((id) => ({
+                                    value: id,
+                                    label: getPlatformDisplayName(id),
+                                }))}
+                                onValueChange={changePlatform}
+                            />
+                        }
+                    />
+                </div>
             </DashboardBody>
         </>
     );
@@ -72,6 +101,7 @@ export default function PlatformUsage() {
 
 function getScopeLabel(scope: UsageScope): string {
     if (scope.type === "date") return formatDate(scope.date);
+    if (scope.type === "custom") return formatDate([scope.from, scope.to]);
 
     switch (scope.range) {
         case "today": {
@@ -97,6 +127,9 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         if (scope.range === "month") return t("dashboard_titleOnPlatformMonth", [label]);
         return t("dashboard_titleOnPlatformLifetime", [label]);
     }
+    if (scope.type === "custom") {
+        return t("dashboard_titleOnPlatformCustom", [formatDate([scope.from, scope.to]), label]);
+    }
 
-    return t("dashboard_titleOnPlatformDate", [scope.date, label]);
+    return t("dashboard_titleOnPlatformDate", [formatDate(scope.date), label]);
 }

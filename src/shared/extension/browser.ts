@@ -15,6 +15,18 @@ export async function getActiveTab(): Promise<{ tabId?: number; tabUrl?: string 
     };
 }
 
+/**
+ * True when this document is the toolbar action popup (not the same page opened in a tab).
+ * The popup sizes itself from its content, so viewport-relative widths must not be used there.
+ */
+export function isToolbarPopup(): boolean {
+    try {
+        return chrome.extension.getViews({ type: "popup" }).includes(window);
+    } catch {
+        return false;
+    }
+}
+
 export function getExtensionVersion(): string {
     return chrome.runtime.getManifest().version;
 }

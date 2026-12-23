@@ -1,14 +1,15 @@
 import { Skeleton } from "@components/ui/skeleton";
-import { DASHBOARD_ROUTES } from "@shared/extension/routes";
+import { buildScopePath, DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { cn } from "@shared/utils/utils";
 import { CalendarDays, Database, Globe, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { t, tPlural } from "@/i18n/t";
 
 import { Chart as ChartDaily } from "../chart/chart";
+import CustomDateRangePicker from "../shared/customDateRangePicker";
 import NoUsageData from "../shared/noUsageData";
 
 const ChartSites = lazy(async () => import("../chart/chartSites"));
@@ -53,6 +54,8 @@ export function UsageChartSection({
     usage: SiteUsage[];
     chart: "daily" | "sites";
 }) {
+    const navigate = useNavigate();
+
     if (usage.length === 0) {
         return <NoUsageData />;
     }
@@ -73,7 +76,7 @@ export function UsageChartSection({
                         )}
                     </h2>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <div className="flex rounded-md border border-white/8 bg-black/20 p-0.5">
                         <ChartSwitchBtn
                             label={t("dashboard_byDay")}
@@ -86,6 +89,12 @@ export function UsageChartSection({
                             icon={Globe}
                         />
                     </div>
+                    <CustomDateRangePicker
+                        scope="overview"
+                        onScopeChange={(scope) => {
+                            void navigate(buildScopePath(scope));
+                        }}
+                    />
                     <div className="flex items-center gap-1.5 rounded-md border border-teal-400/20 bg-teal-400/10 px-2 py-1">
                         <CalendarDays className="size-3.5 text-teal-400" />
                         <span className="font-mono text-sm font-semibold text-teal-300">

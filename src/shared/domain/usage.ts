@@ -2,16 +2,15 @@ import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from 
 import { getLastNDays, isValidDateKey } from "@shared/utils/dateUtils";
 import { typedEntries } from "@shared/utils/utils";
 
-import { refreshUsageBadge } from "@/badge";
 import {
-    clearDatabaseData,
     getAllSiteUsage,
     getAllWatchHistory,
     getSiteUsage,
     getSiteUsageByDate,
+    getSiteUsageByDateRange,
     getVideoMetadataByVideoKey,
     getWatchHistoryByDate,
-    setAllSiteUsage,
+    getWatchHistoryByDateRange,
     type SiteUsage,
     type VideoMetadata,
     type WatchHistory,
@@ -29,7 +28,10 @@ import {
     type SiteDailyUsageReport,
 } from "./usageAggregation";
 
-type DayKeyQuery = { kind: "all" } | { kind: "days"; days: DateKey[] };
+type DayKeyQuery =
+    | { kind: "all" }
+    | { kind: "days"; days: DateKey[] }
+    | { kind: "between"; from: DateKey; to: DateKey };
 
 export interface TodayUsageSummary {
     totalBytes: number;
@@ -38,6 +40,7 @@ export interface TodayUsageSummary {
 
 function scopeToDateKey(scope: UsageScope): DayKeyQuery {
     if (scope.type === "date") return { kind: "days", days: [scope.date] };
+    if (scope.type === "custom") return { kind: "between", from: scope.from, to: scope.to };
     if (scope.range === "lifetime") return { kind: "all" };
     if (scope.range === "today") return { kind: "days", days: getLastNDays(1) };
     if (scope.range === "week") return { kind: "days", days: getLastNDays(7) };
@@ -49,6 +52,7 @@ export async function getScopedSiteUsage(scope?: UsageScope): Promise<SiteUsage[
 
     const dateKey = scopeToDateKey(scope);
     if (dateKey.kind === "all") return await getAllSiteUsage();
+    if (dateKey.kind === "between") return await getSiteUsageByDateRange(dateKey.from, dateKey.to);
 
     return await getSiteUsageByDate(dateKey.days);
 }
@@ -58,6 +62,9 @@ async function getScopedWatchHistory(scope?: UsageScope): Promise<WatchHistory[]
 
     const dateKey = scopeToDateKey(scope);
     if (dateKey.kind === "all") return await getAllWatchHistory();
+    if (dateKey.kind === "between") {
+        return await getWatchHistoryByDateRange(dateKey.from, dateKey.to);
+    }
 
     return await getWatchHistoryByDate(dateKey.days);
 }
@@ -146,22 +153,4 @@ export async function exportSiteUsageJson(): Promise<string | undefined> {
 
     if (filtered.length === 0) return undefined;
     return JSON.stringify(filtered);
-}
-
-export async function importSiteUsageJson(jsonText: string): Promise<SiteUsage[]> {
-    const { ImportSchema } = await import("@shared/utils/schema");
-    const parsed: unknown = JSON.parse(jsonText);
-    const result = ImportSchema.safeParse(parsed);
-    if (!result.success) {
-        throw new Error(result.error.message);
-    }
-
-    await setAllSiteUsage(result.data);
-    await refreshUsageBadge();
-    return result.data;
-}
-
-export async function clearAllUsage(): Promise<void> {
-    await clearDatabaseData();
-    await refreshUsageBadge();
 }

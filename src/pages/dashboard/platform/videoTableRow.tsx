@@ -4,16 +4,22 @@ import {
     TABLE_INDEX_CELL_CLASS,
     TABLE_ROW_CLASS,
 } from "@pages/dashboard/shared/tableStyles";
-import { buildPlatformVideoUrl, getPlatformDisplayName } from "@shared/domain/platformUrl";
+import {
+    buildPlatformVideoUrl,
+    getPlatformDisplayName,
+    toVideoKey,
+} from "@shared/domain/platformUrl";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { Link } from "react-router";
 
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n/t";
 
+import DeleteDataButton from "../shared/deleteDataButton";
 import { PLATFORM_THEME } from "./platformTheme";
 
 export default function VideoTableRow({
@@ -40,7 +46,7 @@ export default function VideoTableRow({
     const videoTitle = videoDetails.title || getPlatformDisplayName(platform);
 
     return (
-        <TableRow className={TABLE_ROW_CLASS}>
+        <TableRow className={cn("group/row", TABLE_ROW_CLASS)}>
             <TableCell className={TABLE_INDEX_CELL_CLASS}>{index}</TableCell>
 
             <TableCell className="p-3">
@@ -106,6 +112,19 @@ export default function VideoTableRow({
             </TableCell>
 
             <TableCell className={TABLE_BYTES_CELL_CLASS}>{formatBytes(usage)}</TableCell>
+
+            <TableCell className="text-center">
+                <DeleteDataButton
+                    iconOnly
+                    label={t("dashboard_deleteVideo")}
+                    warning={t("dashboard_deleteVideoWarning", [videoTitle, date])}
+                    deletion={{
+                        type: "video",
+                        day: date,
+                        videoKey: toVideoKey(platform, mediaId),
+                    }}
+                />
+            </TableCell>
         </TableRow>
     );
 }

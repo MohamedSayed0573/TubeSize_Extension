@@ -51,6 +51,10 @@
         "message": "Continue",
         "description": "Continue button"
     },
+    "common_delete": {
+        "message": "Delete",
+        "description": "Confirm button in destructive delete dialogs"
+    },
     "common_total": {
         "message": "Total",
         "description": "Total label"
@@ -87,29 +91,33 @@
         "message": "Language",
         "description": "Language setting label"
     },
-    "settings_language_description": {
-        "message": "Choose English or Arabic.",
-        "description": "Explains the language dropdown"
+    "settings_group_usage": {
+        "message": "Data usage",
+        "description": "Settings section heading for usage tracking options"
+    },
+    "settings_group_video": {
+        "message": "Videos",
+        "description": "Settings section heading for video options"
+    },
+    "settings_group_general": {
+        "message": "General",
+        "description": "Settings section heading for language and display options"
     },
     "settings_language_saveError": {
         "message": "Could not save your language. Please try again.",
         "description": "Language preference save failure"
     },
-    "settings_toaster_legend": {
-        "message": "Video Usage Limit Exceeded Alert",
-        "description": "Toaster setting legend"
-    },
     "settings_toaster_description": {
-        "message": "Notify me when a video uses more data than the hourly limit allows.",
+        "message": "Warn on the video page when its quality uses more than this limit.",
         "description": "Toaster setting description"
     },
     "settings_toaster_enable": {
-        "message": "Enable video usage limit exceeded alert",
+        "message": "High data usage alert",
         "description": "Toaster enable checkbox label"
     },
-    "settings_toaster_usageLimit": {
-        "message": "Usage Limit (MB/hour): $1",
-        "description": "Toaster usage limit with threshold value",
+    "settings_toaster_limitValue": {
+        "message": "$1 MB/hour",
+        "description": "Usage alert hourly limit value with unit",
         "placeholders": {
             "threshold": {
                 "content": "$1",
@@ -118,51 +126,35 @@
         }
     },
     "settings_toaster_usageLimitAria": {
-        "message": "Usage limit",
+        "message": "Hourly limit",
         "description": "Aria label for usage limit slider"
     },
-    "settings_advancedView_legend": {
-        "message": "Advanced View",
-        "description": "Advanced view setting legend"
-    },
     "settings_advancedView_description": {
-        "message": "Show developer details in the popup, such as itags, codecs, and frame rates.",
+        "message": "Show technical details in the popup: itags, codecs, and frame rates.",
         "description": "Advanced view setting description"
     },
     "settings_advancedView_enable": {
-        "message": "Enable advanced view",
+        "message": "Advanced view",
         "description": "Advanced view switch label"
     },
-    "settings_hoverPreview_legend": {
-        "message": "Thumbnail Hover Preview",
-        "description": "Thumbnail hover preview setting legend"
-    },
     "settings_hoverPreview_description": {
-        "message": "Show estimated video sizes when hovering over YouTube video thumbnails or titles.",
+        "message": "Hover a thumbnail or title to see estimated sizes before you play.",
         "description": "Thumbnail hover preview setting description"
     },
     "settings_hoverPreview_enable": {
-        "message": "Enable YouTube thumbnail hover preview",
+        "message": "Sizes on YouTube thumbnails",
         "description": "Thumbnail hover preview switch label"
     },
-    "settings_downloadTracking_legend": {
-        "message": "Browser Download Tracking",
-        "description": "Browser download tracking setting legend"
-    },
     "settings_downloadTracking_description": {
-        "message": "Count browser file downloads toward your daily usage. Requires the optional downloads permission.",
+        "message": "Add file downloads to daily usage. Asks for the downloads permission.",
         "description": "Browser download tracking setting description"
     },
     "settings_downloadTracking_enable": {
         "message": "Track browser file downloads",
         "description": "Browser download tracking switch label"
     },
-    "settings_tracking_legend": {
-        "message": "Usage Tracking",
-        "description": "Usage tracking settings section legend"
-    },
     "settings_tracking_description": {
-        "message": "Pause or resume website data usage tracking globally.",
+        "message": "Count data used by the sites you visit. When paused, the badge shows OFF.",
         "description": "Usage tracking settings section description"
     },
     "settings_tracking_enable": {
@@ -575,6 +567,52 @@
         "message": "This action cannot be undone. This will permanently delete your usage",
         "description": "Clear usage warning"
     },
+    "dashboard_deleteSiteData": {
+        "message": "Delete Site Data",
+        "description": "Button that deletes all recorded usage for one site"
+    },
+    "dashboard_deleteSiteWarning": {
+        "message": "This action cannot be undone. This will permanently delete all recorded usage for $1 across every day. Watched video history is not affected.",
+        "description": "Confirmation text for deleting one site's usage",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "youtube.com"
+            }
+        }
+    },
+    "dashboard_deleteDayData": {
+        "message": "Delete This Day's Data",
+        "description": "Button that deletes all usage recorded on one day"
+    },
+    "dashboard_deleteDayWarning": {
+        "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded on $1.",
+        "description": "Confirmation text for deleting one day's usage",
+        "placeholders": {
+            "date": {
+                "content": "$1",
+                "example": "2024-01-01"
+            }
+        }
+    },
+    "dashboard_deleteVideo": {
+        "message": "Delete from history",
+        "description": "Accessible label for the button that deletes one watched video entry"
+    },
+    "dashboard_deleteVideoWarning": {
+        "message": "This action cannot be undone. This will remove “$1” watched on $2 from your history. Site usage totals are not affected.",
+        "description": "Confirmation text for deleting one watched video entry",
+        "placeholders": {
+            "title": {
+                "content": "$1",
+                "example": "Video title"
+            },
+            "date": {
+                "content": "$2",
+                "example": "2024-01-01"
+            }
+        }
+    },
     "dashboard_exportJson": {
         "message": "Export To JSON",
         "description": "Export button"
@@ -646,6 +684,126 @@
     "dashboard_pagination_last": {
         "message": "Last page",
         "description": "Accessible label for jumping to the last page"
+    },
+    "dashboard_search_sites": {
+        "message": "Search sites",
+        "description": "Search box placeholder for the sites table"
+    },
+    "dashboard_search_videos": {
+        "message": "Search titles or channels",
+        "description": "Search box placeholder for the videos table"
+    },
+    "dashboard_search_noResults": {
+        "message": "No matches for “$1”",
+        "description": "Empty state when a table search matches nothing; $1 is the search text"
+    },
+    "dashboard_sort_label": {
+        "message": "Sort by",
+        "description": "Accessible label for the table sort menu"
+    },
+    "dashboard_sort_largest": {
+        "message": "Largest first",
+        "description": "Sort option: most data used first"
+    },
+    "dashboard_sort_smallest": {
+        "message": "Smallest first",
+        "description": "Sort option: least data used first"
+    },
+    "dashboard_sort_newest": {
+        "message": "Newest first",
+        "description": "Sort option: most recent date first"
+    },
+    "dashboard_sort_oldest": {
+        "message": "Oldest first",
+        "description": "Sort option: oldest date first"
+    },
+    "dashboard_sort_name": {
+        "message": "Name (A–Z)",
+        "description": "Sort option: alphabetical by site name"
+    },
+    "dashboard_sort_title": {
+        "message": "Title (A–Z)",
+        "description": "Sort option: alphabetical by video title"
+    },
+    "dashboard_filter_platform": {
+        "message": "Platform",
+        "description": "Accessible label for the platform filter"
+    },
+    "dashboard_dailyAverage": {
+        "message": "avg $1/day",
+        "description": "Daily average bandwidth shown on dashboard stat cards",
+        "placeholders": {
+            "average": {
+                "content": "$1",
+                "example": "1.8 GB"
+            }
+        }
+    },
+    "dashboard_dayNavigation": {
+        "message": "Day navigation",
+        "description": "Accessible label for previous/next day navigation controls"
+    },
+    "dashboard_previousDay": {
+        "message": "Previous day",
+        "description": "Accessible label for navigating to the previous day"
+    },
+    "dashboard_nextDay": {
+        "message": "Next day",
+        "description": "Accessible label for navigating to the next day"
+    },
+    "dashboard_customRange": {
+        "message": "Custom Range",
+        "description": "Trigger label for opening the custom date range picker on the dashboard overview"
+    },
+    "dashboard_changeRange": {
+        "message": "Change range",
+        "description": "Trigger label for changing the date range from the header of a dashboard page"
+    },
+    "dashboard_quickPresets": {
+        "message": "Quick Presets",
+        "description": "Section heading for quick date range preset buttons"
+    },
+    "dashboard_presetThisMonth": {
+        "message": "This month",
+        "description": "Quick preset button for the current calendar month"
+    },
+    "dashboard_presetLastMonth": {
+        "message": "Last month",
+        "description": "Quick preset button for the previous calendar month"
+    },
+    "dashboard_dateFrom": {
+        "message": "From",
+        "description": "Start date input label in the custom date range picker"
+    },
+    "dashboard_dateTo": {
+        "message": "To",
+        "description": "End date input label in the custom date range picker"
+    },
+    "dashboard_applyRange": {
+        "message": "Apply",
+        "description": "Submit button for applying a custom date range"
+    },
+    "dashboard_invalidDateRange": {
+        "message": "Start date must be on or before end date",
+        "description": "Validation error shown when the selected start date is after the end date"
+    },
+    "dashboard_futureDateRange": {
+        "message": "Dates cannot be in the future",
+        "description": "Validation error shown when a selected date is later than today"
+    },
+    "dashboard_titleOnPlatformCustom": {
+        "message": "Total Usage ($1) on $2",
+        "description": "Platform usage title for a custom date range",
+        "placeholders": {
+            "range": {
+                "content": "$1",
+                "example": "May 1 – 14, 2026"
+            },
+            "platform": {
+                "content": "$2",
+                "example": "YouTube"
+            }
+        }
     },
     "toast_title": {
         "message": "TubeSize | Warning: High Data Usage",

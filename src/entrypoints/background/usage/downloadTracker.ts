@@ -42,6 +42,7 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
+    saveProgress(): Promise<void>;
     dispose(): void;
 }
 
@@ -94,8 +95,6 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             entry.polling = update.polling;
 
             if (update.urlAction === "track") {
-                dedupIndex.addUrls(update.id, update.urls);
-            } else if (update.urlAction === "keep") {
                 dedupIndex.addUrls(update.id, update.urls);
             } else {
                 dedupIndex.markFinished(update.id, update.urls);
@@ -346,6 +345,10 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     return {
         isDownloadRequest,
         whenIdle() {
+            return operationQueue;
+        },
+        saveProgress() {
+            enqueue(() => syncActiveAndTracked(getActivePollIds()));
             return operationQueue;
         },
         dispose() {

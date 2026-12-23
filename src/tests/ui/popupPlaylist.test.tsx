@@ -83,6 +83,35 @@ describe("popup playlist estimation UI", () => {
         });
     });
 
+    test("keeps the error card with a Retrying button while a retry is in flight", async () => {
+        stubTab(PLAYLIST_URL);
+        const retryResponse = Promise.withResolvers<void>();
+        let startCalls = 0;
+        cleanups.push(
+            onBackgroundMessage("estimatePlaylist", async ({ data }) => {
+                if (data.intent === "peek") return { success: true, data: null };
+                startCalls++;
+                if (startCalls === 1) {
+                    return { success: false, message: "HTTP 429", errorCode: "rate_limited" };
+                }
+                await retryResponse.promise;
+                return { success: true, data: SAMPLE_ESTIMATE };
+            }),
+        );
+
+        const { user } = renderApp(<Popup />);
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        await user.click(await screen.findByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(startCalls).toBe(2));
+
+        expect(screen.getByText("Too many requests")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Retrying/ })).toBeDisabled();
+
+        retryResponse.resolve();
+        expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
+        expect(screen.queryByText("Too many requests")).not.toBeInTheDocument();
+    });
+
     test("shows cached results immediately, retries on 429, and keeps /watch?list= as a normal video", async () => {
         stubTab(PLAYLIST_URL);
         let mode: "warm" | "429" | "ok" = "warm";

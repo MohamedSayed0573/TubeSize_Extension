@@ -115,7 +115,8 @@ bun run verify download [out.json] --role button --name "Export To JSON" # Trigg
 bun run verify reload                                         # Reload active surface and wait for UI settle
 bun run verify seed <full|heavy|empty> [--lang en|ar]         # Re-seed IndexedDB (full=14d, heavy=90d, empty=0d) / language
 bun run verify state [--json]                                 # URL, surface, badge, dir, IndexedDB, chrome.storage, errors
-bun run verify perf <bundle|popup|dashboard|memory|all> [opts] # Measure bundle size, popup latency, dashboard load, and memory (--target, --runs, --cached, --seed, --json, --save)
+bun run verify perf <bundle|popup|dashboard|memory|all> [opts] # Measure bundle size, popup latency, dashboard load, and memory in a temporary session (--target, --runs, --cached, --seed, --json, --save, --compare, --reuse-session)
+bun run verify record <story> [opts]                      # Record a captioned MP4 demo of the built extension (see the pr-video skill)
 bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG of viewport, full scrollable page (--full-page), or auto-scrolled element/frame (--selector/--role/--frame)
 ```
 
@@ -136,8 +137,8 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)
-- Settings usage alert: `switch "Enable video usage limit exceeded alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
-- Settings advanced view: `switch "Enable advanced view"` (CSS fallback: `label[for="advancedViewToggle"] ~ [role="switch"]`)
+- Settings usage alert: `switch "High data usage alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
+- Settings advanced view: `switch "Advanced view"` (CSS fallback: `[role="switch"][aria-describedby="advancedViewToggle-description"]`)
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
 - In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Snooze 24h"`, `button "Disable alerts"`
@@ -169,9 +170,10 @@ bun run verify stop
 - [scripts/verify/index.ts](../../../scripts/verify/index.ts) — CLI entrypoint (`bun run verify --help`), with subcommand modules under `scripts/verify/cli/`.
 - [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
 - [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`) and Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`).
-- [scripts/verify/e2e/](../../../scripts/verify/e2e/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
+- [scripts/verify/smoke/](../../../scripts/verify/smoke/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
+- [scripts/verify/record.ts](../../../scripts/verify/record.ts) — Story runner behind `verify record`: rehearsal, then a take. `recordStage.ts` films on a frozen clock, frame by frame; `recordRender.ts` draws the cursor, click ripples, captions and per-step stills.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/frameMedia.ts](../../../scripts/verify/frameMedia.ts) — Frame target resolution (`--frame`), cross-frame `<iframe>` / `<video>` / `<audio>` inspection (`frames`), and playback control (`media`).
 - [scripts/verify/networkRecorder.ts](../../../scripts/verify/networkRecorder.ts) — Bounded context-level HTTP response recorder (using `req.sizes()` / headers, never `resp.body()` on binary media, plus `<= 64 KB` HLS/DASH manifest capture) and TubeSize IndexedDB byte-reconciliation (`network`). Kept across `goto` navigations; cleared by `network --clear` or `seed`.

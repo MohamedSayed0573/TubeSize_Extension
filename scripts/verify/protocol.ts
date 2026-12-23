@@ -122,13 +122,13 @@ export const SeedRequestSchema = z.object({
 
 export const PerfPopupRequestSchema = z.object({
     target: z.string().min(1).default("fixture:youtube-vod"),
-    runs: z.number().int().positive().max(20).default(3),
+    runs: z.number().int().positive().max(50).default(5),
     cached: z.boolean().default(false),
 });
 
 export const PerfDashboardRequestSchema = z.object({
     target: z.string().min(1).default("daily"),
-    runs: z.number().int().positive().max(20).default(3),
+    runs: z.number().int().positive().max(50).default(5),
     seed: SeedModeSchema.optional(),
 });
 

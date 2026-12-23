@@ -1,3 +1,4 @@
+import type { PaginationState } from "@hooks/usePagination";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import type { RefObject } from "react";
 
@@ -19,36 +20,22 @@ function scrollTableTopIntoView(element: HTMLElement | null) {
 }
 
 interface TablePaginationProps {
-    page: number;
-    totalPages: number;
-    pageSize: number;
-    pageSizeOptions: readonly number[];
-    totalItems: number;
-    startIndex: number;
-    endIndex: number;
-    onPageChange: (page: number) => void;
-    onPageSizeChange: (pageSize: number) => void;
-    scrollTargetRef?: RefObject<HTMLElement | null>;
+    pagination: PaginationState<unknown>;
+    scrollTargetRef: RefObject<HTMLElement | null>;
 }
 
-export default function TablePagination({
-    page,
-    totalPages,
-    pageSize,
-    pageSizeOptions,
-    totalItems,
-    startIndex,
-    endIndex,
-    onPageChange,
-    onPageSizeChange,
-    scrollTargetRef,
-}: TablePaginationProps) {
+export default function TablePagination({ pagination, scrollTargetRef }: TablePaginationProps) {
+    const { page, totalPages, pageSize, pageSizeOptions, totalItems, startIndex, endIndex } =
+        pagination;
+
+    if (!pagination.shouldPaginate) return null;
+
     const isFirstPage = page <= 1;
     const isLastPage = page >= totalPages;
 
     const handlePageChange = (nextPage: number) => {
-        onPageChange(nextPage);
-        scrollTableTopIntoView(scrollTargetRef?.current ?? null);
+        pagination.setPage(nextPage);
+        scrollTableTopIntoView(scrollTargetRef.current);
     };
 
     return (
@@ -72,7 +59,7 @@ export default function TablePagination({
                             label: String(size),
                         }))}
                         onValueChange={(value) => {
-                            if (value) onPageSizeChange(Number(value));
+                            if (value) pagination.setPageSize(Number(value));
                         }}
                     >
                         <SelectTrigger

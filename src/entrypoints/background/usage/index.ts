@@ -1,6 +1,8 @@
+import type { UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
 import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
+import { ImportSchema } from "@shared/utils/schema";
 
 import { refreshUsageBadge } from "@/badge";
 import type { commitDownloadProgress, commitUsageBatch } from "@/db";
@@ -10,6 +12,7 @@ import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
+export { isExtensionUrl } from "./ingestion";
 export { backfillVideoMetadata } from "./videoMetadata";
 
 export interface UsageTrackerDeps {
@@ -26,6 +29,9 @@ export interface UsageTracker {
     start(): () => void;
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
+    clearUsage(): Promise<null>;
+    deleteUsage(deletion: UsageDeletion): Promise<null>;
+    importUsage(jsonText: string): Promise<null>;
     whenDownloadsIdle(): Promise<void>;
 }
 
@@ -112,6 +118,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         return stopTracking;
     }
 
+    async function replaceUsage(replace: () => Promise<void>): Promise<null> {
+        await (downloadsHandle ? downloadsHandle.replaceUsage(replace) : replace());
+        await refreshUsageBadge();
+        return null;
+    }
+
     return {
         get hasPendingUsage() {
             return ingestion.hasPendingUsage;
@@ -122,6 +134,23 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         },
         flush() {
             return ingestion.flush();
+        },
+        clearUsage() {
+            return replaceUsage(() => ingestion.clearUsage());
+        },
+        async deleteUsage(deletion) {
+            await downloadsHandle?.saveProgress();
+            await ingestion.deleteUsage(deletion);
+            await refreshUsageBadge();
+            return null;
+        },
+        async importUsage(jsonText) {
+            const parsed: unknown = JSON.parse(jsonText);
+            const result = ImportSchema.safeParse(parsed);
+            if (!result.success) {
+                throw new Error(result.error.message);
+            }
+            return await replaceUsage(() => ingestion.replaceSiteUsage(result.data));
         },
         async whenDownloadsIdle() {
             await downloadsHandle?.whenIdle();

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { MediaEstimate } from "@app-types/platforms.types";
 import type { PageVideo } from "@app-types/types";
 import Popup from "@pages/popup/popup";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
@@ -14,6 +15,8 @@ describe("popup target resolution and page video switcher", () => {
     const cleanups: Array<() => void> = [];
 
     beforeEach(async () => {
+        fakeBrowser.runtime.getManifest = () =>
+            ({ version: "3.0.4" }) as ReturnType<typeof fakeBrowser.runtime.getManifest>;
         await setLanguage("en");
         await clearDatabaseData();
     });

@@ -8,18 +8,20 @@ import { t } from "@/i18n/t";
 
 import DashboardBanner from "../overview/dashboardBanner";
 
-interface DashboardHeaderProps {
-    title: string;
+type DashboardHeaderProps = {
     totalDataUsage: number;
     leading?: ReactNode;
     meta?: ReactNode;
-}
+    actions?: ReactNode;
+} & ({ title: string; titleContent?: never } | { title?: never; titleContent: ReactNode });
 
 export default function DashboardHeader({
     title,
+    titleContent,
     totalDataUsage,
     leading,
     meta,
+    actions,
 }: DashboardHeaderProps) {
     return (
         <>
@@ -37,19 +39,25 @@ export default function DashboardHeader({
                         <div className="flex min-w-0 items-center gap-4">
                             {leading}
                             <div className="flex min-w-0 flex-col gap-2">
-                                <h1 className="truncate text-xl font-semibold tracking-tight text-stone-100">
-                                    {title}
-                                </h1>
+                                <div className="min-w-0 text-xl font-semibold tracking-tight text-stone-100">
+                                    {titleContent ?? <h1 className="truncate">{title}</h1>}
+                                </div>
                                 {meta}
                             </div>
                         </div>
-                        <div className="flex flex-col items-start gap-0.5 sm:items-end">
-                            <span className="text-[11px] font-medium tracking-wider text-teal-400 uppercase">
-                                {t("dashboard_totalDataUsed")}
-                            </span>
-                            <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
-                                {formatBytes(totalDataUsage)}
-                            </span>
+                        <div className="flex items-center gap-4">
+                            {actions}
+                            {actions && (
+                                <div aria-hidden className="bg-dash-border-strong h-9 w-px" />
+                            )}
+                            <div className="flex flex-col items-start gap-0.5 sm:items-end">
+                                <span className="text-[11px] font-medium tracking-wider text-teal-400 uppercase">
+                                    {t("dashboard_totalDataUsed")}
+                                </span>
+                                <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
+                                    {formatBytes(totalDataUsage)}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -165,10 +165,15 @@ export async function getAllSiteUsage(): Promise<SiteUsage[]> {
 }
 
 export async function setAllSiteUsage(data: SiteUsage[]) {
-    await database.transaction("readwrite", database.siteUsage, async () => {
-        await database.siteUsage.clear();
-        await database.siteUsage.bulkAdd(data);
-    });
+    await database.transaction(
+        "readwrite",
+        [database.siteUsage, database.downloadCheckpoints],
+        async () => {
+            await database.siteUsage.clear();
+            await database.siteUsage.bulkAdd(data);
+            await database.downloadCheckpoints.clear();
+        },
+    );
 }
 
 export async function getSiteUsageByDate(day: DateKey): Promise<SiteUsage | undefined>;
@@ -177,6 +182,11 @@ export async function getSiteUsageByDate(day: DateKey | DateKey[]) {
     return Array.isArray(day)
         ? database.siteUsage.where("day").anyOf(day).toArray()
         : database.siteUsage.get(day);
+}
+
+export async function getSiteUsageByDateRange(from: DateKey, to: DateKey): Promise<SiteUsage[]> {
+    if (from > to) return [];
+    return await database.siteUsage.where("day").between(from, to, true, true).toArray();
 }
 
 export async function addWatchHistory(watchHistory: Record<VideoKey, number>) {
@@ -194,6 +204,16 @@ export async function getWatchHistoryByDate(day: DateKey | DateKey[]) {
         ? // eslint-disable-next-line unicorn/no-array-reverse -- Dexie Collection.reverse() sets query order, not Array#reverse
           database.watchHistory.where("day").anyOf(day).reverse().toArray()
         : database.watchHistory.get(day);
+}
+
+export async function getWatchHistoryByDateRange(
+    from: DateKey,
+    to: DateKey,
+): Promise<WatchHistory[]> {
+    if (from > to) return [];
+    const range = database.watchHistory.where("day").between(from, to, true, true);
+    // eslint-disable-next-line unicorn/no-array-reverse -- Dexie Collection.reverse() sets query order, not Array#reverse
+    return await range.reverse().toArray();
 }
 
 export async function addVideoMetadata({ mediaId, ...metadata }: VideoMetadataInput) {
@@ -261,6 +281,62 @@ export async function clearDatabaseData() {
             await database.watchHistory.clear();
             await database.videoMetaData.clear();
             await database.downloadCheckpoints.clear();
+        },
+    );
+}
+
+async function pruneOrphanVideoMetadataInTx(videoKeys: VideoKey[]) {
+    const orphans = new Set(videoKeys);
+    await database.watchHistory.each(({ videos }) => {
+        for (const [videoKey] of typedEntries(videos)) orphans.delete(videoKey);
+    });
+    await database.videoMetaData.bulkDelete([...orphans]);
+}
+
+function deleteModifiedRecord(ref: { value: unknown }) {
+    delete (ref as Partial<typeof ref>).value;
+}
+
+export async function deleteSiteUsageOrigins(
+    matchOrigin: (origin: Origin) => boolean,
+): Promise<void> {
+    await database.siteUsage.toCollection().modify((record, ref) => {
+        const origins = typedEntries(record.usage).map(([origin]) => origin);
+        const matched = origins.filter((origin) => matchOrigin(origin));
+        if (matched.length === 0) return false;
+        for (const origin of matched) delete record.usage[origin];
+        if (matched.length === origins.length) deleteModifiedRecord(ref);
+        return true;
+    });
+}
+
+export async function deleteUsageDay(day: DateKey): Promise<void> {
+    await database.transaction(
+        "readwrite",
+        [database.siteUsage, database.watchHistory, database.videoMetaData],
+        async () => {
+            const history = await database.watchHistory.get(day);
+            await database.siteUsage.delete(day);
+            await database.watchHistory.delete(day);
+            if (history)
+                await pruneOrphanVideoMetadataInTx(
+                    typedEntries(history.videos).map(([videoKey]) => videoKey),
+                );
+        },
+    );
+}
+
+export async function deleteWatchHistoryEntry(day: DateKey, videoKey: VideoKey): Promise<void> {
+    await database.transaction(
+        "readwrite",
+        [database.watchHistory, database.videoMetaData],
+        async () => {
+            const record = await database.watchHistory.get(day);
+            if (!record) return;
+            delete record.videos[videoKey];
+            if (Object.keys(record.videos).length > 0) await database.watchHistory.put(record);
+            else await database.watchHistory.delete(day);
+            await pruneOrphanVideoMetadataInTx([videoKey]);
         },
     );
 }

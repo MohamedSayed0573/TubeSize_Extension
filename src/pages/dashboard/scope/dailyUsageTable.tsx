@@ -99,20 +99,7 @@ export default function DailyUsageTable({
                     </TableFooter>
                 </Table>
 
-                {pagination.shouldPaginate && (
-                    <TablePagination
-                        page={pagination.page}
-                        totalPages={pagination.totalPages}
-                        pageSize={pagination.pageSize}
-                        pageSizeOptions={pagination.pageSizeOptions}
-                        totalItems={pagination.totalItems}
-                        startIndex={pagination.startIndex}
-                        endIndex={pagination.endIndex}
-                        onPageChange={pagination.setPage}
-                        onPageSizeChange={pagination.setPageSize}
-                        scrollTargetRef={containerRef}
-                    />
-                )}
+                <TablePagination pagination={pagination} scrollTargetRef={containerRef} />
             </div>
         </section>
     );

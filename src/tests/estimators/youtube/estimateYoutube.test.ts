@@ -112,7 +112,7 @@ describe("estimateYoutube", () => {
 
         const shorts = await estimateYoutube(
             { kind: "media", platform: "youtube", mediaId: "I82j7AzMU80", isShorts: true },
-            { html },
+            { html, av1Supported: false },
         );
 
         expect(shorts.contentType).toBe("vod");
@@ -136,6 +136,26 @@ describe("estimateYoutube", () => {
             isShorts: true,
         });
         expect(shortsFromCache.contentType === "vod" && shortsFromCache.isShorts).toBe(true);
+    });
+
+    test("caches an estimate only once AV1 support is known", async () => {
+        await clearMediaCache();
+        const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
+        const fetchSpy = stubFetch(async () => new Response(html, { status: 200 }));
+        const media = {
+            kind: "media",
+            platform: "youtube",
+            mediaId: "I82j7AzMU80",
+            isShorts: false,
+        } as const;
+
+        await estimateYoutube(media, { html });
+        await estimateYoutube(media);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        await estimateYoutube(media, { html, av1Supported: true });
+        await estimateYoutube(media);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     test("returns normalized live metadata and audio for a live stream", async () => {

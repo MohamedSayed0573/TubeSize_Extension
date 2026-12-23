@@ -11,6 +11,8 @@ export interface PreflightOptions {
     build: boolean;
     checkStale: boolean;
     json?: boolean;
+    /** Checkout whose build is used; defaults to this one. */
+    root?: string;
 }
 
 export type PreflightResult =
@@ -36,14 +38,15 @@ function emitInconclusive(msg: string, json: boolean): { ok: false; exitCode: 2;
 
 export function ensureVerifyPrereqs(opts: PreflightOptions): PreflightResult {
     const isFirefox = opts.browser === "firefox";
-    const extDir = isFirefox ? FIREFOX_EXT_DIR : EXT_DIR;
+    const root = opts.root ?? ROOT;
+    const extDir = join(root, relative(ROOT, isFirefox ? FIREFOX_EXT_DIR : EXT_DIR));
     const buildCmd = isFirefox ? "build:firefox" : "build";
     const json = opts.json ?? false;
 
     if (opts.build) {
         const b = Bun.spawnSync({
             cmd: ["bun", "run", buildCmd],
-            cwd: ROOT,
+            cwd: root,
             stdout: json ? "pipe" : "inherit",
             stderr: "inherit",
         });
@@ -68,12 +71,12 @@ export function ensureVerifyPrereqs(opts: PreflightOptions): PreflightResult {
     const manifestPath = join(extDir, "manifest.json");
     if (!existsSync(manifestPath)) {
         return emitInconclusive(
-            `INCONCLUSIVE: Missing ${relative(ROOT, manifestPath)} — run "bun run ${buildCmd}" or pass --build.`,
+            `INCONCLUSIVE: Missing ${relative(root, manifestPath)} — run "bun run ${buildCmd}" or pass --build.`,
             json,
         );
     }
 
-    const stale = !opts.build && getLatestMtimeMs(join(ROOT, "src")) > getLatestMtimeMs(extDir);
+    const stale = !opts.build && getLatestMtimeMs(join(root, "src")) > getLatestMtimeMs(extDir);
     if (opts.checkStale && stale) {
         return emitInconclusive(
             `INCONCLUSIVE: Build is STALE — run "bun run ${buildCmd}" or pass --build.`,
