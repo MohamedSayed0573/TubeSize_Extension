@@ -333,11 +333,16 @@ describe("attachRpcRouter estimateMedia RPC", () => {
                     playback_url: { live: "https://cdn.kick.example/master.m3u8" },
                 });
             }
-            if (url === "https://kick.com/api/v1/video/12345678-1234-1234-1234-123456789abc") {
-                return Response.json({
-                    source: "https://cdn.kick.example/master.m3u8",
-                    livestream: { duration: 120_000 },
-                });
+            if (url === "https://kick.com/xqc/videos/12345678-1234-1234-1234-123456789abc") {
+                const videoObject = {
+                    "@type": "VideoObject",
+                    contentUrl: "https://cdn.kick.example/master.m3u8",
+                    duration: "PT2M",
+                };
+                return new Response(
+                    `<script type="application/ld+json">${JSON.stringify(videoObject)}</script>`,
+                    { status: 200 },
+                );
             }
             if (url === "https://cdn.kick.example/master.m3u8") {
                 return new Response(TWITCH_MASTER_M3U8, { status: 200 });
@@ -371,6 +376,12 @@ describe("attachRpcRouter estimateMedia RPC", () => {
                 durationSeconds: 120,
             });
         }
+
+        const channelless = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
+            url: "https://kick.com/video/99999999-1234-1234-1234-123456789abc",
+        });
+        expect(channelless).toMatchObject({ success: false, errorCode: "unsupported_url" });
 
         stubFetch(async () => new Response("<html>offline</html>", { status: 200 }));
         const liveErr = await sendBackgroundMessage("estimateMedia", {

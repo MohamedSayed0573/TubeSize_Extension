@@ -508,12 +508,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
         });
 
         await clearMediaCacheKeys(serviceWorker);
-        await navigateMainPage(fixtureTarget("fixture:kick-vod-slug"));
-        await withToolbarPopup(async (popupPage) => {
-            await expect(popupPage.locator("#root")).toContainText("Ranked grind to Radiant");
-        });
-
-        await clearMediaCacheKeys(serviceWorker);
         await navigateMainPage(fixtureTarget("fixture:kick-vod"));
         await withToolbarPopup(async (popupPage) => {
             await expect(popupPage.locator("#root")).toContainText("Late night variety");
