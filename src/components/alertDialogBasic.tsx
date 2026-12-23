@@ -33,7 +33,6 @@ export function AlertDialogBasic({
     className?: string;
     size?: ComponentProps<typeof Button>["size"];
     title?: string;
-    /** Warning icon and a red "Delete" button instead of "Continue". */
     destructive?: boolean;
     variant?:
         | "link"

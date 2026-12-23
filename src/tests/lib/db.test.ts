@@ -551,7 +551,6 @@ describe("granular deletion", () => {
         expect(await getAllWatchHistory()).toEqual([
             { day: dateKey("2026-05-02"), videos: { [videoA]: 2_500 } },
         ]);
-        // videoA is still watched on 2026-05-02; videoB is orphaned.
         expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
         expect(await getVideoMetadataByVideoKey(videoB)).toBeUndefined();
     });

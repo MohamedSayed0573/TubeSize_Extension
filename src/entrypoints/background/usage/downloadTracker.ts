@@ -42,7 +42,6 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
-    /** Commits the bytes received so far, so later polls count only newer ones. */
     saveProgress(): Promise<void>;
     dispose(): void;
 }

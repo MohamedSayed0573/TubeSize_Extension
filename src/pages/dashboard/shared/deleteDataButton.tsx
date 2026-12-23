@@ -7,14 +7,9 @@ import { useState } from "react";
 const HEADER_TRIGGER_CLASS =
     "font-mono text-stone-300 hover:border-red-900/70 hover:bg-red-950/40 hover:text-red-400 aria-expanded:border-red-900/70 aria-expanded:bg-red-950/40 aria-expanded:text-red-400";
 
-// Row triggers stay hidden until the row is hovered or the button is focused.
 const ROW_TRIGGER_CLASS =
     "text-neutral-500 opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-red-950/40 hover:text-red-400 focus-visible:opacity-100 aria-expanded:opacity-100";
 
-/**
- * Confirm-then-delete trigger for one slice of stored usage (a site, a day, or
- * a watched video). Failures are logged and the trigger re-enables.
- */
 export default function DeleteDataButton({
     label,
     warning,

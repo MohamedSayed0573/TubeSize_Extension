@@ -285,7 +285,6 @@ export async function clearDatabaseData() {
     );
 }
 
-/** Deletes metadata for the given videos, except those another day still references. */
 async function pruneOrphanVideoMetadataInTx(videoKeys: VideoKey[]) {
     const orphans = new Set(videoKeys);
     await database.watchHistory.each(({ videos }) => {
@@ -294,7 +293,10 @@ async function pruneOrphanVideoMetadataInTx(videoKeys: VideoKey[]) {
     await database.videoMetaData.bulkDelete([...orphans]);
 }
 
-/** Removes matching origins from every day, dropping days left empty. */
+function deleteModifiedRecord(ref: { value: unknown }) {
+    delete (ref as Partial<typeof ref>).value;
+}
+
 export async function deleteSiteUsageOrigins(
     matchOrigin: (origin: Origin) => boolean,
 ): Promise<void> {
@@ -303,12 +305,11 @@ export async function deleteSiteUsageOrigins(
         const matched = origins.filter((origin) => matchOrigin(origin));
         if (matched.length === 0) return false;
         for (const origin of matched) delete record.usage[origin];
-        if (matched.length === origins.length) delete (ref as Partial<typeof ref>).value;
+        if (matched.length === origins.length) deleteModifiedRecord(ref);
         return true;
     });
 }
 
-/** Deletes one day's site usage and watch history. */
 export async function deleteUsageDay(day: DateKey): Promise<void> {
     await database.transaction(
         "readwrite",
@@ -325,7 +326,6 @@ export async function deleteUsageDay(day: DateKey): Promise<void> {
     );
 }
 
-/** Removes one video from one day. Site usage stays: it is measured separately from videos. */
 export async function deleteWatchHistoryEntry(day: DateKey, videoKey: VideoKey): Promise<void> {
     await database.transaction(
         "readwrite",

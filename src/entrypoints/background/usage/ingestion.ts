@@ -122,10 +122,14 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return current;
     }
 
+    function savePendingUsage(): Promise<boolean> {
+        return writeDrained(persistUsageBatch);
+    }
+
     async function flush(): Promise<void> {
         if (!hasPendingUsage()) return;
 
-        const committedSiteUsage = await writeDrained(persistUsageBatch);
+        const committedSiteUsage = await savePendingUsage();
         if (committedSiteUsage) {
             await refreshUsageBadge();
         }
@@ -135,9 +139,8 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return writeDrained(clearDatabaseData);
     }
 
-    /** Saves buffered bytes first, so none counted before the deletion are written after it. */
     async function deleteUsage(deletion: UsageDeletion): Promise<void> {
-        await writeDrained(persistUsageBatch);
+        await savePendingUsage();
         switch (deletion.type) {
             case "site": {
                 return await deleteSiteUsageOrigins(

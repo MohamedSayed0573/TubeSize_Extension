@@ -89,7 +89,6 @@ export type UsageScope =
     | { type: "range"; range: UsageRange }
     | { type: "custom"; from: DateKey; to: DateKey };
 
-/** One slice of stored usage the user can delete. */
 export type UsageDeletion =
     | { type: "site"; siteKey: SiteKey }
     | { type: "day"; day: DateKey }
