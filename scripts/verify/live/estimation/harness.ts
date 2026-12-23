@@ -26,12 +26,12 @@ export interface LivePrepareResult {
     directVideoUrl?: string;
     embedVideoId?: string;
     /**
-     * Independent proof the media is playable right now (a live master
-     * playlist, the page's own player response). With it, a popup error that
-     * claims the media is unavailable fails the check instead of reading as
-     * upstream flakiness, which is how extractor breakage often surfaces.
+     * Independent proof that the media is playable (a live master playlist, the
+     * page's own player response). Asked only after the popup claims otherwise,
+     * so a stream that just ended is not blamed on the extractor. With proof,
+     * that popup error fails the check instead of reading as an upstream issue.
      */
-    availabilityEvidence?: string;
+    confirmPlayable?: () => Promise<string | undefined>;
 }
 
 export interface EstimationCheckSpec {
@@ -118,8 +118,18 @@ export async function waitForEmbedFrame(
     }
 }
 
-export function contradictUpstreamError(err: unknown, evidence: string | undefined): unknown {
-    if (!evidence || !(err instanceof PopupUpstreamError) || !err.claimsUnavailable) return err;
+export async function contradictUpstreamError(
+    err: unknown,
+    confirmPlayable: LivePrepareResult["confirmPlayable"],
+): Promise<unknown> {
+    if (!(err instanceof PopupUpstreamError) || !err.claimsUnavailable) return err;
+    let evidence: string | undefined;
+    try {
+        evidence = await confirmPlayable?.();
+    } catch {
+        // A failed re-check proves nothing either way.
+    }
+    if (!evidence) return err;
     return new Error(`${err.message}; but ${evidence}, so the extractor is broken`);
 }
 
@@ -179,7 +189,7 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                         async (popupPage) =>
                             await waitForRealPopupReady(popupPage, POPUP_SETTLE_TIMEOUT_MS),
                     )
-                    .catch((err: unknown) => {
+                    .catch(async (err: unknown) => {
                         if (
                             gate &&
                             err instanceof PopupUpstreamError &&
@@ -189,7 +199,7 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                                 `${gate.message}. The extractor still parsed the page (${err.code}), but sizes could not be checked`,
                             );
                         }
-                        throw contradictUpstreamError(err, prepared.availabilityEvidence);
+                        throw await contradictUpstreamError(err, prepared.confirmPlayable);
                     });
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);
                 const result = await spec.assertPopup({

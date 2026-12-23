@@ -137,7 +137,7 @@ describe("assertRowsMatchYoutubePlayer", () => {
         const rows = extractorVodRows().filter((row) => row.resolution <= 480);
         expect(rows).toHaveLength(4);
         expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(
-            /missing YouTube tier\(s\) 2160p, 1440p, 1080p, 720p/,
+            /missing 2160p, 1440p, 1080p, 720p; extra none/,
         );
     });
 
@@ -146,7 +146,7 @@ describe("assertRowsMatchYoutubePlayer", () => {
             { resolution: 4320, label: "4320p", sizeBytes: 1_000_000_000 },
             ...extractorVodRows(),
         ];
-        expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(/no 4320p/);
+        expect(() => assertRowsMatchYoutubePlayer(rows, vodTruth())).toThrow(/extra 4320p/);
     });
 });
 
@@ -159,7 +159,7 @@ describe("assertLiveRatesMatchMaster", () => {
         ]),
     };
     test("counts tiers whose sampled rate is within VBR bounds of master BANDWIDTH", () => {
-        const rows = [rateRow(1080, 5_000_000), rateRow(720, 2_000_000), rateRow(160, 1)];
+        const rows = [rateRow(1080, 5_000_000), rateRow(720, 2_000_000)];
         expect(assertLiveRatesMatchMaster(rows, truth, "Kick")).toBe(2);
     });
 
@@ -171,36 +171,44 @@ describe("assertLiveRatesMatchMaster", () => {
     });
 
     test("rejects a popup that dropped a tier the playlist lists", () => {
-        const rows = [rateRow(720, 2_000_000), rateRow(160, 1)];
-        expect(() => assertLiveRatesMatchMaster(rows, truth, "Twitch")).toThrow(
-            /missing Twitch tier\(s\) 1080p/,
+        expect(() =>
+            assertLiveRatesMatchMaster([rateRow(720, 2_000_000)], truth, "Twitch"),
+        ).toThrow(/missing 1080p; extra none/);
+    });
+
+    test("rejects a popup tier the playlist does not list", () => {
+        const rows = [rateRow(1080, 5_000_000), rateRow(720, 2_000_000), rateRow(160, 1)];
+        expect(() => assertLiveRatesMatchMaster(rows, truth, "Kick")).toThrow(
+            /missing none; extra 160p/,
         );
     });
 });
 
-describe("contradictUpstreamError", () => {
-    const evidence = "Kick's master playlist for somechannel lists 5 live tiers";
+const playable = () => Promise.resolve("Kick's master playlist still lists 5 live tiers");
+const ended = () => Promise.resolve(undefined);
+const unreachable = () => Promise.reject(new Error("timed out"));
 
-    test("turns an availability error into a failure when the media is provably live", () => {
-        const err = contradictUpstreamError(
-            new PopupUpstreamError("stream_offline", "Popup rendered estimation error card"),
-            evidence,
-        );
+describe("contradictUpstreamError", () => {
+    test("turns an availability error into a failure when the media is provably live", async () => {
+        const original = new PopupUpstreamError("stream_offline", "Popup rendered error card");
+        const err = await contradictUpstreamError(original, playable);
         expect(err).toBeInstanceOf(Error);
         expect(err).not.toBeInstanceOf(InconclusiveError);
         expect((err as Error).message).toContain("so the extractor is broken");
     });
 
-    test("keeps rate limits and network errors inconclusive despite evidence", () => {
-        for (const code of ["rate_limited", "network_error"]) {
-            const original = new PopupUpstreamError(code, "x");
-            expect(contradictUpstreamError(original, evidence)).toBe(original);
-        }
+    test("stays inconclusive when the stream ended or cannot be re-checked", async () => {
+        const original = new PopupUpstreamError("stream_offline", "x");
+        expect(await contradictUpstreamError(original, ended)).toBe(original);
+        expect(await contradictUpstreamError(original, unreachable)).toBe(original);
+        expect(await contradictUpstreamError(original, undefined)).toBe(original);
     });
 
-    test("keeps availability errors inconclusive without evidence", () => {
-        const original = new PopupUpstreamError("unavailable", "x");
-        expect(contradictUpstreamError(original, undefined)).toBe(original);
+    test("keeps rate limits and network errors inconclusive despite proof", async () => {
+        const rateLimited = new PopupUpstreamError("rate_limited", "x");
+        const network = new PopupUpstreamError("network_error", "x");
+        expect(await contradictUpstreamError(rateLimited, playable)).toBe(rateLimited);
+        expect(await contradictUpstreamError(network, playable)).toBe(network);
     });
 });
 

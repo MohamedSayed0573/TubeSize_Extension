@@ -5,6 +5,8 @@ import { InconclusiveError, type LiveCheck, type LiveCheckKind } from "../types"
 import {
     discoverLiveKickGroundTruth,
     discoverLiveTwitchGroundTruth,
+    fetchKickChannelBandwidths,
+    fetchTwitchChannelBandwidths,
     type LiveHlsGroundTruth,
     parseYoutubePlayerGroundTruth,
     resolveYoutubeChannelLiveUrl,
@@ -27,6 +29,7 @@ interface LiveHlsPlatformSpec {
     kind: LiveCheckKind;
     platform: "Twitch" | "Kick";
     discover: () => Promise<LiveHlsGroundTruth | null>;
+    fetchTiers: (channel: string) => Promise<Map<number, number> | null>;
     pageUrl: (channel: string) => string;
     /** Only for embeds, where the popup must find the player on the page. */
     waitForPlayer?: (page: Page, timeoutMs: number) => Promise<unknown>;
@@ -55,9 +58,12 @@ function defineLiveHlsPlatformCheck(spec: LiveHlsPlatformSpec): LiveCheck {
                 await Bun.sleep(1_000);
             }
             return {
-                ...(truth && {
-                    availabilityEvidence: `${spec.platform}'s master playlist for ${truth.channel} lists ${truth.bandwidthByResolution.size} live tiers`,
-                }),
+                async confirmPlayable() {
+                    if (!truth) return undefined;
+                    const tiers = await spec.fetchTiers(truth.channel);
+                    if (!tiers?.size) return undefined;
+                    return `${spec.platform}'s master playlist for ${truth.channel} still lists ${tiers.size} live tiers`;
+                },
             };
         },
         async assertPopup({ popupText, mediaCacheKeys }) {
@@ -140,9 +146,8 @@ function defineYoutubeCheck(spec: {
             if (!truth || truth.playabilityStatus !== "OK" || truth.videoBytesByHeight.size === 0) {
                 return {};
             }
-            return {
-                availabilityEvidence: `YouTube's own watch page reported playabilityStatus OK with ${truth.videoBytesByHeight.size} video resolutions`,
-            };
+            const evidence = `YouTube's own watch page reported playabilityStatus OK with ${truth.videoBytesByHeight.size} video resolutions`;
+            return { confirmPlayable: () => Promise.resolve(evidence) };
         },
         async assertPopup({ popupText, mediaCacheKeys }) {
             const rows = parsePopupFormatRows(popupText).filter(
@@ -215,6 +220,7 @@ export const PLATFORM_CHECKS: readonly LiveCheck[] = [
         kind: "platform-live",
         platform: "Twitch",
         discover: discoverLiveTwitchGroundTruth,
+        fetchTiers: fetchTwitchChannelBandwidths,
         pageUrl: (channel) => `https://www.twitch.tv/${channel}`,
     }),
     defineLiveHlsPlatformCheck({
@@ -222,6 +228,7 @@ export const PLATFORM_CHECKS: readonly LiveCheck[] = [
         kind: "platform-embed",
         platform: "Twitch",
         discover: discoverLiveTwitchGroundTruth,
+        fetchTiers: fetchTwitchChannelBandwidths,
         pageUrl: (channel) => `https://www.multitwitch.tv/${channel}`,
         waitForPlayer: (page, timeoutMs) =>
             waitForEmbedFrame(page, /player\.twitch\.tv\/\?/i, timeoutMs),
@@ -231,6 +238,7 @@ export const PLATFORM_CHECKS: readonly LiveCheck[] = [
         kind: "platform-live",
         platform: "Kick",
         discover: discoverLiveKickGroundTruth,
+        fetchTiers: fetchKickChannelBandwidths,
         pageUrl: (channel) => `https://kick.com/${channel}`,
     }),
 ];

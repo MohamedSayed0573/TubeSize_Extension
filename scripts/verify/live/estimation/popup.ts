@@ -115,18 +115,23 @@ export class PopupUpstreamError extends InconclusiveError {
     }
 }
 
-function assertEveryTierListed(
+function tierList(tiers: readonly number[]): string {
+    return tiers.map((tier) => `${tier}p`).join(", ") || "none";
+}
+
+function assertSameTiers(
     rows: readonly PopupFormatRow[],
     expected: Iterable<number>,
     platform: string,
 ): void {
     const listed = new Set(rows.map((row) => row.resolution));
-    const missing = [...expected].filter((resolution) => !listed.has(resolution));
-    if (missing.length > 0) {
-        throw new Error(
-            `Popup is missing ${platform} tier(s) ${missing.map((m) => `${m}p`).join(", ")} (listed ${[...listed].map((l) => `${l}p`).join(", ")})`,
-        );
-    }
+    const offered = new Set(expected);
+    const missing = [...offered].filter((tier) => !listed.has(tier));
+    const extra = [...listed].filter((tier) => !offered.has(tier));
+    if (missing.length === 0 && extra.length === 0) return;
+    throw new Error(
+        `Popup tiers differ from ${platform}'s own: missing ${tierList(missing)}; extra ${tierList(extra)} (popup listed ${tierList([...listed])})`,
+    );
 }
 
 /**
@@ -139,7 +144,7 @@ export function assertLiveRatesMatchMaster(
     truth: LiveHlsGroundTruth,
     platform: string,
 ): number {
-    assertEveryTierListed(rows, truth.bandwidthByResolution.keys(), platform);
+    assertSameTiers(rows, truth.bandwidthByResolution.keys(), platform);
     let verifiedCount = 0;
     for (const row of rows) {
         const masterBw = truth.bandwidthByResolution.get(row.resolution);
@@ -169,16 +174,12 @@ export function assertRowsMatchYoutubePlayer(
     rows: readonly PopupFormatRow[],
     truth: YoutubePlayerGroundTruth,
 ): { verifiedCount: number; maxErrPct: number } {
-    assertEveryTierListed(rows, truth.videoBytesByHeight.keys(), "YouTube");
+    assertSameTiers(rows, truth.videoBytesByHeight.keys(), "YouTube");
     const audioOptions = truth.audioBytes.length > 0 ? truth.audioBytes : [0];
     let maxErrPct = 0;
     for (const row of rows) {
         const videoSizes = truth.videoBytesByHeight.get(row.resolution);
-        if (!videoSizes) {
-            throw new Error(
-                `Popup listed ${row.label}, but YouTube's player response has no ${row.label} video format (has ${[...truth.videoBytesByHeight.keys()].join(", ")})`,
-            );
-        }
+        if (!videoSizes) continue;
         const actualBytes = truth.isLive ? (row.rateBytesPerMin ?? 0) * 60 : row.sizeBytes;
         const candidates = videoSizes.flatMap((video) => audioOptions.map((a) => video + a));
         const nearest = candidates.reduce((best, c) =>

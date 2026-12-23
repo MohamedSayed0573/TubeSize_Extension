@@ -19,7 +19,7 @@ on:
             - scripts/verify/live/**
             - src/entrypoints/background/platforms/**
 concurrency:
-    group: live-canary-${{ github.ref }}
+    group: live-canary-${{ github.event_name }}-${{ github.ref }}
     cancel-in-progress: true
 jobs:
     canary:
@@ -77,7 +77,8 @@ jobs:
                   bun run verify live $CHECKS --summary-file "$GITHUB_STEP_SUMMARY"
                   code=$?
                   set -e
-                  if [ "$code" -eq 2 ]; then
+                  # No report means no check ran (missing browser or build), which is our fault.
+                  if [ "$code" -eq 2 ] && [ -s "$GITHUB_STEP_SUMMARY" ]; then
                       echo "::warning title=Live canary inconclusive::An upstream site was unreachable or bot gated; see the job summary."
                       exit 0
                   fi

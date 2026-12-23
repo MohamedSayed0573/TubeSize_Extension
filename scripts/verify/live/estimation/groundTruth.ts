@@ -142,15 +142,14 @@ async function fetchTwitchMasterManifest(channel: string): Promise<string | null
     return await m3u8Res.text();
 }
 
-let twitchDiscovery: Promise<LiveHlsGroundTruth | null> | undefined;
-
-/** One discovery per run, so every Twitch check targets the same channel. */
-export function discoverLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
-    twitchDiscovery ??= findLiveTwitchGroundTruth();
-    return twitchDiscovery;
+export async function fetchTwitchChannelBandwidths(
+    channel: string,
+): Promise<Map<number, number> | null> {
+    const manifest = await fetchTwitchMasterManifest(channel);
+    return manifest ? parseHlsMasterBandwidths(manifest) : null;
 }
 
-async function findLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
+export async function discoverLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
     const res = await fetch(TWITCH_GQL_URL, {
         method: "POST",
         headers: {
@@ -175,10 +174,8 @@ async function findLiveTwitchGroundTruth(): Promise<LiveHlsGroundTruth | null> {
         .filter((login): login is string => Boolean(login && /^[a-z0-9_]+$/.test(login)));
 
     for (const channel of logins) {
-        const manifest = await fetchTwitchMasterManifest(channel).catch(() => null);
-        if (!manifest) continue;
-        const bandwidthByResolution = parseHlsMasterBandwidths(manifest);
-        if (bandwidthByResolution.size >= 2) {
+        const bandwidthByResolution = await fetchTwitchChannelBandwidths(channel).catch(() => null);
+        if (bandwidthByResolution && bandwidthByResolution.size >= 2) {
             return { channel, bandwidthByResolution };
         }
     }
@@ -226,7 +223,9 @@ export async function discoverLiveKickGroundTruth(): Promise<LiveHlsGroundTruth 
     return null;
 }
 
-async function fetchKickChannelBandwidths(channel: string): Promise<Map<number, number> | null> {
+export async function fetchKickChannelBandwidths(
+    channel: string,
+): Promise<Map<number, number> | null> {
     const info = await fetchKickJson(
         `https://kick.com/api/v2/channels/${encodeURIComponent(channel)}`,
         kickChannelSchema,
