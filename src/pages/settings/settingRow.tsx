@@ -1,5 +1,6 @@
 import { Label } from "@components/ui/label";
 import { Switch } from "@components/ui/switch";
+import { cn } from "@shared/utils/utils";
 import type { ReactNode } from "react";
 
 import { SETTINGS_FOCUS_RING, settingDescriptionId } from "./settingsA11y";
@@ -30,15 +31,28 @@ type SettingRowProps = {
     title: string;
     description?: string;
     control: ReactNode;
+    dimmed?: boolean;
     children?: ReactNode;
 };
 
 /** One setting: title + optional help text on the start side, its control on the end side. */
-export function SettingRow({ controlId, title, description, control, children }: SettingRowProps) {
+export function SettingRow({
+    controlId,
+    title,
+    description,
+    control,
+    dimmed,
+    children,
+}: SettingRowProps) {
     return (
         <div className="flex flex-col gap-2 px-3 py-2">
             <div className="flex items-center gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-1 flex-col gap-0.5 transition-opacity",
+                        dimmed && "opacity-50",
+                    )}
+                >
                     <Label
                         htmlFor={controlId}
                         className="cursor-pointer text-[13px] leading-snug font-medium text-zinc-100"
@@ -67,6 +81,7 @@ type SettingSwitchRowProps = {
     description: string;
     checked: boolean;
     disabled?: boolean;
+    dimmed?: boolean;
     onCheckedChange: (checked: boolean) => void;
     children?: ReactNode;
 };
@@ -77,6 +92,7 @@ export function SettingSwitchRow({
     description,
     checked,
     disabled,
+    dimmed,
     onCheckedChange,
     children,
 }: SettingSwitchRowProps) {
@@ -85,6 +101,7 @@ export function SettingSwitchRow({
             controlId={id}
             title={title}
             description={description}
+            dimmed={dimmed}
             control={
                 <Switch
                     id={id}
