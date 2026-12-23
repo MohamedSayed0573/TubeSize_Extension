@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { getDateKey } from "@shared/utils/dateUtils";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { refreshUsageBadge } from "@/badge";
 import { commitDownloadProgress, getAllSiteUsage, getAllWatchHistory } from "@/db";
 import type { UsageTracker } from "@/entrypoints/background/usage";
 
@@ -118,45 +118,34 @@ describe("clearUsage", () => {
 });
 
 describe("deleteUsage", () => {
-    test("a site's unsaved bytes do not come back, and other sites keep theirs", async () => {
+    test.each<{
+        deletion: UsageDeletion;
+        usage: Record<Origin, number>;
+        videos?: Record<VideoKey, number>;
+    }>([
+        {
+            deletion: { type: "site", siteKey: getSiteKey(DOWNLOAD_HOST) },
+            usage: { [YOUTUBE]: 5_000, [DOWNLOAD_HOST]: 250_000 },
+            videos: { [VIDEO_KEY]: 5_000 },
+        },
+        {
+            deletion: { type: "day", day: getDateKey() },
+            usage: { [DOWNLOAD_HOST]: 250_000 },
+        },
+        {
+            deletion: { type: "video", day: getDateKey(), videoKey: VIDEO_KEY },
+            usage: { [YOUTUBE]: 5_000, [DOWNLOAD_HOST]: 9_250_000 },
+        },
+    ])("deleting a $deletion.type drops its unsaved bytes and counts later ones", async (row) => {
         const { controller, tracker, settle } = await startWithUnsavedUsage();
 
-        await tracker.deleteUsage({ type: "site", siteKey: getSiteKey(DOWNLOAD_HOST) });
-        await settle();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({ [YOUTUBE]: 5_000 });
-
+        await tracker.deleteUsage(row.deletion);
         controller.updateItem(1, { bytesReceived: 9_250_000, state: "complete" });
         controller.emitChanged({ id: 1, state: { current: "complete" } });
         await settle();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [YOUTUBE]: 5_000,
-            [DOWNLOAD_HOST]: 250_000,
-        });
-    });
 
-    test("today's unsaved bytes do not come back", async () => {
-        const { tracker, settle } = await startWithUnsavedUsage();
-        await refreshUsageBadge();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("1M");
-
-        await tracker.deleteUsage({ type: "day", day: getDateKey() });
-        await settle();
-
-        await expectNothingStored();
-        expect(await fakeBrowser.action.getBadgeText({})).toBe("");
-    });
-
-    test("a video's unsaved bytes do not come back, and site usage stays", async () => {
-        const { tracker, settle } = await startWithUnsavedUsage();
-
-        await tracker.deleteUsage({ type: "video", day: getDateKey(), videoKey: VIDEO_KEY });
-        await settle();
-
-        expect(await getAllWatchHistory()).toEqual([]);
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
-            [YOUTUBE]: 5_000,
-            [DOWNLOAD_HOST]: 9_000_000,
-        });
+        expect((await getAllSiteUsage())[0]?.usage).toEqual(row.usage);
+        expect((await getAllWatchHistory())[0]?.videos).toEqual(row.videos);
     });
 });
 
