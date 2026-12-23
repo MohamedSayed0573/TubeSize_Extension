@@ -20,8 +20,6 @@ function normalizeFrameUrl(rawUrl: string): string {
     }
 }
 
-// Each frame measures its own viewport, so a child frame video is only as visible
-// as every ancestor iframe that contains it. Parent links are matched by frame URL.
 function getFrameViewportRatios(frames: readonly FrameScanResult[]): Map<number, number> {
     const ratios = new Map<number, number>();
     const resolving = new Set<number>();
@@ -92,8 +90,6 @@ type Placement = {
     viewportRatio?: number;
 };
 
-// A mounted element that can become a Page Video: either ready to emit, or an
-// MSE player that still needs an observed manifest.
 type MountedCandidate =
     | (Placement & { kind: "ready"; video: Omit<PageVideo, "id"> })
     | (Placement & { kind: "mse"; player: ScannedVideo });
@@ -427,8 +423,6 @@ function collectMountedCandidates(
         }
     }
 
-    // Embed frames whose parent <iframe> URL did not parse (e.g. it redirected).
-    // Their position in the parent page is unknown, so they count as visible.
     for (const [canonicalUrl, state] of embedFrameStates) {
         if (mountedEmbedUrls.has(canonicalUrl)) continue;
         mounted.push(
@@ -495,7 +489,6 @@ export function selectPageVideos(
         if (source.kind === "hls" || source.kind === "dash") playedManifestUrls.add(source.url);
     }
 
-    // MSE players only become Page Videos when their frame has a manifest to pair with.
     const eligible = mounted.filter(
         (candidate) => candidate.kind === "ready" || manifestFrameIds.has(candidate.frameId),
     );

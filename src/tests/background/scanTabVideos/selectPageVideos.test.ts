@@ -50,7 +50,6 @@ describe("selectPageVideos", () => {
             "embed:https://youtube.com/watch?v=yaodD79Q4iE",
         ]);
 
-        // Playing subframe video comes before idle main-frame video; idle main-frame comes before idle subframe.
         const mainFrameClip = makeFrame({
             frameUrl: "https://blog.example.com/post",
             videos: [{ ...firstVideo, isPlaying: false, order: 9 }],
@@ -413,7 +412,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // Playing off-screen video + >=25% visible embed qualify; 0% and 10% idle candidates are filtered out.
         expect(selectPageVideos([frame], [])).toMatchObject({
             hasOffscreenVideo: false,
             videos: [
@@ -422,7 +420,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // When nothing is playing or >=25% visible, fall back to >0% touching viewport.
         const touchingOnly = makeFrame({
             videos: [
                 makeVideo({
@@ -440,7 +437,6 @@ describe("selectPageVideos", () => {
             videos: [{ id: "direct:https://cdn.example.com/peeking.mp4" }],
         });
 
-        // When mounted videos exist only off-screen, report hasOffscreenVideo: true.
         const allOffscreen = makeFrame({
             videos: [
                 makeVideo({
@@ -492,7 +488,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // 0.5 (parent iframe) × 0.8 (video inside the frame) = 40% visible.
         expect(selectPageVideos([mainFrame, offscreenFrame, visibleFrame], [])).toEqual({
             hasOffscreenVideo: false,
             videos: [
@@ -507,7 +502,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // Without the visible sibling, the off-screen iframe's video is only off-screen.
         expect(selectPageVideos([mainFrame, offscreenFrame], [])).toEqual({
             videos: [],
             hasOffscreenVideo: true,

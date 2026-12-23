@@ -56,7 +56,6 @@ export function scanFrameDom(): FrameDomScan {
         }
     };
 
-    // Fraction of the element's box inside this frame's viewport (0..1).
     const viewportRatio = (element: Element) => {
         const rect = element.getBoundingClientRect();
         const area = rect.width * rect.height;
