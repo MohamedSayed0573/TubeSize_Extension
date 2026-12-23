@@ -21,7 +21,7 @@ import {
     parsePopupFormatRows,
 } from "./popup";
 
-// Run weekly by .github/workflows/live-canary.yml. Ground truth must come from a
+// Run daily by .github/workflows/live-canary.yml. Ground truth must come from a
 // path the extension does not use, or breakage would hide in both.
 
 interface LiveHlsPlatformSpec {

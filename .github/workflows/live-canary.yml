@@ -1,12 +1,12 @@
 name: Live Canary
-# Weekly health check of the YouTube, Twitch, and Kick extractors against real
+# Daily health check of the YouTube, Twitch, and Kick extractors against real
 # public media (scripts/verify/live/estimation/platforms.ts), so upstream markup
 # or API changes surface here before users hit broken estimates.
 permissions:
     contents: read
 on:
     schedule:
-        - cron: "17 6 * * 1" # Mondays 06:17 UTC
+        - cron: "17 6 * * *" # Every day 06:17 UTC
     workflow_dispatch:
         inputs:
             checks:
