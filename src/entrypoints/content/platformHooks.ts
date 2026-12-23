@@ -4,7 +4,14 @@ import type { EstimateMediaOptions } from "@shared/domain/mediaEstimateClient";
 
 import { createThumbnailHoverController } from "./hoverPreview";
 import { createYoutubePlaylistSummaryController } from "./playlistSummary";
-import { clearQualityMenu, injectQualityMenu } from "./qualityMenuInjector";
+import {
+    clearQualityMenu,
+    injectQualityMenu,
+    KICK_QUALITY_MENU,
+    type QualityMenuAdapter,
+    TWITCH_QUALITY_MENU,
+    YOUTUBE_QUALITY_MENU,
+} from "./qualityMenuInjector";
 
 export type PlatformSessionController = {
     onNavigate?: (url: string) => void;
@@ -39,6 +46,17 @@ function scrapeYoutubeInitialHtml(isInitialLoad: boolean): string | undefined {
     )?.textContent;
 }
 
+function qualityMenuHooks(
+    adapter: QualityMenuAdapter,
+): Pick<ContentPlatformHooks, "onFormatsLoaded" | "onDispose"> {
+    return {
+        onFormatsLoaded: (formats, signal) => {
+            void injectQualityMenu(adapter, formats, signal);
+        },
+        onDispose: clearQualityMenu,
+    };
+}
+
 export const CONTENT_PLATFORM_HOOKS: Partial<Record<PlatformId, ContentPlatformHooks>> = {
     youtube: {
         mount: ({ isTopFrame, url }) => {
@@ -60,9 +78,8 @@ export const CONTENT_PLATFORM_HOOKS: Partial<Record<PlatformId, ContentPlatformH
         getLoadOptions: ({ isInitialLoad }) => ({
             html: scrapeYoutubeInitialHtml(isInitialLoad),
         }),
-        onFormatsLoaded: (formats, signal) => {
-            void injectQualityMenu(formats, signal);
-        },
-        onDispose: clearQualityMenu,
+        ...qualityMenuHooks(YOUTUBE_QUALITY_MENU),
     },
+    twitch: qualityMenuHooks(TWITCH_QUALITY_MENU),
+    kick: qualityMenuHooks(KICK_QUALITY_MENU),
 };

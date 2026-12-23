@@ -372,6 +372,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
     });
 
     test("twitch-and-kick-live", async ({
+        mainPage,
         fixtureTarget,
         navigateMainPage,
         withToolbarPopup,
@@ -403,12 +404,30 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             }
         };
 
+        const assertQualityMenuBadges = async (platform: string) => {
+            await mainPage.getByRole("button", { name: "Open Quality Menu" }).click();
+            const menu = mainPage.getByRole("menu", { name: "Quality" });
+            for (const res of expectedResolutions) {
+                await expect(
+                    menu.getByRole("menuitemradio", { name: new RegExp(`^${res}`) }),
+                    `${platform} quality menu missing ${res} hourly badge`,
+                ).toContainText(/\b(?:KB|MB|GB)\/hour/);
+            }
+            for (const untouched of ["Auto", "160p"]) {
+                await expect(
+                    menu.getByRole("menuitemradio", { name: untouched, exact: true }),
+                ).not.toContainText("/hour");
+            }
+        };
+
         await navigateMainPage(fixtureTarget("fixture:twitch-live"));
+        await assertQualityMenuBadges("Twitch");
         await withToolbarPopup(async (popupPage) => {
             await assertLivePopupRates("Twitch", popupPage);
         });
 
         await navigateMainPage(fixtureTarget("fixture:kick-live"));
+        await assertQualityMenuBadges("Kick");
         await withToolbarPopup(async (popupPage) => {
             await assertLivePopupRates("Kick", popupPage);
         });

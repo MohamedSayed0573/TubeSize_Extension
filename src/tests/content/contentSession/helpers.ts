@@ -47,6 +47,31 @@ export function createYoutubeQualityMenu(labels: string[]) {
     return settingsMenu;
 }
 
+// Twitch portals its player settings menu into a body-level dialog layer.
+export function createTwitchQualityMenu(labels: string[]) {
+    const layer = document.createElement("div");
+    layer.className = "tw-dialog-layer";
+    layer.innerHTML = `<div data-a-target="player-settings-menu">${labels
+        .map(
+            (label) =>
+                `<div data-a-target="player-settings-submenu-quality-option"><input type="radio" /><label><div><div>${label}</div></div></label></div>`,
+        )
+        .join("")}</div>`;
+    document.body.append(layer);
+    return layer;
+}
+
+// Kick's player settings menu is a Radix dropdown of `menuitemradio` rows.
+export function createKickQualityMenu(labels: string[]) {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-radix-popper-content-wrapper", "");
+    wrapper.innerHTML = `<div role="menu" data-radix-menu-content="">${labels
+        .map((label) => `<div role="menuitemradio"><span>${label}</span></div>`)
+        .join("")}</div>`;
+    document.body.append(wrapper);
+    return wrapper;
+}
+
 export function getToastHost(): HTMLElement | null {
     return document.querySelector("#TubeSize-Toast-Host");
 }

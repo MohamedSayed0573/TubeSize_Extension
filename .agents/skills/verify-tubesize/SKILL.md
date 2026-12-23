@@ -1,6 +1,6 @@
 ---
 name: verify-tubesize
-description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking, toolbar badge, in-page usage warning toaster, YouTube quality menu injection, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
+description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking, toolbar badge, in-page usage warning toaster, YouTube/Twitch/Kick quality menu injection, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
 ---
 
 # Verify TubeSize
@@ -59,7 +59,7 @@ bun run verify smoke [--browser chrome|firefox] [--build] [-g|--grep <pattern>] 
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
-5. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
+5. `twitch-and-kick-live` — Twitch and Kick player quality menu `/hour` badge injection (skipping `Auto` and untracked `160p`) and real toolbar popup estimation across both live streams (`1080p`/`720p`/`480p` SI rates).
 6. `twitch-client-id-cache` — Twitch GQL client-ID discovery and storage cache reuse.
 7. `twitch-and-kick-vod-titles` — Twitch and Kick VOD title resolution and caching.
 8. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
@@ -142,7 +142,7 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
 - In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Snooze 24h"`, `button "Disable alerts"`
-- In-page YouTube quality menu badges: `.ytp-settings-menu`, `.tubesize-quality-menu-panel`
+- In-page quality menu badges: `.tubesize-quality-menu-panel` (YouTube under `.ytp-settings-menu`; Twitch/Kick fixtures under `#ts-fixture-quality-menu` → `menu "Quality"`)
 
 ## Evidence
 

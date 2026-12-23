@@ -959,6 +959,57 @@ const SEGMENT_SIZE_BY_QUALITY: Record<string, number> = {
     "480p": 120_000,
 };
 
+function qualityMenuControlMarkup(menuHtml: string): string {
+    return `
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+    <button type="button" onclick="window.__tsOpenQualityMenu()">Open Quality Menu</button>
+    <button type="button" onclick="window.__tsCloseQualityMenu()">Close Quality Menu</button>
+  </div>
+  <script>
+    window.__tsOpenQualityMenu = () => {
+      window.__tsCloseQualityMenu();
+      const portal = document.createElement("div");
+      portal.id = "ts-fixture-quality-menu";
+      portal.style.cssText = "background:#18181b;color:#efeff1;padding:8px;width:fit-content;font:14px system-ui";
+      portal.innerHTML = \`${menuHtml}\`;
+      document.body.append(portal);
+    };
+    window.__tsCloseQualityMenu = () => {
+      document.getElementById("ts-fixture-quality-menu")?.remove();
+    };
+  </script>`;
+}
+
+// Mirrors the live Twitch player settings menu (captured 2026-12-18), which
+// Twitch portals into a body-level `.tw-dialog-layer` outside the player.
+const TWITCH_QUALITY_MENU_HTML = `
+  <div class="tw-dialog-layer"><div data-a-target="player-settings-menu" role="menu" aria-label="Quality">
+    ${["Auto", "1080p60<span>(Source)</span>", "720p60", "480p", "160p"]
+        .map(
+            (label) =>
+                `<div role="menuitemradio"><div class="tw-radio" data-a-target="player-settings-submenu-quality-option"><input type="radio" name="player-settings-submenu-quality-option" /><label class="tw-radio__label"><div><div>${label}</div></div></label></div></div>`,
+        )
+        .join("")}
+  </div></div>`;
+
+// Mirrors the live Kick player settings Radix dropdown (captured 2026-12-18).
+const KICK_QUALITY_MENU_HTML = `
+  <div data-radix-popper-content-wrapper=""><div role="menu" aria-label="Quality" data-radix-menu-content="">
+    <div role="menuitem"><span class="sr-only">Back</span>Quality</div>
+    ${[
+        "<span>Auto</span>",
+        "<span>1080p60</span><div>Login required</div>",
+        "<span>720p60</span>",
+        "<span>480p</span>",
+        "<span>160p</span>",
+    ]
+        .map(
+            (row) =>
+                `<div role="menuitemradio" style="display:flex;justify-content:space-between;gap:16px">${row}</div>`,
+        )
+        .join("")}
+  </div></div>`;
+
 function buildTwitchHtml(opts: {
     clientId: string;
     title: string;
@@ -989,7 +1040,7 @@ function buildTwitchHtml(opts: {
     const body =
         opts.contentType === "directory"
             ? "<p>Twitch Directory Fixture (no video running)</p>"
-            : videoControlMarkup(854, 480);
+            : videoControlMarkup(854, 480) + qualityMenuControlMarkup(TWITCH_QUALITY_MENU_HTML);
 
     return `<!doctype html>
 <html lang="en">
@@ -1012,7 +1063,7 @@ function buildKickHtml(opts: { title: string; streamId?: string; isVideoPage: bo
         ? `<script>window.__KICK_STREAM__ = {"vod_id":"${opts.streamId}"};</script>`
         : "";
     const body = opts.isVideoPage
-        ? videoControlMarkup(854, 480)
+        ? videoControlMarkup(854, 480) + qualityMenuControlMarkup(KICK_QUALITY_MENU_HTML)
         : "<p>Kick Browse Fixture (no video running)</p>";
 
     return `<!doctype html>
