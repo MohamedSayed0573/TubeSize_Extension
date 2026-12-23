@@ -55,4 +55,28 @@ describe("contentSession YouTube playlist summary", () => {
         await getSession().navigate("https://www.youtube.com/");
         expect(document.querySelector("#TubeSize-Playlist-Host")).toBeNull();
     });
+
+    test("waits for the playlist page when opened from a channel", async () => {
+        const requests: EstimatePlaylistMessage[] = [];
+        messageCleanups.push(
+            onBackgroundMessage("estimatePlaylist", ({ data }) => {
+                requests.push(data);
+                return { success: true, data: null };
+            }),
+        );
+        const header = `<yt-page-header-view-model><h1>Title</h1><yt-flexible-actions-view-model></yt-flexible-actions-view-model></yt-page-header-view-model>`;
+        document.body.innerHTML = `<ytd-browse page-subtype="channels">${header}</ytd-browse><ytd-browse page-subtype="playlist" hidden>${header}</ytd-browse>`;
+        const channel = document.querySelector("[page-subtype='channels']")!;
+        const playlist = document.querySelector("[page-subtype='playlist']")!;
+
+        await getSession().navigate("https://www.youtube.com/playlist?list=PLcontent001");
+        await waitFor(() => expect(requests).toHaveLength(1));
+        expect(document.querySelector("#TubeSize-Playlist-Host")).toBeNull();
+
+        channel.setAttribute("hidden", "");
+        playlist.removeAttribute("hidden");
+        await waitFor(() =>
+            expect(playlist.querySelector("#TubeSize-Playlist-Host")).not.toBeNull(),
+        );
+    });
 });
