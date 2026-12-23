@@ -163,7 +163,6 @@ function formatFallbackTitle(
         : t("popup_platformVideo", [platformName]);
 }
 
-// `siteLabel` names the tab's site for untitled generic videos (e.g. "Facebook Video").
 export function formatEstimateHeader(estimate: MediaEstimate, siteLabel?: string): HeaderViewData {
     const language = getLanguage();
     const fallbackTitle = formatFallbackTitle(estimate.platform, estimate.contentType, siteLabel);

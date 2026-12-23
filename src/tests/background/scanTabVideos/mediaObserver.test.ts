@@ -350,7 +350,6 @@ describe("createPageVideoDiscovery", () => {
             }),
         });
 
-        // Without an MSE <video> element, progressive tracks are never emitted as orphans.
         expect(await discovery.scanTab(10)).toEqual({ videos: [], hasOffscreenVideo: false });
 
         stubMainFrame(
@@ -495,10 +494,8 @@ describe("createPageVideoDiscovery", () => {
             ],
         });
         expect(probedUrls).toHaveLength(3);
-        // Page-chosen URLs must not receive cross-origin cookies from header probes.
         expect(probeCredentials).toEqual([undefined, undefined, undefined]);
 
-        // Second scan reuses cached probes without re-fetching any track headers.
         expect(await discovery.scanTab(13)).toEqual(firstScan);
         expect(probedUrls).toHaveLength(3);
     });
@@ -693,7 +690,6 @@ describe("createPageVideoDiscovery", () => {
             });
         });
 
-        // Six larger preloads sort ahead of the active seventh track.
         for (let i = 0; i < 6; i++) {
             emitCompleted({
                 tabId: 15,
@@ -724,7 +720,6 @@ describe("createPageVideoDiscovery", () => {
             requestedUrls.length = 0;
             const secondScan = discovery.scanTab(15);
             await jest.advanceTimersByTimeAsync(0);
-            // The never-attempted active track now sorts ahead of the stalled probes.
             expect(requestedUrls[0]).toContain("active");
             await jest.advanceTimersByTimeAsync(2_000);
             await secondScan;

@@ -46,8 +46,6 @@ export type MediaObserver = {
     saveTrackProbes(tabId: number, probes: ReadonlyMap<string, MediaHeaderProbe>): Promise<void>;
 };
 
-// Manifests and progressive tracks are capped separately so a burst of
-// progressive chunks never evicts the manifest that takes precedence over them.
 const MAX_MANIFEST_ENTRIES_PER_TAB = 20;
 const MAX_PROGRESSIVE_ENTRIES_PER_TAB = 50;
 const NO_TAB_ID = -1;
@@ -117,8 +115,7 @@ function classifyProgressiveMimeHint(
     return undefined;
 }
 
-// Rewrites the raw query string (instead of URLSearchParams) so signed URLs
-// keep their exact encoding. Returns whether any byte-range param was removed.
+// Rewrites the raw query string (instead of URLSearchParams) so signed URLs keep their exact encoding.
 function stripByteRangeParams(url: URL): boolean {
     const pairs = url.search.slice(1).split("&");
     const kept = pairs.filter((pair) => {
@@ -127,7 +124,7 @@ function stripByteRangeParams(url: URL): boolean {
         try {
             key = decodeURIComponent(rawKey);
         } catch {
-            // Keep the raw key when it is not valid percent-encoding.
+            key = rawKey;
         }
         return !BYTE_RANGE_QUERY_PARAMS.has(key.toLowerCase());
     });
@@ -150,7 +147,6 @@ function observeProgressiveTrack(
     const hasRangeQuery = stripByteRangeParams(url);
     const minBytes = MIN_UNRANGED_TRACK_BYTES[mimeHint];
 
-    // A known total settles it; otherwise a ranged transfer or a large chunk qualifies.
     const qualifies =
         totalBytes === undefined
             ? (details.statusCode === 206 && contentRange !== undefined) ||

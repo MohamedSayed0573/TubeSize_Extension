@@ -381,7 +381,6 @@ function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     return { embedFrameStates, embedFrameIds };
 }
 
-// A lone video borrows its frame's page title, unless that title is only the bare site name.
 function soleVideoPageTitle(frame: FrameScanResult): string | undefined {
     if (frame.videos.length !== 1 || !frame.pageTitle) return undefined;
     const siteLabel = getSiteLabel(getSiteKey(frame.frameUrl));
@@ -515,8 +514,6 @@ function compareTrackActivity(a: ObservedProgressiveTrack, b: ObservedProgressiv
     return b.observedBytes - a.observedBytes || b.observedAt - a.observedAt;
 }
 
-// Progressive tracks per manifest-less frame. Tracks a plain <video src> already plays
-// are not MSE tracks.
 function indexProgressiveTracks(
     media: readonly ObservedMedia[],
     manifestFrameIds: ReadonlySet<number>,

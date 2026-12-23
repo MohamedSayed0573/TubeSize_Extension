@@ -62,9 +62,6 @@ function collectTracksToProbe(
         )
         .toSorted(
             (a, b) =>
-                // Sort by last probe time (0 for never-probed tracks) so failed
-                // probes rotate behind untried tracks and stalled requests cannot
-                // keep starving later candidates on every scan.
                 (lastProbeAt.get(a.url) ?? 0) - (lastProbeAt.get(b.url) ?? 0) ||
                 b.observedBytes - a.observedBytes ||
                 b.observedAt - a.observedAt,
@@ -118,8 +115,6 @@ export function createPageVideoDiscovery(): PageVideoDiscovery {
                             const remainingMs = deadline - Date.now();
                             if (remainingMs <= 0) return;
                             lastProbeAt.set(track.url, Date.now());
-                            // Header probes are best-effort: never send cross-origin
-                            // cookies to URLs that a page merely requested.
                             const result = await probeMediaHeader(track.url, {
                                 timeoutMs: remainingMs,
                             });

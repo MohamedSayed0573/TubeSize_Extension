@@ -542,8 +542,6 @@ describe("selectPageVideos", () => {
             }),
         ];
 
-        // Bare "Facebook" pageTitle is omitted so the popup uses the "<Site> Video" fallback,
-        // and audio bytes (1.2 MB) are combined into one total size (9.2 MB).
         expect(selectPageVideos([mseFrame], observed)).toEqual({
             hasOffscreenVideo: false,
             videos: [
@@ -562,7 +560,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // A source-less <video> without hasLoadedMedia does not claim progressive tracks.
         const unloadedFrame = makeFrame({
             videos: [makeVideo({ sources: [], hasLoadedMedia: false, viewportRatio: 1 })],
         });
@@ -571,7 +568,6 @@ describe("selectPageVideos", () => {
             hasOffscreenVideo: false,
         });
 
-        // If an HLS/DASH manifest exists in the same frame, progressive tracks are ignored.
         const withManifest = [
             ...observed,
             makeObserved("https://cdn.example.com/master.m3u8", { observedAt: 5 }),
@@ -649,8 +645,6 @@ describe("selectPageVideos", () => {
             }),
         ];
 
-        // Matches 446s video + 446s audio (13,933,293 B), ignores 90s neighbors,
-        // and maps 720x1280 vertical reel to nominal 720p.
         expect(selectPageVideos([reelFrame], observed)).toEqual({
             hasOffscreenVideo: false,
             videos: [
@@ -669,7 +663,6 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // A muxed MP4 track (both video and audio inside one file) does not add separate audio bytes.
         const muxedTrack = makeProgressiveTrack("https://cdn.example.com/muxed.mp4", {
             observedAt: 300,
             observedBytes: 1_500_000,
@@ -705,14 +698,12 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        // Opaque DRM player (no manifest or progressive track) flags hasProtectedVideo.
         expect(selectPageVideos([drmFrame], [])).toEqual({
             videos: [],
             hasOffscreenVideo: false,
             hasProtectedVideo: true,
         });
 
-        // Standard DRM manifest (e.g. DASH with ContentProtection) still estimates normally.
         const withDashManifest = selectPageVideos(
             [drmFrame],
             [makeObserved("https://cdn.example.com/drm.mpd", { kind: "dash", observedAt: 10 })],
@@ -720,7 +711,6 @@ describe("selectPageVideos", () => {
         expect(withDashManifest.videos).toHaveLength(1);
         expect(withDashManifest.hasProtectedVideo).toBeUndefined();
 
-        // Off-screen paused DRM video does not flag hasProtectedVideo.
         const offscreenDrmFrame = makeFrame({
             videos: [
                 makeVideo({
@@ -736,7 +726,6 @@ describe("selectPageVideos", () => {
             hasOffscreenVideo: false,
         });
 
-        // Visible DRM video takes priority over an off-screen estimable neighbor.
         const mixedFrame = makeFrame({
             videos: [
                 makeVideo({

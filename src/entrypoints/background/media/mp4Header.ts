@@ -48,8 +48,6 @@ function readTimescaleDuration(
     };
 }
 
-// Parses standard ISO BMFF init boxes (ftyp/moov/mvhd/mvex>mehd/trak>tkhd/mdia>mdhd+hdlr)
-// from a small prefix buffer (typically 4 KB) to identify track role, duration, and dimensions.
 export function parseMp4Header(bytes: Uint8Array): Mp4HeaderInfo | undefined {
     if (bytes.byteLength < 8) return undefined;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -84,7 +82,6 @@ export function parseMp4Header(bytes: Uint8Array): Mp4HeaderInfo | undefined {
 
             const boxEnd = offset + size;
             if (boxEnd > end) {
-                // Descend into truncated containers so early metadata boxes (tkhd/mdhd/hdlr/mehd) still parse.
                 if (CONTAINER_BOXES.has(type)) {
                     walk(offset + headerSize, end, depth + 1);
                 }

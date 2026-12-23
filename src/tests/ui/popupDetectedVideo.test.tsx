@@ -442,7 +442,6 @@ describe("popup target resolution and page video switcher", () => {
 
         renderApp(<Popup />);
 
-        // Untitled generic video falls back to "<Site> Video"
         expect(await screen.findByText("Facebook Video")).toBeInTheDocument();
         expect(await screen.findByText("12 MB")).toBeInTheDocument();
         expect(screen.getByText("720p")).toBeInTheDocument();
