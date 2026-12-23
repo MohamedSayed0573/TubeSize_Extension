@@ -33,6 +33,28 @@ function renderExportPngBtn(siteUsage: SiteUsage[], now = "2026-12-17T12:00:00")
     return { ...renderApp(<ExportPngBtn usage={siteUsage} setError={setError} />), setError };
 }
 
+async function openDialog(user: ReturnType<typeof renderExportPngBtn>["user"]) {
+    await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
+    const dialog = await screen.findByRole("dialog");
+    const button = (name: string) => within(dialog).getByRole("button", { name });
+    return {
+        dialog,
+        downloadBtn: button(t("dashboard_downloadPng")),
+        copyBtn: button(t("dashboard_copyImage")),
+    };
+}
+
+/** Like a real clipboard, `write` settles only once the PNG promised to `ClipboardItem` does. */
+function stubClipboardWrite() {
+    const copied: Blob[] = [];
+    // `userEvent.setup()` installs its own `navigator.clipboard`, so call this after rendering.
+    const writeSpy = spyOn(navigator.clipboard, "write").mockImplementation(async (items) => {
+        for (const item of items) copied.push(await item.getType("image/png"));
+    });
+    spies.push(writeSpy);
+    return { copied, writeSpy };
+}
+
 describe("ExportPngBtn", () => {
     test("is disabled and explains why when the last 30 days have no usage", async () => {
         const { user } = renderExportPngBtn([
@@ -102,5 +124,73 @@ describe("ExportPngBtn", () => {
         expect(capturedNode).toHaveTextContent("12 GB");
         expect(dialog).toContainElement(capturedNode as HTMLElement);
         expect(options).toMatchObject({ width: 960, height: 540, scale: 2, type: "image/png" });
+    });
+
+    test("copies the previewed card to the clipboard as a PNG and confirms it", async () => {
+        const { user, setError } = renderExportPngBtn(usage);
+        const { copied } = stubClipboardWrite();
+        const { dialog, copyBtn } = await openDialog(user);
+
+        await user.click(copyBtn);
+
+        await waitFor(() => expect(copyBtn).toHaveTextContent(t("dashboard_imageCopied")));
+        expect(copied).toHaveLength(1);
+        expect(copied[0]!.type).toBe("image/png");
+        expect(await copied[0]!.text()).toBe("png");
+        expect(dialog).toContainElement(domToBlob.mock.lastCall![0] as HTMLElement);
+        expect(setError).not.toHaveBeenCalled();
+    });
+
+    test.each(["downloadBtn", "copyBtn"] as const)(
+        "keeps both actions disabled until the PNG started by %s is ready",
+        async (action) => {
+            spies.push(
+                spyOn(URL, "createObjectURL").mockImplementation(() => "blob:tubesize-png"),
+                spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined),
+            );
+            const png = Promise.withResolvers<Blob>();
+            domToBlob.mockImplementationOnce(() => png.promise);
+            const { user } = renderExportPngBtn(usage);
+            stubClipboardWrite();
+            const buttons = await openDialog(user);
+
+            await user.click(buttons[action]);
+            expect(buttons.downloadBtn).toBeDisabled();
+            expect(buttons.copyBtn).toBeDisabled();
+
+            png.resolve(new Blob(["png"], { type: "image/png" }));
+            await waitFor(() => expect(buttons.downloadBtn).toBeEnabled());
+            expect(buttons.copyBtn).toBeEnabled();
+        },
+    );
+
+    test.each(["downloadBtn", "copyBtn"] as const)(
+        "closes the dialog and reports the error when rendering fails after %s",
+        async (action) => {
+            const error = new Error("render failed");
+            domToBlob.mockImplementationOnce(() => Promise.reject(error));
+            const { user, setError } = renderExportPngBtn(usage);
+            stubClipboardWrite();
+            const buttons = await openDialog(user);
+
+            await user.click(buttons[action]);
+
+            await waitFor(() => expect(setError).toHaveBeenCalledWith(error));
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        },
+    );
+
+    test("closes the dialog and reports the error when the browser refuses the copy", async () => {
+        const { user, setError } = renderExportPngBtn(usage);
+        const { writeSpy } = stubClipboardWrite();
+        const error = new Error("Write permission denied.");
+        writeSpy.mockImplementation(() => Promise.reject(error));
+        const { copyBtn } = await openDialog(user);
+
+        await user.click(copyBtn);
+
+        await waitFor(() => expect(setError).toHaveBeenCalledWith(error));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        expect(copyBtn).not.toHaveTextContent(t("dashboard_imageCopied"));
     });
 });
