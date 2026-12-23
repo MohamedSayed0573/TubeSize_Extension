@@ -328,7 +328,6 @@ export async function deleteSiteUsageOrigins(
     });
 }
 
-/** Both dates are included. */
 export async function deleteUsageDates(from: DateKey, to: DateKey): Promise<void> {
     await database.transaction(
         "readwrite",
