@@ -60,10 +60,6 @@ export function parseSortKey<SortKey extends string>(
     return isSortKey(raw) ? raw : spec.defaultSort;
 }
 
-/**
- * Filters rows whose search fields contain every whitespace-separated term of
- * `query` (case- and diacritic-insensitive), then orders them by `sort`.
- */
 export function queryTableRows<Row, SortKey extends string>(
     rows: readonly Row[],
     spec: TableQuerySpec<Row, SortKey>,

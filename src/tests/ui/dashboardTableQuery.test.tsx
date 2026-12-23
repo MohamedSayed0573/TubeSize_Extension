@@ -57,8 +57,10 @@ describe("AllSitesTable search", () => {
 
         await user.type(screen.getByRole("searchbox", { name: "Search sites" }), "site02");
 
-        // site020.com … site029.com
-        expect(screen.getAllByRole("row")).toHaveLength(1 + 10 + 1);
+        const headerRow = 1;
+        const matchingSiteRows = 10;
+        const totalRow = 1;
+        expect(screen.getAllByRole("row")).toHaveLength(headerRow + matchingSiteRows + totalRow);
         expect(screen.getByText("site020.com")).toBeInTheDocument();
         expect(screen.queryByText("site001.com")).not.toBeInTheDocument();
         const matchingBytes = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2].reduce((sum, mb) => sum + mb, 0);

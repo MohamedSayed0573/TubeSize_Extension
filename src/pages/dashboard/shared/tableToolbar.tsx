@@ -61,7 +61,7 @@ export default function TableToolbar<SortKey extends string>({
     sort,
     sortLabels,
     onSortChange,
-    children,
+    filters,
 }: {
     query: string;
     onQueryChange: (query: string) => void;
@@ -69,8 +69,7 @@ export default function TableToolbar<SortKey extends string>({
     sort: SortKey;
     sortLabels: Readonly<Record<SortKey, MessageKey>>;
     onSortChange: (sort: SortKey) => void;
-    /** Scope filters (date range, platform) shown between search and sort. */
-    children?: ReactNode;
+    filters?: ReactNode;
 }) {
     const sortOptions = typedEntries(sortLabels).map(([value, labelKey]) => ({
         value,
@@ -92,7 +91,7 @@ export default function TableToolbar<SortKey extends string>({
                     className="h-9 border-neutral-700 bg-neutral-950 ps-8 font-mono text-stone-200"
                 />
             </div>
-            {children}
+            {filters}
             <ToolbarSelect
                 label={t("dashboard_sort_label")}
                 value={sort}

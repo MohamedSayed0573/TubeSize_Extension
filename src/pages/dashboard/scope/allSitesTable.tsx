@@ -36,9 +36,7 @@ export default function AllSitesTable({
     pageResetKey = "",
 }: {
     usage: SiteUsage[];
-    /** Extra toolbar controls, e.g. the date range select. */
     filters?: ReactNode;
-    /** Returns to page 1 when this changes (e.g. the selected scope). */
     pageResetKey?: string;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -47,7 +45,7 @@ export default function AllSitesTable({
     const table = useTableQuery(allRows, SITE_TABLE_QUERY);
     const shownUsage = table.rows.reduce((total, { bytes }) => total + bytes, 0);
     const pagination = usePagination(table.rows, {
-        resetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
+        pageResetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
     });
 
     return (
@@ -63,9 +61,8 @@ export default function AllSitesTable({
                     sort={table.sort}
                     sortLabels={SORT_LABELS}
                     onSortChange={table.setSort}
-                >
-                    {filters}
-                </TableToolbar>
+                    filters={filters}
+                />
                 {allRows.length === 0 && <NoUsageData />}
                 {allRows.length > 0 && table.rows.length === 0 && (
                     <NoSearchResults query={table.query} />

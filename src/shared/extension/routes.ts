@@ -31,7 +31,6 @@ export function parseScopeParam(param: string | undefined): UsageScope | undefin
     return undefined;
 }
 
-/** Inverse of `parseScopeParam`: the route segment that selects `scope`. */
 export function formatScopeParam(scope: UsageScope): string {
     return scope.type === "date" ? scope.date : scope.range;
 }
