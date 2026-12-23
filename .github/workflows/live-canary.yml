@@ -1,7 +1,7 @@
 name: Live Canary
-# Daily health check of the YouTube, Twitch, and Kick extractors against real
-# public media (scripts/verify/live/estimation/platforms.ts), so upstream markup
-# or API changes surface here before users hit broken estimates.
+# Daily health check of the YouTube extractor against real public videos
+# (scripts/verify/live/estimation/platforms.ts), so upstream markup or API
+# changes surface here before users hit broken estimates.
 permissions:
     contents: read
 on:
@@ -17,7 +17,7 @@ on:
         paths:
             - .github/workflows/live-canary.yml
             - scripts/verify/live/**
-            - src/entrypoints/background/platforms/**
+            - src/entrypoints/background/platforms/youtube/**
 concurrency:
     group: live-canary-${{ github.event_name }}-${{ github.ref }}
     cancel-in-progress: true
@@ -26,7 +26,7 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 25
         env:
-            PLATFORM_CHECKS: youtube-vod youtube-live twitch-live embed-twitch kick-live
+            PLATFORM_CHECKS: youtube-vod youtube-live
         steps:
             - name: Checkout
               uses: actions/checkout@v6.0.2

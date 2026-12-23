@@ -7,9 +7,6 @@ export type LiveCheckStatus = "passed" | "failed" | "inconclusive";
 export type LiveCheckName =
     | "youtube-vod"
     | "youtube-live"
-    | "twitch-live"
-    | "kick-live"
-    | "embed-twitch"
     | "generic-hls"
     | "generic-dash"
     | "generic-direct"
@@ -18,7 +15,6 @@ export type LiveCheckName =
 export type LiveCheckKind =
     | "platform-vod"
     | "platform-live"
-    | "platform-embed"
     | "hls"
     | "dash"
     | "direct"

@@ -1,4 +1,4 @@
-import { expect, type Page, type Response as PlaywrightResponse } from "@playwright/test";
+import type { Page, Response as PlaywrightResponse } from "@playwright/test";
 
 import { readMediaCacheKeys } from "../../browser";
 import {
@@ -11,8 +11,7 @@ import {
 } from "../types";
 import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
 
-// Live estimates download sample segments while the page's own player streams, so
-// a slow network can need well over 15s. The wait ends as soon as the popup settles.
+// A slow network can need well over 15s. The wait ends as soon as the popup settles.
 const POPUP_SETTLE_TIMEOUT_MS = 45_000;
 
 export interface ObservedManifest {
@@ -24,14 +23,12 @@ export interface ObservedManifest {
 export interface LivePrepareResult {
     videoDurationSeconds?: number;
     directVideoUrl?: string;
-    embedVideoId?: string;
     /**
-     * Independent proof that the media is playable (a live master playlist, the
-     * page's own player response). Asked only after the popup claims otherwise,
-     * so a stream that just ended is not blamed on the extractor. With proof,
-     * that popup error fails the check instead of reading as an upstream issue.
+     * Independent proof that the media is playable, such as the page's own
+     * player response. With it, a popup error that claims otherwise fails the
+     * check instead of reading as an upstream issue.
      */
-    confirmPlayable?: () => Promise<string | undefined>;
+    playableEvidence?: string;
 }
 
 export interface EstimationCheckSpec {
@@ -91,46 +88,11 @@ export async function waitForBlobVideoLoaded(
     });
 }
 
-export async function waitForEmbedFrame(
-    page: Page,
-    pattern: RegExp,
-    timeoutMs: number,
-): Promise<string> {
-    let matchedUrl: string | undefined;
-    try {
-        await expect
-            .poll(
-                () => {
-                    matchedUrl = page
-                        .frames()
-                        .find((frame) => pattern.test(frame.url()))
-                        ?.url();
-                    return matchedUrl;
-                },
-                { timeout: timeoutMs },
-            )
-            .toBeDefined();
-        return matchedUrl!;
-    } catch {
-        throw new InconclusiveError(
-            `Timed out waiting for embedded player frame matching ${pattern} on ${page.url()}`,
-        );
+export function contradictUpstreamError(err: unknown, playableEvidence?: string): unknown {
+    if (!(err instanceof PopupUpstreamError) || !err.claimsUnavailable || !playableEvidence) {
+        return err;
     }
-}
-
-export async function contradictUpstreamError(
-    err: unknown,
-    confirmPlayable: LivePrepareResult["confirmPlayable"],
-): Promise<unknown> {
-    if (!(err instanceof PopupUpstreamError) || !err.claimsUnavailable) return err;
-    let evidence: string | undefined;
-    try {
-        evidence = await confirmPlayable?.();
-    } catch {
-        // A failed re-check proves nothing either way.
-    }
-    if (!evidence) return err;
-    return new Error(`${err.message}; but ${evidence}, so the extractor is broken`);
+    return new Error(`${err.message}; but ${playableEvidence}, so the extractor is broken`);
 }
 
 export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
@@ -189,7 +151,7 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                         async (popupPage) =>
                             await waitForRealPopupReady(popupPage, POPUP_SETTLE_TIMEOUT_MS),
                     )
-                    .catch(async (err: unknown) => {
+                    .catch((err: unknown) => {
                         if (
                             gate &&
                             err instanceof PopupUpstreamError &&
@@ -199,7 +161,7 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
                                 `${gate.message}. The extractor still parsed the page (${err.code}), but sizes could not be checked`,
                             );
                         }
-                        throw await contradictUpstreamError(err, prepared.confirmPlayable);
+                        throw contradictUpstreamError(err, prepared.playableEvidence);
                     });
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);
                 const result = await spec.assertPopup({

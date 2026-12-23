@@ -4,7 +4,7 @@ import { inspectUiReadiness, waitForSettle } from "../../browser";
 import { formatSiBytes } from "../../cli/shared";
 import { assertWithinTolerance, RELATIVE_TOLERANCE, toSiBytes } from "../shared";
 import { InconclusiveError } from "../types";
-import type { LiveHlsGroundTruth, YoutubePlayerGroundTruth } from "./groundTruth";
+import type { YoutubePlayerGroundTruth } from "./groundTruth";
 
 export interface PopupFormatRow {
     resolution: number; // 0 for generic "Video"
@@ -119,49 +119,15 @@ function tierList(tiers: readonly number[]): string {
     return tiers.map((tier) => `${tier}p`).join(", ") || "none";
 }
 
-function assertSameTiers(
-    rows: readonly PopupFormatRow[],
-    expected: Iterable<number>,
-    platform: string,
-): void {
+function assertSameTiers(rows: readonly PopupFormatRow[], expected: Iterable<number>): void {
     const listed = new Set(rows.map((row) => row.resolution));
     const offered = new Set(expected);
     const missing = [...offered].filter((tier) => !listed.has(tier));
     const extra = [...listed].filter((tier) => !offered.has(tier));
     if (missing.length === 0 && extra.length === 0) return;
     throw new Error(
-        `Popup tiers differ from ${platform}'s own: missing ${tierList(missing)}; extra ${tierList(extra)} (popup listed ${tierList([...listed])})`,
+        `Popup tiers differ from YouTube's own: missing ${tierList(missing)}; extra ${tierList(extra)} (popup listed ${tierList([...listed])})`,
     );
-}
-
-/**
- * Twitch and Kick popups sample live segment sizes (average VBR) while master
- * BANDWIDTH is a peak, so each rate must land in [0.2x, 1.5x] of its tier. That
- * still proves real bitrate magnitude and unit scaling. Returns matched tiers.
- */
-export function assertLiveRatesMatchMaster(
-    rows: readonly PopupFormatRow[],
-    truth: LiveHlsGroundTruth,
-    platform: string,
-): number {
-    assertSameTiers(rows, truth.bandwidthByResolution.keys(), platform);
-    let verifiedCount = 0;
-    for (const row of rows) {
-        const masterBw = truth.bandwidthByResolution.get(row.resolution);
-        if (!masterBw) continue;
-        const masterBytesPerMin = (masterBw / 8) * 60;
-        const actualBytesPerMin = row.rateBytesPerMin ?? 0;
-        if (
-            actualBytesPerMin < masterBytesPerMin * 0.2 ||
-            actualBytesPerMin > masterBytesPerMin * 1.5
-        ) {
-            throw new Error(
-                `${platform} ${row.label} rate ${formatSiBytes(actualBytesPerMin * 60)}/hour outside plausible VBR bounds for master BANDWIDTH ${formatSiBytes(masterBytesPerMin * 60)}/hour`,
-            );
-        }
-        verifiedCount++;
-    }
-    return verifiedCount;
 }
 
 /**
@@ -174,7 +140,7 @@ export function assertRowsMatchYoutubePlayer(
     rows: readonly PopupFormatRow[],
     truth: YoutubePlayerGroundTruth,
 ): { verifiedCount: number; maxErrPct: number } {
-    assertSameTiers(rows, truth.videoBytesByHeight.keys(), "YouTube");
+    assertSameTiers(rows, truth.videoBytesByHeight.keys());
     const audioOptions = truth.audioBytes.length > 0 ? truth.audioBytes : [0];
     let maxErrPct = 0;
     for (const row of rows) {

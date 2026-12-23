@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { formatLiveReportMarkdown, isLiveCheckName } from "../../../scripts/verify/live";
 import {
-    discoverLiveKickGroundTruth,
     parseYoutubeCanonicalWatchUrl,
     parseYoutubePlayerGroundTruth,
     type YoutubePlayerGroundTruth,
@@ -15,7 +14,6 @@ import {
 } from "../../../scripts/verify/live/estimation/harness";
 import { PLATFORM_CHECKS } from "../../../scripts/verify/live/estimation/platforms";
 import {
-    assertLiveRatesMatchMaster,
     assertRowsMatchYoutubePlayer,
     PopupUpstreamError,
     type PopupFormatRow,
@@ -31,7 +29,6 @@ import {
     parseVideoFormats,
 } from "../../entrypoints/background/platforms/youtube/formats";
 import type { ytInitialPlayerResponse } from "../../entrypoints/background/platforms/youtube/innertube";
-import { restoreFetchStubs, stubFetch } from "../fetchStub";
 
 const ROOT = join(import.meta.dir, "../../..");
 
@@ -41,8 +38,6 @@ function readPlayerFixture(name: string): ytInitialPlayerResponse {
 
 const vodFixture = readPlayerFixture("ytInitialPlayerResponse.json");
 const liveFixture = readPlayerFixture("ytInitialPlayerResponseLive.json");
-
-afterEach(() => restoreFetchStubs());
 
 function vodTruth(): YoutubePlayerGroundTruth {
     const truth = parseYoutubePlayerGroundTruth(vodFixture);
@@ -58,16 +53,6 @@ function extractorVodRows(unitScale = 1): PopupFormatRow[] {
         label: `${f.resolution}p`,
         sizeBytes: (f.sizeBytes + (audio?.sizeBytes ?? 0)) * unitScale,
     }));
-}
-
-function rateRow(resolution: number, bitsPerSecond: number): PopupFormatRow {
-    return {
-        resolution,
-        label: `${resolution}p`,
-        sizeBytes: 0,
-        isLive: true,
-        rateBytesPerMin: (bitsPerSecond / 8) * 60,
-    };
 }
 
 describe("parseYoutubePlayerGroundTruth", () => {
@@ -150,65 +135,27 @@ describe("assertRowsMatchYoutubePlayer", () => {
     });
 });
 
-describe("assertLiveRatesMatchMaster", () => {
-    const truth = {
-        channel: "somechannel",
-        bandwidthByResolution: new Map([
-            [1080, 6_000_000],
-            [720, 3_000_000],
-        ]),
-    };
-    test("counts tiers whose sampled rate is within VBR bounds of master BANDWIDTH", () => {
-        const rows = [rateRow(1080, 5_000_000), rateRow(720, 2_000_000)];
-        expect(assertLiveRatesMatchMaster(rows, truth, "Kick")).toBe(2);
-    });
-
-    test("rejects a rate off by a unit factor", () => {
-        const rows = [rateRow(1080, 5_000_000 * 8), rateRow(720, 2_000_000)];
-        expect(() => assertLiveRatesMatchMaster(rows, truth, "Kick")).toThrow(
-            /Kick 1080p rate .* outside plausible VBR bounds/,
-        );
-    });
-
-    test("rejects a popup that dropped a tier the playlist lists", () => {
-        expect(() =>
-            assertLiveRatesMatchMaster([rateRow(720, 2_000_000)], truth, "Twitch"),
-        ).toThrow(/missing 1080p; extra none/);
-    });
-
-    test("rejects a popup tier the playlist does not list", () => {
-        const rows = [rateRow(1080, 5_000_000), rateRow(720, 2_000_000), rateRow(160, 1)];
-        expect(() => assertLiveRatesMatchMaster(rows, truth, "Kick")).toThrow(
-            /missing none; extra 160p/,
-        );
-    });
-});
-
-const playable = () => Promise.resolve("Kick's master playlist still lists 5 live tiers");
-const ended = () => Promise.resolve(undefined);
-const unreachable = () => Promise.reject(new Error("timed out"));
+const playable = "YouTube's own watch page reported playabilityStatus OK";
 
 describe("contradictUpstreamError", () => {
-    test("turns an availability error into a failure when the media is provably live", async () => {
-        const original = new PopupUpstreamError("stream_offline", "Popup rendered error card");
-        const err = await contradictUpstreamError(original, playable);
+    test("turns an availability error into a failure when the media is provably playable", () => {
+        const original = new PopupUpstreamError("unavailable", "Popup rendered error card");
+        const err = contradictUpstreamError(original, playable);
         expect(err).toBeInstanceOf(Error);
         expect(err).not.toBeInstanceOf(InconclusiveError);
         expect((err as Error).message).toContain("so the extractor is broken");
     });
 
-    test("stays inconclusive when the stream ended or cannot be re-checked", async () => {
+    test("stays inconclusive without proof", () => {
         const original = new PopupUpstreamError("stream_offline", "x");
-        expect(await contradictUpstreamError(original, ended)).toBe(original);
-        expect(await contradictUpstreamError(original, unreachable)).toBe(original);
-        expect(await contradictUpstreamError(original, undefined)).toBe(original);
+        expect(contradictUpstreamError(original)).toBe(original);
     });
 
-    test("keeps rate limits and network errors inconclusive despite proof", async () => {
+    test("keeps rate limits and network errors inconclusive despite proof", () => {
         const rateLimited = new PopupUpstreamError("rate_limited", "x");
         const network = new PopupUpstreamError("network_error", "x");
-        expect(await contradictUpstreamError(rateLimited, playable)).toBe(rateLimited);
-        expect(await contradictUpstreamError(network, playable)).toBe(network);
+        expect(contradictUpstreamError(rateLimited, playable)).toBe(rateLimited);
+        expect(contradictUpstreamError(network, playable)).toBe(network);
     });
 });
 
@@ -262,55 +209,6 @@ describe("bot-gated pages", () => {
     });
 });
 
-describe("discoverLiveKickGroundTruth", () => {
-    const listing = {
-        data: {
-            livestreams: [{ channel: { slug: "brokenchannel" } }, { channel: { slug: "Westcol" } }],
-        },
-    };
-    const master = [
-        "#EXTM3U",
-        '#EXT-X-STREAM-INF:BANDWIDTH=9019780,RESOLUTION=1920x1080,CODECS="avc1.64002A,mp4a.40.2"',
-        "1080p60/index.m3u8",
-        '#EXT-X-STREAM-INF:BANDWIDTH=3422999,RESOLUTION=1280x720,CODECS="avc1.4D401F,mp4a.40.2"',
-        "720p60/index.m3u8",
-    ].join("\n");
-
-    test("reads the master playlist through the channel API, skipping channels that fail", async () => {
-        const requested: string[] = [];
-        stubFetch((input) => {
-            const url = String(input);
-            requested.push(url);
-            if (url.startsWith("https://web.kick.com/api/v1/livestreams")) {
-                return Response.json(listing);
-            }
-            if (url === "https://kick.com/api/v2/channels/brokenchannel") {
-                return new Response("Forbidden", { status: 403 });
-            }
-            if (url === "https://kick.com/api/v2/channels/westcol") {
-                return Response.json({ playback_url: "https://ivs.example/westcol.m3u8?token=t" });
-            }
-            if (url === "https://ivs.example/westcol.m3u8?token=t") return new Response(master);
-            throw new Error(`unexpected fetch ${url}`);
-        });
-
-        const truth = await discoverLiveKickGroundTruth();
-        expect(truth?.channel).toBe("westcol");
-        expect([...(truth?.bandwidthByResolution ?? [])]).toEqual([
-            [1080, 9_019_780],
-            [720, 3_422_999],
-        ]);
-        expect(requested).toHaveLength(4);
-    });
-
-    test("returns null when the listing is unavailable or changes shape", async () => {
-        stubFetch(() => new Response("blocked", { status: 403 }));
-        expect(await discoverLiveKickGroundTruth()).toBeNull();
-        stubFetch(() => Response.json({ data: { streams: [] } }));
-        expect(await discoverLiveKickGroundTruth()).toBeNull();
-    });
-});
-
 describe("parseYoutubeCanonicalWatchUrl", () => {
     test("resolves a live channel page to its current watch URL", () => {
         const html = '<link rel="canonical" href="https://www.youtube.com/watch?v=4t4AQ15yj1M">';
@@ -344,13 +242,13 @@ describe("formatLiveReportMarkdown", () => {
                     issues: [],
                 },
                 {
-                    name: "kick-live",
+                    name: "youtube-live",
                     kind: "platform-live",
                     url: "",
                     status: "inconclusive",
                     durationMs: 10_000,
                     detail: "",
-                    error: "Kick channel discovery failed:\nThe operation timed out.",
+                    error: "Could not resolve a broadcast:\nThe operation timed out.",
                     issues: [],
                 },
             ],
@@ -361,7 +259,7 @@ describe("formatLiveReportMarkdown", () => {
             '| `youtube-vod` | ✅ passed | 6.8s | `"Big \\| Bunny" · 2160p 1.48 GB` | <https://www.youtube.com/watch?v=aqz-KE-bpKQ> |',
         );
         expect(md).toContain(
-            "| `kick-live` | ⚠️ inconclusive | 10.0s | `Kick channel discovery failed: The operation timed out.` |  |",
+            "| `youtube-live` | ⚠️ inconclusive | 10.0s | `Could not resolve a broadcast: The operation timed out.` |  |",
         );
         expect(md).toContain("It is not a failure.");
     });
@@ -375,9 +273,9 @@ describe("formatLiveReportMarkdown", () => {
             issues: [],
             checks: [
                 {
-                    name: "twitch-live",
+                    name: "youtube-live",
                     kind: "platform-live",
-                    url: "https://www.twitch.tv/somechannel",
+                    url: "https://www.youtube.com/watch?v=4t4AQ15yj1M",
                     status: "passed",
                     durationMs: 1,
                     detail: title,

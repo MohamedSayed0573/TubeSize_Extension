@@ -3,18 +3,12 @@ import type { Page } from "@playwright/test";
 import { formatSiBytes } from "../../cli/shared";
 import { InconclusiveError, type LiveCheck, type LiveCheckKind } from "../types";
 import {
-    discoverLiveKickGroundTruth,
-    discoverLiveTwitchGroundTruth,
-    fetchKickChannelBandwidths,
-    fetchTwitchChannelBandwidths,
-    type LiveHlsGroundTruth,
     parseYoutubePlayerGroundTruth,
     resolveYoutubeChannelLiveUrl,
     type YoutubePlayerGroundTruth,
 } from "./groundTruth";
-import { defineEstimationCheck, type LivePrepareResult, waitForEmbedFrame } from "./harness";
+import { defineEstimationCheck, type LivePrepareResult } from "./harness";
 import {
-    assertLiveRatesMatchMaster,
     assertRateMatchesDuration,
     assertRowsMatchYoutubePlayer,
     extractPopupTitle,
@@ -23,78 +17,6 @@ import {
 
 // Run daily by .github/workflows/live-canary.yml. Ground truth must come from a
 // path the extension does not use, or breakage would hide in both.
-
-interface LiveHlsPlatformSpec {
-    name: string;
-    kind: LiveCheckKind;
-    platform: "Twitch" | "Kick";
-    discover: () => Promise<LiveHlsGroundTruth | null>;
-    fetchTiers: (channel: string) => Promise<Map<number, number> | null>;
-    pageUrl: (channel: string) => string;
-    /** Only for embeds, where the popup must find the player on the page. */
-    waitForPlayer?: (page: Page, timeoutMs: number) => Promise<unknown>;
-}
-
-function defineLiveHlsPlatformCheck(spec: LiveHlsPlatformSpec): LiveCheck {
-    let truth: LiveHlsGroundTruth | null = null;
-    return defineEstimationCheck({
-        name: spec.name,
-        kind: spec.kind,
-        async url() {
-            truth = await spec.discover().catch((err: unknown) => {
-                const msg = err instanceof Error ? err.message : String(err);
-                throw new InconclusiveError(`${spec.platform} channel discovery failed: ${msg}`);
-            });
-            if (!truth) {
-                throw new InconclusiveError(
-                    `Could not discover a live multi-quality ${spec.platform} channel for ${spec.name}`,
-                );
-            }
-            return spec.pageUrl(truth.channel);
-        },
-        async prepare(page, timeoutMs) {
-            if (spec.waitForPlayer) {
-                await spec.waitForPlayer(page, timeoutMs);
-                await Bun.sleep(1_000);
-            }
-            return {
-                async confirmPlayable() {
-                    if (!truth) return undefined;
-                    const tiers = await spec.fetchTiers(truth.channel);
-                    if (!tiers?.size) return undefined;
-                    return `${spec.platform}'s master playlist for ${truth.channel} still lists ${tiers.size} live tiers`;
-                },
-            };
-        },
-        async assertPopup({ popupText, mediaCacheKeys }) {
-            const rows = parsePopupFormatRows(popupText).filter(
-                (r) => r.resolution > 0 && r.isLive && (r.rateBytesPerMin ?? 0) > 0,
-            );
-            if (rows.length < 2) {
-                throw new Error(
-                    `Expected >=2 live quality tiers on ${spec.platform}, got ${rows.length}. Popup: ${popupText.slice(0, 260)}`,
-                );
-            }
-            const cachePrefix = `${spec.platform.toLowerCase()}:`;
-            if (mediaCacheKeys.some((key) => key.startsWith(cachePrefix))) {
-                throw new Error(
-                    `Live ${spec.platform} estimate should not be cached: ${JSON.stringify(mediaCacheKeys)}`,
-                );
-            }
-            if (!truth) {
-                throw new InconclusiveError(
-                    `Missing ${spec.platform} master playlist ground truth`,
-                );
-            }
-            const verifiedCount = assertLiveRatesMatchMaster(rows, truth, spec.platform);
-            const top = rows[0]!;
-            const topPerHour = formatSiBytes((top.rateBytesPerMin ?? 0) * 60);
-            return {
-                detail: `"${extractPopupTitle(popupText)}" · ${top.label} ${topPerHour}/hour (${verifiedCount} live tiers matched ${spec.platform} master playlist, uncached)`,
-            };
-        },
-    });
-}
 
 const YOUTUBE_VOD_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"; // Big Buck Bunny, Blender Foundation
 const YOUTUBE_24_7_LIVE_CHANNELS = [
@@ -146,8 +68,9 @@ function defineYoutubeCheck(spec: {
             if (!truth || truth.playabilityStatus !== "OK" || truth.videoBytesByHeight.size === 0) {
                 return {};
             }
-            const evidence = `YouTube's own watch page reported playabilityStatus OK with ${truth.videoBytesByHeight.size} video resolutions`;
-            return { confirmPlayable: () => Promise.resolve(evidence) };
+            return {
+                playableEvidence: `YouTube's own watch page reported playabilityStatus OK with ${truth.videoBytesByHeight.size} video resolutions`,
+            };
         },
         async assertPopup({ popupText, mediaCacheKeys }) {
             const rows = parsePopupFormatRows(popupText).filter(
@@ -214,31 +137,5 @@ export const PLATFORM_CHECKS: readonly LiveCheck[] = [
                 `Could not resolve a current broadcast (channels offline, or YouTube blocked this IP): ${YOUTUBE_24_7_LIVE_CHANNELS.join(", ")}`,
             );
         },
-    }),
-    defineLiveHlsPlatformCheck({
-        name: "twitch-live",
-        kind: "platform-live",
-        platform: "Twitch",
-        discover: discoverLiveTwitchGroundTruth,
-        fetchTiers: fetchTwitchChannelBandwidths,
-        pageUrl: (channel) => `https://www.twitch.tv/${channel}`,
-    }),
-    defineLiveHlsPlatformCheck({
-        name: "embed-twitch",
-        kind: "platform-embed",
-        platform: "Twitch",
-        discover: discoverLiveTwitchGroundTruth,
-        fetchTiers: fetchTwitchChannelBandwidths,
-        pageUrl: (channel) => `https://www.multitwitch.tv/${channel}`,
-        waitForPlayer: (page, timeoutMs) =>
-            waitForEmbedFrame(page, /player\.twitch\.tv\/\?/i, timeoutMs),
-    }),
-    defineLiveHlsPlatformCheck({
-        name: "kick-live",
-        kind: "platform-live",
-        platform: "Kick",
-        discover: discoverLiveKickGroundTruth,
-        fetchTiers: fetchKickChannelBandwidths,
-        pageUrl: (channel) => `https://kick.com/${channel}`,
     }),
 ];
