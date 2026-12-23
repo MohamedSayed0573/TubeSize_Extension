@@ -173,7 +173,7 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
         const toastHost = mainPage.locator("#TubeSize-Toast-Host");
         await expect(toastHost).toBeVisible();
         await expect(toastHost.locator(".container")).toContainText(/\b2160p\b/);
-        await expect(toastHost.locator(".container")).toContainText(/\b500\b/);
+        await expect(toastHost.locator(".container")).toContainText(/\b600\b/);
         await toastHost.getByRole("button", { name: "OK", exact: true }).click();
         await expect(toastHost).toBeHidden();
 
