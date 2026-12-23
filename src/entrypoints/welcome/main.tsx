@@ -27,7 +27,6 @@ function render() {
     );
 }
 
-// Load the stored language before the first paint; fall back to the browser language.
 void initializeLanguage()
     .catch((err: unknown) => console.error("Failed to load language preference", err))
     .then(render);

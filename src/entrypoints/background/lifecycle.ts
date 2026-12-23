@@ -37,7 +37,6 @@ export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): vo
     }
 
     async function handleInstalled(details: chrome.runtime.InstalledDetails) {
-        // Firefox shows the toolbar icon by default, so its users have nothing to pin.
         if (details.reason === "install" && !isFirefox()) chromeNavigate({ page: "welcome" });
 
         if (details.reason === "install" || details.reason === "update") {

@@ -3,7 +3,6 @@ export interface ToolbarState {
     open: "popup" | "dashboard" | undefined;
 }
 
-/** Whether TubeSize is pinned, and which of its pages the user has open. */
 export async function readToolbarState(): Promise<ToolbarState> {
     const { isOnToolbar } = await chrome.action.getUserSettings();
     return { pinned: isOnToolbar, open: readOpenPage() };

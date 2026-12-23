@@ -32,7 +32,6 @@ beforeEach(() => {
     settingsSpy = stubUserSettings();
     const viewsSpy = spyOn(chrome.extension, "getViews").mockImplementation((props) => {
         if (props?.type === "popup") return toolbar.open === "popup" ? [view("/popup.html")] : [];
-        // The welcome page is always one of the extension's own tabs.
         const tabs = [view("/welcome.html")];
         return toolbar.open === "dashboard" ? [...tabs, view("/dashboard.html")] : tabs;
     });
@@ -44,7 +43,6 @@ afterEach(async () => {
     await setLanguage("en");
 });
 
-/** Waits for one toolbar read, joining the one in flight if there is one, and for the page to show its result. */
 async function settleToolbarRead(queryClient: QueryClient) {
     await act(async () => {
         await queryClient.refetchQueries({}, { cancelRefetch: false });
@@ -72,7 +70,6 @@ describe("welcome steps", () => {
         await waitFor(() => {
             expect(clickDashboard).toHaveAttribute("aria-current", "step");
         });
-        // The tick replaces the number.
         expect(clickIcon).toHaveTextContent(/^Click the TubeSize icon/);
 
         toolbar.open = "dashboard";

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 
 import { t, type MessageKey } from "@/i18n/t";
 
-/** Renders a message with an icon in place of its `$1`, so each language can put it where it belongs. */
 export function MessageWithIcon({ message, icon }: { message: MessageKey; icon: ReactNode }) {
     const [before, after] = t(message, "$1").split("$1");
     return (
@@ -17,7 +16,6 @@ export function MessageWithIcon({ message, icon }: { message: MessageKey; icon: 
     );
 }
 
-/** An icon that says something the text around it doesn't. */
 export function NamedIcon({
     icon: Icon,
     name,
@@ -66,7 +64,6 @@ export function Waiting({ message, onSkip }: { message: MessageKey; onSkip: () =
     return (
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-2 text-sm text-zinc-400">
-                {/* Not `animate-spin`: scripts/verify reads that class as "still loading". */}
                 <LoaderCircle
                     className="size-4 animate-[spin_1s_linear_infinite]"
                     aria-hidden="true"

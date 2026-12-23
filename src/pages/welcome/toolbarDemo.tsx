@@ -5,8 +5,6 @@ import type { ReactNode } from "react";
 
 import { t } from "@/i18n/t";
 
-// Both demos are a 6s loop in which the cursor clicks a toolbar button, then a target in the menu that opens.
-// The styles without the animations show the second click, which is what reduced motion gets.
 const PRESSED = "motion-safe:animate-[welcome-demo-press_6s_linear_infinite]";
 const TARGET =
     "bg-sky-400/20 text-sky-400 motion-safe:animate-[welcome-demo-target_6s_linear_infinite]";
@@ -68,7 +66,6 @@ export function OpenDashboardDemo({ browserDir }: DemoProps) {
 interface ToolbarDemoProps extends DemoProps {
     iconClassName: string;
     puzzleClassName?: string;
-    /** Sets `--first-end` and `--second-end`: how far the two clicks are from the toolbar's end. */
     cursorClassName: string;
     menuClassName: string;
     children: ReactNode;
@@ -113,7 +110,6 @@ function ToolbarDemo({
             >
                 {children}
             </div>
-            {/* The zero-size span is the cursor's tip, so the click positions are the same in both directions. */}
             <span
                 className={cn(
                     "absolute inset-e-(--second-end) top-25.5 size-0 motion-safe:animate-[welcome-demo-cursor_6s_ease-in-out_infinite]",

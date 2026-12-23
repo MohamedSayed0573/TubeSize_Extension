@@ -73,12 +73,10 @@ function ToolbarArrow({
 }) {
     const offset = step === "pin" ? toolbar.puzzleOffsetPx : toolbar.iconOffsetPx;
     return (
-        // Zero width, so the content is centered on the offset.
         <aside
             className="absolute top-3 flex w-0 flex-col items-center gap-2"
             style={toolbar.dir === "rtl" ? { left: offset } : { right: offset }}
         >
-            {/* Lucide's arrow-up with a longer shaft. */}
             <svg
                 viewBox="0 0 24 27"
                 className="w-24 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"

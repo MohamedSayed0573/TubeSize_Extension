@@ -30,7 +30,6 @@ const USAGE_FLUSH_SETTLE_MS = 3_500;
 let lastTrackedSiteLeftAt = 0;
 
 test.describe.serial("TubeSize Chromium MV3 smoke", () => {
-    // Launching already waited for the tab the install opened, so this only drives the page.
     test("welcome", async ({ mainPage, extId, navigateMainPage }) => {
         await navigateMainPage(resolveTargetUrl(extId, "welcome.html"));
         await expect(

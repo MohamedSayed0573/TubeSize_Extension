@@ -297,10 +297,6 @@ export async function launchExtension(
     return isManagedSessionContext(ctl) ? await ctl.trackLaunch(promise) : await promise;
 }
 
-/**
- * Every session is a fresh install, so the extension opens its welcome tab in front. Waits for it, then
- * closes it so sessions start with their own page as the active tab.
- */
 async function closeWelcomeTab(
     context: BrowserContext,
     extId: string,
