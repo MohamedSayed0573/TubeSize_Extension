@@ -40,6 +40,9 @@ installFakeWebRequest();
 // eslint-disable-next-line unicorn/no-global-object-property-assignment
 globalThis.chrome = fakeBrowser as unknown as typeof chrome;
 
+// Loaded after `chrome` is stubbed: this module graph reads extension storage on import.
+const { resetVideoMetadataRecorder } = await import("@/entrypoints/background/usage/videoMetadata");
+
 beforeEach(() => {
     fakeBrowser.reset();
     installI18nStubs();
@@ -64,6 +67,7 @@ afterEach(async () => {
     jest.useRealTimers();
     restoreFetchStubs();
     removeAllMessageListeners();
+    resetVideoMetadataRecorder();
     for (const hook of globalAfterEachHooks) {
         await hook();
     }

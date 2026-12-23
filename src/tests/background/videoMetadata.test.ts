@@ -1,18 +1,26 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
 import { parsePlatformUrl, toVideoKey } from "@shared/domain/platformUrl";
 
 import { addVideoMetadata, clearDatabaseData, getVideoMetadataByVideoKey } from "@/db";
-import {
-    backfillVideoMetadata,
-    recordVideoMetadata,
-} from "@/entrypoints/background/usage/videoMetadata";
+import { createVideoMetadataRecorder } from "@/entrypoints/background/usage/videoMetadata";
 
 import { stubFetch, stubFetchSequence } from "../fetchStub";
 
+const COOLDOWN_MS = 60_000;
 const cleanups: Array<() => void> = [];
+let clock = 0;
+let recordVideoMetadata: ReturnType<typeof createVideoMetadataRecorder>["record"];
+let backfillVideoMetadata: ReturnType<typeof createVideoMetadataRecorder>["backfill"];
+
+beforeEach(() => {
+    clock = 0;
+    const recorder = createVideoMetadataRecorder({ now: () => clock, cooldownMs: COOLDOWN_MS });
+    recordVideoMetadata = recorder.record;
+    backfillVideoMetadata = recorder.backfill;
+});
 
 afterEach(async () => {
     while (cleanups.length > 0) cleanups.pop()?.();
@@ -310,7 +318,7 @@ describe("recordVideoMetadata", () => {
         });
     });
 
-    test("clears in-flight entry after a failed fetch so a later attempt retries and persists", async () => {
+    test("retries a failed fetch only after the cooldown and then persists", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
@@ -336,6 +344,11 @@ describe("recordVideoMetadata", () => {
         await recordVideoMetadata(media, liveUrl);
         expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toBeUndefined();
 
+        clock = COOLDOWN_MS - 1;
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        clock = COOLDOWN_MS;
         await recordVideoMetadata(media, liveUrl);
         expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
             title: "Recovered stream",
@@ -343,7 +356,7 @@ describe("recordVideoMetadata", () => {
         expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
-    test("aborts stalled page fetches on timeout and releases the in-flight key for retry", async () => {
+    test("aborts stalled page fetches on timeout and retries after the cooldown", async () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
@@ -380,11 +393,89 @@ describe("recordVideoMetadata", () => {
         await recordVideoMetadata(media, liveUrl, { timeoutMs: 25 });
         expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toBeUndefined();
 
+        clock = COOLDOWN_MS;
         await recordVideoMetadata(media, liveUrl, { timeoutMs: 25 });
         expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
             title: "Unstuck stream",
         });
         expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test("does not refetch within the cooldown when a page yields no metadata", async () => {
+        const fetchSpy = stubFetch(() =>
+            Promise.resolve(new Response("<html>no VideoObject</html>", { status: 200 })),
+        );
+
+        const liveUrl = "https://www.twitch.tv/offlinechannel";
+        const media = requireMedia(liveUrl);
+        await recordVideoMetadata(media, liveUrl);
+        await recordVideoMetadata(media, liveUrl);
+        clock = COOLDOWN_MS - 1;
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        clock = COOLDOWN_MS;
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test("does not refetch within the cooldown after an expected YouTube failure", async () => {
+        const fetchSpy = stubFetch(() =>
+            Promise.resolve(new Response("Too many requests", { status: 429 })),
+        );
+
+        const url = "https://www.youtube.com/watch?v=I82j7AzMU80";
+        const media = requireMedia(url);
+        await recordVideoMetadata(media, url);
+        const callsAfterFirst = fetchSpy.mock.calls.length;
+        await recordVideoMetadata(media, url);
+
+        expect(callsAfterFirst).toBeGreaterThan(0);
+        expect(fetchSpy).toHaveBeenCalledTimes(callsAfterFirst);
+        expect(
+            await getVideoMetadataByVideoKey(toVideoKey("youtube", "I82j7AzMU80")),
+        ).toBeUndefined();
+    });
+
+    test("force bypasses the failure cooldown", async () => {
+        const fetchSpy = stubFetch(() =>
+            Promise.resolve(new Response("<html>no VideoObject</html>", { status: 200 })),
+        );
+
+        const liveUrl = "https://www.twitch.tv/offlinechannel";
+        const media = requireMedia(liveUrl);
+        await recordVideoMetadata(media, liveUrl);
+        await recordVideoMetadata(media, liveUrl, { force: true });
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+        await backfillVideoMetadata([toVideoKey("twitch", "offlinechannel")]);
+        expect(fetchSpy).toHaveBeenCalledTimes(3);
+    });
+
+    test("skips IndexedDB and fetch once a VideoKey is stored", async () => {
+        const twitchLdJson = JSON.stringify({
+            "@graph": [{ "@type": "VideoObject", description: "Stored stream" }],
+        });
+        const fetchSpy = stubFetchSequence([
+            new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
+                status: 200,
+            }),
+        ]);
+
+        const liveUrl = "https://www.twitch.tv/shroud";
+        const media = requireMedia(liveUrl);
+        await recordVideoMetadata(media, liveUrl);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
+            title: "Stored stream",
+        });
+
+        // A stored VideoKey resolves without awaiting IndexedDB, so a cleared
+        // table is not re-read or refetched within this recorder's lifetime.
+        await clearDatabaseData();
+        clock = COOLDOWN_MS * 10;
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toBeUndefined();
     });
 });
 
@@ -455,6 +546,101 @@ describe("backfillVideoMetadata", () => {
         expect(await getVideoMetadataByVideoKey(toVideoKey("kick", "vod-1"))).toMatchObject({
             title: "Repaired Kick VOD",
             thumbnailUrl: "https://kick.com/thumb.jpg",
+        });
+    });
+
+    test("repairs a legacy mixed-case Twitch VideoKey under that exact key", async () => {
+        const twitchLdJson = JSON.stringify({
+            "@graph": [
+                {
+                    "@type": "VideoObject",
+                    description: "Legacy live title",
+                    thumbnailUrl: "https://static-cdn.jtvnw.net/shroud.jpg",
+                },
+            ],
+        });
+        const fetchSpy = stubFetch((input) =>
+            input.toString() === "https://www.twitch.tv/shroud"
+                ? Promise.resolve(
+                      new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
+                          status: 200,
+                      }),
+                  )
+                : Promise.reject(new Error(`Unexpected URL: ${input.toString()}`)),
+        );
+        await addVideoMetadata({
+            type: "twitch",
+            mediaId: "shroud",
+            contentType: "live",
+            title: "Complete lowercase row",
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
+            thumbnailUrl: "https://static-cdn.jtvnw.net/other.jpg",
+        });
+
+        await backfillVideoMetadata([toVideoKey("twitch", "Shroud")]);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "Shroud"))).toMatchObject({
+            title: "Legacy live title",
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
+        });
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
+            title: "Complete lowercase row",
+        });
+    });
+
+    test("repairs the legacy Twitch Channel placeholder but leaves channel-less Kick VODs alone", async () => {
+        const vodLdJson = JSON.stringify({
+            "@graph": [
+                {
+                    "@type": "VideoObject",
+                    name: "Grand Finals - shroud on Twitch",
+                    thumbnailUrl: "https://static-cdn.jtvnw.net/cf_vods/thumb.jpg",
+                },
+            ],
+        });
+        const fetchSpy = stubFetch((input) =>
+            input.toString() === "https://www.twitch.tv/videos/2748008198"
+                ? Promise.resolve(
+                      new Response(`<script type="application/ld+json">${vodLdJson}</script>`, {
+                          status: 200,
+                      }),
+                  )
+                : Promise.reject(new Error(`Unexpected URL: ${input.toString()}`)),
+        );
+        const kickUuid = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+        await addVideoMetadata({
+            type: "twitch",
+            mediaId: "2748008198",
+            contentType: "vod",
+            title: "Grand Finals",
+            channelName: "Twitch Channel",
+            channelUrl: "https://www.twitch.tv/Twitch Channel",
+            thumbnailUrl: "https://static-cdn.jtvnw.net/cf_vods/old.jpg",
+            url: "https://www.twitch.tv/videos/2748008198",
+        });
+        await addVideoMetadata({
+            type: "kick",
+            mediaId: kickUuid,
+            contentType: "vod",
+            title: "Kick VOD",
+            channelName: "",
+            channelUrl: "",
+            thumbnailUrl: "https://kick.com/thumb.jpg",
+            url: `https://kick.com/video/${kickUuid}`,
+        });
+
+        await backfillVideoMetadata([
+            toVideoKey("twitch", "2748008198"),
+            toVideoKey("kick", kickUuid),
+        ]);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "2748008198"))).toMatchObject({
+            channelName: "shroud",
+            channelUrl: "https://www.twitch.tv/shroud",
         });
     });
 

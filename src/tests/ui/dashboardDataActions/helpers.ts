@@ -4,6 +4,8 @@ import { toOrigin } from "@shared/domain/domain";
 import { toDateKey } from "@shared/utils/dateUtils";
 
 import { clearDatabaseData } from "@/db";
+import { createUsageTracker } from "@/entrypoints/background/usage";
+import { onBackgroundMessage, toBackgroundResponse } from "@/messaging";
 
 export function origin(url: string) {
     const parsed = toOrigin(url);
@@ -26,6 +28,11 @@ export function setupDashboardDataActionsHarness() {
 
     beforeEach(async () => {
         await clearDatabaseData();
+        const tracker = createUsageTracker({ downloads: null });
+        onBackgroundMessage("clearUsage", () => toBackgroundResponse(() => tracker.clearUsage()));
+        onBackgroundMessage("importUsage", ({ data }) =>
+            toBackgroundResponse(() => tracker.importUsage(data.jsonText)),
+        );
     });
 
     afterEach(async () => {

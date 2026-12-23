@@ -24,7 +24,6 @@ const FIXTURE_TARGETS = [
     "fixture:twitch-directory",
     "fixture:kick-live",
     "fixture:kick-vod",
-    "fixture:kick-vod-slug",
     "fixture:kick-browse",
     "fixture:google-drive",
     "fixture:embed-youtube",
@@ -79,8 +78,6 @@ export function resolveFixtureTarget(
                 url: "https://kick.com/xqc/videos/11111111-2222-3333-4444-555555555555",
                 viewport,
             };
-        case "fixture:kick-vod-slug":
-            return { url: "https://kick.com/xqc/videos/c7093a5c-demo-vod", viewport };
         case "fixture:kick-browse":
             return { url: "https://kick.com/browse", viewport };
         case "fixture:google-drive":
@@ -959,6 +956,57 @@ const SEGMENT_SIZE_BY_QUALITY: Record<string, number> = {
     "480p": 120_000,
 };
 
+function qualityMenuControlMarkup(menuHtml: string): string {
+    return `
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+    <button type="button" onclick="window.__tsOpenQualityMenu()">Open Quality Menu</button>
+    <button type="button" onclick="window.__tsCloseQualityMenu()">Close Quality Menu</button>
+  </div>
+  <script>
+    window.__tsOpenQualityMenu = () => {
+      window.__tsCloseQualityMenu();
+      const portal = document.createElement("div");
+      portal.id = "ts-fixture-quality-menu";
+      portal.style.cssText = "background:#18181b;color:#efeff1;padding:8px;width:fit-content;font:14px system-ui";
+      portal.innerHTML = \`${menuHtml}\`;
+      document.body.append(portal);
+    };
+    window.__tsCloseQualityMenu = () => {
+      document.getElementById("ts-fixture-quality-menu")?.remove();
+    };
+  </script>`;
+}
+
+// Mirrors the live Twitch player settings menu (captured 2026-12-18), which
+// Twitch portals into a body-level `.tw-dialog-layer` outside the player.
+const TWITCH_QUALITY_MENU_HTML = `
+  <div class="tw-dialog-layer"><div data-a-target="player-settings-menu" role="menu" aria-label="Quality">
+    ${["Auto", "1080p60<span>(Source)</span>", "720p60", "480p", "160p"]
+        .map(
+            (label) =>
+                `<div role="menuitemradio"><div class="tw-radio" data-a-target="player-settings-submenu-quality-option"><input type="radio" name="player-settings-submenu-quality-option" /><label class="tw-radio__label"><div><div>${label}</div></div></label></div></div>`,
+        )
+        .join("")}
+  </div></div>`;
+
+// Mirrors the live Kick player settings Radix dropdown (captured 2026-12-18).
+const KICK_QUALITY_MENU_HTML = `
+  <div data-radix-popper-content-wrapper=""><div role="menu" aria-label="Quality" data-radix-menu-content="">
+    <div role="menuitem"><span class="sr-only">Back</span>Quality</div>
+    ${[
+        "<span>Auto</span>",
+        "<span>1080p60</span><div>Login required</div>",
+        "<span>720p60</span>",
+        "<span>480p</span>",
+        "<span>160p</span>",
+    ]
+        .map(
+            (row) =>
+                `<div role="menuitemradio" style="display:flex;justify-content:space-between;gap:16px">${row}</div>`,
+        )
+        .join("")}
+  </div></div>`;
+
 function buildTwitchHtml(opts: {
     clientId: string;
     title: string;
@@ -989,7 +1037,7 @@ function buildTwitchHtml(opts: {
     const body =
         opts.contentType === "directory"
             ? "<p>Twitch Directory Fixture (no video running)</p>"
-            : videoControlMarkup(854, 480);
+            : videoControlMarkup(854, 480) + qualityMenuControlMarkup(TWITCH_QUALITY_MENU_HTML);
 
     return `<!doctype html>
 <html lang="en">
@@ -1007,12 +1055,30 @@ function buildTwitchHtml(opts: {
 </html>`;
 }
 
-function buildKickHtml(opts: { title: string; streamId?: string; isVideoPage: boolean }): string {
+function buildKickHtml(opts: {
+    title: string;
+    streamId?: string;
+    isVideoPage: boolean;
+    vod?: { name: string; duration: string };
+}): string {
     const streamPayload = opts.streamId
         ? `<script>window.__KICK_STREAM__ = {"vod_id":"${opts.streamId}"};</script>`
         : "";
+    const vodJsonLd = opts.vod
+        ? `<script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                  {
+                      "@type": "VideoObject",
+                      name: opts.vod.name,
+                      duration: opts.vod.duration,
+                      contentUrl: "https://kick-hls.mock.invalid/vod/master.m3u8",
+                  },
+              ],
+          })}</script>`
+        : "";
     const body = opts.isVideoPage
-        ? videoControlMarkup(854, 480)
+        ? videoControlMarkup(854, 480) + qualityMenuControlMarkup(KICK_QUALITY_MENU_HTML)
         : "<p>Kick Browse Fixture (no video running)</p>";
 
     return `<!doctype html>
@@ -1023,6 +1089,7 @@ function buildKickHtml(opts: { title: string; streamId?: string; isVideoPage: bo
   <meta property="og:title" content="${opts.title}" />
   <title>${opts.title}</title>
   ${streamPayload}
+  ${vodJsonLd}
 </head>
 <body>
   <h1>${opts.title}</h1>
@@ -1621,32 +1688,6 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 body: Buffer.alloc(50_000),
             });
         }
-        if (url.pathname === "/api/v1/video/11111111-2222-3333-4444-555555555555") {
-            return await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    source: "https://kick-hls.mock.invalid/vod/master.m3u8",
-                    livestream: { duration: 3_600_000 },
-                    title: "Late night variety",
-                }),
-            });
-        }
-        if (url.pathname === "/api/v2/channels/xqc/videos") {
-            return await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify([
-                    {
-                        slug: "c7093a5c-demo-vod",
-                        source: "https://kick-hls.mock.invalid/vod/master.m3u8",
-                        duration: 1_800_000,
-                        session_title: "Ranked grind to Radiant",
-                    },
-                ]),
-            });
-        }
-
         const parts = url.pathname.split("/").filter(Boolean);
         if (parts[0] === "browse") {
             return await route.fulfill({
@@ -1661,7 +1702,11 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 status: 200,
                 contentType: "text/html; charset=utf-8",
                 headers: { "cache-control": "no-store" },
-                body: buildKickHtml({ title: "xQc Kick VOD", isVideoPage: true }),
+                body: buildKickHtml({
+                    title: "xQc Kick VOD",
+                    isVideoPage: true,
+                    vod: { name: "Late night variety", duration: "PT1H" },
+                }),
             });
         }
 

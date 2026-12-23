@@ -1,6 +1,6 @@
 ---
 name: verify-tubesize
-description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking, toolbar badge, in-page usage warning toaster, YouTube quality menu injection, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
+description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking, toolbar badge, in-page usage warning toaster, YouTube/Twitch/Kick quality menu injection, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
 ---
 
 # Verify TubeSize
@@ -59,7 +59,7 @@ bun run verify smoke [--browser chrome|firefox] [--build] [-g|--grep <pattern>] 
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
-5. `twitch-and-kick-live` — real toolbar popup estimation across Twitch and Kick live streams (`1080p`/`720p`/`480p` SI rates).
+5. `twitch-and-kick-live` — Twitch and Kick player quality menu `/hour` badge injection (skipping `Auto` and untracked `160p`) and real toolbar popup estimation across both live streams (`1080p`/`720p`/`480p` SI rates).
 6. `twitch-client-id-cache` — Twitch GQL client-ID discovery and storage cache reuse.
 7. `twitch-and-kick-vod-titles` — Twitch and Kick VOD title resolution and caching.
 8. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
@@ -117,6 +117,7 @@ bun run verify reload                                         # Reload active su
 bun run verify seed <full|heavy|empty> [--lang en|ar]         # Re-seed IndexedDB (full=14d, heavy=90d, empty=0d) / language
 bun run verify state [--json]                                 # URL, surface, badge, dir, IndexedDB, chrome.storage, errors
 bun run verify perf <bundle|popup|dashboard|memory|all> [opts] # Measure bundle size, popup latency, dashboard load, and memory in a temporary session (--target, --runs, --cached, --seed, --json, --save, --compare, --reuse-session)
+bun run verify record <story> [opts]                      # Record a captioned MP4 demo of the built extension (see the pr-video skill)
 bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG of viewport, full scrollable page (--full-page), or auto-scrolled element/frame (--selector/--role/--frame)
 ```
 
@@ -125,7 +126,7 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - **Usage tracking:** `fixture:usage-site`, `fixture:realtime-call`
 - **YouTube:** `fixture:youtube-vod`, `fixture:youtube-shorts`, `fixture:youtube-live`, `fixture:youtube-home`
 - **Twitch:** `fixture:twitch-live`, `fixture:twitch-live-ads`, `fixture:twitch-vod`, `fixture:twitch-directory`
-- **Kick:** `fixture:kick-live`, `fixture:kick-vod`, `fixture:kick-vod-slug`, `fixture:kick-browse`
+- **Kick:** `fixture:kick-live`, `fixture:kick-vod`, `fixture:kick-browse`
 - **Embedded & generic videos:** `fixture:embed-youtube`, `fixture:generic-hls`, `fixture:generic-dash`, `fixture:generic-direct`, `fixture:multi-video`
 - **Subdomains:** `fixture:google-drive`
 
@@ -142,7 +143,7 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
 - In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Snooze 24h"`, `button "Disable alerts"`
-- In-page YouTube quality menu badges: `.ytp-settings-menu`, `.tubesize-quality-menu-panel`
+- In-page quality menu badges: `.tubesize-quality-menu-panel` (YouTube under `.ytp-settings-menu`; Twitch/Kick fixtures under `#ts-fixture-quality-menu` → `menu "Quality"`)
 
 ## Evidence
 
@@ -173,6 +174,7 @@ bun run verify stop
 - [scripts/verify/smoke/](../../../scripts/verify/smoke/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
 - [scripts/verify/perf.ts](../../../scripts/verify/perf.ts) — Performance benchmarks for bundle size, uncached/cached popup size-estimation latency, cold Dashboard load latency, and extension memory/storage footprint.
+- [scripts/verify/record.ts](../../../scripts/verify/record.ts) — Story runner behind `verify record`: rehearsal, then a take. `recordStage.ts` films on a frozen clock, frame by frame; `recordRender.ts` draws the cursor, click ripples, captions and per-step stills.
 - [scripts/verify/seed.ts](../../../scripts/verify/seed.ts) — Deterministic 14-day (`full`) and 90-day (`heavy`) SI-unit IndexedDB seeder (compatible with Dexie `version(2)` / IndexedDB `20`, clearing `siteUsage`, `watchHistory`, `videoMetaData`, and `downloadCheckpoints`) and `inspectDb` via the MV3 service worker.
 - [scripts/verify/frameMedia.ts](../../../scripts/verify/frameMedia.ts) — Frame target resolution (`--frame`), cross-frame `<iframe>` / `<video>` / `<audio>` inspection (`frames`), and playback control (`media`).
 - [scripts/verify/networkRecorder.ts](../../../scripts/verify/networkRecorder.ts) — Bounded context-level HTTP response recorder (using `req.sizes()` / headers, never `resp.body()` on binary media, plus `<= 64 KB` HLS/DASH manifest capture) and TubeSize IndexedDB byte-reconciliation (`network`). Kept across `goto` navigations; cleared by `network --clear` or `seed`.

@@ -36,7 +36,7 @@ describe("downloadReconciler", () => {
                 id: 7,
                 checkpoint: { id: 7, startTime: pausedItem.startTime, bytesReceived: 50_000 },
                 polling: false,
-                urlAction: "keep",
+                urlAction: "track",
                 urls: ["https://files.example.com/archive.zip"],
             },
         ]);

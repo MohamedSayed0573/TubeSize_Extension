@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { applyVerifyHelpGroups } from "./cli/helpGroups";
 import { registerInspectCommands } from "./cli/inspectCommand";
 import { registerPerfCommand } from "./cli/perfCommand";
+import { registerRecordCommand } from "./cli/recordCommand";
 import { registerSessionCommands } from "./cli/sessionCommand";
 import { registerSuitesCommands } from "./cli/suitesCommand";
 
@@ -26,6 +27,7 @@ async function main(): Promise<number> {
     registerSessionCommands(program, setExitCode);
     registerInspectCommands(program, setExitCode);
     registerPerfCommand(program, setExitCode);
+    registerRecordCommand(program, setExitCode);
     applyVerifyHelpGroups(program);
 
     if (process.argv.length <= 2) {
