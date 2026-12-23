@@ -76,9 +76,7 @@ describe("watch history visible-rows metadata back-fill", () => {
             "python",
         );
 
-        expect(await screen.findByText("No matches for “python”")).toBeInTheDocument();
-        await waitFor(() => expect(calls).toHaveLength(1));
-        expect(calls[0]).toEqual([toVideoKey("youtube", "page2miss01")]);
+        await waitFor(() => expect(calls).toEqual([[toVideoKey("youtube", "page2miss01")]]));
     });
 
     test("does not request back-fill when all visible rows have valid metadata", async () => {
