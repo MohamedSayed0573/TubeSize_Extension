@@ -6,7 +6,6 @@ import type { SiteUsage, UsageRecords, VideoMetadata, WatchHistory } from "@/db"
 
 const MB = 1_000_000;
 
-/** Seeded (mulberry32), so every run produces the same amounts. */
 function createRandomInt() {
     let state = 0x54756265;
     return (min: number, max: number) => {
@@ -17,7 +16,6 @@ function createRandomInt() {
     };
 }
 
-/** Made-up usage for the last `dayCount` days including today, for development and tests. */
 export function buildSampleUsage(dayCount: number): UsageRecords {
     const youtubeVideos = [
         {
