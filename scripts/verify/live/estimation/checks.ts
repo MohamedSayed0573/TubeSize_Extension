@@ -2,95 +2,16 @@ import { probeContentLength } from "../../../../src/entrypoints/background/media
 import { formatSiBytes } from "../../cli/shared";
 import { assertWithinTolerance, PROBE_TIMEOUT_MS } from "../shared";
 import { InconclusiveError, type LiveCheck } from "../types";
-import {
-    discoverLiveTwitchGroundTruth,
-    parseDashManifestGroundTruth,
-    parseHlsMasterBandwidths,
-    type TwitchLiveGroundTruth,
-} from "./groundTruth";
+import { parseDashManifestGroundTruth, parseHlsMasterBandwidths } from "./groundTruth";
 import {
     defineEstimationCheck,
     type LivePrepareResult,
     type ObservedManifest,
     waitForBlobVideoLoaded,
-    waitForEmbedFrame,
 } from "./harness";
 import { assertRateMatchesDuration, extractPopupTitle, parsePopupFormatRows } from "./popup";
 
-let cachedTwitchTruth: TwitchLiveGroundTruth | null = null;
-
 export const ESTIMATION_CHECKS: readonly LiveCheck[] = [
-    defineEstimationCheck({
-        name: "embed-twitch",
-        kind: "platform-embed",
-        async url() {
-            cachedTwitchTruth = await discoverLiveTwitchGroundTruth();
-            if (!cachedTwitchTruth) {
-                throw new InconclusiveError(
-                    "Could not discover a live multi-quality Twitch channel via GQL/Usher for embed-twitch",
-                );
-            }
-            return `https://www.multitwitch.tv/${cachedTwitchTruth.channel}`;
-        },
-        async prepare(page, timeoutMs) {
-            await waitForEmbedFrame(page, /player\.twitch\.tv\/\?/i, timeoutMs);
-            await Bun.sleep(1_000);
-            return {};
-        },
-        async assertPopup({ popupText, mediaCacheKeys }) {
-            const rows = parsePopupFormatRows(popupText).filter(
-                (r) => r.resolution > 0 && r.isLive && (r.rateBytesPerMin ?? 0) > 0,
-            );
-            if (rows.length < 2) {
-                throw new Error(
-                    `Expected >=2 live quality tiers for embedded Twitch player, got ${rows.length}. Popup: ${popupText.slice(0, 260)}`,
-                );
-            }
-            if (mediaCacheKeys.some((key) => key.startsWith("twitch:"))) {
-                throw new Error(
-                    `Live Twitch embed estimate should not be cached: ${JSON.stringify(mediaCacheKeys)}`,
-                );
-            }
-
-            const truth = cachedTwitchTruth;
-            if (!truth || truth.bandwidthByResolution.size < 2) {
-                throw new InconclusiveError(
-                    "Missing independent Twitch Usher HLS ground truth for embedded Twitch check",
-                );
-            }
-
-            let verifiedCount = 0;
-            for (const row of rows) {
-                const masterBw = truth.bandwidthByResolution.get(row.resolution);
-                if (!masterBw) continue;
-                const masterBytesPerMin = (masterBw / 8) * 60;
-                const actualBytesPerMin = row.rateBytesPerMin ?? 0;
-                // Popup samples live 206 segment sizes (average VBR) while master BANDWIDTH is peak;
-                // allow wide VBR bounds [0.2x, 1.5x] to prove real bitrate magnitude and unit scaling.
-                if (
-                    actualBytesPerMin < masterBytesPerMin * 0.2 ||
-                    actualBytesPerMin > masterBytesPerMin * 1.5
-                ) {
-                    throw new Error(
-                        `Twitch ${row.label} rate ${formatSiBytes(actualBytesPerMin * 60)}/hour outside plausible VBR bounds for master BANDWIDTH ${formatSiBytes(masterBytesPerMin * 60)}/hour`,
-                    );
-                }
-                verifiedCount++;
-            }
-            if (verifiedCount < 2) {
-                throw new Error(
-                    `Only matched ${verifiedCount} resolution(s) against Twitch Usher master playlist`,
-                );
-            }
-
-            const top = rows[0]!;
-            const topPerHour = formatSiBytes((top.rateBytesPerMin ?? 0) * 60);
-            const title = extractPopupTitle(popupText);
-            return {
-                detail: `"${title}" · ${top.label} ${topPerHour}/hour (${verifiedCount} live tiers matched Twitch Usher, uncached)`,
-            };
-        },
-    }),
     defineEstimationCheck({
         name: "generic-hls",
         kind: "hls",

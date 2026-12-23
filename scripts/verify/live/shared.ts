@@ -28,7 +28,7 @@ export function assertWithinTolerance(opts: {
     const relError = opts.expectedBytes > 0 ? diff / opts.expectedBytes : 0;
     if (diff > ABSOLUTE_FLOOR_BYTES && relError > tolerance) {
         throw new Error(
-            `${opts.label} size mismatch: popup showed ${formatSiBytes(opts.actualBytes)}, ground truth is ${formatSiBytes(opts.expectedBytes)} (${(relError * 100).toFixed(1)}% diff > ${(tolerance * 100).toFixed(0)}% tolerance)`,
+            `${opts.label} size mismatch: TubeSize showed ${formatSiBytes(opts.actualBytes)}, ground truth is ${formatSiBytes(opts.expectedBytes)} (${(relError * 100).toFixed(1)}% diff > ${(tolerance * 100).toFixed(0)}% tolerance)`,
         );
     }
     return relError;
