@@ -5,6 +5,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+const MARKDOWN_LINK_RE = /\[[^\]]+\]\(([^)\s]+)\)/g;
+
 const require = createRequire(import.meta.url);
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
@@ -36,8 +38,7 @@ function extractDocReferences(markdown: string, docPath: string): string[] {
     const refs = new Set<string>();
     const docDir = path.dirname(docPath);
 
-    // Relative Markdown links: [text](./path#anchor) or [text](../path/to/file)
-    for (const match of markdown.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g)) {
+    for (const match of markdown.matchAll(MARKDOWN_LINK_RE)) {
         const raw = match[1]?.split("#")[0];
         if (!raw || /^(?:https?:|mailto:|#)/i.test(raw)) continue;
         refs.add(path.posix.normalize(path.posix.join(docDir, raw)));
