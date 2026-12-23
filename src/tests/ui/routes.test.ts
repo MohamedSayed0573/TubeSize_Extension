@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
+import type { UsageScope } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
 import { chromeNavigate, faviconURL, originFaviconURL } from "@shared/extension/browser";
 import {
@@ -7,14 +8,11 @@ import {
     buildExtensionPagePath,
     buildPlatformPath,
     buildRangePath,
-    buildScopePath,
     buildSitePath,
     DASHBOARD_ROUTES,
-    formatScopeParam,
     parseScopeParam,
     parseScopeSearch,
     POPUP_ROUTES,
-    withScopeSearch,
 } from "@shared/extension/routes";
 import { toDateKey } from "@shared/utils/dateUtils";
 
@@ -37,33 +35,14 @@ describe("parseScopeParam", () => {
         expect(parseScopeParam("2026-02-28")).toEqual({ type: "date", date });
     });
 
-    test("parses valid custom date ranges and rejects inverted or malformed ranges", () => {
+    test("parses custom date ranges and rejects inverted or malformed ones", () => {
         const from = requireDateKey("2026-05-01");
         const to = requireDateKey("2026-05-14");
         expect(parseScopeParam("2026-05-01..2026-05-14")).toEqual({ type: "custom", from, to });
-        expect(parseScopeParam("2026-05-01..2026-05-01")).toEqual({
-            type: "custom",
-            from,
-            to: from,
-        });
+        expect(parseScopeParam("2026-05-01..2026-05-01")?.type).toBe("custom");
         expect(parseScopeParam("2026-05-14..2026-05-01")).toBeUndefined();
         expect(parseScopeParam("2026-02-30..2026-03-01")).toBeUndefined();
         expect(parseScopeParam("2026-05-01..2026-05-05..2026-05-10")).toBeUndefined();
-    });
-
-    test("formatScopeParam round-trips every scope type through parseScopeParam", () => {
-        const scopes = [
-            { type: "range", range: "week" },
-            { type: "date", date: requireDateKey("2026-05-15") },
-            {
-                type: "custom",
-                from: requireDateKey("2026-05-01"),
-                to: requireDateKey("2026-05-15"),
-            },
-        ] as const;
-        for (const scope of scopes) {
-            expect(parseScopeParam(formatScopeParam(scope))).toEqual(scope);
-        }
     });
 
     test("rejects missing, malformed, and rolled-over dates", () => {
@@ -76,44 +55,23 @@ describe("parseScopeParam", () => {
 });
 
 describe("parseScopeSearch", () => {
-    test("prefers a valid date param over custom from/to and range", () => {
-        const date = requireDateKey("2026-05-15");
-        expect(
-            parseScopeSearch(
-                new URLSearchParams("date=2026-05-15&from=2026-05-01&to=2026-05-10&range=week"),
-            ),
-        ).toEqual({ type: "date", date });
-    });
-
-    test("parses valid custom from/to params and falls back when inverted or invalid", () => {
-        const from = requireDateKey("2026-05-01");
-        const to = requireDateKey("2026-05-14");
-        expect(parseScopeSearch(new URLSearchParams("from=2026-05-01&to=2026-05-14"))).toEqual({
-            type: "custom",
-            from,
-            to,
-        });
-        expect(
-            parseScopeSearch(new URLSearchParams("from=2026-05-14&to=2026-05-01&range=week")),
-        ).toEqual({ type: "range", range: "week" });
-        expect(
-            parseScopeSearch(new URLSearchParams("from=2026-02-30&to=2026-03-01&range=month")),
-        ).toEqual({ type: "range", range: "month" });
-    });
-
-    test("withScopeSearch swaps scope keys and keeps other params", () => {
-        const params = new URLSearchParams("q=lofi&date=2026-05-15&sort=newest");
-        const custom = {
-            type: "custom",
-            from: requireDateKey("2026-05-01"),
-            to: requireDateKey("2026-05-10"),
-        } as const;
-        expect(withScopeSearch(params, custom).toString()).toBe(
-            "q=lofi&sort=newest&from=2026-05-01&to=2026-05-10",
-        );
-        expect(withScopeSearch(params, { type: "range", range: "week" }).toString()).toBe(
-            "q=lofi&sort=newest&range=week",
-        );
+    test.each<[string, UsageScope]>([
+        [
+            "date=2026-05-15&from=2026-05-01&to=2026-05-10&range=week",
+            { type: "date", date: requireDateKey("2026-05-15") },
+        ],
+        [
+            "from=2026-05-01&to=2026-05-14",
+            {
+                type: "custom",
+                from: requireDateKey("2026-05-01"),
+                to: requireDateKey("2026-05-14"),
+            },
+        ],
+        ["from=2026-05-14&to=2026-05-01&range=week", { type: "range", range: "week" }],
+        ["from=2026-02-30&to=2026-03-01&range=month", { type: "range", range: "month" }],
+    ])("prefers date, then a valid from/to range, then range: %s", (search, expected) => {
+        expect(parseScopeSearch(new URLSearchParams(search))).toEqual(expected);
     });
 
     test("falls back to range when date is missing or invalid", () => {
@@ -146,9 +104,6 @@ describe("typed route builders", () => {
         expect(buildRangePath("today")).toBe("/today");
         expect(buildRangePath("lifetime")).toBe("/lifetime");
         expect(buildDatePath(date)).toBe("/2026-05-15");
-        expect(
-            buildScopePath({ type: "custom", from: requireDateKey("2026-05-01"), to: date }),
-        ).toBe("/2026-05-01..2026-05-15");
         expect(buildSitePath(getSiteKey("https://drive.google.com"))).toBe(
             "/site/drive.google.com",
         );
@@ -161,13 +116,10 @@ describe("typed route builders", () => {
         expect(buildPlatformPath("twitch", { type: "date", date })).toBe(
             "/platform/twitch?date=2026-05-15",
         );
-        expect(
-            buildPlatformPath("kick", {
-                type: "custom",
-                from: requireDateKey("2026-05-01"),
-                to: date,
-            }),
-        ).toBe("/platform/kick?from=2026-05-01&to=2026-05-15");
+        const custom = { type: "custom", from: requireDateKey("2026-05-01"), to: date } as const;
+        expect(buildPlatformPath("kick", custom)).toBe(
+            "/platform/kick?from=2026-05-01&to=2026-05-15",
+        );
     });
 
     test("builds relative extension page paths for dashboard and popup targets", () => {

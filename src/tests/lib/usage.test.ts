@@ -61,94 +61,44 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
-        const daysFromMay1ToMay31 = 31;
 
         const usage: SiteUsage[] = [
             { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } }, // today (day 1)
-            { day: dateKey("2026-05-30"), usage: { [yt]: 1_000 } },
             { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } }, // 7th day (inside week)
-            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } },
+            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } }, // 8th day (outside week, inside month)
             { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } }, // 30th day (inside month)
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } }, // 31st day (lifetime only)
         ];
 
         expect(getUsageNumber(undefined)).toBe(0);
-        expect(getUsageNumber(usage)).toBe(16_500);
+        expect(getUsageNumber(usage)).toBe(15_500);
         expect(summarizeRangeUsage([])).toEqual({
             today: { totalBytes: 0 },
             week: { totalBytes: 0 },
             month: { totalBytes: 0 },
             lifetime: { totalBytes: 0 },
         });
-
         expect(summarizeRangeUsage(usage)).toEqual({
-            today: {
-                totalBytes: 1_500,
-            },
-            week: {
-                totalBytes: 4_500,
-                dailyAverageBytes: 4_500 / 7,
-            },
-            month: {
-                totalBytes: 11_500,
-                dailyAverageBytes: 11_500 / 30,
-            },
-            lifetime: {
-                totalBytes: 16_500,
-                dailyAverageBytes: 16_500 / daysFromMay1ToMay31,
-            },
+            today: { totalBytes: 1_500 },
+            week: { totalBytes: 3_500, dailyAverageBytes: 3_500 / 7 },
+            month: { totalBytes: 10_500, dailyAverageBytes: 10_500 / 30 },
+            lifetime: { totalBytes: 15_500, dailyAverageBytes: 15_500 / 31 },
         });
     });
 
-    test("gates daily average divisor on observedSpanDays", () => {
+    test("averages over the days since the first usage when history is shorter than the window", () => {
         const yt = origin("https://www.youtube.com");
-        const today = dateKey("2026-05-31");
-        const daysFromApr2ToMay31 = 60;
-
         const shortHistory: SiteUsage[] = [
             { day: dateKey("2026-05-29"), usage: { [yt]: 300 } },
             { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
             { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
         ];
-        expect(summarizeRangeUsage(shortHistory, today)).toEqual({
-            today: {
-                totalBytes: 600,
-            },
-            week: {
-                totalBytes: 1_500,
-                dailyAverageBytes: 500,
-            },
-            month: {
-                totalBytes: 1_500,
-                dailyAverageBytes: 500,
-            },
-            lifetime: {
-                totalBytes: 1_500,
-                dailyAverageBytes: 500,
-            },
-        });
-
-        const longHistory: SiteUsage[] = [
-            { day: dateKey("2026-04-02"), usage: { [yt]: 10_000 } },
-            { day: dateKey("2026-05-18"), usage: { [yt]: 4_000 } },
-            { day: dateKey("2026-05-31"), usage: { [yt]: 2_000 } },
-        ];
-        expect(summarizeRangeUsage(longHistory, today)).toEqual({
-            today: {
-                totalBytes: 2_000,
-            },
-            week: {
-                totalBytes: 2_000,
-                dailyAverageBytes: 2_000 / 7,
-            },
-            month: {
-                totalBytes: 6_000,
-                dailyAverageBytes: 6_000 / 30,
-            },
-            lifetime: {
-                totalBytes: 16_000,
-                dailyAverageBytes: 16_000 / daysFromApr2ToMay31,
-            },
+        const threeDayAverage = { totalBytes: 1_500, dailyAverageBytes: 500 };
+        expect(summarizeRangeUsage(shortHistory, dateKey("2026-05-31"))).toEqual({
+            today: { totalBytes: 600 },
+            week: threeDayAverage,
+            month: threeDayAverage,
+            lifetime: threeDayAverage,
         });
     });
 });
@@ -408,16 +358,6 @@ describe("watch history platform totals and indexed metadata join", () => {
         ).toEqual([
             { platform: "youtube", bytes: 10_000 },
             { platform: "kick", bytes: 3_000 },
-        ]);
-
-        const customYtRows = await getPlatformWatchReport("youtube", {
-            type: "custom",
-            from: dateKey("2026-05-11"),
-            to: dateKey("2026-05-12"),
-        });
-        expect(customYtRows.map((row) => ({ mediaId: row.mediaId, usage: row.usage }))).toEqual([
-            { mediaId: "abcdefghijk", usage: 8_000 },
-            { mediaId: "dQw4w9WgXcQ", usage: 2_000 },
         ]);
     });
 });

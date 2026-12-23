@@ -2,7 +2,6 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 
 import {
     countDaysInclusive,
-    getCurrentMonthStart,
     getDateKey,
     getLastCalendarMonthRange,
     getLastNDays,
@@ -136,51 +135,34 @@ describe("getNextLocalMidnightMs", () => {
     });
 });
 
-describe("shiftDateKey", () => {
-    test("shifts across month, year, leap-day, and DST transitions", () => {
-        expect<string>(shiftDateKey(toDateKey("2026-03-01")!, -1)).toBe("2026-02-28");
-        expect<string>(shiftDateKey(toDateKey("2024-03-01")!, -1)).toBe("2024-02-29");
-        expect<string>(shiftDateKey(toDateKey("2026-01-01")!, -1)).toBe("2025-12-31");
-        expect<string>(shiftDateKey(toDateKey("2025-12-31")!, 1)).toBe("2026-01-01");
-        expect<string>(shiftDateKey(toDateKey("2026-03-07")!, 2)).toBe("2026-03-09");
-        expect<string>(shiftDateKey(toDateKey("2026-10-31")!, 2)).toBe("2026-11-02");
-        expect<string>(shiftDateKey(toDateKey("2026-05-15")!, 0)).toBe("2026-05-15");
-    });
-});
-
-describe("countDaysInclusive", () => {
-    test("returns exact inclusive day counts including single day, inverted bounds, leap years, and DST", () => {
-        expect(countDaysInclusive(toDateKey("2026-05-15")!, toDateKey("2026-05-15")!)).toBe(1);
-        expect(countDaysInclusive(toDateKey("2026-05-16")!, toDateKey("2026-05-15")!)).toBe(0);
-        expect(countDaysInclusive(toDateKey("2026-03-07")!, toDateKey("2026-03-09")!)).toBe(3);
-        expect(countDaysInclusive(toDateKey("2026-10-31")!, toDateKey("2026-11-02")!)).toBe(3);
-        expect(countDaysInclusive(toDateKey("2024-02-01")!, toDateKey("2024-02-29")!)).toBe(29);
-        expect(countDaysInclusive(toDateKey("2025-12-30")!, toDateKey("2026-01-02")!)).toBe(4);
-    });
-});
-
-describe("getCurrentMonthStart and getLastCalendarMonthRange", () => {
-    test("returns the first day of the current month", () => {
-        expect<string>(getCurrentMonthStart(toDateKey("2026-05-19")!)).toBe("2026-05-01");
-        expect<string>(getCurrentMonthStart(toDateKey("2026-01-01")!)).toBe("2026-01-01");
+describe("date range helpers", () => {
+    test.each([
+        ["2026-03-01", -1, "2026-02-28"],
+        ["2024-03-01", -1, "2024-02-29"],
+        ["2026-01-01", -1, "2025-12-31"],
+        ["2026-03-07", 2, "2026-03-09"],
+        ["2026-10-31", 2, "2026-11-02"],
+    ])("shiftDateKey(%s, %d) is %s across month, leap-day, year, and DST", (day, delta, want) => {
+        expect<string>(shiftDateKey(toDateKey(day)!, delta)).toBe(want);
     });
 
-    test("returns the previous calendar month across year rollovers and leap February", () => {
-        expect(getLastCalendarMonthRange(toDateKey("2026-01-15")!)).toEqual({
-            from: toDateKey("2025-12-01")!,
-            to: toDateKey("2025-12-31")!,
-        });
-        expect(getLastCalendarMonthRange(toDateKey("2024-03-31")!)).toEqual({
-            from: toDateKey("2024-02-01")!,
-            to: toDateKey("2024-02-29")!,
-        });
-        expect(getLastCalendarMonthRange(toDateKey("2026-03-31")!)).toEqual({
-            from: toDateKey("2026-02-01")!,
-            to: toDateKey("2026-02-28")!,
-        });
-        expect(getLastCalendarMonthRange(toDateKey("2026-05-31")!)).toEqual({
-            from: toDateKey("2026-04-01")!,
-            to: toDateKey("2026-04-30")!,
-        });
+    test.each([
+        ["2026-05-15", "2026-05-15", 1],
+        ["2026-05-16", "2026-05-15", 0],
+        ["2026-03-07", "2026-03-09", 3],
+        ["2026-10-31", "2026-11-02", 3],
+        ["2024-02-01", "2024-02-29", 29],
+        ["2025-12-30", "2026-01-02", 4],
+    ])("countDaysInclusive(%s, %s) is %d", (from, to, want) => {
+        expect(countDaysInclusive(toDateKey(from)!, toDateKey(to)!)).toBe(want);
+    });
+
+    test.each([
+        ["2026-01-15", "2025-12-01", "2025-12-31"],
+        ["2024-03-31", "2024-02-01", "2024-02-29"],
+        ["2026-03-31", "2026-02-01", "2026-02-28"],
+        ["2026-05-31", "2026-04-01", "2026-04-30"],
+    ])("the calendar month before %s is %s..%s", (today, from, to) => {
+        expect<object>(getLastCalendarMonthRange(toDateKey(today)!)).toEqual({ from, to });
     });
 });

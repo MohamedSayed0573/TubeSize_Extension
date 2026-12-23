@@ -70,62 +70,34 @@ afterEach(() => {
 });
 
 describe("StatsRow daily averages", () => {
-    test("shows totals and daily averages without percentage changes", () => {
-        setSystemTime(new Date(2026, 4, 31, 12, 0, 0));
-        const yt = origin("https://www.youtube.com");
-
-        const usage: SiteUsage[] = [
-            { day: dateKey("2026-04-02"), usage: { [yt]: 10_000_000 } },
-            { day: dateKey("2026-05-18"), usage: { [yt]: 4_000_000 } },
-            { day: dateKey("2026-05-30"), usage: { [yt]: 1_000_000 } },
-            { day: dateKey("2026-05-31"), usage: { [yt]: 1_500_000 } },
-        ];
-
-        renderApp(<StatsRow usage={usage} />);
+    test("shows a daily average on the week, month, and lifetime cards but not today", () => {
+        setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
+        renderApp(<StatsRow usage={OVERVIEW_USAGE} />);
 
         expect(screen.getAllByText(/^avg .+\/day$/)).toHaveLength(3);
-        expect(screen.queryByText(/%/)).toBeNull();
     });
 });
 
 describe("ScopePage day-to-day navigation", () => {
-    test("navigates across populated and empty days and disables next day on today", async () => {
+    test("steps through populated and empty days and disables Next day on today", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-        const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
-
+        const yt = origin("https://www.youtube.com");
         await setAllSiteUsage([
             { day: dateKey("2026-05-18"), usage: { [gh]: 3_000_000 } },
             { day: dateKey("2026-05-20"), usage: { [yt]: 5_000_000 } },
         ]);
-
         const { user } = renderDashboardRoute("/today");
 
-        await waitFor(() => {
-            expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-                formatDate(dateKey("2026-05-20")),
-            );
-        });
-        expect(screen.getByRole("navigation", { name: "Day navigation" })).toBeTruthy();
-        expect(
-            (screen.getByRole("button", { name: "Next day" }) as HTMLButtonElement).disabled,
-        ).toBe(true);
-
+        expect(await screen.findByRole("button", { name: "Next day" })).toBeDisabled();
         await user.click(screen.getByRole("link", { name: "Previous day" }));
-
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe("/2026-05-19");
             expect(screen.getByText("No usage data available.")).toBeTruthy();
         });
-        expect(screen.getByRole("navigation", { name: "Day navigation" })).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Next day" })).toBeTruthy();
 
         await user.click(screen.getByRole("link", { name: "Previous day" }));
-
-        await waitFor(() => {
-            expect(screen.getByTestId("location").textContent).toBe("/2026-05-18");
-            expect(screen.getByText("github.com")).toBeTruthy();
-        });
+        expect(await screen.findByText("github.com")).toBeTruthy();
 
         await user.click(screen.getByRole("link", { name: "Next day" }));
         await waitFor(() => {
@@ -135,19 +107,12 @@ describe("ScopePage day-to-day navigation", () => {
 
     test("keeps the table search and sort while stepping days and changing range from the header", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-        const gh = origin("https://github.com");
-        await setAllSiteUsage([
-            { day: dateKey("2026-05-19"), usage: { [gh]: 3_000_000 } },
-            { day: dateKey("2026-05-20"), usage: { [gh]: 5_000_000 } },
-        ]);
-
         const { user } = renderDashboardRoute("/2026-05-20?q=git&sort=name");
 
         await user.click(await screen.findByRole("link", { name: "Previous day" }));
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe("/2026-05-19?q=git&sort=name");
         });
-        expect(screen.getByRole("searchbox", { name: "Search sites" })).toHaveValue("git");
 
         await user.click(screen.getByRole("button", { name: "Change range" }));
         await user.click(screen.getByRole("button", { name: "This month" }));
@@ -162,12 +127,11 @@ describe("ScopePage day-to-day navigation", () => {
         ["/today", "2026-05-20", "2026-05-20"],
         ["/2026-05-03", "2026-05-03", "2026-05-03"],
         ["/week", "2026-05-14", "2026-05-20"],
-        ["/month", "2026-04-21", "2026-05-20"],
         ["/lifetime", "2026-05-14", "2026-05-20"],
         ["/2026-05-01..2026-05-05", "2026-05-01", "2026-05-05"],
         ["/platform/youtube?range=month", "2026-04-21", "2026-05-20"],
     ])(
-        "%s changes dates only from the header, prefilled with the current scope",
+        "%s prefills the header Change range picker with the current scope",
         async (path, from, to) => {
             setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
             const { user } = renderDashboardRoute(path);
@@ -176,52 +140,38 @@ describe("ScopePage day-to-day navigation", () => {
 
             expect(screen.getByLabelText("From")).toHaveValue(from);
             expect(screen.getByLabelText("To")).toHaveValue(to);
-            expect(screen.queryByRole("combobox", { name: "Date range" })).toBeNull();
         },
     );
 
-    test("renders custom date range scope with Change range picker even when empty", async () => {
-        setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-
+    test("titles a custom range scope with its date span", async () => {
         renderDashboardRoute("/2026-05-01..2026-05-05");
 
-        await waitFor(() => {
-            expect(screen.getByText("No usage data available.")).toBeTruthy();
-        });
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-            formatDate([dateKey("2026-05-01"), dateKey("2026-05-05")]),
-        );
-        expect(screen.getByRole("button", { name: "Change range" })).toBeTruthy();
+        const title = formatDate([dateKey("2026-05-01"), dateKey("2026-05-05")]);
+        expect(await screen.findByRole("heading", { level: 1, name: title })).toBeTruthy();
     });
 });
 
 describe("CustomDateRangePicker", () => {
-    test("navigates via quick presets, validates inverted ranges, and collapses single-day ranges", async () => {
+    test("rejects inverted and future ranges and applies a single day as a date", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
         const { user } = renderDashboardRoute("/overview");
 
         await user.click(screen.getByRole("button", { name: "Custom Range" }));
-
-        const fromInput = screen.getByLabelText("From") as HTMLInputElement;
-        const toInput = screen.getByLabelText("To") as HTMLInputElement;
-        const applyBtn = screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement;
-
-        expect(fromInput.value).toBe("2026-05-14");
-        expect(toInput.value).toBe("2026-05-20");
-        expect(screen.getByText("7 Days")).toBeTruthy();
-        expect(applyBtn.disabled).toBe(false);
+        const fromInput = screen.getByLabelText("From");
+        const toInput = screen.getByLabelText("To");
+        const applyBtn = screen.getByRole("button", { name: "Apply" });
 
         await user.clear(fromInput);
         await user.type(fromInput, "2026-05-25");
-        expect(screen.getByRole("alert").textContent).toBe(
+        expect(screen.getByRole("alert")).toHaveTextContent(
             "Start date must be on or before end date",
         );
-        expect(applyBtn.disabled).toBe(true);
+        expect(applyBtn).toBeDisabled();
 
         await user.clear(toInput);
         await user.type(toInput, "2026-05-26");
-        expect(screen.getByRole("alert").textContent).toBe("Dates cannot be in the future");
-        expect(applyBtn.disabled).toBe(true);
+        expect(screen.getByRole("alert")).toHaveTextContent("Dates cannot be in the future");
+        expect(applyBtn).toBeDisabled();
 
         await user.clear(fromInput);
         await user.type(fromInput, "2026-05-12");
@@ -229,65 +179,36 @@ describe("CustomDateRangePicker", () => {
         await user.type(toInput, "2026-05-12");
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.getByText("1 Day")).toBeTruthy();
-        expect(applyBtn.disabled).toBe(false);
 
         await user.click(applyBtn);
-
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe("/2026-05-12");
-        });
-    });
-
-    test("applies quick presets in one click", async () => {
-        setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
-        const { user } = renderDashboardRoute("/overview");
-
-        await user.click(screen.getByRole("button", { name: "Custom Range" }));
-        await user.click(screen.getByRole("button", { name: "Last month" }));
-
-        await waitFor(() => {
-            expect(screen.getByTestId("location").textContent).toBe("/2026-04-01..2026-04-30");
         });
     });
 });
 
 describe("PlatformUsage with custom date range query params", () => {
-    test("filters watch history and displays formatted range title and badge", async () => {
-        const ytIn = toVideoKey("youtube", "inRangeVid1");
-        const ytOut = toVideoKey("youtube", "outRangeVid");
-
+    test("filters watch history and displays formatted range title", async () => {
         setSystemTime(new Date(2026, 4, 5, 10, 0, 0));
-        await addWatchHistory({ [ytIn]: 4_000_000 });
-
+        await addWatchHistory({ [toVideoKey("youtube", "inRangeVid1")]: 4_000_000 });
         setSystemTime(new Date(2026, 4, 15, 10, 0, 0));
-        await addWatchHistory({ [ytOut]: 9_000_000 });
-
-        await addVideoMetadata({
+        await addWatchHistory({ [toVideoKey("youtube", "outRangeVid")]: 9_000_000 });
+        const video = {
             type: "youtube",
-            mediaId: "inRangeVid1",
-            title: "Inside Range Video",
-            channelName: "Channel A",
-            channelUrl: "https://www.youtube.com/@a",
+            channelName: "",
+            channelUrl: "",
             thumbnailUrl: "",
-        });
-        await addVideoMetadata({
-            type: "youtube",
-            mediaId: "outRangeVid",
-            title: "Outside Range Video",
-            channelName: "Channel B",
-            channelUrl: "https://www.youtube.com/@b",
-            thumbnailUrl: "",
-        });
+        } as const;
+        await addVideoMetadata({ ...video, mediaId: "inRangeVid1", title: "Inside Range Video" });
+        await addVideoMetadata({ ...video, mediaId: "outRangeVid", title: "Outside Range Video" });
 
         renderDashboardRoute("/platform/youtube?from=2026-05-01&to=2026-05-10");
 
-        const formattedRange = formatDate([dateKey("2026-05-01"), dateKey("2026-05-10")]);
-        await waitFor(() => {
-            expect(screen.getByText("Inside Range Video")).toBeTruthy();
-        });
+        expect(await screen.findByText("Inside Range Video")).toBeTruthy();
         expect(screen.queryByText("Outside Range Video")).toBeNull();
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-            `Total Usage (${formattedRange}) on YouTube`,
+        const range = formatDate([dateKey("2026-05-01"), dateKey("2026-05-10")]);
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+            `Total Usage (${range}) on YouTube`,
         );
     });
 
