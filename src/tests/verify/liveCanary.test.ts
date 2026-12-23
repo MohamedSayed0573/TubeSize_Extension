@@ -350,12 +350,39 @@ describe("formatLiveReportMarkdown", () => {
         const md = formatLiveReportMarkdown(report);
         expect(md).toContain("## TubeSize live checks: ⚠️ inconclusive");
         expect(md).toContain(
-            '| `youtube-vod` | ✅ passed | 6.8s | "Big \\| Bunny" · 2160p 1.48 GB | <https://www.youtube.com/watch?v=aqz-KE-bpKQ> |',
+            '| `youtube-vod` | ✅ passed | 6.8s | `"Big \\| Bunny" · 2160p 1.48 GB` | <https://www.youtube.com/watch?v=aqz-KE-bpKQ> |',
         );
         expect(md).toContain(
-            "| `kick-live` | ⚠️ inconclusive | 10.0s | Kick channel discovery failed: The operation timed out. |  |",
+            "| `kick-live` | ⚠️ inconclusive | 10.0s | `Kick channel discovery failed: The operation timed out.` |  |",
         );
         expect(md).toContain("It is not a failure.");
+    });
+
+    test("keeps a hostile stream title inside one code span", () => {
+        const title = 'x` <img src="https://evil.example/p"> [fix](https://evil.example) \\| `y';
+        const md = formatLiveReportMarkdown({
+            status: "passed",
+            extId: "ext",
+            totalDurationMs: 1,
+            issues: [],
+            checks: [
+                {
+                    name: "twitch-live",
+                    kind: "platform-live",
+                    url: "https://www.twitch.tv/somechannel",
+                    status: "passed",
+                    durationMs: 1,
+                    detail: title,
+                    issues: [],
+                },
+            ],
+        });
+        const row = md.split("\n").find((line) => line.includes("evil.example")) ?? "";
+        // Only the check name and the result are code spans.
+        expect(row.split("`")).toHaveLength(5);
+        expect(row).toContain(
+            `\`x' <img src="https://evil.example/p"> [fix](https://evil.example) /\\| 'y\``,
+        );
     });
 });
 

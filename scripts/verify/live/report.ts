@@ -6,8 +6,19 @@ const STATUS_LABEL: Record<LiveCheckStatus, string> = {
     inconclusive: "⚠️ inconclusive",
 };
 
-function cell(text: string): string {
-    return text.replaceAll(/\s+/g, " ").replaceAll("|", "\\|").trim();
+/**
+ * Results quote stream titles and popup text that strangers control, so they go
+ * in a code span, where links, images, and HTML stay plain text. Backticks and
+ * backslashes could end the span or the table cell, so they are replaced.
+ */
+function literalCell(text: string): string {
+    const safe = text
+        .replaceAll(/\s+/g, " ")
+        .replaceAll("`", "'")
+        .replaceAll("\\", "/")
+        .replaceAll("|", "\\|")
+        .trim();
+    return safe ? `\`${safe}\`` : "";
 }
 
 function checkSummary(check: LiveCheckResult): string {
@@ -18,7 +29,7 @@ function checkSummary(check: LiveCheckResult): string {
 export function formatLiveReportMarkdown(report: LiveReport): string {
     const rows = report.checks.map(
         (check) =>
-            `| \`${check.name}\` | ${STATUS_LABEL[check.status]} | ${(check.durationMs / 1000).toFixed(1)}s | ${cell(checkSummary(check))} | ${check.url ? `<${check.url}>` : ""} |`,
+            `| \`${check.name}\` | ${STATUS_LABEL[check.status]} | ${(check.durationMs / 1000).toFixed(1)}s | ${literalCell(checkSummary(check))} | ${check.url ? `<${check.url}>` : ""} |`,
     );
     const lines = [
         `## TubeSize live checks: ${STATUS_LABEL[report.status]}`,
