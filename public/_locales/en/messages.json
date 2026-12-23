@@ -655,7 +655,7 @@
     },
     "dashboard_exportPngDailyAverage": {
         "message": "Daily average",
-        "description": "PNG Export: total divided by 30 days"
+        "description": "PNG Export: label of the daily average, the same value as the Last 30 days card"
     },
     "dashboard_busiestDay": {
         "message": "Busiest day",

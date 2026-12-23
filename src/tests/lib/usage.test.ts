@@ -135,6 +135,18 @@ describe("buildPngExportReport", () => {
         expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-01"), bytes: 6_500 });
     });
 
+    test("averages like the Month card when history is shorter than 30 days", () => {
+        setSystemTime(new Date("2026-12-17T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+
+        const report = buildPngExportReport([
+            { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } }, // 5 days including today
+            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000 } },
+        ]);
+
+        expect(report?.dailyAverageBytes).toBe(1_000);
+    });
+
     test("picks the most recent day when several days tie for busiest", () => {
         setSystemTime(new Date("2026-12-17T12:00:00"));
         const yt = origin("https://www.youtube.com");

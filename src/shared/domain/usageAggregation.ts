@@ -50,7 +50,7 @@ interface PngExportDay {
 export interface PngExportReport {
     /** Exactly 30 days, oldest first; the last entry is today. Days without usage are 0. */
     days: PngExportDay[];
-    /** Equals `summarizeRangeUsage(usage).month.totalBytes`. */
+    /** Total and average are the Month card's own (`summarizeRangeUsage(usage).month`). */
     totalBytes: number;
     dailyAverageBytes: number;
     /** Ties go to the most recent day. */
@@ -158,6 +158,9 @@ const PNG_EXPORT_DAY_COUNT = 30;
 
 /** Daily all-sites totals for the `"month"` Usage Range, or `undefined` when it has no usage. */
 export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportReport | undefined {
+    const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage).month;
+    if (dailyAverageBytes === undefined) return undefined;
+
     const bytesByDay = new Map<DateKey, number>();
     for (const entry of usage) {
         bytesByDay.set(entry.day, (bytesByDay.get(entry.day) ?? 0) + sumOriginBytes(entry.usage));
@@ -167,21 +170,12 @@ export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportRepo
         .toReversed()
         .map((date) => ({ date, bytes: bytesByDay.get(date) ?? 0 }));
 
-    let totalBytes = 0;
     let busiestDay = days[0]!;
     for (const day of days) {
-        totalBytes += day.bytes;
         if (day.bytes >= busiestDay.bytes) busiestDay = day;
     }
 
-    if (totalBytes === 0) return undefined;
-
-    return {
-        days,
-        totalBytes,
-        dailyAverageBytes: totalBytes / PNG_EXPORT_DAY_COUNT,
-        busiestDay,
-    };
+    return { days, totalBytes, dailyAverageBytes, busiestDay };
 }
 
 export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageTotal[] {
