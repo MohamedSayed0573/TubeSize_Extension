@@ -1,4 +1,5 @@
 import useOptionalPermission from "@hooks/useOptionalPermission";
+import useTrackingPolicy from "@hooks/useTrackingPolicy";
 
 import { t } from "@/i18n/t";
 
@@ -7,7 +8,8 @@ import { SettingSwitchRow } from "./settingRow";
 export default function DownloadTrackingSettings() {
     const { query, isToggling, toggle } = useOptionalPermission("downloads");
     const isEnabled = query.data ?? false;
-    const isDisabled = query.isPending || isToggling;
+    const { query: trackingQuery } = useTrackingPolicy();
+    const isTrackingOff = trackingQuery.data === false;
 
     return (
         <SettingSwitchRow
@@ -15,7 +17,8 @@ export default function DownloadTrackingSettings() {
             title={t("settings_downloadTracking_enable")}
             description={t("settings_downloadTracking_description")}
             checked={isEnabled}
-            disabled={isDisabled}
+            disabled={query.isPending || isToggling || isTrackingOff}
+            dimmed={isTrackingOff}
             onCheckedChange={(checked) => {
                 toggle(checked);
             }}
