@@ -21,7 +21,7 @@ export default function WelcomePage() {
     const toolbar = getToolbarLayout();
 
     return (
-        <main className="relative min-h-screen px-6 pt-36 pb-10 text-zinc-100 lg:px-[8%] lg:pt-[11vh]">
+        <main className="relative min-h-screen px-6 pt-40 pb-10 text-zinc-100 lg:px-[8%] lg:pt-[11vh]">
             {step.name !== "done" && <ToolbarArrow toolbar={toolbar} step={step.name} />}
             {/* Opposite the toolbar buttons: the browser's extensions menu covers their corner and stays open after pinning. */}
             <section
@@ -79,7 +79,7 @@ function ToolbarArrow({
             style={toolbar.dir === "rtl" ? { left: offset } : { right: offset }}
         >
             <ArrowUp
-                className="size-24 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
+                className="size-28 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
                 strokeWidth={2.5}
                 aria-hidden="true"
             />
