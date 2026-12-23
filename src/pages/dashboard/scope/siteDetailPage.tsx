@@ -1,10 +1,14 @@
 import { useSiteDailyUsage } from "@hooks/useUsage";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import DashboardNotFound from "@pages/dashboard/shared/notFound";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getSiteKey } from "@shared/domain/domain";
 import { useParams } from "react-router";
 
+import { t } from "@/i18n/t";
+
+import DeleteDataButton from "../shared/deleteDataButton";
 import DailyUsageTable from "./dailyUsageTable";
 
 function SiteDetailContent({ siteName }: { siteName: string }) {
@@ -17,21 +21,33 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
         return (
             <>
                 <DashboardHeader title={siteName} totalDataUsage={0} />
-                <NoUsageData />
+                <DashboardBody className="flex-1">
+                    <NoUsageData />
+                </DashboardBody>
             </>
         );
     }
 
     return (
         <>
-            <DashboardHeader title={siteName} totalDataUsage={report.totalBytes} />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <DashboardHeader
+                title={siteName}
+                totalDataUsage={report.totalBytes}
+                actions={
+                    <DeleteDataButton
+                        label={t("dashboard_deleteSiteData")}
+                        warning={t("dashboard_deleteSiteWarning", [targetSite])}
+                        deletion={{ type: "site", siteKey: targetSite }}
+                    />
+                }
+            />
+            <DashboardBody>
                 <DailyUsageTable
                     key={targetSite}
                     usage={report.days}
                     totalUsage={report.totalBytes}
                 />
-            </div>
+            </DashboardBody>
         </>
     );
 }

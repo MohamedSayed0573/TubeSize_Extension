@@ -12,6 +12,8 @@ import {
     clearDatabaseData,
     commitDownloadProgress,
     commitUsageBatch,
+    deleteUsageDay,
+    deleteWatchHistoryEntry,
     getAllSiteUsage,
     getAllWatchHistory,
     getDownloadCheckpoints,
@@ -479,5 +481,72 @@ describe("clearDatabaseData", () => {
         expect(await getAllWatchHistory()).toEqual([]);
         expect(await getVideoMetadataByVideoKey(ytKey)).toBeUndefined();
         expect(await getDownloadCheckpoints()).toEqual([]);
+    });
+});
+
+describe("granular deletion", () => {
+    const yt = origin("https://www.youtube.com");
+    const github = origin("https://github.com");
+    const videoA = toVideoKey("youtube", "aaaaaaaaaaa");
+    const videoB = toVideoKey("youtube", "bbbbbbbbbbb");
+
+    async function seedTwoDays() {
+        setSystemTime(new Date("2026-05-01T12:00:00"));
+        await commitUsageBatch({
+            origins: { [yt]: 1_000, [github]: 200 },
+            videos: { [videoA]: 900, [videoB]: 50 },
+        });
+        setSystemTime(new Date("2026-05-02T12:00:00"));
+        await commitUsageBatch({ origins: { [yt]: 3_000 }, videos: { [videoA]: 2_500 } });
+        for (const mediaId of ["aaaaaaaaaaa", "bbbbbbbbbbb"]) {
+            await addVideoMetadata({
+                type: "youtube",
+                mediaId,
+                title: mediaId,
+                channelName: "",
+                channelUrl: "",
+                thumbnailUrl: "",
+            });
+        }
+    }
+
+    test("deleteUsageDay removes that day's site usage and watch history and prunes orphan metadata only", async () => {
+        await seedTwoDays();
+
+        await deleteUsageDay(dateKey("2026-05-01"));
+
+        expect(await getAllSiteUsage()).toEqual([
+            { day: dateKey("2026-05-02"), usage: { [yt]: 3_000 } },
+        ]);
+        expect(await getAllWatchHistory()).toEqual([
+            { day: dateKey("2026-05-02"), videos: { [videoA]: 2_500 } },
+        ]);
+        expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
+        expect(await getVideoMetadataByVideoKey(videoB)).toBeUndefined();
+    });
+
+    test("deleteWatchHistoryEntry removes one video from one day and prunes its metadata once no day has it", async () => {
+        await seedTwoDays();
+
+        await deleteWatchHistoryEntry(dateKey("2026-05-01"), videoA);
+        expect(await getWatchHistoryByDate(dateKey("2026-05-01"))).toEqual({
+            day: dateKey("2026-05-01"),
+            videos: { [videoB]: 50 },
+        });
+        expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
+
+        await deleteWatchHistoryEntry(dateKey("2026-05-02"), videoA);
+        expect(await getWatchHistoryByDate(dateKey("2026-05-02"))).toBeUndefined();
+        expect(await getVideoMetadataByVideoKey(videoA)).toBeUndefined();
+        expect(await getVideoMetadataByVideoKey(videoB)).toBeDefined();
+    });
+
+    test("deleteWatchHistoryEntry ignores an unknown day", async () => {
+        await seedTwoDays();
+        const historyBefore = await getAllWatchHistory();
+
+        await deleteWatchHistoryEntry(dateKey("2026-04-30"), videoA);
+
+        expect(await getAllWatchHistory()).toEqual(historyBefore);
     });
 });

@@ -117,6 +117,12 @@ const TWITCH_NON_STREAM_PATHS = new Set([
     "about",
     "privacy",
     "terms",
+    "login",
+    "signup",
+    "activate",
+    "subscriptions",
+    "inventory",
+    "wallet",
 ]);
 
 const KICK_NON_STREAM_PATHS = new Set([
@@ -128,11 +134,17 @@ const KICK_NON_STREAM_PATHS = new Set([
     "search",
     "following",
     "browse",
+    "categories",
+    "community-guidelines",
+    "privacy-policy",
+    "terms-of-service",
+    "dmca-policy",
 ]);
 
 const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 const YOUTUBE_PLAYLIST_ID_REGEX = /^(?!RD)[a-zA-Z0-9_-]{2,}$/i;
 const TWITCH_VOD_ID_REGEX = /^[0-9]+$/;
+const TWITCH_LOGIN_REGEX = /^[a-zA-Z0-9_]{1,25}$/;
 const KICK_VIDEO_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isPlatformId(value: unknown): value is PlatformId {
@@ -141,6 +153,24 @@ export function isPlatformId(value: unknown): value is PlatformId {
 
 export function isKickVideoUuid(value: string): boolean {
     return KICK_VIDEO_UUID_REGEX.test(value);
+}
+
+export function isTwitchLogin(value: string | null | undefined): value is string {
+    return typeof value === "string" && TWITCH_LOGIN_REGEX.test(value);
+}
+
+/** Twitch logins are canonically lowercase, so `Shroud` and `shroud` share one VideoKey. */
+function parseTwitchLiveChannel(candidate: string | undefined): ParsedTwitchMedia | undefined {
+    if (!isTwitchLogin(candidate)) return undefined;
+    const channelName = candidate.toLowerCase();
+    if (TWITCH_NON_STREAM_PATHS.has(channelName)) return undefined;
+    return {
+        kind: "media",
+        platform: "twitch",
+        contentType: "live",
+        mediaId: channelName,
+        channelName,
+    };
 }
 
 function parseYoutubeUrl(parsedUrl: URL, segments: readonly string[]): PlatformUrl<"youtube"> {
@@ -179,17 +209,8 @@ function parseTwitchUrl(segments: readonly string[]): PlatformUrl<"twitch"> {
         return { kind: "media", platform: "twitch", contentType: "vod", mediaId: second };
     }
 
-    if (segments.length === 1 && first && !TWITCH_NON_STREAM_PATHS.has(first.toLowerCase())) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "live",
-            mediaId: first,
-            channelName: first,
-        };
-    }
-
-    return { kind: "page", platform: "twitch" };
+    const live = segments.length === 1 ? parseTwitchLiveChannel(first) : undefined;
+    return live ?? { kind: "page", platform: "twitch" };
 }
 
 function parseKickUrl(segments: readonly string[]): PlatformUrl<"kick"> {
@@ -255,17 +276,7 @@ function parseEmbeddedTwitch(url: URL): ParsedTwitchMedia | undefined {
         return { kind: "media", platform: "twitch", contentType: "vod", mediaId: video };
     }
 
-    const channel = url.searchParams.get("channel")?.trim();
-    if (channel && !channel.includes("/") && !TWITCH_NON_STREAM_PATHS.has(channel.toLowerCase())) {
-        return {
-            kind: "media",
-            platform: "twitch",
-            contentType: "live",
-            mediaId: channel,
-            channelName: channel,
-        };
-    }
-    return undefined;
+    return parseTwitchLiveChannel(url.searchParams.get("channel")?.trim());
 }
 
 function parseEmbeddedKick(segments: readonly string[]): ParsedKickMedia | undefined {
@@ -450,10 +461,6 @@ export function parsePlatformMediaUrl(
         descriptor?.parseMedia(parsedUrl, segments) ??
         embedDescriptor?.parseEmbeddedMedia(parsedUrl, segments)
     );
-}
-
-export function parseEmbeddedPlatformUrl(url: string): ParsedPlatformMediaMatch | undefined {
-    return parsePlatformMediaUrl(url, { includeEmbeds: true });
 }
 
 export function extractYoutubePlaylistId(url: string): string | undefined {

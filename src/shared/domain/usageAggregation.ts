@@ -7,7 +7,12 @@ import type {
     VideoContentType,
     VideoKey,
 } from "@app-types/types";
-import { getLastNDays } from "@shared/utils/dateUtils";
+import {
+    countDaysInclusive,
+    getDateKey,
+    getLastNDays,
+    shiftDateKey,
+} from "@shared/utils/dateUtils";
 import type { SiteUsage } from "@shared/utils/schema";
 import { typedEntries } from "@shared/utils/utils";
 
@@ -32,6 +37,11 @@ export interface SiteDailyUsageReport {
     days: SiteDailyUsageEntry[];
 }
 
+export interface RangeUsageSummary {
+    totalBytes: number;
+    dailyAverageBytes?: number;
+}
+
 interface PngExportDay {
     date: DateKey;
     bytes: number;
@@ -40,7 +50,7 @@ interface PngExportDay {
 export interface PngExportReport {
     /** Exactly 30 days, oldest first; the last entry is today. Days without usage are 0. */
     days: PngExportDay[];
-    /** Equals `summarizeRangeUsage(usage).month`. */
+    /** Equals `summarizeRangeUsage(usage).month.totalBytes`. */
     totalBytes: number;
     dailyAverageBytes: number;
     /** Ties go to the most recent day. */
@@ -64,10 +74,17 @@ export interface PlatformWatchRow {
     date: DateKey;
 }
 
+/** Placeholder older builds stored when a Twitch VOD page named no channel login. */
+const LEGACY_TWITCH_CHANNEL_SENTINEL = "Twitch Channel";
+
 export function isMetadataMissingOrInvalid(
-    metadata: { title?: string; thumbnailUrl?: string } | undefined,
+    metadata: { title?: string; thumbnailUrl?: string; channelName?: string } | undefined,
 ): boolean {
-    return !metadata?.title?.trim() || !metadata.thumbnailUrl?.trim();
+    return (
+        !metadata?.title?.trim() ||
+        !metadata.thumbnailUrl?.trim() ||
+        metadata.channelName === LEGACY_TWITCH_CHANNEL_SENTINEL
+    );
 }
 
 export function sumOriginBytes(origins: Readonly<Record<Origin, number>>): number {
@@ -89,30 +106,52 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-export function summarizeRangeUsage(usage: readonly SiteUsage[]): Record<UsageRange, number> {
-    const totals: Record<UsageRange, number> = {
-        today: 0,
-        week: 0,
-        month: 0,
-        lifetime: 0,
-    };
+export function summarizeRangeUsage(
+    usage: readonly SiteUsage[],
+    today: DateKey = getDateKey(),
+): Record<UsageRange, RangeUsageSummary> {
+    if (usage.length === 0) {
+        return {
+            today: { totalBytes: 0 },
+            week: { totalBytes: 0 },
+            month: { totalBytes: 0 },
+            lifetime: { totalBytes: 0 },
+        };
+    }
 
-    if (usage.length === 0) return totals;
+    const weekStart = shiftDateKey(today, -6);
+    const monthStart = shiftDateKey(today, -29);
 
-    const last30Days = getLastNDays(30);
-    const todayKey = last30Days[0];
-    const weekDays = new Set(last30Days.slice(0, 7));
-    const monthDays = new Set(last30Days);
+    let todayTotal = 0;
+    let weekTotal = 0;
+    let monthTotal = 0;
+    let lifetimeTotal = 0;
+    let earliestDay: DateKey | undefined;
 
     for (const entry of usage) {
         const dayBytes = sumOriginBytes(entry.usage);
-        totals.lifetime += dayBytes;
-        if (entry.day === todayKey) totals.today += dayBytes;
-        if (weekDays.has(entry.day)) totals.week += dayBytes;
-        if (monthDays.has(entry.day)) totals.month += dayBytes;
+        lifetimeTotal += dayBytes;
+
+        if (entry.day <= today && (!earliestDay || entry.day < earliestDay)) {
+            earliestDay = entry.day;
+        }
+        if (entry.day === today) todayTotal += dayBytes;
+        if (entry.day >= weekStart && entry.day <= today) weekTotal += dayBytes;
+        if (entry.day >= monthStart && entry.day <= today) monthTotal += dayBytes;
     }
 
-    return totals;
+    const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
+    const summarize = (totalBytes: number, windowDays: number): RangeUsageSummary =>
+        totalBytes > 0 && observedSpanDays > 0
+            ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : { totalBytes };
+
+    return {
+        today: { totalBytes: todayTotal },
+        week: summarize(weekTotal, 7),
+        month: summarize(monthTotal, 30),
+        lifetime: summarize(lifetimeTotal, Infinity),
+    };
 }
 
 const PNG_EXPORT_DAY_COUNT = 30;

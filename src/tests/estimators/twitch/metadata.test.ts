@@ -113,6 +113,19 @@ describe("fetchTwitchMetadata", () => {
         });
     });
 
+    test("should leave channelName and channelUrl empty when no channel login is found", async () => {
+        const graph = JSON.stringify({
+            "@graph": [
+                { "@type": "VideoObject", name: "Untitled broadcast", thumbnailUrl: "t.jpg" },
+            ],
+        });
+
+        const metadata = await fetchTwitchMetadata(vodMedia, vodUrl, async () =>
+            twitchPageHtml(graph),
+        );
+        expect(metadata).toMatchObject({ channelName: "", channelUrl: "" });
+    });
+
     test("should accept a plain string thumbnailUrl", async () => {
         const graph = JSON.stringify({
             "@graph": [{ "@type": "VideoObject", name: "title", thumbnailUrl: "thumb.jpg" }],

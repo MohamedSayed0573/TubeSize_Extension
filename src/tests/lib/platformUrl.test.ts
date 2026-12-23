@@ -7,7 +7,6 @@ import {
     getPlatformDisplayName,
     isKickVideoUuid,
     isPlatformId,
-    parseEmbeddedPlatformUrl,
     parsePlatformMediaUrl,
     parsePlatformUrl,
     parseVideoKey,
@@ -142,10 +141,35 @@ describe("parsePlatformUrl", () => {
             "https://www.twitch.tv/Directory",
             "https://www.twitch.tv/somechannel/about",
             "https://www.twitch.tv/live/somechannel",
+            "https://www.twitch.tv/login",
+            "https://www.twitch.tv/signup",
+            "https://www.twitch.tv/activate",
+            "https://www.twitch.tv/subscriptions",
+            "https://www.twitch.tv/inventory",
+            "https://www.twitch.tv/wallet",
+            "https://www.twitch.tv/Wallet",
+            "https://www.twitch.tv/some-channel",
+            "https://www.twitch.tv/abcdefghijklmnopqrstuvwxyz",
         ]) {
             expect(parsePlatformUrl(pageUrl)).toEqual({
                 kind: "page",
                 platform: "twitch",
+            });
+        }
+    });
+
+    test("canonicalizes mixed-case Twitch channels to one lowercase VideoKey", () => {
+        for (const url of [
+            "https://www.twitch.tv/Shroud",
+            "https://www.twitch.tv/SHROUD/",
+            "https://www.twitch.tv/shroud",
+        ]) {
+            expect(parsePlatformUrl(url)).toEqual({
+                kind: "media",
+                platform: "twitch",
+                contentType: "live",
+                mediaId: "shroud",
+                channelName: "shroud",
             });
         }
     });
@@ -181,6 +205,11 @@ describe("parsePlatformUrl", () => {
             "https://kick.com/xqc/about",
             "https://kick.com/xqc/videos",
             "https://kick.com/video/not-a-uuid",
+            "https://kick.com/categories",
+            "https://kick.com/community-guidelines",
+            "https://kick.com/privacy-policy",
+            "https://kick.com/terms-of-service",
+            "https://kick.com/dmca-policy",
         ]) {
             expect(parsePlatformUrl(pageUrl)).toEqual({
                 kind: "page",
@@ -292,7 +321,7 @@ describe("platform identity and VideoKey helpers", () => {
     });
 });
 
-describe("parseEmbeddedPlatformUrl", () => {
+describe("parsePlatformMediaUrl with includeEmbeds", () => {
     test("parses YouTube embed, nocookie, youtu.be, and mobile URLs", () => {
         const expectedYoutube = {
             parsed: {
@@ -310,13 +339,15 @@ describe("parseEmbeddedPlatformUrl", () => {
             "https://youtu.be/yaodD79Q4iE?t=42",
             "https://m.youtube.com/watch?v=yaodD79Q4iE",
         ]) {
-            expect(parseEmbeddedPlatformUrl(url)).toEqual(expectedYoutube);
+            expect(parsePlatformMediaUrl(url, { includeEmbeds: true })).toEqual(expectedYoutube);
         }
     });
 
     test("parses Twitch and Kick player embeds", () => {
         expect(
-            parseEmbeddedPlatformUrl("https://player.twitch.tv/?channel=shroud&parent=example.com"),
+            parsePlatformMediaUrl("https://player.twitch.tv/?channel=shroud&parent=example.com", {
+                includeEmbeds: true,
+            }),
         ).toEqual({
             parsed: {
                 kind: "media",
@@ -327,9 +358,16 @@ describe("parseEmbeddedPlatformUrl", () => {
             },
             canonicalUrl: "https://www.twitch.tv/shroud",
         });
+        expect(
+            parsePlatformMediaUrl("https://player.twitch.tv/?channel=Shroud&parent=example.com", {
+                includeEmbeds: true,
+            }),
+        ).toMatchObject({ parsed: { mediaId: "shroud", channelName: "shroud" } });
 
         expect(
-            parseEmbeddedPlatformUrl("https://player.twitch.tv/?video=v2748008198&parent=site.com"),
+            parsePlatformMediaUrl("https://player.twitch.tv/?video=v2748008198&parent=site.com", {
+                includeEmbeds: true,
+            }),
         ).toEqual({
             parsed: {
                 kind: "media",
@@ -340,7 +378,9 @@ describe("parseEmbeddedPlatformUrl", () => {
             canonicalUrl: "https://www.twitch.tv/videos/2748008198",
         });
 
-        expect(parseEmbeddedPlatformUrl("https://player.kick.com/xqc")).toEqual({
+        expect(
+            parsePlatformMediaUrl("https://player.kick.com/xqc", { includeEmbeds: true }),
+        ).toEqual({
             parsed: {
                 kind: "media",
                 platform: "kick",
@@ -352,7 +392,9 @@ describe("parseEmbeddedPlatformUrl", () => {
         });
 
         const uuid = "11111111-2222-3333-4444-555555555555";
-        expect(parseEmbeddedPlatformUrl(`https://player.kick.com/video/${uuid}`)).toEqual({
+        expect(
+            parsePlatformMediaUrl(`https://player.kick.com/video/${uuid}`, { includeEmbeds: true }),
+        ).toEqual({
             parsed: {
                 kind: "media",
                 platform: "kick",
@@ -388,9 +430,12 @@ describe("parseEmbeddedPlatformUrl", () => {
             "https://example.com/embed/yaodD79Q4iE",
             "https://www.youtube.com/embed/short",
             "https://player.twitch.tv/?parent=example.com",
+            "https://player.twitch.tv/?channel=login&parent=example.com",
+            "https://player.twitch.tv/?channel=a/b&parent=example.com",
             "https://player.kick.com/browse",
+            "https://player.kick.com/categories",
         ]) {
-            expect(parseEmbeddedPlatformUrl(url)).toBeUndefined();
+            expect(parsePlatformMediaUrl(url, { includeEmbeds: true })).toBeUndefined();
         }
     });
 });

@@ -7,6 +7,7 @@ import "@styles/popup.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import { RouterProvider } from "react-router";
 
+import { initializeLanguage } from "@/i18n/language";
 import { createAppQueryClient } from "@/ui/queryClient";
 
 import { router } from "./router";
@@ -17,12 +18,19 @@ if (!domRoot) throw new Error("Root element not found");
 const root = createRoot(domRoot);
 const queryClient = createAppQueryClient();
 
-root.render(
-    <StrictMode>
-        <AppProviders>
-            <QueryClientProvider client={queryClient}>
-                <RouterProvider router={router} />
-            </QueryClientProvider>
-        </AppProviders>
-    </StrictMode>,
-);
+function render() {
+    root.render(
+        <StrictMode>
+            <AppProviders>
+                <QueryClientProvider client={queryClient}>
+                    <RouterProvider router={router} />
+                </QueryClientProvider>
+            </AppProviders>
+        </StrictMode>,
+    );
+}
+
+// Load the stored language before the first paint; fall back to the browser language.
+void initializeLanguage()
+    .catch((err: unknown) => console.error("Failed to load language preference", err))
+    .then(render);

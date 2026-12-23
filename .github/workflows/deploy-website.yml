@@ -27,8 +27,6 @@ jobs:
 
             - name: Setup Bun
               uses: oven-sh/setup-bun@v2
-              with:
-                  bun-version: canary
 
             - name: Install website dependencies
               working-directory: website

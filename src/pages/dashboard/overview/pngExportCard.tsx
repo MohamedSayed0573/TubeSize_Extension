@@ -136,7 +136,10 @@ export function PngExportCard({
 
             <div className="grid grid-cols-3 gap-3">
                 <Stat label={t("common_total")} value={formatBytes(totalBytes)} />
-                <Stat label={t("dashboard_dailyAverage")} value={formatBytes(dailyAverageBytes)} />
+                <Stat
+                    label={t("dashboard_exportPngDailyAverage")}
+                    value={formatBytes(dailyAverageBytes)}
+                />
                 <Stat
                     label={t("dashboard_busiestDay")}
                     value={formatBytes(busiestDay.bytes)}

@@ -682,7 +682,8 @@ async function main() {
         if (init.url !== mainPage.url())
             await mainPage.goto(init.url, { waitUntil: "domcontentloaded" });
         else await mainPage.reload({ waitUntil: "domcontentloaded" });
-        initialReady = await waitForSettle(mainPage);
+        // about:blank has no UI to settle.
+        initialReady = init.url === "about:blank" ? true : await waitForSettle(mainPage);
 
         mkdirSync(dirname(stateFile), { recursive: true });
         writeFileSync(

@@ -13,13 +13,32 @@ import {
 } from "./browser";
 import { inspectDb } from "./seed";
 
-export interface MetricSummary {
+interface MetricSummary {
     runs: number;
     min: number;
     median: number;
     p95: number;
     max: number;
     mean: number;
+}
+
+/**
+ * Main-thread CPU time for one page load, from CDP `Performance.getMetrics`. `taskMs` is all
+ * main-thread task time; `otherMs` is what script, layout and style recalculation don't cover
+ * (parsing, paint, GC, idle-time tasks, …).
+ */
+export interface CpuBreakdown {
+    taskMs: number;
+    scriptMs: number;
+    layoutMs: number;
+    recalcStyleMs: number;
+    otherMs: number;
+}
+
+/** First run (cold: includes one-off startup costs) reported apart from the rest (warm). */
+export interface ColdWarmSummary {
+    coldMs: number;
+    warm: MetricSummary | null;
 }
 
 interface BundleFileEntry {
@@ -60,10 +79,10 @@ export interface PopupPerfReport {
     runs: number;
     samples: PopupPerfSample[];
     summary: {
-        openToSettledMs: MetricSummary;
-        popupNavToSettledMs: MetricSummary;
-        domContentLoadedMs: MetricSummary | null;
-        fcpMs: MetricSummary | null;
+        openToSettledMs: ColdWarmSummary;
+        popupNavToSettledMs: ColdWarmSummary;
+        domContentLoadedMs: ColdWarmSummary | null;
+        fcpMs: ColdWarmSummary | null;
     };
     popupHeapUsedBytes: number | null;
     popupDomNodes: number | null;
@@ -87,14 +106,16 @@ export interface DashboardPerfReport {
     dbVideos: number;
     samples: DashboardPerfSample[];
     summary: {
-        wallToDataReadyMs: MetricSummary;
-        navToDataReadyMs: MetricSummary;
-        domContentLoadedMs: MetricSummary | null;
-        fcpMs: MetricSummary | null;
+        wallToDataReadyMs: ColdWarmSummary;
+        navToDataReadyMs: ColdWarmSummary;
+        domContentLoadedMs: ColdWarmSummary | null;
+        fcpMs: ColdWarmSummary | null;
     };
     pageHeapUsedBytes: number | null;
     pageDomNodes: number | null;
     pageEventListeners: number | null;
+    /** CPU for the last run, from navigation start until data was ready. */
+    pageCpu: CpuBreakdown | null;
 }
 
 export interface MemoryPerfReport {
@@ -148,9 +169,16 @@ function summarizeNumbers(raw: number[]): MetricSummary {
     };
 }
 
-function summarizeOptional(raw: Array<number | null>): MetricSummary | null {
-    const nums = raw.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-    return nums.length > 0 ? summarizeNumbers(nums) : null;
+/** Splits run-ordered samples into the first (cold) run and a summary of the rest (warm). */
+export function summarizeColdWarm(raw: number[]): ColdWarmSummary {
+    if (raw.length === 0) return { coldMs: 0, warm: null };
+    const [cold, ...warm] = raw;
+    return { coldMs: round1(cold!), warm: warm.length > 0 ? summarizeNumbers(warm) : null };
+}
+
+function summarizeColdWarmOptional(raw: Array<number | null>): ColdWarmSummary | null {
+    if (raw.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
+    return summarizeColdWarm(raw as number[]);
 }
 
 function categorizeBundleFile(relPath: string): string {
@@ -288,7 +316,8 @@ async function queryServiceWorkerHeap(
                 resolvePromise(null);
             }, 3000);
             ws.addEventListener("open", () => {
-                ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
+                // Collect garbage (id 0) and only read the heap (id 1) once that has finished.
+                ws.send(JSON.stringify({ id: 0, method: "HeapProfiler.collectGarbage" }));
             });
             ws.addEventListener("message", (ev) => {
                 try {
@@ -300,6 +329,10 @@ async function queryServiceWorkerHeap(
                             embedderHeapUsedSize?: number;
                         };
                     };
+                    if (msg.id === 0) {
+                        ws.send(JSON.stringify({ id: 1, method: "Runtime.getHeapUsage" }));
+                        return;
+                    }
                     if (msg.id !== 1) return;
                     clearTimeout(timer);
                     ws.close();
@@ -324,16 +357,94 @@ async function queryServiceWorkerHeap(
     }
 }
 
-async function readPageCdpMetrics(page: Page): Promise<{
+type CdpSession = Awaited<ReturnType<ReturnType<Page["context"]>["newCDPSession"]>>;
+
+interface CpuTotals {
+    taskMs: number;
+    scriptMs: number;
+    layoutMs: number;
+    recalcStyleMs: number;
+}
+
+/** Cumulative main-thread CPU totals for the page's renderer (CDP reports seconds). */
+async function readCpuTotals(cdp: CdpSession): Promise<CpuTotals> {
+    const { metrics } = await cdp.send("Performance.getMetrics");
+    const ms = (name: string) => (metrics.find((m) => m.name === name)?.value ?? 0) * 1000;
+    return {
+        taskMs: ms("TaskDuration"),
+        scriptMs: ms("ScriptDuration"),
+        layoutMs: ms("LayoutDuration"),
+        recalcStyleMs: ms("RecalcStyleDuration"),
+    };
+}
+
+/**
+ * CPU spent between two readings. A cross-process navigation restarts the counters, so when
+ * any `after` counter is lower than in `before` the `after` totals alone are the load's CPU.
+ */
+export function cpuBetween(before: CpuTotals | null, after: CpuTotals): CpuBreakdown {
+    const reset =
+        before !== null &&
+        (Object.keys(after) as (keyof CpuTotals)[]).some((key) => after[key] < before[key]);
+    const base = before === null || reset ? null : before;
+    const d = (key: keyof CpuTotals) => Math.max(0, after[key] - (base?.[key] ?? 0));
+    const taskMs = d("taskMs");
+    const scriptMs = d("scriptMs");
+    const layoutMs = d("layoutMs");
+    const recalcStyleMs = d("recalcStyleMs");
+    return {
+        taskMs: round1(taskMs),
+        scriptMs: round1(scriptMs),
+        layoutMs: round1(layoutMs),
+        recalcStyleMs: round1(recalcStyleMs),
+        otherMs: round1(Math.max(0, taskMs - scriptMs - layoutMs - recalcStyleMs)),
+    };
+}
+
+interface PageCdpMetrics {
     usedHeapBytes: number | null;
     totalHeapBytes: number | null;
     domNodes: number | null;
     jsEventListeners: number | null;
-}> {
+}
+
+interface CpuWindow {
+    cdp: CdpSession;
+    before: CpuTotals;
+}
+
+/** Opens a CDP session and takes the starting CPU reading, or returns null if CDP fails. */
+async function startCpuWindow(page: Page): Promise<CpuWindow | null> {
+    let cdp: CdpSession | null = null;
     try {
-        const cdp = await page.context().newCDPSession(page);
+        cdp = await page.context().newCDPSession(page);
+        await cdp.send("Performance.enable");
+        return { cdp, before: await readCpuTotals(cdp) };
+    } catch {
+        await cdp?.detach().catch(() => {});
+        return null;
+    }
+}
+
+async function endCpuWindow(window: CpuWindow): Promise<CpuBreakdown | null> {
+    try {
+        return cpuBetween(window.before, await readCpuTotals(window.cdp));
+    } catch {
+        return null;
+    }
+}
+
+/** Reads heap/DOM metrics, reusing `opts.cdp` when the caller already has a session. */
+async function readPageCdpMetrics(
+    page: Page,
+    opts: { cdp?: CdpSession } = {},
+): Promise<PageCdpMetrics> {
+    try {
+        const cdp = opts.cdp ?? (await page.context().newCDPSession(page));
         try {
             await cdp.send("Performance.enable");
+            // Collect garbage first so heap readings exclude memory that is merely unreclaimed.
+            await cdp.send("HeapProfiler.collectGarbage");
             const { metrics } = await cdp.send("Performance.getMetrics");
             const map = new Map(metrics.map((m) => [m.name, m.value]));
             return {
@@ -343,7 +454,7 @@ async function readPageCdpMetrics(page: Page): Promise<{
                 jsEventListeners: map.get("JSEventListeners") ?? null,
             };
         } finally {
-            await cdp.detach().catch(() => {});
+            if (!opts.cdp) await cdp.detach().catch(() => {});
         }
     } catch {
         return {
@@ -408,7 +519,10 @@ export async function measureMemoryPerf(opts: {
         activePage: {
             url: opts.activePage.url(),
             surface: opts.surface,
-            ...pageMetrics,
+            usedHeapBytes: pageMetrics.usedHeapBytes,
+            totalHeapBytes: pageMetrics.totalHeapBytes,
+            domNodes: pageMetrics.domNodes,
+            jsEventListeners: pageMetrics.jsEventListeners,
         },
         storage,
         indexedDb: {
@@ -524,10 +638,10 @@ export async function measurePopupPerf(opts: {
         runs: opts.runs,
         samples,
         summary: {
-            openToSettledMs: summarizeNumbers(samples.map((s) => s.openToSettledMs)),
-            popupNavToSettledMs: summarizeNumbers(samples.map((s) => s.popupNavToSettledMs)),
-            domContentLoadedMs: summarizeOptional(samples.map((s) => s.domContentLoadedMs)),
-            fcpMs: summarizeOptional(samples.map((s) => s.fcpMs)),
+            openToSettledMs: summarizeColdWarm(samples.map((s) => s.openToSettledMs)),
+            popupNavToSettledMs: summarizeColdWarm(samples.map((s) => s.popupNavToSettledMs)),
+            domContentLoadedMs: summarizeColdWarmOptional(samples.map((s) => s.domContentLoadedMs)),
+            fcpMs: summarizeColdWarmOptional(samples.map((s) => s.fcpMs)),
         },
         popupHeapUsedBytes,
         popupDomNodes,
@@ -559,46 +673,58 @@ export async function measureDashboardPerf(opts: {
     let pageHeapUsedBytes: number | null = null;
     let pageDomNodes: number | null = null;
     let pageEventListeners: number | null = null;
+    let pageCpu: CpuBreakdown | null = null;
 
     for (let i = 1; i <= opts.runs; i++) {
         await opts.mainPage.goto("about:blank", { waitUntil: "domcontentloaded" });
+        const isLastRun = i === opts.runs;
+        // The main tab is reused across runs, so CPU is measured as a delta around this load.
+        const cpuWindow = isLastRun ? await startCpuWindow(opts.mainPage) : null;
+        try {
+            const t0 = performance.now();
+            await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
+            await opts.mainPage.waitForFunction(
+                (needChart: boolean) => {
+                    const root = document.getElementById("root");
+                    if (!root) return false;
+                    if (root.innerText.trim().length === 0) return false;
+                    if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
+                    if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
+                    return true;
+                },
+                expectsChart,
+                { timeout: 10_000 },
+            );
+            // Read the page's clock at the ready moment, so later reads (CPU, timings) are excluded.
+            const navToDataReadyMs = await opts.mainPage.evaluate(async () => {
+                if (document.fonts?.ready) await document.fonts.ready;
+                await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+                return performance.now();
+            });
+            const wallToDataReadyMs = performance.now() - t0;
+            // End the CPU window before our own timing/heap reads run in the page.
+            if (cpuWindow) pageCpu = await endCpuWindow(cpuWindow);
+            const timings = await readPageTimings(opts.mainPage);
 
-        const t0 = performance.now();
-        await opts.mainPage.goto(opts.url, { waitUntil: "domcontentloaded" });
-        await opts.mainPage.waitForFunction(
-            (needChart: boolean) => {
-                const root = document.getElementById("root");
-                if (!root) return false;
-                if (root.innerText.trim().length === 0) return false;
-                if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
-                if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
-                return true;
-            },
-            expectsChart,
-            { timeout: 10_000 },
-        );
-        await opts.mainPage.evaluate(async () => {
-            if (document.fonts?.ready) await document.fonts.ready;
-            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        });
-        const wallToDataReadyMs = performance.now() - t0;
-        const timings = await readPageTimings(opts.mainPage);
+            if (cpuWindow) {
+                const cdpMetrics = await readPageCdpMetrics(opts.mainPage, { cdp: cpuWindow.cdp });
+                pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
+                pageDomNodes = cdpMetrics.domNodes;
+                pageEventListeners = cdpMetrics.jsEventListeners;
+            }
 
-        if (i === opts.runs) {
-            const cdpMetrics = await readPageCdpMetrics(opts.mainPage);
-            pageHeapUsedBytes = cdpMetrics.usedHeapBytes;
-            pageDomNodes = cdpMetrics.domNodes;
-            pageEventListeners = cdpMetrics.jsEventListeners;
+            samples.push({
+                run: i,
+                wallToDataReadyMs: round1(wallToDataReadyMs),
+                navToDataReadyMs: round1(navToDataReadyMs),
+                domContentLoadedMs:
+                    timings.domContentLoadedMs !== null ? round1(timings.domContentLoadedMs) : null,
+                fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
+            });
+        } finally {
+            // Detach even when a run times out, so Performance is not left enabled.
+            await cpuWindow?.cdp.detach().catch(() => {});
         }
-
-        samples.push({
-            run: i,
-            wallToDataReadyMs: round1(wallToDataReadyMs),
-            navToDataReadyMs: round1(timings.navNowMs),
-            domContentLoadedMs:
-                timings.domContentLoadedMs !== null ? round1(timings.domContentLoadedMs) : null,
-            fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
-        });
     }
 
     return {
@@ -610,13 +736,14 @@ export async function measureDashboardPerf(opts: {
         dbVideos: db.videoMetaCount,
         samples,
         summary: {
-            wallToDataReadyMs: summarizeNumbers(samples.map((s) => s.wallToDataReadyMs)),
-            navToDataReadyMs: summarizeNumbers(samples.map((s) => s.navToDataReadyMs)),
-            domContentLoadedMs: summarizeOptional(samples.map((s) => s.domContentLoadedMs)),
-            fcpMs: summarizeOptional(samples.map((s) => s.fcpMs)),
+            wallToDataReadyMs: summarizeColdWarm(samples.map((s) => s.wallToDataReadyMs)),
+            navToDataReadyMs: summarizeColdWarm(samples.map((s) => s.navToDataReadyMs)),
+            domContentLoadedMs: summarizeColdWarmOptional(samples.map((s) => s.domContentLoadedMs)),
+            fcpMs: summarizeColdWarmOptional(samples.map((s) => s.fcpMs)),
         },
         pageHeapUsedBytes,
         pageDomNodes,
         pageEventListeners,
+        pageCpu,
     };
 }

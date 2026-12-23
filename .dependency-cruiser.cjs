@@ -49,7 +49,7 @@ module.exports = {
         },
         {
             from: { path: "^src/shared/" },
-            to: { path: "^(?:src/(?:shared|types|i18n)/|src/(?:db|badge|messaging)\\.ts$)" },
+            to: { path: "^(?:src/(?:shared|types|i18n)/|src/(?:db|messaging)\\.ts$)" },
         },
 
         // React UI layers
@@ -59,7 +59,7 @@ module.exports = {
         },
         {
             from: { path: "^src/hooks/" },
-            to: { path: "^(?:src/(?:hooks|ui|shared|types|i18n)/|src/(?:badge|messaging)\\.ts$)" },
+            to: { path: "^(?:src/(?:hooks|ui|shared|types|i18n)/|src/messaging\\.ts$)" },
         },
         {
             from: { path: "^src/components/" },
@@ -99,12 +99,14 @@ module.exports = {
         },
         {
             from: { path: "^src/entrypoints/popup/" },
-            to: { path: "^src/(?:entrypoints/popup|pages|layouts|components|ui|shared|styles)/" },
+            to: {
+                path: "^src/(?:entrypoints/popup|pages|layouts|components|ui|shared|styles|i18n)/",
+            },
         },
         {
             from: { path: "^src/entrypoints/dashboard/" },
             to: {
-                path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles)/",
+                path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles|i18n)/",
             },
         },
     ],
@@ -668,12 +670,12 @@ module.exports = {
             },
         },
         {
-            name: "no-badge-in-ui",
+            name: "badge-background-only",
             severity: "error",
             comment:
-                "UI layers must not import src/badge.ts directly; badge refreshes belong in background, hooks, or lib/usage.ts.",
+                "Only the background may import src/badge.ts: badge refreshes serialize through module state, which a second context would not share. Send a background message instead.",
             from: {
-                path: "^src/(?:pages|layouts|components)/",
+                pathNot: "^src/(?:entrypoints/background|tests)/",
             },
             to: {
                 path: "^src/badge\\.ts$",

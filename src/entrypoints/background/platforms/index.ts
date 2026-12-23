@@ -12,7 +12,7 @@ import { estimateYoutube, estimateYoutubePlaylist, fetchYoutubeMetadata } from "
 export { estimateGenericMedia } from "./generic";
 
 export type PlatformEstimateContext = {
-    isFromPopup?: boolean;
+    isFromPopup: boolean;
     html?: string;
     av1Supported?: boolean;
 };
@@ -24,7 +24,7 @@ export type PlatformPlaylistContext = {
 
 export function estimatePlatformMedia(
     media: ParsedPlatformMedia,
-    context: PlatformEstimateContext = {},
+    context: PlatformEstimateContext,
 ): Promise<MediaEstimate> {
     switch (media.platform) {
         case "youtube":

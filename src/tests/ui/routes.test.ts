@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
+import type { UsageScope } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
 import { chromeNavigate, faviconURL, originFaviconURL } from "@shared/extension/browser";
 import {
@@ -34,6 +35,16 @@ describe("parseScopeParam", () => {
         expect(parseScopeParam("2026-02-28")).toEqual({ type: "date", date });
     });
 
+    test("parses custom date ranges and rejects inverted or malformed ones", () => {
+        const from = requireDateKey("2026-05-01");
+        const to = requireDateKey("2026-05-14");
+        expect(parseScopeParam("2026-05-01..2026-05-14")).toEqual({ type: "custom", from, to });
+        expect(parseScopeParam("2026-05-01..2026-05-01")?.type).toBe("custom");
+        expect(parseScopeParam("2026-05-14..2026-05-01")).toBeUndefined();
+        expect(parseScopeParam("2026-02-30..2026-03-01")).toBeUndefined();
+        expect(parseScopeParam("2026-05-01..2026-05-05..2026-05-10")).toBeUndefined();
+    });
+
     test("rejects missing, malformed, and rolled-over dates", () => {
         expect(parseScopeParam(undefined)).toBeUndefined();
         expect(parseScopeParam("")).toBeUndefined();
@@ -44,12 +55,23 @@ describe("parseScopeParam", () => {
 });
 
 describe("parseScopeSearch", () => {
-    test("prefers a valid date param over range", () => {
-        const date = requireDateKey("2026-05-15");
-        expect(parseScopeSearch(new URLSearchParams("date=2026-05-15&range=week"))).toEqual({
-            type: "date",
-            date,
-        });
+    test.each<[string, UsageScope]>([
+        [
+            "date=2026-05-15&from=2026-05-01&to=2026-05-10&range=week",
+            { type: "date", date: requireDateKey("2026-05-15") },
+        ],
+        [
+            "from=2026-05-01&to=2026-05-14",
+            {
+                type: "custom",
+                from: requireDateKey("2026-05-01"),
+                to: requireDateKey("2026-05-14"),
+            },
+        ],
+        ["from=2026-05-14&to=2026-05-01&range=week", { type: "range", range: "week" }],
+        ["from=2026-02-30&to=2026-03-01&range=month", { type: "range", range: "month" }],
+    ])("prefers date, then a valid from/to range, then range: %s", (search, expected) => {
+        expect(parseScopeSearch(new URLSearchParams(search))).toEqual(expected);
     });
 
     test("falls back to range when date is missing or invalid", () => {
@@ -93,6 +115,10 @@ describe("typed route builders", () => {
         );
         expect(buildPlatformPath("twitch", { type: "date", date })).toBe(
             "/platform/twitch?date=2026-05-15",
+        );
+        const custom = { type: "custom", from: requireDateKey("2026-05-01"), to: date } as const;
+        expect(buildPlatformPath("kick", custom)).toBe(
+            "/platform/kick?from=2026-05-01&to=2026-05-15",
         );
     });
 

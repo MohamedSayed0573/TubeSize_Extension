@@ -183,7 +183,7 @@ describe("buildSmokePlaywrightArgs", () => {
                 browser: "chrome",
                 json: false,
             }),
-        ).toEqual(["/bin/playwright", "test", "--project=chromium"]);
+        ).toEqual([process.execPath, "--bun", "/bin/playwright", "test", "--project=chromium"]);
 
         expect(
             buildSmokePlaywrightArgs({
@@ -193,6 +193,8 @@ describe("buildSmokePlaywrightArgs", () => {
                 grep: "usage-tracking",
             }),
         ).toEqual([
+            process.execPath,
+            "--bun",
             "/bin/playwright",
             "test",
             "--project=firefox",
@@ -208,6 +210,6 @@ describe("buildSmokePlaywrightArgs", () => {
                 json: false,
                 grep: "   ",
             }),
-        ).toEqual(["/bin/playwright", "test", "--project=chromium"]);
+        ).toEqual([process.execPath, "--bun", "/bin/playwright", "test", "--project=chromium"]);
     });
 });

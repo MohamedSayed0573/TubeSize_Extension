@@ -1,3 +1,4 @@
+import type { PaginationState } from "@hooks/usePagination";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import type { RefObject } from "react";
 
@@ -19,42 +20,28 @@ function scrollTableTopIntoView(element: HTMLElement | null) {
 }
 
 interface TablePaginationProps {
-    page: number;
-    totalPages: number;
-    pageSize: number;
-    pageSizeOptions: readonly number[];
-    totalItems: number;
-    startIndex: number;
-    endIndex: number;
-    onPageChange: (page: number) => void;
-    onPageSizeChange: (pageSize: number) => void;
-    scrollTargetRef?: RefObject<HTMLElement | null>;
+    pagination: PaginationState<unknown>;
+    scrollTargetRef: RefObject<HTMLElement | null>;
 }
 
-export default function TablePagination({
-    page,
-    totalPages,
-    pageSize,
-    pageSizeOptions,
-    totalItems,
-    startIndex,
-    endIndex,
-    onPageChange,
-    onPageSizeChange,
-    scrollTargetRef,
-}: TablePaginationProps) {
+export default function TablePagination({ pagination, scrollTargetRef }: TablePaginationProps) {
+    const { page, totalPages, pageSize, pageSizeOptions, totalItems, startIndex, endIndex } =
+        pagination;
+
+    if (!pagination.shouldPaginate) return null;
+
     const isFirstPage = page <= 1;
     const isLastPage = page >= totalPages;
 
     const handlePageChange = (nextPage: number) => {
-        onPageChange(nextPage);
-        scrollTableTopIntoView(scrollTargetRef?.current ?? null);
+        pagination.setPage(nextPage);
+        scrollTableTopIntoView(scrollTargetRef.current);
     };
 
     return (
         <nav
             aria-label={t("dashboard_pagination_nav")}
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 bg-neutral-900/80 px-4 py-3 font-mono text-xs text-neutral-400"
+            className="border-dash-border bg-dash-surface-raised flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-xs text-zinc-400"
         >
             <span className="whitespace-nowrap">
                 {t("dashboard_pagination_showing", [startIndex + 1, endIndex, totalItems])}
@@ -72,12 +59,12 @@ export default function TablePagination({
                             label: String(size),
                         }))}
                         onValueChange={(value) => {
-                            if (value) onPageSizeChange(Number(value));
+                            if (value) pagination.setPageSize(Number(value));
                         }}
                     >
                         <SelectTrigger
                             size="sm"
-                            className="h-7 min-w-16 border-neutral-700 bg-neutral-950 font-mono text-xs text-stone-200"
+                            className="border-dash-border-strong bg-dash-bg h-7 min-w-16 font-mono text-xs text-zinc-200"
                             aria-label={t("dashboard_pagination_rowsPerPage")}
                         >
                             <SelectValue />
@@ -92,7 +79,7 @@ export default function TablePagination({
                     </Select>
                 </div>
 
-                <span className="whitespace-nowrap text-stone-300">
+                <span className="whitespace-nowrap text-zinc-200">
                     {t("dashboard_pagination_pageOf", [page, totalPages])}
                 </span>
 
@@ -101,7 +88,7 @@ export default function TablePagination({
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_first")}
                         disabled={isFirstPage}
                         onClick={() => handlePageChange(1)}
@@ -112,7 +99,7 @@ export default function TablePagination({
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_previous")}
                         disabled={isFirstPage}
                         onClick={() => handlePageChange(page - 1)}
@@ -123,7 +110,7 @@ export default function TablePagination({
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_next")}
                         disabled={isLastPage}
                         onClick={() => handlePageChange(page + 1)}
@@ -134,7 +121,7 @@ export default function TablePagination({
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_last")}
                         disabled={isLastPage}
                         onClick={() => handlePageChange(totalPages)}

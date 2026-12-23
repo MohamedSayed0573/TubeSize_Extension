@@ -76,7 +76,7 @@ describe("ExportPngBtn", () => {
         const dialog = await screen.findByRole("dialog", { name: t("dashboard_exportPng") });
         const stat = (name: string) => within(dialog).getByRole("figure", { name });
         expect(stat(t("common_total"))).toHaveTextContent("12 GB");
-        expect(stat(t("dashboard_dailyAverage"))).toHaveTextContent("400 MB");
+        expect(stat(t("dashboard_exportPngDailyAverage"))).toHaveTextContent("400 MB");
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("6.5 GB");
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("Dec 1, 2026");
         expect(dialog).not.toHaveTextContent(/youtube|github/i);

@@ -119,7 +119,7 @@ async function getKickLiveMasterM3u8Url(streamId: string): Promise<string> {
 
 async function estimateKickLive(
     channelName: string,
-    isFromPopup: boolean,
+    isFromPopup?: boolean,
 ): Promise<LiveMediaEstimate> {
     const html = await getKickHtml(`https://kick.com/${channelName}`);
     const streamId = getKickStreamId(html);
@@ -260,7 +260,7 @@ export function estimateKick(
 ): Promise<MediaEstimate> {
     return media.contentType === "vod"
         ? estimateKickVod(media.mediaId, media.channelName)
-        : estimateKickLive(media.channelName, context.isFromPopup ?? true);
+        : estimateKickLive(media.channelName, context.isFromPopup);
 }
 
 async function fetchKickPageMeta(
