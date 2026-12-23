@@ -24,7 +24,6 @@ const FIXTURE_TARGETS = [
     "fixture:twitch-directory",
     "fixture:kick-live",
     "fixture:kick-vod",
-    "fixture:kick-vod-slug",
     "fixture:kick-browse",
     "fixture:google-drive",
     "fixture:embed-youtube",
@@ -79,8 +78,6 @@ export function resolveFixtureTarget(
                 url: "https://kick.com/xqc/videos/11111111-2222-3333-4444-555555555555",
                 viewport,
             };
-        case "fixture:kick-vod-slug":
-            return { url: "https://kick.com/xqc/videos/c7093a5c-demo-vod", viewport };
         case "fixture:kick-browse":
             return { url: "https://kick.com/browse", viewport };
         case "fixture:google-drive":
@@ -1058,9 +1055,27 @@ function buildTwitchHtml(opts: {
 </html>`;
 }
 
-function buildKickHtml(opts: { title: string; streamId?: string; isVideoPage: boolean }): string {
+function buildKickHtml(opts: {
+    title: string;
+    streamId?: string;
+    isVideoPage: boolean;
+    vod?: { name: string; duration: string };
+}): string {
     const streamPayload = opts.streamId
         ? `<script>window.__KICK_STREAM__ = {"vod_id":"${opts.streamId}"};</script>`
+        : "";
+    const vodJsonLd = opts.vod
+        ? `<script type="application/ld+json">${JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                  {
+                      "@type": "VideoObject",
+                      name: opts.vod.name,
+                      duration: opts.vod.duration,
+                      contentUrl: "https://kick-hls.mock.invalid/vod/master.m3u8",
+                  },
+              ],
+          })}</script>`
         : "";
     const body = opts.isVideoPage
         ? videoControlMarkup(854, 480) + qualityMenuControlMarkup(KICK_QUALITY_MENU_HTML)
@@ -1074,6 +1089,7 @@ function buildKickHtml(opts: { title: string; streamId?: string; isVideoPage: bo
   <meta property="og:title" content="${opts.title}" />
   <title>${opts.title}</title>
   ${streamPayload}
+  ${vodJsonLd}
 </head>
 <body>
   <h1>${opts.title}</h1>
@@ -1672,32 +1688,6 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 body: Buffer.alloc(50_000),
             });
         }
-        if (url.pathname === "/api/v1/video/11111111-2222-3333-4444-555555555555") {
-            return await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    source: "https://kick-hls.mock.invalid/vod/master.m3u8",
-                    livestream: { duration: 3_600_000 },
-                    title: "Late night variety",
-                }),
-            });
-        }
-        if (url.pathname === "/api/v2/channels/xqc/videos") {
-            return await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify([
-                    {
-                        slug: "c7093a5c-demo-vod",
-                        source: "https://kick-hls.mock.invalid/vod/master.m3u8",
-                        duration: 1_800_000,
-                        session_title: "Ranked grind to Radiant",
-                    },
-                ]),
-            });
-        }
-
         const parts = url.pathname.split("/").filter(Boolean);
         if (parts[0] === "browse") {
             return await route.fulfill({
@@ -1712,7 +1702,11 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
                 status: 200,
                 contentType: "text/html; charset=utf-8",
                 headers: { "cache-control": "no-store" },
-                body: buildKickHtml({ title: "xQc Kick VOD", isVideoPage: true }),
+                body: buildKickHtml({
+                    title: "xQc Kick VOD",
+                    isVideoPage: true,
+                    vod: { name: "Late night variety", duration: "PT1H" },
+                }),
             });
         }
 

@@ -125,7 +125,7 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - **Usage tracking:** `fixture:usage-site`, `fixture:realtime-call`
 - **YouTube:** `fixture:youtube-vod`, `fixture:youtube-shorts`, `fixture:youtube-live`, `fixture:youtube-home`
 - **Twitch:** `fixture:twitch-live`, `fixture:twitch-live-ads`, `fixture:twitch-vod`, `fixture:twitch-directory`
-- **Kick:** `fixture:kick-live`, `fixture:kick-vod`, `fixture:kick-vod-slug`, `fixture:kick-browse`
+- **Kick:** `fixture:kick-live`, `fixture:kick-vod`, `fixture:kick-browse`
 - **Embedded & generic videos:** `fixture:embed-youtube`, `fixture:generic-hls`, `fixture:generic-dash`, `fixture:generic-direct`, `fixture:multi-video`
 - **Subdomains:** `fixture:google-drive`
 
