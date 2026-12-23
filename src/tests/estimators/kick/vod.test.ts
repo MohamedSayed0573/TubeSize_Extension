@@ -1,227 +1,140 @@
 import { describe, expect, jest, test } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
 
 import { getMediaCache } from "@shared/extension/mediaCache";
 
 import { estimateKick } from "@/entrypoints/background/platforms/kick";
 
-import { stubFetch, stubFetchSequence } from "../../fetchStub";
+import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
 
-describe("estimateKick (vod)", () => {
-    test("resolves UUID VODs via the v1 video API, caches the result, and serves cache hits without fetching", async () => {
-        const uuid = "12345678-1234-1234-1234-123456789abc";
-        const fetchedUrls: string[] = [];
+function readAsset(name: string): string {
+    return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8");
+}
 
+const WESTCOL_UUID = "01a28554-f050-7e12-a21a-fc7229a2bfc1";
+const WESTCOL_PAGE_URL = `https://kick.com/westcol/videos/${WESTCOL_UUID}`;
+const WESTCOL_MASTER_URL =
+    "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/HI3SOyCkV16f/2026/12/17/18/47/vYz4pkl3p0Cn/media/hls/master.m3u8";
+const WESTCOL_DURATION_SECONDS = 13 * 3600 + 8 * 60 + 28;
+
+const PAGE_URL = "https://kick.com/xqc/videos/12345678-1234-1234-1234-123456789abc";
+const MASTER_URL = "https://cdn.kick.example/vod-master.m3u8";
+
+function vodMedia(mediaId: string, channelName?: string) {
+    return {
+        kind: "media",
+        platform: "kick",
+        contentType: "vod",
+        mediaId,
+        ...(channelName ? { channelName } : {}),
+    } as const;
+}
+
+function vodPageHtml(videoObject: Record<string, unknown>): string {
+    const jsonLd = JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [{ "@type": "VideoObject", ...videoObject }],
+    });
+    return `<html><head><script type="application/ld+json">${jsonLd}</script></head></html>`;
+}
+
+function stubVodPage(pageHtml: string, master = MASTER_M3U8) {
+    return stubFetch((input) => {
+        const url = input.toString();
+        if (url === PAGE_URL) return new Response(pageHtml, { status: 200 });
+        if (url === MASTER_URL) return new Response(master, { status: 200 });
+        return new Response("Not found", { status: 404 });
+    });
+}
+
+describe("estimateKick (vod)", () => {
+    test("reads the playlist, duration and title from a real VOD page, caches the result, and serves cache hits without fetching", async () => {
+        const fetchedUrls: string[] = [];
         const fetchSpy = stubFetch((input) => {
             const url = input.toString();
             fetchedUrls.push(url);
-            if (url === `https://kick.com/api/v1/video/${uuid}`) {
-                return Response.json({
-                    source: "https://cdn.kick.example/vod-master.m3u8",
-                    livestream: { duration: 3_600_400 },
-                });
+            if (url === WESTCOL_PAGE_URL) {
+                return new Response(readAsset("kick-vod.html"), { status: 200 });
             }
-            if (url === "https://cdn.kick.example/vod-master.m3u8") {
-                return new Response(MASTER_M3U8, { status: 200 });
+            if (url === WESTCOL_MASTER_URL) {
+                return new Response(readAsset("kick-vod-master.m3u8"), { status: 200 });
             }
             return new Response("Not found", { status: 404 });
         });
 
-        const first = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: uuid,
-            channelName: "xqc",
-        });
+        const first = await estimateKick(vodMedia(WESTCOL_UUID, "westcol"));
 
         expect(first).toEqual({
             platform: "kick",
             contentType: "vod",
-            title: "xqc",
-            channelName: "xqc",
-            channelUrl: "https://kick.com/xqc",
-            durationSeconds: 3600,
+            title: "EN BUENOS AIRES ARGENTINA CON LA CREW",
+            channelName: "westcol",
+            channelUrl: "https://kick.com/westcol",
+            durationSeconds: WESTCOL_DURATION_SECONDS,
             formats: [
                 {
                     kind: "vod",
                     resolution: 1080,
-                    sizeBytes: 2_880_000_000,
-                    sizePerSecondBytes: 800_000,
+                    sizeBytes: Math.round((9_315_242 / 8) * WESTCOL_DURATION_SECONDS),
+                    sizePerSecondBytes: 9_315_242 / 8,
                 },
                 {
                     kind: "vod",
                     resolution: 720,
-                    sizeBytes: 1_080_000_000,
-                    sizePerSecondBytes: 300_000,
+                    sizeBytes: Math.round((3_486_276 / 8) * WESTCOL_DURATION_SECONDS),
+                    sizePerSecondBytes: 3_486_276 / 8,
                 },
             ],
         });
-        expect(fetchedUrls).toEqual([
-            `https://kick.com/api/v1/video/${uuid}`,
-            "https://cdn.kick.example/vod-master.m3u8",
-        ]);
-        expect(await getMediaCache("kick", uuid)).toEqual(first);
+        expect(fetchedUrls).toEqual([WESTCOL_PAGE_URL, WESTCOL_MASTER_URL]);
+        expect(await getMediaCache("kick", WESTCOL_UUID)).toEqual(first);
 
         fetchSpy.mockClear();
-        const second = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: uuid,
-            channelName: "xqc",
-        });
-
-        expect(second).toEqual(first);
+        expect(await estimateKick(vodMedia(WESTCOL_UUID, "westcol"))).toEqual(first);
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    test("omits channel fields for UUID VODs without channelName and rejects channel-less slug VODs", async () => {
-        stubFetchSequence([
-            Response.json({
-                source: "https://cdn.kick.example/uuid-only.m3u8",
-                livestream: { duration: 600_000 },
-            }),
-            new Response(MASTER_M3U8, { status: 200 }),
-        ]);
+    test("falls back to the channel name when the VideoObject has no name", async () => {
+        stubVodPage(vodPageHtml({ contentUrl: MASTER_URL, duration: "PT1H" }));
 
-        const estimate = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: "99999999-1234-1234-1234-123456789abc",
-        });
+        expect(
+            await estimateKick(vodMedia("12345678-1234-1234-1234-123456789abc", "xqc")),
+        ).toMatchObject({ title: "xqc", durationSeconds: 3600 });
+    });
 
-        expect(estimate).toEqual({
-            platform: "kick",
-            contentType: "vod",
-            durationSeconds: 600,
-            formats: expect.any(Array),
-        });
+    test("rejects VOD links without a channel name as unsupported without fetching", async () => {
+        const fetchSpy = stubFetch(() => new Response("Not found", { status: 404 }));
 
         await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: "c7093a5c-some-slug-vod",
-            }),
+            estimateKick(vodMedia("99999999-1234-1234-1234-123456789abc")),
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unsupported_url" });
+        expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    test("resolves slug VODs via the v2 channel videos API", async () => {
-        const slug = "c7093a5c-some-vod-title";
-        const fetchedUrls: string[] = [];
-
-        stubFetch((input) => {
-            const url = input.toString();
-            fetchedUrls.push(url);
-            if (url === "https://kick.com/api/v2/channels/xqc/videos") {
-                return Response.json([
-                    {
-                        slug: "other-vod",
-                        source: "https://cdn.kick.example/other.m3u8",
-                        duration: 120_000,
-                    },
-                    {
-                        slug,
-                        source: "https://cdn.kick.example/slug-master.m3u8",
-                        duration: 90_600,
-                    },
-                ]);
-            }
-            if (url === "https://cdn.kick.example/slug-master.m3u8") {
-                return new Response(MASTER_M3U8, { status: 200 });
-            }
-            return new Response("Not found", { status: 404 });
-        });
-
-        const data = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: slug,
-            channelName: "xqc",
-        });
-
-        expect(data).toEqual({
-            platform: "kick",
-            contentType: "vod",
-            title: "xqc",
-            channelName: "xqc",
-            channelUrl: "https://kick.com/xqc",
-            durationSeconds: 91,
-            formats: [
-                {
-                    kind: "vod",
-                    resolution: 1080,
-                    sizeBytes: 72_800_000,
-                    sizePerSecondBytes: 800_000,
-                },
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizeBytes: 27_300_000,
-                    sizePerSecondBytes: 300_000,
-                },
-            ],
-        });
-        expect(fetchedUrls).toEqual([
-            "https://kick.com/api/v2/channels/xqc/videos",
-            "https://cdn.kick.example/slug-master.m3u8",
-        ]);
-    });
-
-    test("classifies absent slug VODs, 404 UUID VODs, 403 restricted VODs, and network errors", async () => {
-        stubFetch(() =>
-            Response.json([
-                {
-                    slug: "different-vod",
-                    source: "https://cdn.kick.example/other.m3u8",
-                    duration: 120_000,
-                },
-            ]),
-        );
+    test.each([
+        ["no VideoObject", "<html><head><title>Kick</title></head></html>"],
+        ["a missing contentUrl", vodPageHtml({ duration: "PT1H" })],
+        ["a zero duration", vodPageHtml({ contentUrl: MASTER_URL, duration: "PT0S" })],
+        ["an invalid duration", vodPageHtml({ contentUrl: MASTER_URL, duration: "13:08:28" })],
+    ])("classifies a VOD page with %s as unavailable", async (_case, pageHtml) => {
+        stubVodPage(pageHtml);
 
         await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: "missing-slug-vod",
-                channelName: "xqc",
-            }),
-        ).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "unavailable",
-            message: "Kick VOD not found in channel videos",
-        });
+            estimateKick(vodMedia("12345678-1234-1234-1234-123456789abc", "xqc")),
+        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
+    });
+
+    test("classifies 404 pages (including dead slug-style links), 403 restricted VODs, and network errors", async () => {
+        stubFetch(() => new Response("Video Not Found", { status: 404 }));
+        await expect(
+            estimateKick(vodMedia("53fc3840-some-old-vod-title", "xqc")),
+        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
 
         const uuid = "22222222-2222-3333-4444-555555555555";
-        stubFetch(() => new Response("Not Found", { status: 404 }));
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
-        ).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "unavailable",
-        });
-
         stubFetch(() => new Response("Forbidden", { status: 403 }));
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
-        ).rejects.toMatchObject({
+        await expect(estimateKick(vodMedia(uuid, "xqc"))).rejects.toMatchObject({
             name: "MediaEstimateError",
             code: "restricted_content",
         });
@@ -231,15 +144,7 @@ describe("estimateKick (vod)", () => {
             throw new Error("Connection reset");
         });
         await Promise.all([
-            expect(
-                estimateKick({
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "vod",
-                    mediaId: uuid,
-                    channelName: "xqc",
-                }),
-            ).rejects.toMatchObject({
+            expect(estimateKick(vodMedia(uuid, "xqc"))).rejects.toMatchObject({
                 name: "MediaEstimateError",
                 code: "network_error",
             }),
@@ -247,137 +152,11 @@ describe("estimateKick (vod)", () => {
         ]);
     });
 
-    test("throws when UUID VOD metadata has missing source, null livestream, or non-positive duration", async () => {
-        const uuid = "abcdefab-1234-5678-90ab-abcdefabcdef";
-
-        stubFetch(() => Response.json({ source: null, livestream: { duration: 10_000 } }));
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
-        ).rejects.toThrow("Kick VOD source not found");
-
-        stubFetch(() =>
-            Response.json({
-                source: "https://cdn.kick.example/vod-master.m3u8",
-                livestream: null,
-            }),
-        );
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
-        ).rejects.toThrow("Kick VOD duration not found");
-
-        stubFetch((input) => {
-            if (input.toString().includes("/api/v1/video/")) {
-                return Response.json({
-                    source: "https://cdn.kick.example/vod-master.m3u8",
-                    livestream: { duration: 0 },
-                });
-            }
-            return new Response(MASTER_M3U8, { status: 200 });
-        });
-        await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
-        ).rejects.toThrow("Kick VOD duration not found");
-    });
-
     test("throws when master M3U8 has no playlists", async () => {
-        const uuid = "11111111-2222-3333-4444-555555555555";
-
-        stubFetch((input) => {
-            if (input.toString().includes("/api/v1/video/")) {
-                return Response.json({
-                    source: "https://cdn.kick.example/empty.m3u8",
-                    livestream: { duration: 60_000 },
-                });
-            }
-            return new Response("#EXTM3U\n", { status: 200 });
-        });
+        stubVodPage(vodPageHtml({ contentUrl: MASTER_URL, duration: "PT1M" }), "#EXTM3U\n");
 
         await expect(
-            estimateKick({
-                kind: "media",
-                platform: "kick",
-                contentType: "vod",
-                mediaId: uuid,
-                channelName: "xqc",
-            }),
+            estimateKick(vodMedia("12345678-1234-1234-1234-123456789abc", "xqc")),
         ).rejects.toThrow("No playlists found in master M3U8");
-    });
-
-    test("uses the session title for slug VODs and the API title for UUID VODs", async () => {
-        const slug = "c7093a5c-session-title-vod";
-        stubFetch((input) => {
-            const url = input.toString();
-            if (url === "https://kick.com/api/v2/channels/xqc/videos") {
-                return Response.json([
-                    {
-                        slug,
-                        source: "https://cdn.kick.example/slug-master.m3u8",
-                        duration: 90_600,
-                        session_title: "Ranked grind to Radiant",
-                    },
-                ]);
-            }
-            if (url === "https://cdn.kick.example/slug-master.m3u8") {
-                return new Response(MASTER_M3U8, { status: 200 });
-            }
-            return new Response("Not found", { status: 404 });
-        });
-
-        const slugEstimate = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: slug,
-            channelName: "xqc",
-        });
-
-        expect(slugEstimate).toMatchObject({
-            title: "Ranked grind to Radiant",
-            channelName: "xqc",
-        });
-
-        const uuid = "33333333-2222-3333-4444-555555555555";
-        stubFetch((input) => {
-            const url = input.toString();
-            if (url === `https://kick.com/api/v1/video/${uuid}`) {
-                return Response.json({
-                    source: "https://cdn.kick.example/uuid-master.m3u8",
-                    livestream: { duration: 600_000 },
-                    title: "Late night variety",
-                });
-            }
-            if (url === "https://cdn.kick.example/uuid-master.m3u8") {
-                return new Response(MASTER_M3U8, { status: 200 });
-            }
-            return new Response("Not found", { status: 404 });
-        });
-
-        const uuidEstimate = await estimateKick({
-            kind: "media",
-            platform: "kick",
-            contentType: "vod",
-            mediaId: uuid,
-        });
-
-        expect(uuidEstimate).toMatchObject({ title: "Late night variety" });
-        expect(uuidEstimate).not.toHaveProperty("channelName");
     });
 });
