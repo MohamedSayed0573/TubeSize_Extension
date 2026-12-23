@@ -9,8 +9,9 @@ const isVisible = (e: Element) =>
 
 export function findPlaylistAnchor(doc: Document = document): Element | null {
     const browses = [...doc.querySelectorAll("ytd-browse[page-subtype='playlist']")];
-    const scope: ParentNode =
-        browses.find(isVisible) ?? browses.find((b) => !b.closest("[hidden]")) ?? doc;
+    // The URL changes before YouTube shows the playlist page, and the page being left can match ANCHOR_SEL.
+    const scope = browses.find(isVisible) ?? browses.find((b) => !b.closest("[hidden]"));
+    if (!scope) return null;
     const all = [...scope.querySelectorAll(ANCHOR_SEL)];
     const shown = all.filter((c) => !c.closest("[hidden]"));
     return (
