@@ -4,7 +4,6 @@ import { Pause, Play } from "lucide-react";
 
 import { t } from "@/i18n/t";
 
-/** Header row of the usage panel: tracking state + pause/resume. */
 export function TrackingStatusBar() {
     const { query, updateMutation } = useTrackingPolicy();
     if (query.data === undefined) return null;

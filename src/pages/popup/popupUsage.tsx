@@ -18,7 +18,6 @@ interface PopupUsageProps {
     origin?: string;
 }
 
-/** One clickable row of the usage summary panel; renders nothing for 0 B. */
 export default function PopupUsage({ text, usage, navigateTo, variant, origin }: PopupUsageProps) {
     if (!usage) return;
 
@@ -54,7 +53,6 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
     );
 }
 
-/** Calendar glyph with today's day of the month inside it. */
 function TodayIcon() {
     const [date] = useState(() => new Date());
 
