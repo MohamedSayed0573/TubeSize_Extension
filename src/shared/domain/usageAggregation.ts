@@ -50,7 +50,6 @@ interface PngExportDay {
 export interface PngExportReport {
     /** Exactly 30 days, oldest first; the last entry is today. Days without usage are 0. */
     days: PngExportDay[];
-    /** The Month card's own total (`summarizeRangeUsage(usage).month`). */
     totalBytes: number;
     dailyAverageBytes: number;
     /** Ties go to the most recent day. */
