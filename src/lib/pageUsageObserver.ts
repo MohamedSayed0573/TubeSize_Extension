@@ -59,7 +59,6 @@ function isUploadMethod(method: string | undefined): boolean {
     return upper !== "GET" && upper !== "HEAD" && upper !== "OPTIONS";
 }
 
-// Self-contained (no outer helper references) so `.toString()` works inside minified blob Workers.
 function measureBodyBytes(body: unknown): number {
     if (body === null || body === undefined) return 0;
     let encoder: TextEncoder | undefined;
@@ -123,7 +122,6 @@ function measureBodyBytes(body: unknown): number {
     return 0;
 }
 
-// Self-contained so `.toString()` works inside minified blob Workers.
 // `highWaterMark: 0` keeps `pull` lazy so the caller's stream is not locked if fetch rejects before reading.
 function wrapReadableStreamBody(
     stream: ReadableStream<Uint8Array>,
@@ -156,7 +154,6 @@ function wrapReadableStreamBody(
     );
 }
 
-// Self-contained so `.toString()` works inside minified blob Workers.
 export function isCountableRequestUrl(
     responseUrl: string | undefined,
     requestInput: unknown,
@@ -189,8 +186,6 @@ export function isCountableRequestUrl(
     }
 }
 
-// Self-contained so `.toString()` works inside minified blob Workers and avoids duplicating
-// Request/fetch upload accounting between the page MAIN world and classic blob Workers.
 function patchFetchAndRequest(
     scope: {
         fetch: FetchFn;
@@ -270,8 +265,6 @@ function patchFetchAndRequest(
                 } else if (typeof input === "object" && input !== null) {
                     tracked = requestUploads.get(input);
                 }
-                // Keep original args intact so a ReadableStream body stays on the native Request
-                // and later reads/disturbance before fetch() still trigger native Fetch rejection.
                 const req: unknown = Reflect.construct(target, args, newTarget);
                 if (tracked && typeof req === "object" && req !== null) {
                     requestUploads.set(req, tracked);
@@ -340,9 +333,6 @@ function patchFetchAndRequest(
                                 duplex: "half",
                             };
                             if (init !== undefined) Object.setPrototypeOf(wrappedInit, init);
-                            // Validate `init` via `new Request(input, wrappedInit)` BEFORE locking
-                            // the caller's stream, so invalid options (e.g. `mode: "no-cors"`) reject
-                            // without locking `input.body`.
                             const wrappedReq = Reflect.construct(baseRequest, [input, wrappedInit]);
                             lockSource?.();
                             callArgs = [wrappedReq];
@@ -432,7 +422,6 @@ interface WorkerBootstrapGlobal {
     postMessage: (message: unknown) => void;
 }
 
-// Self-contained so `.toString()` works inside minified blob Workers.
 function initWorkerUsagePatch(
     scope: WorkerBootstrapGlobal,
     patchFetch: typeof patchFetchAndRequest,
@@ -860,8 +849,6 @@ export function createPageUsageObserver(ports: PageUsageObserverPorts = {}): Pag
                             const bytes = measureBodyBytes(data);
                             if (bytes > 0) {
                                 total += bytes;
-                                // Flush immediately so beacons sent during pagehide/visibilitychange/unload
-                                // are reported before the document tears down.
                                 flush();
                             }
                         }

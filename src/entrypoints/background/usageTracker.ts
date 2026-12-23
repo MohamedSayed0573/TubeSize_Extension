@@ -55,7 +55,6 @@ export function createRequestUsageTracker(
             if (oldestKey !== undefined) pendingUploads.delete(oldestKey);
         }
 
-        // Overwrite on same requestId so 307/308 redirects are counted once on completion.
         pendingUploads.set(details.requestId, bytes);
     }
 

@@ -687,10 +687,9 @@ describe("createPageUsageObserver", () => {
 
         harness.observer.install();
 
-        // Fixed-response POSTs: only upload bytes counted by page observer (response has Content-Length).
         await harness.globalObject.fetch("https://example.com/up-str", {
             method: "POST",
-            body: "hello 🌍", // 6 + 4 = 10 bytes
+            body: "hello 🌍",
         });
         await harness.globalObject.fetch("https://example.com/up-blob", {
             method: "POST",
@@ -702,22 +701,21 @@ describe("createPageUsageObserver", () => {
         });
         await harness.globalObject.fetch("https://example.com/up-view", {
             method: "PATCH",
-            body: new Uint8Array(300).subarray(50, 150), // 100 bytes
+            body: new Uint8Array(300).subarray(50, 150),
         });
-        const usp = new URLSearchParams({ a: "1", b: "2" }); // "a=1&b=2" = 7 bytes
+        const usp = new URLSearchParams({ a: "1", b: "2" });
         await harness.globalObject.fetch("https://example.com/up-usp", {
             method: "POST",
             body: usp,
         });
         const fd = new FormData();
-        fd.append("k", "v"); // 2 bytes
-        fd.append("f", new Blob([new Uint8Array(500)]), "f.bin"); // 1 + 500 = 501 bytes
+        fd.append("k", "v");
+        fd.append("f", new Blob([new Uint8Array(500)]), "f.bin");
         await harness.globalObject.fetch("https://example.com/up-fd", {
             method: "POST",
             body: fd,
         });
 
-        // Request object with body (constructed via patched global Request without cloning)
         const PatchedRequest = harness.globalObject.Request!;
         await harness.globalObject.fetch(
             new PatchedRequest("https://example.com/up-req", {
@@ -726,7 +724,6 @@ describe("createPageUsageObserver", () => {
             }),
         );
 
-        // ReadableStream body (counts chunks as pulled; does not mutate caller's init)
         const streamBody = new ReadableStream<Uint8Array>({
             start(controller) {
                 controller.enqueue(new Uint8Array(600));
@@ -738,7 +735,6 @@ describe("createPageUsageObserver", () => {
         await harness.globalObject.fetch("https://example.com/up-stream", callerInit);
         expect(callerInit.body).toBe(streamBody);
 
-        // Upload + chunked response: counts BOTH upload (300) and chunked download (400)
         const chunkedRes = await harness.globalObject.fetch(
             "https://example.com/with-chunked-resp",
             {
@@ -748,7 +744,6 @@ describe("createPageUsageObserver", () => {
         );
         await chunkedRes.arrayBuffer();
 
-        // Ignored: failed fetch (including pre-pulled ReadableStream), non-http URL, HEAD/OPTIONS
         await expect(
             harness.globalObject.fetch("https://example.com/fail", {
                 method: "POST",
@@ -779,7 +774,6 @@ describe("createPageUsageObserver", () => {
         await new Promise((resolve) => setTimeout(resolve, 15));
         harness.observer.flush();
 
-        // 10 + 1000 + 200 + 100 + 7 + 503 + 250 + 1000 + (300 + 400) = 3770
         expect(harness.posted).toEqual([3_770]);
         expect(harness.errors).toEqual([]);
 
@@ -790,7 +784,6 @@ describe("createPageUsageObserver", () => {
         const harness = createHarness();
         harness.observer.install();
 
-        // Async POST with fixed-CL response: counts upload only (1_500 B), zero xhr.upload listeners.
         const postXhr = new FakeXMLHttpRequest();
         postXhr.open("POST", "https://example.com/upload");
         postXhr.setResponseHeader("Content-Length", "200");
@@ -798,14 +791,12 @@ describe("createPageUsageObserver", () => {
         expect(postXhr.uploadListenerCount).toBe(0);
         postXhr.emitLoad(200);
 
-        // Async POST with chunked response: counts upload (500) + chunked download (300).
         const bothXhr = new FakeXMLHttpRequest();
         bothXhr.open("POST", "https://example.com/upload-chunked");
         bothXhr.send(new Uint8Array(500));
         bothXhr.status = 200;
         bothXhr.emitProgress(300, "loadend");
 
-        // Sync POST succeeds
         FakeXMLHttpRequest.sources.set("https://example.com/sync-upload", {
             status: 200,
             responseText: "ok",
@@ -813,16 +804,14 @@ describe("createPageUsageObserver", () => {
         const syncXhr = new FakeXMLHttpRequest();
         syncXhr.open("POST", "https://example.com/sync-upload", false);
         syncXhr.setResponseHeader("Content-Length", "2");
-        syncXhr.send("sync 🌍"); // 5 + 4 = 9 bytes
+        syncXhr.send("sync 🌍");
 
-        // Failed async POST (status === 0): 0 bytes
         const failXhr = new FakeXMLHttpRequest();
         failXhr.open("POST", "https://example.com/fail");
         failXhr.send(new Uint8Array(4_000));
         failXhr.status = 0;
         failXhr.emitProgress(0, "loadend");
 
-        // Ignored: GET with body, blob: URL
         const getXhr = new FakeXMLHttpRequest();
         getXhr.open("GET", "https://example.com/ignored");
         getXhr.send("ignored");
@@ -834,7 +823,6 @@ describe("createPageUsageObserver", () => {
         blobXhr.emitLoad(200);
 
         harness.observer.flush();
-        // 1500 + (500 + 300) + 9 = 2309
         expect(harness.posted).toEqual([2_309]);
 
         harness.observer.dispose();
@@ -848,7 +836,7 @@ describe("createPageUsageObserver", () => {
         harness.observer.install();
         expect(harness.navigatorObj.sendBeacon).not.toBe(harness.defaultSendBeacon);
 
-        expect(harness.navigatorObj.sendBeacon("https://example.com/beacon", "ping 🌍")).toBe(true); // 9 bytes
+        expect(harness.navigatorObj.sendBeacon("https://example.com/beacon", "ping 🌍")).toBe(true);
         expect(
             harness.navigatorObj.sendBeacon("https://example.com/beacon-bin", new Uint8Array(400)),
         ).toBe(true);
@@ -860,7 +848,6 @@ describe("createPageUsageObserver", () => {
         ).toBe(true);
         expect(harness.navigatorObj.sendBeacon("https://example.com/empty")).toBe(true);
 
-        // Beacons flush immediately without waiting for the 3s interval tick.
         expect(harness.posted).toEqual([9, 400]);
 
         harness.observer.dispose();
@@ -869,7 +856,6 @@ describe("createPageUsageObserver", () => {
             originalOpen,
         );
 
-        // Post-dispose sendBeacon is not counted.
         harness.navigatorObj.sendBeacon("https://example.com/after-dispose", new Uint8Array(1_000));
         harness.observer.flush();
         expect(harness.posted).toEqual([9, 400]);
@@ -1000,14 +986,12 @@ describe("createPageUsageObserver", () => {
         await harness.globalObject.fetch(derivedReq);
         await harness.globalObject.fetch(clonedReq, { method: "POST", body: null });
 
-        // Untracked Request (e.g. from another realm) copied via new Request(iframeReq)
         const untrackedReq = new harness.BaseRequest("https://example.com/from-iframe", {
             method: "POST",
             body: new Uint8Array(450),
         });
         await harness.globalObject.fetch(new PatchedRequest(untrackedReq));
 
-        // Cross-realm iframe bodies (ArrayBuffer, Blob, FormData, URLSearchParams)
         const otherArrayBuffer = vm.runInNewContext("new ArrayBuffer(256)") as ArrayBuffer;
         const otherBlob = { size: 1_024, [Symbol.toStringTag]: "Blob" };
         const otherUsp = { toString: () => "a=1&b=é", [Symbol.toStringTag]: "URLSearchParams" };
@@ -1037,7 +1021,6 @@ describe("createPageUsageObserver", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
 
         harness.observer.flush();
-        // sendBeacon flushes immediately (accumulating prior 300+300+450+256+8+1030 + 1024 = 3368)
         expect(harness.posted.reduce((a, b) => a + b, 0)).toBe(
             300 + 300 + 450 + 256 + 8 + (3 + 2 + 1 + 1_024) + 1_024,
         );
@@ -1079,7 +1062,6 @@ describe("createPageUsageObserver", () => {
         harness.observer.install();
         const PatchedRequest = harness.globalObject.Request!;
 
-        // 1. Prototype-inherited RequestInit options survive ReadableStream wrapping.
         const baseOpts = { method: "POST", headers: { "X-Auth": "secret" } };
         const inheritedInit = Object.create(baseOpts) as RequestInit;
         inheritedInit.body = new ReadableStream<Uint8Array>({
@@ -1092,7 +1074,6 @@ describe("createPageUsageObserver", () => {
         expect(seenMethod).toBe("POST");
         expect(seenHeaders).toBe(baseOpts.headers);
 
-        // 2. Early fetch rejection before reading leaves caller's stream unlocked.
         const lazyStream = new ReadableStream<Uint8Array>({
             start(c) {
                 c.enqueue(new Uint8Array(64));
@@ -1107,7 +1088,6 @@ describe("createPageUsageObserver", () => {
         ).rejects.toThrow("duplex");
         expect(lazyStream.locked).toBe(false);
 
-        // 3. Disturbed unlocked streams still reject natively in both fetch(url, init) and fetch(req).
         const disturbedForFetch = makeChunkStream([100, 200]);
         const r1 = disturbedForFetch.getReader();
         await r1.read();
@@ -1129,8 +1109,6 @@ describe("createPageUsageObserver", () => {
         r2.releaseLock();
         await expect(harness.globalObject.fetch(disturbedReq)).rejects.toThrow();
 
-        // 4. Invalid init rejects without locking caller's Request stream; retry locks synchronously
-        //    so competing req.text() rejects while the upload sends and counts all chunks.
         const untouched = makeChunkStream([100, 200]);
         const untouchedReq = new PatchedRequest("https://example.com/untouched", {
             method: "POST",
@@ -1154,7 +1132,6 @@ describe("createPageUsageObserver", () => {
     });
 
     test("handles XHR reuse, reentrancy, stale loadend, and interrupted or pre-install sends", () => {
-        // Pre-install XHR opened as GET on blob: URL must not be miscounted as an upload.
         const preXhr = new FakeXMLHttpRequest();
         preXhr.open("GET", "blob:https://example.com/pre-install");
         preXhr.responseURL = "";
@@ -1165,7 +1142,6 @@ describe("createPageUsageObserver", () => {
         preXhr.send("ignored-get-body");
         preXhr.emitLoad(200);
 
-        // 1. Reopening in `load` without immediate `send()` still commits completed 500B upload.
         const reopenOnly = new FakeXMLHttpRequest();
         reopenOnly.addEventListener("load", () => {
             reopenOnly.open("POST", "https://example.com/next-idle");
@@ -1175,8 +1151,6 @@ describe("createPageUsageObserver", () => {
         reopenOnly.send(new Uint8Array(500));
         reopenOnly.emitLoad(200, 100);
 
-        // 2. Reopening + calling `send()` in `load`: first 500B commits, stale `loadend` (4000B)
-        //    is ignored while readyState=OPENED, and second 300B + 150B chunked response commit.
         const reused = new FakeXMLHttpRequest();
         let reopened = false;
         reused.addEventListener("load", () => {
@@ -1192,7 +1166,6 @@ describe("createPageUsageObserver", () => {
         reused.emitProgress(150, "progress");
         reused.emitLoad(200, 150);
 
-        // 3. Reopening while in-flight (HEADERS_RECEIVED, readyState=2) does not count abandoned upload.
         const interrupted = new FakeXMLHttpRequest();
         interrupted.open("POST", "https://example.com/interrupted");
         interrupted.send(new Uint8Array(900));
@@ -1202,7 +1175,6 @@ describe("createPageUsageObserver", () => {
         interrupted.send(new Uint8Array(120));
         interrupted.emitLoad(200);
 
-        // 4. Reopening from `loadstart` (synchronously inside send()) detaches abandoned send.
         const loadStartXhr = new FakeXMLHttpRequest();
         loadStartXhr.emitLoadStartOnSend = true;
         loadStartXhr.addEventListener("loadstart", () => {
@@ -1218,7 +1190,6 @@ describe("createPageUsageObserver", () => {
         expect(harness.posted).toEqual([500 + 500 + 300 + 150 + 120 + 250]);
         harness.observer.dispose();
 
-        // 5. Throwing open(), duplicate throwing send(), and nested send() inside open() preserve active listeners.
         let failNextOpen = false;
         let inFlight = false;
         let sendInsideOpen: ((xhr: FakeXMLHttpRequest) => void) | undefined;

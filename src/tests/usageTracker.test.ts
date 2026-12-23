@@ -435,7 +435,6 @@ describe("createRequestUsageTracker upload lifecycle", () => {
             }),
         );
 
-        // Response without Content-Length (e.g. 204 or chunked) still commits staged upload bytes.
         tracker.handleBeforeSendHeaders(
             makeBeforeSendDetails({
                 requestId: "up-2",
@@ -635,7 +634,6 @@ describe("createRequestUsageTracker upload lifecycle", () => {
             }),
         );
 
-        // Evicts oldest entry when maxPendingUploads (2) is exceeded: leak-1 is dropped, leak-3 remains.
         for (const id of ["leak-1", "leak-2", "leak-3"]) {
             tracker.handleBeforeSendHeaders(
                 makeBeforeSendDetails({
