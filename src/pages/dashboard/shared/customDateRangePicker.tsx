@@ -16,8 +16,7 @@ import { type FormEvent, useId, useState } from "react";
 import { t, tPlural } from "@/i18n/t";
 
 interface CustomDateRangePickerProps {
-    /** Scope the current page shows. Omit on the overview, which is not scoped. */
-    scope?: UsageScope;
+    scope: UsageScope | "overview";
     onScopeChange: (scope: UsageScope) => void;
 }
 
@@ -29,7 +28,7 @@ export default function CustomDateRangePicker({
     const fromId = useId();
     const toId = useId();
 
-    const initial = (scope && getScopeDates(scope, today)) ?? {
+    const initial = (scope === "overview" ? undefined : getScopeDates(scope, today)) ?? {
         from: shiftDateKey(today, -6),
         to: today,
     };
@@ -37,7 +36,9 @@ export default function CustomDateRangePicker({
     const [fromInput, setFromInput] = useState<string>(initial.from);
     const [toInput, setToInput] = useState<string>(initial.to);
 
-    const triggerLabel = t(scope ? "dashboard_changeRange" : "dashboard_customRange");
+    const triggerLabel = t(
+        scope === "overview" ? "dashboard_customRange" : "dashboard_changeRange",
+    );
 
     const fromKey = toDateKey(fromInput);
     const toKey = toDateKey(toInput);

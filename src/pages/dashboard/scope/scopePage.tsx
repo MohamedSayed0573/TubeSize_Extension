@@ -39,7 +39,6 @@ function DayNavigationHeader({
     today: DateKey;
     title: string;
 }) {
-    // Keep table search/sort (`?q=&sort=`) while stepping between days.
     const { search } = useLocation();
     const prevDate = shiftDateKey(activeDay, -1);
     const nextDate = shiftDateKey(activeDay, 1);
@@ -118,7 +117,6 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
 
     if (isPending) return <VideosTableSkeleton />;
 
-    // Keep table search/sort (`?q=&sort=`) when moving between scopes.
     const changeScope = (next: UsageScope) => {
         void navigate({ pathname: buildScopePath(next), search });
     };

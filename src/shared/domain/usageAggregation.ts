@@ -86,10 +86,6 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-/**
- * Totals per `UsageRange`, plus a daily average over the observed span (the
- * window, capped at the days since the first stored record).
- */
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
     today: DateKey = getDateKey(),

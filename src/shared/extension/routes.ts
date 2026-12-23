@@ -75,7 +75,6 @@ export function parseScopeSearch(searchParams: URLSearchParams): UsageScope {
 
 const SCOPE_SEARCH_KEYS = ["date", "range", "from", "to"] as const;
 
-/** Returns `params` with its scope keys (`date`, `range`, `from`/`to`) replaced by `scope`. */
 export function withScopeSearch(params: URLSearchParams, scope: UsageScope): URLSearchParams {
     const next = new URLSearchParams(params);
     for (const key of SCOPE_SEARCH_KEYS) next.delete(key);
