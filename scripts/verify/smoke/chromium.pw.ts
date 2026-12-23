@@ -758,7 +758,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
 
         await mainPage.getByRole("button", { name: "Clear All Usage Data" }).click();
         await mainPage.getByRole("button", { name: "Continue" }).click();
-        await expect(mainPage.getByText("No usage data available.")).toBeVisible();
+        await expect(mainPage.getByText("Your data will show up here as you browse")).toBeVisible();
 
         await expect
             .poll(async () => (await inspectDb(serviceWorker)).siteUsageDays, {

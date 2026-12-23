@@ -547,6 +547,10 @@
         "message": "Start visiting websites to see Usage",
         "description": "Empty usage hint"
     },
+    "dashboard_overviewEmpty": {
+        "message": "Your data will show up here as you browse",
+        "description": "Shown on the dashboard overview before any usage is recorded"
+    },
     "dashboard_pageNotFound": {
         "message": "Page not found",
         "description": "404 title"

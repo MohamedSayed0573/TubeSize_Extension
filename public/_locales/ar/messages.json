@@ -589,6 +589,10 @@
         "message": "ابدأ بزيارة المواقع لرؤية الاستهلاك",
         "description": "Empty usage hint"
     },
+    "dashboard_overviewEmpty": {
+        "message": "ستظهر بياناتك هنا أثناء التصفح",
+        "description": "Shown on the dashboard overview before any usage is recorded"
+    },
     "dashboard_pageNotFound": {
         "message": "الصفحة غير موجودة",
         "description": "404 title"
