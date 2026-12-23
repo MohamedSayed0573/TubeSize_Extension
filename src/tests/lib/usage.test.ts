@@ -61,6 +61,7 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
+        const daysFromMay1ToMay31 = 31;
 
         const usage: SiteUsage[] = [
             { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } }, // today (day 1)
@@ -94,7 +95,7 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             },
             lifetime: {
                 totalBytes: 16_500,
-                dailyAverageBytes: 16_500 / 31, // observed span 05-01..05-31
+                dailyAverageBytes: 16_500 / daysFromMay1ToMay31,
             },
         });
     });
@@ -102,6 +103,7 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
     test("gates daily average divisor on observedSpanDays", () => {
         const yt = origin("https://www.youtube.com");
         const today = dateKey("2026-05-31");
+        const daysFromApr2ToMay31 = 60;
 
         const shortHistory: SiteUsage[] = [
             { day: dateKey("2026-05-29"), usage: { [yt]: 300 } },
@@ -145,7 +147,7 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             },
             lifetime: {
                 totalBytes: 16_000,
-                dailyAverageBytes: 16_000 / 60, // observed span 04-02..05-31
+                dailyAverageBytes: 16_000 / daysFromApr2ToMay31,
             },
         });
     });

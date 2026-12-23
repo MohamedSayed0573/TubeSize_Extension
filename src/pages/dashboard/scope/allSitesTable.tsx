@@ -35,7 +35,6 @@ export default function AllSitesTable({
     pageResetKey = "",
 }: {
     usage: SiteUsage[];
-    /** Returns to page 1 when this changes (e.g. the selected scope). */
     pageResetKey?: string;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -44,7 +43,7 @@ export default function AllSitesTable({
     const table = useTableQuery(allRows, SITE_TABLE_QUERY);
     const shownUsage = table.rows.reduce((total, { bytes }) => total + bytes, 0);
     const pagination = usePagination(table.rows, {
-        resetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
+        pageResetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
     });
 
     return (

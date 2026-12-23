@@ -66,7 +66,6 @@ export function shiftDateKey(dateKey: DateKey, deltaDays: number): DateKey {
     return getDateKey(date);
 }
 
-/** First and last day covered by `scope`, or `undefined` for lifetime. */
 export function getScopeDates(
     scope: UsageScope,
     today: DateKey,

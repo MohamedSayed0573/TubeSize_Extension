@@ -90,6 +90,7 @@ export function UsageChartSection({
                         />
                     </div>
                     <CustomDateRangePicker
+                        scope="overview"
                         onScopeChange={(scope) => {
                             void navigate(buildScopePath(scope));
                         }}
