@@ -9,10 +9,6 @@ export type LiveQueryResult<T> =
     | { data: undefined; isPending: true }
     | { data: T; isPending: false };
 
-/**
- * Returns today's local `DateKey`, updating at local midnight and when a
- * backgrounded tab (whose timers may be throttled) becomes visible again.
- */
 export function useCurrentDateKey(): DateKey {
     const [today, setToday] = useState<DateKey>(() => getDateKey());
 
