@@ -26,7 +26,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                 totalDataUsage={report.totalBytes}
                 actions={
                     <DeleteDataButton
-                        label={t("dashboard_deleteSiteData")}
+                        label={t("dashboard_deleteData")}
                         warning={t("dashboard_deleteSiteWarning", [targetSite])}
                         deletion={{ type: "site", siteKey: targetSite }}
                         isEmpty={isEmpty}

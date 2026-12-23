@@ -124,7 +124,7 @@ function DeleteDatesButton({
 
     return (
         <DeleteDataButton
-            label={t(isSingleDay ? "dashboard_deleteDayData" : "dashboard_deleteRangeData")}
+            label={t("dashboard_deleteData")}
             warning={
                 isSingleDay
                     ? t("dashboard_deleteDayWarning", [from])
