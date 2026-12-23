@@ -1,6 +1,6 @@
 ---
 name: verify-tubesize
-description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking, toolbar badge, in-page usage warning toaster, YouTube/Twitch/Kick quality menu injection, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
+description: "Verify TubeSize (MV3 Chromium/Firefox browser extension) at runtime by launching the built extension in an isolated headless Chromium instance via Playwright, seeding IndexedDB/storage, driving real user flows across all-sites usage tracking (including pause/resume), toolbar badge, in-page usage warning toaster, YouTube/Twitch/Kick quality menu injection, YouTube thumbnail hover previews, YouTube/Twitch/Kick size estimation (via real toolbar popup), settings, dashboard, routing, i18n/RTL, storage/IndexedDB, and Firefox MV3 parity, auditing errors, and capturing inspectable proof artifacts. Use whenever verifying any user-facing TubeSize behavior or build/extension change in this repo."
 ---
 
 # Verify TubeSize
@@ -53,9 +53,9 @@ Run `smoke` for a fast automated end-to-end check across TubeSize's core runtime
 bun run verify smoke [--browser chrome|firefox] [--build] [-g|--grep <pattern>] [--timeout <ms>] [--json]
 ```
 
-`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (10 deterministic flows; pass `-g <pattern>` / `--grep <pattern>` to run a single flow while iterating), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage + `chrome.downloads` + `blob:` skip, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 10 Chromium flows are:
+`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (10 deterministic flows; pass `-g <pattern>` / `--grep <pattern>` to run a single flow while iterating), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage with file and `blob:` downloads left uncounted while the optional `downloads` permission is not granted, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 10 Chromium flows are:
 
-1. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, `chrome.downloads` file download with `DownloadDedup`, and `blob:` download skip) + toolbar badge (`"570K"` → `"770K"`).
+1. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, and file + `blob:` downloads left uncounted while the optional `downloads` permission is not granted) + toolbar badge (`"570K"`).
 2. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
 3. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
 4. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
@@ -132,15 +132,19 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 ### Stable Handles in This Repo
 
 - Popup header actions: `button "Settings"`, `button "Dashboard"`
+- Popup tracking status bar: `button "Pause usage tracking"` / `button "Resume usage tracking"` (`Tracking active` / `Tracking paused`)
+- Footer links: popup and Settings use the compact footer (`link "Github Icon GitHub"`, `link "Support Me"`, `link "Rate TubeSize"`); the Dashboard banner uses `link "Support Icon Support Me"` and `link "Chrome Web Store Rate TubeSize"`
 - Popup multi-video switcher: `[data-popup-switcher]` (`button "Previous video"`, `button "Next video"`, Arabic: `الفيديو السابق` / `الفيديو التالي`)
 - Popup no-video empty state: `[data-popup-state="no-video"]` (`No video found` / Arabic: `لم يتم العثور على فيديو`)
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)
 - Settings usage alert: `switch "High data usage alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
+- Settings tracking switches: `switch "Track website data usage"`, `switch "Track browser file downloads"` (optional `downloads` permission; see [usage tracking](./features/usage-tracking.md) gotchas), `switch "Sizes on YouTube thumbnails"`
 - Settings advanced view: `switch "Advanced view"` (CSS fallback: `[role="switch"][aria-describedby="advancedViewToggle-description"]`)
 - Dashboard chart tabs: `link "By Day"` (`a[href="#/daily"]`), `link "By Site"` (`a[href="#/sites"]`)
 - Dashboard footer actions: `button "Clear All Usage Data"`, `button "Export To JSON"`, `button "Import JSON"`, dialog confirm `button "Continue"`, `button "Cancel"`
+- In-page YouTube thumbnail hover preview: `#TubeSize-Hover-Host` (open shadow root; fixture cards `[data-testid="card-vod-legacy"] #thumbnail`, `[data-testid="card-live-lockup"] .yt-lockup-view-model__content-image`, `[data-testid="card-members-only"] #thumbnail`, `[data-testid="card-shorts"] #thumbnail`)
 - In-page warning toaster: `#TubeSize-Toast-Host`, `button "OK"`, `button "Snooze 24h"`, `button "Disable alerts"`
 - In-page quality menu badges: `.tubesize-quality-menu-panel` (YouTube under `.ytp-settings-menu`; Twitch/Kick fixtures under `#ts-fixture-quality-menu` → `menu "Quality"`)
 
@@ -168,7 +172,7 @@ bun run verify stop
 
 - [playwright.config.ts](../../../playwright.config.ts) — Playwright Test configuration (`chromium` and `firefox` projects, built-in `webServer` running `scripts/verify/fixtureServer.ts`, failure screenshots/traces).
 - [scripts/verify/index.ts](../../../scripts/verify/index.ts) — CLI entrypoint (`bun run verify --help`), with subcommand modules under `scripts/verify/cli/`.
-- [scripts/verify/browser.ts](../../../scripts/verify/browser.ts) — Chromium discovery, isolated Playwright MV3 launcher with CDP port support, route resolution, settle & DOM audit helpers.
+- [scripts/verify/browser/](../../../scripts/verify/browser/) — Chromium discovery and the isolated Playwright MV3 launcher (`launch.ts`), CDP popup attachment (`cdp.ts`), and UI readiness checks (`readiness.ts`).
 - [scripts/verify/firefox/](../../../scripts/verify/firefox/) — Firefox RDP client (`rdp.ts`) and Playwright Firefox + `installTemporaryAddon` MV3 launcher (`browser.ts`).
 - [scripts/verify/smoke/](../../../scripts/verify/smoke/) — Playwright Test smoke suites (`chromium.pw.ts` with 10 flows and `firefox.pw.ts` with 5 flows) and `test.extend` worker/test fixtures (`chromiumFixtures.ts`, `firefoxFixtures.ts`), invoked via `bun run verify smoke [--browser chrome|firefox] [-g <pattern>]` or `bunx playwright test`.
 - [scripts/verify/fixtures.ts](../../../scripts/verify/fixtures.ts) — Local HTTP/WebSocket `/__fixture__/*` handler and Playwright `context.route(...)` platform network-boundary fixtures (served by `scripts/verify/fixtureServer.ts` for Playwright Test and `scripts/verify/server.ts` for interactive sessions).
