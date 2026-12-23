@@ -110,6 +110,19 @@ describe("granular data deletion", () => {
         });
     });
 
+    test("a day with only watched videos left can still be deleted", async () => {
+        setSystemTime(new Date("2026-05-20T12:00:00"));
+        await commitUsageBatch({ origins: {}, videos: { [videoA]: 900 } });
+        const { user } = renderAt("/2026-05-20", "/:date", <ScopePage />);
+
+        await user.click(await screen.findByRole("button", { name: t("dashboard_deleteDayData") }));
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
+
+        await waitFor(async () => {
+            expect(await getAllWatchHistory()).toEqual([]);
+        });
+    });
+
     test("range pages do not offer day deletion", async () => {
         await seed();
         renderAt("/lifetime", "/:date", <ScopePage />);

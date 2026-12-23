@@ -1,6 +1,7 @@
 import ButtonLink from "@components/buttonLink";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -20,7 +21,13 @@ export default function DashboardHeader({
     const formattedDataUsage = formatBytes(totalDataUsage);
 
     return (
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-neutral-800 bg-neutral-900 px-4 py-3">
+        <div
+            className={cn(
+                "grid grid-cols-[1fr_auto_1fr] items-center border-b border-neutral-800 bg-neutral-900 px-4 py-3",
+                // Actions leave no room beside the title in narrow windows, so it gets its own row.
+                actions && "max-xl:grid-cols-[auto_1fr] max-xl:gap-y-3",
+            )}
+        >
             <div className="flex items-center justify-start">
                 <ButtonLink
                     to={DASHBOARD_ROUTES.daily}
@@ -33,7 +40,12 @@ export default function DashboardHeader({
                 </ButtonLink>
             </div>
 
-            <div className="flex min-w-0 flex-1 items-center justify-center px-3 font-mono text-lg font-bold text-stone-100">
+            <div
+                className={cn(
+                    "flex min-w-0 flex-1 items-center justify-center px-3 font-mono text-lg font-bold text-stone-100",
+                    actions && "max-xl:order-last max-xl:col-span-2",
+                )}
+            >
                 {titleContent ?? <h1 className="truncate">{title}</h1>}
             </div>
 
