@@ -12,7 +12,7 @@ import {
     clearDatabaseData,
     commitDownloadProgress,
     commitUsageBatch,
-    deleteUsageDay,
+    deleteUsageDates,
     deleteWatchHistoryEntry,
     getAllSiteUsage,
     getAllWatchHistory,
@@ -510,10 +510,10 @@ describe("selective deletion", () => {
         }
     }
 
-    test("deleteUsageDay removes that day's site usage and watch history and prunes orphan metadata only", async () => {
+    test("deleteUsageDates removes the days' site usage and watch history and prunes orphan metadata only", async () => {
         await seedTwoDays();
 
-        await deleteUsageDay(dateKey("2026-05-01"));
+        await deleteUsageDates(dateKey("2026-04-01"), dateKey("2026-05-01"));
 
         expect(await getAllSiteUsage()).toEqual([
             { day: dateKey("2026-05-02"), usage: { [yt]: 3_000 } },

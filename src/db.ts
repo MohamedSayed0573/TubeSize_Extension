@@ -328,18 +328,22 @@ export async function deleteSiteUsageOrigins(
     });
 }
 
-export async function deleteUsageDay(day: DateKey): Promise<void> {
+/** Both dates are included. */
+export async function deleteUsageDates(from: DateKey, to: DateKey): Promise<void> {
     await database.transaction(
         "readwrite",
         [database.siteUsage, database.watchHistory, database.videoMetaData],
         async () => {
-            const history = await database.watchHistory.get(day);
-            await database.siteUsage.delete(day);
-            await database.watchHistory.delete(day);
-            if (history)
-                await pruneOrphanVideoMetadataInTx(
-                    typedEntries(history.videos).map(([videoKey]) => videoKey),
-                );
+            const siteUsage = database.siteUsage.where("day").between(from, to, true, true);
+            const watchHistory = database.watchHistory.where("day").between(from, to, true, true);
+            const deletedHistory = await watchHistory.toArray();
+            await siteUsage.delete();
+            await watchHistory.delete();
+            await pruneOrphanVideoMetadataInTx(
+                deletedHistory.flatMap(({ videos }) =>
+                    typedEntries(videos).map(([videoKey]) => videoKey),
+                ),
+            );
         },
     );
 }

@@ -595,6 +595,24 @@
             }
         }
     },
+    "dashboard_deleteRangeData": {
+        "message": "Delete This Range's Data",
+        "description": "Button that deletes all usage recorded in a range of days"
+    },
+    "dashboard_deleteRangeWarning": {
+        "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded from $1 to $2.",
+        "description": "Confirmation text for deleting a range of days",
+        "placeholders": {
+            "from": {
+                "content": "$1",
+                "example": "2024-01-01"
+            },
+            "to": {
+                "content": "$2",
+                "example": "2024-01-07"
+            }
+        }
+    },
     "dashboard_deleteVideo": {
         "message": "Delete from history",
         "description": "Accessible label for the button that deletes one watched video entry"

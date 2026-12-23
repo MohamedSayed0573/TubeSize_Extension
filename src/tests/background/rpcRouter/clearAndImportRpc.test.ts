@@ -12,10 +12,8 @@ const { ensureRpcRouterAttached, setSenderFrameUrl } = setupRpcRouterHarness();
 
 test("only extension pages can import, delete or clear usage", async () => {
     ensureRpcRouterAttached();
-    const deletion: UsageDeletion = {
-        type: "day",
-        day: getDateKey(new Date("2026-05-20T12:00:00")),
-    };
+    const day = getDateKey(new Date("2026-05-20T12:00:00"));
+    const deletion: UsageDeletion = { type: "dates", from: day, to: day };
     const jsonText = '[{"day":"2026-05-20","usage":{"https://example.com":5000}}]';
 
     setSenderFrameUrl("https://example.com/page");
