@@ -115,10 +115,10 @@ describe("buildPngExportReport", () => {
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
         const usage: SiteUsage[] = [
-            { day: dateKey("2026-11-17"), usage: { [gh]: 9_000 } }, // 31st day back: excluded
-            { day: dateKey("2026-11-18"), usage: { [gh]: 4_000 } }, // oldest day in range
+            { day: dateKey("2026-11-17"), usage: { [gh]: 9_000 } },
+            { day: dateKey("2026-11-18"), usage: { [gh]: 4_000 } },
             { day: dateKey("2026-12-01"), usage: { [yt]: 6_500 } },
-            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000, [gh]: 500 } }, // today
+            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000, [gh]: 500 } },
         ];
 
         const report = buildPngExportReport(usage);
@@ -140,7 +140,7 @@ describe("buildPngExportReport", () => {
         const yt = origin("https://www.youtube.com");
 
         const report = buildPngExportReport([
-            { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } }, // 5 days including today
+            { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } },
             { day: dateKey("2026-12-17"), usage: { [yt]: 1_000 } },
         ]);
 

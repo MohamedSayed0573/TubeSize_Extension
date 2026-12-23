@@ -19,9 +19,8 @@ const { spies } = setupDashboardDataActionsHarness();
 const yt = origin("https://www.youtube.com");
 const gh = origin("https://github.com");
 
-// Today is 2026-12-17, so the last 30 days run from 2026-11-18 to 2026-12-17.
 const usage: SiteUsage[] = [
-    { day: dateKey("2026-11-17"), usage: { [gh]: 9_000_000_000 } }, // 31 days back: excluded
+    { day: dateKey("2026-11-17"), usage: { [gh]: 9_000_000_000 } },
     { day: dateKey("2026-11-18"), usage: { [gh]: 4_000_000_000 } },
     { day: dateKey("2026-12-01"), usage: { [yt]: 6_500_000_000 } },
     { day: dateKey("2026-12-17"), usage: { [yt]: 1_000_000_000, [gh]: 500_000_000 } },
@@ -93,7 +92,6 @@ describe("ExportPngBtn", () => {
     });
 
     test("drops the month name that would overlap a neighbouring day's caption", async () => {
-        // The 30 days run from Nov 30 to Dec 29, so "Nov" would collide with "Dec".
         const { user } = renderExportPngBtn(usage, "2026-12-29T12:00:00");
 
         await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));

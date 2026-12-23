@@ -25,17 +25,14 @@ export const PNG_EXPORT_SCALE = 2;
 const CHART_WIDTH = 870;
 const CHART_HEIGHT = 280;
 
-/**
- * The line under a day's number: "Today" on the last day, the month's name on the first day and on
- * each 1st. A caption is wider than one bar slot, so of two neighbours only the later one is kept.
- */
 function dayCaption(days: PngExportReport["days"], index: number): string | undefined {
     const lastIndex = days.length - 1;
     if (index === lastIndex) return t("dashboard_today");
 
     const startsMonth = (i: number) => days[i]!.date.endsWith("-01");
     if (index !== 0 && !startsMonth(index)) return undefined;
-    if (index + 1 === lastIndex || startsMonth(index + 1)) return undefined;
+    const wouldOverlapNextCaption = index + 1 === lastIndex || startsMonth(index + 1);
+    if (wouldOverlapNextCaption) return undefined;
     return parseDateKey(days[index]!.date).toLocaleDateString(getLanguage(), {
         month: "short",
     });
@@ -100,7 +97,6 @@ function BusiestDayLabel({
             x={Number(x) + Number(width) / 2}
             y={Number(y) - 8}
             textAnchor="middle"
-            // The outline hides the grid line behind the label.
             className="fill-stone-200 stroke-[#1d1d1d] stroke-6 font-mono text-xs font-semibold [paint-order:stroke]"
         >
             {text}
