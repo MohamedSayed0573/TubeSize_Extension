@@ -1,6 +1,6 @@
 import { typedEntries } from "@shared/utils/utils";
 import { Search, SearchX } from "lucide-react";
-import type { ReactNode } from "react";
+import { startTransition, useOptimistic, type ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -64,13 +64,15 @@ export default function TableToolbar<SortKey extends string>({
     filters,
 }: {
     query: string;
-    onQueryChange: (query: string) => void;
+    onQueryChange: (query: string) => Promise<void>;
     placeholder: string;
     sort: SortKey;
     sortLabels: Readonly<Record<SortKey, MessageKey>>;
     onSortChange: (sort: SortKey) => void;
     filters?: ReactNode;
 }) {
+    // The router updates the URL at low priority, so binding the input to it drops letters.
+    const [typedQuery, setTypedQuery] = useOptimistic(query);
     const sortOptions = typedEntries(sortLabels).map(([value, labelKey]) => ({
         value,
         label: t(labelKey),
@@ -82,9 +84,13 @@ export default function TableToolbar<SortKey extends string>({
                 <Search className="pointer-events-none absolute inset-s-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
                 <Input
                     type="search"
-                    value={query}
+                    value={typedQuery}
                     onChange={(event) => {
-                        onQueryChange(event.currentTarget.value);
+                        const nextQuery = event.currentTarget.value;
+                        startTransition(async () => {
+                            setTypedQuery(nextQuery);
+                            await onQueryChange(nextQuery);
+                        });
                     }}
                     placeholder={placeholder}
                     aria-label={placeholder}
