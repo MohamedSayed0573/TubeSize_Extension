@@ -27,8 +27,8 @@ const usage: SiteUsage[] = [
     { day: dateKey("2026-12-17"), usage: { [yt]: 1_000_000_000, [gh]: 500_000_000 } },
 ];
 
-function renderExportPngBtn(siteUsage: SiteUsage[]) {
-    setSystemTime(new Date("2026-12-17T12:00:00"));
+function renderExportPngBtn(siteUsage: SiteUsage[], now = "2026-12-17T12:00:00") {
+    setSystemTime(new Date(now));
     const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
     return { ...renderApp(<ExportPngBtn usage={siteUsage} setError={setError} />), setError };
 }
@@ -58,6 +58,25 @@ describe("ExportPngBtn", () => {
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("6.5 GB");
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("Dec 1, 2026");
         expect(dialog).not.toHaveTextContent(/youtube|github/i);
+    });
+
+    test("dates every bar, naming the month on the first day and on the 1st", async () => {
+        const { user } = renderExportPngBtn(usage);
+
+        await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
+
+        expect(await screen.findByRole("dialog")).toHaveTextContent(
+            "18Nov1920212223242526272829301Dec234567891011121314151617Today",
+        );
+    });
+
+    test("drops the month name that would overlap a neighbouring day's caption", async () => {
+        // The 30 days run from Nov 30 to Dec 29, so "Nov" would collide with "Dec".
+        const { user } = renderExportPngBtn(usage, "2026-12-29T12:00:00");
+
+        await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
+
+        expect(await screen.findByRole("dialog")).toHaveTextContent(/301Dec23.*2829Today/);
     });
 
     test("downloads the previewed card as a 2x 16:9 PNG named after today", async () => {

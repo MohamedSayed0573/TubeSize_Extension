@@ -1,9 +1,17 @@
-import type { DateKey } from "@app-types/types";
 import type { PngExportReport } from "@shared/domain/usageAggregation";
 import { parseDateKey } from "@shared/utils/dateUtils";
 import { formatBytes, formatDate } from "@shared/utils/format";
 import { useId } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis, type LabelProps } from "recharts";
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    LabelList,
+    XAxis,
+    YAxis,
+    type LabelProps,
+    type XAxisTickContentProps,
+} from "recharts";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
@@ -16,7 +24,44 @@ export const PNG_EXPORT_SCALE = 2;
 // Fixed chart size (the panel's content box) so the chart is fully drawn on first paint.
 const CHART_WIDTH = 870;
 const CHART_HEIGHT = 280;
-const X_TICK_DAY_INDEXES = [0, 7, 14, 21, 29];
+
+/**
+ * The line under a day's number: "Today" on the last day, the month's name on the first day and on
+ * each 1st. A caption is wider than one bar slot, so of two neighbours only the later one is kept.
+ */
+function dayCaption(days: PngExportReport["days"], index: number): string | undefined {
+    const lastIndex = days.length - 1;
+    if (index === lastIndex) return t("dashboard_today");
+
+    const startsMonth = (i: number) => days[i]!.date.endsWith("-01");
+    if (index !== 0 && !startsMonth(index)) return undefined;
+    if (index + 1 === lastIndex || startsMonth(index + 1)) return undefined;
+    return parseDateKey(days[index]!.date).toLocaleDateString(getLanguage(), {
+        month: "short",
+    });
+}
+
+function DayTick({
+    x,
+    y,
+    index,
+    days,
+}: Partial<XAxisTickContentProps> & { days: PngExportReport["days"] }) {
+    // Recharts injects the tick's props when it clones the element passed to `XAxis`.
+    if (index === undefined) return null;
+    return (
+        <text x={x} y={y} textAnchor="middle" className="fill-neutral-400">
+            <tspan x={x} dy="0.71em">
+                {parseDateKey(days[index]!.date).toLocaleDateString(getLanguage(), {
+                    day: "numeric",
+                })}
+            </tspan>
+            <tspan x={x} dy="1.4em">
+                {dayCaption(days, index)}
+            </tspan>
+        </text>
+    );
+}
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
     const labelId = useId();
@@ -55,7 +100,8 @@ function BusiestDayLabel({
             x={Number(x) + Number(width) / 2}
             y={Number(y) - 8}
             textAnchor="middle"
-            className="fill-stone-200 font-mono text-xs font-semibold"
+            // The outline hides the grid line behind the label.
+            className="fill-stone-200 stroke-[#1d1d1d] stroke-6 font-mono text-xs font-semibold [paint-order:stroke]"
         >
             {text}
         </text>
@@ -71,7 +117,6 @@ export function PngExportCard({
 }) {
     const { days, totalBytes, dailyAverageBytes, busiestDay } = report;
     const todayKey = days.at(-1)!.date;
-    const xTicks = X_TICK_DAY_INDEXES.map((index) => days[index]!.date);
 
     return (
         <div
@@ -113,19 +158,12 @@ export function PngExportCard({
                     <CartesianGrid vertical={false} />
                     <XAxis
                         dataKey="date"
-                        ticks={xTicks}
                         interval={0}
+                        height={44}
                         tickLine={false}
                         axisLine={false}
                         tickMargin={8}
-                        tickFormatter={(value: DateKey) =>
-                            value === todayKey
-                                ? t("dashboard_today")
-                                : parseDateKey(value).toLocaleDateString(getLanguage(), {
-                                      month: "short",
-                                      day: "numeric",
-                                  })
-                        }
+                        tick={<DayTick days={days} />}
                     />
                     <YAxis
                         tickLine={false}
