@@ -9,22 +9,43 @@ import {
     TableRow,
 } from "@components/ui/table";
 import { usePagination } from "@hooks/usePagination";
+import { useTableQuery } from "@hooks/useTableQuery";
+import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import TableToolbar, { NoSearchResults } from "@pages/dashboard/shared/tableToolbar";
 import type { SiteUsageTotal } from "@shared/domain/domain";
 import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
+import { SITE_TABLE_QUERY, type SiteSortKey } from "@shared/domain/usageTableQuery";
 import { isFirefox } from "@shared/extension/browser";
 import { formatBytes } from "@shared/utils/format";
 import { Globe } from "lucide-react";
 import { useRef } from "react";
 
 import type { SiteUsage } from "@/db";
-import { t } from "@/i18n/t";
+import { t, type MessageKey } from "@/i18n/t";
 
-export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
+const SORT_LABELS: Record<SiteSortKey, MessageKey> = {
+    largest: "dashboard_sort_largest",
+    smallest: "dashboard_sort_smallest",
+    name: "dashboard_sort_name",
+};
+
+export default function AllSitesTable({
+    usage,
+    pageResetKey = "",
+}: {
+    usage: SiteUsage[];
+    /** Returns to page 1 when this changes (e.g. the selected scope). */
+    pageResetKey?: string;
+}) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const rows = aggregateSitesUsage(usage);
-    const totalUsage = rows.reduce((total, { bytes }) => total + bytes, 0);
-    const pagination = usePagination(rows);
+    const allRows = aggregateSitesUsage(usage);
+    const totalUsage = allRows.reduce((total, { bytes }) => total + bytes, 0);
+    const table = useTableQuery(allRows, SITE_TABLE_QUERY);
+    const shownUsage = table.rows.reduce((total, { bytes }) => total + bytes, 0);
+    const pagination = usePagination(table.rows, {
+        resetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
+    });
 
     return (
         <section className="flex-1 p-4">
@@ -32,39 +53,56 @@ export default function AllSitesTable({ usage }: { usage: SiteUsage[] }) {
                 ref={containerRef}
                 className="mx-auto flex max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900"
             >
-                <Table className="font-mono text-sm">
-                    <TableHeader className="bg-neutral-800/60 text-xs tracking-wider text-neutral-400 uppercase">
-                        <TableRow className="border-neutral-800 hover:bg-transparent">
-                            <TableHead className="text-center">#</TableHead>
-                            <TableHead>{t("common_website")}</TableHead>
-                            <TableHead className="w-10/100">{t("common_share")}</TableHead>
-                            <TableHead className="w-20/100">{t("common_dataUsed")}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {pagination.pageItems.map((row, index) => {
-                            const share = totalUsage ? (row.bytes / totalUsage) * 100 : 0;
-                            return (
-                                <SiteRow
-                                    key={row.site}
-                                    index={pagination.startIndex + index}
-                                    row={row}
-                                    share={share}
-                                />
-                            );
-                        })}
-                    </TableBody>
-                    <TableFooter className="border-neutral-800 bg-neutral-800/40">
-                        <TableRow className="border-0 hover:bg-transparent">
-                            <TableHead colSpan={2} className="text-center text-sm text-stone-200">
-                                {t("common_total")}
-                            </TableHead>
-                            <TableCell className="text-center text-stone-100" colSpan={2}>
-                                {formatBytes(totalUsage)}
-                            </TableCell>
-                        </TableRow>
-                    </TableFooter>
-                </Table>
+                <TableToolbar
+                    query={table.query}
+                    onQueryChange={table.setQuery}
+                    placeholder={t("dashboard_search_sites")}
+                    sort={table.sort}
+                    sortLabels={SORT_LABELS}
+                    onSortChange={table.setSort}
+                />
+                {allRows.length === 0 && <NoUsageData />}
+                {allRows.length > 0 && table.rows.length === 0 && (
+                    <NoSearchResults query={table.query} />
+                )}
+                {table.rows.length > 0 && (
+                    <Table className="font-mono text-sm">
+                        <TableHeader className="bg-neutral-800/60 text-xs tracking-wider text-neutral-400 uppercase">
+                            <TableRow className="border-neutral-800 hover:bg-transparent">
+                                <TableHead className="text-center">#</TableHead>
+                                <TableHead>{t("common_website")}</TableHead>
+                                <TableHead className="w-10/100">{t("common_share")}</TableHead>
+                                <TableHead className="w-20/100">{t("common_dataUsed")}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {pagination.pageItems.map((row, index) => {
+                                const share = totalUsage ? (row.bytes / totalUsage) * 100 : 0;
+                                return (
+                                    <SiteRow
+                                        key={row.site}
+                                        index={pagination.startIndex + index}
+                                        row={row}
+                                        share={share}
+                                    />
+                                );
+                            })}
+                        </TableBody>
+                        <TableFooter className="border-neutral-800 bg-neutral-800/40">
+                            <TableRow className="border-0 hover:bg-transparent">
+                                <TableHead
+                                    colSpan={2}
+                                    className="text-center text-sm text-stone-200"
+                                >
+                                    {t("common_total")}
+                                </TableHead>
+                                <TableCell className="text-center text-stone-100" colSpan={2}>
+                                    {formatBytes(shownUsage)}
+                                </TableCell>
+                            </TableRow>
+                        </TableFooter>
+                    </Table>
+                )}
 
                 <TablePagination pagination={pagination} scrollTargetRef={containerRef} />
             </div>

@@ -7,7 +7,7 @@ import type {
     VideoContentType,
     VideoKey,
 } from "@app-types/types";
-import { getLastNDays } from "@shared/utils/dateUtils";
+import { countDaysInclusive, getDateKey, shiftDateKey } from "@shared/utils/dateUtils";
 import type { SiteUsage } from "@shared/utils/schema";
 import { typedEntries } from "@shared/utils/utils";
 
@@ -30,6 +30,11 @@ export interface SiteDailyUsageEntry {
 export interface SiteDailyUsageReport {
     totalBytes: number;
     days: SiteDailyUsageEntry[];
+}
+
+export interface RangeUsageSummary {
+    totalBytes: number;
+    dailyAverageBytes?: number;
 }
 
 export interface PlatformUsageTotal {
@@ -81,30 +86,56 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-export function summarizeRangeUsage(usage: readonly SiteUsage[]): Record<UsageRange, number> {
-    const totals: Record<UsageRange, number> = {
-        today: 0,
-        week: 0,
-        month: 0,
-        lifetime: 0,
-    };
+/**
+ * Totals per `UsageRange`, plus a daily average over the observed span (the
+ * window, capped at the days since the first stored record).
+ */
+export function summarizeRangeUsage(
+    usage: readonly SiteUsage[],
+    today: DateKey = getDateKey(),
+): Record<UsageRange, RangeUsageSummary> {
+    if (usage.length === 0) {
+        return {
+            today: { totalBytes: 0 },
+            week: { totalBytes: 0 },
+            month: { totalBytes: 0 },
+            lifetime: { totalBytes: 0 },
+        };
+    }
 
-    if (usage.length === 0) return totals;
+    const weekStart = shiftDateKey(today, -6);
+    const monthStart = shiftDateKey(today, -29);
 
-    const last30Days = getLastNDays(30);
-    const todayKey = last30Days[0];
-    const weekDays = new Set(last30Days.slice(0, 7));
-    const monthDays = new Set(last30Days);
+    let todayTotal = 0;
+    let weekTotal = 0;
+    let monthTotal = 0;
+    let lifetimeTotal = 0;
+    let earliestDay: DateKey | undefined;
 
     for (const entry of usage) {
         const dayBytes = sumOriginBytes(entry.usage);
-        totals.lifetime += dayBytes;
-        if (entry.day === todayKey) totals.today += dayBytes;
-        if (weekDays.has(entry.day)) totals.week += dayBytes;
-        if (monthDays.has(entry.day)) totals.month += dayBytes;
+        lifetimeTotal += dayBytes;
+
+        if (entry.day <= today && (!earliestDay || entry.day < earliestDay)) {
+            earliestDay = entry.day;
+        }
+        if (entry.day === today) todayTotal += dayBytes;
+        if (entry.day >= weekStart && entry.day <= today) weekTotal += dayBytes;
+        if (entry.day >= monthStart && entry.day <= today) monthTotal += dayBytes;
     }
 
-    return totals;
+    const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
+    const summarize = (totalBytes: number, windowDays: number): RangeUsageSummary =>
+        totalBytes > 0 && observedSpanDays > 0
+            ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : { totalBytes };
+
+    return {
+        today: { totalBytes: todayTotal },
+        week: summarize(weekTotal, 7),
+        month: summarize(monthTotal, 30),
+        lifetime: summarize(lifetimeTotal, Infinity),
+    };
 }
 
 export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageTotal[] {

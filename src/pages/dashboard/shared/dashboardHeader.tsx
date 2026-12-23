@@ -6,13 +6,17 @@ import type { ReactNode } from "react";
 
 import { t } from "@/i18n/t";
 
-interface DashboardHeaderProps {
-    title: string;
+type DashboardHeaderProps = {
     totalDataUsage: number;
     actions?: ReactNode;
-}
+} & ({ title: string; titleContent?: never } | { title?: never; titleContent: ReactNode });
 
-export default function DashboardHeader({ title, totalDataUsage, actions }: DashboardHeaderProps) {
+export default function DashboardHeader({
+    title,
+    titleContent,
+    totalDataUsage,
+    actions,
+}: DashboardHeaderProps) {
     const formattedDataUsage = formatBytes(totalDataUsage);
 
     return (
@@ -29,11 +33,11 @@ export default function DashboardHeader({ title, totalDataUsage, actions }: Dash
                 </ButtonLink>
             </div>
 
-            <div className="max-w-[45vw] truncate px-4 text-center font-mono text-lg font-bold text-stone-100">
-                {title}
+            <div className="flex min-w-0 flex-1 items-center justify-center px-3 font-mono text-lg font-bold text-stone-100">
+                {titleContent ?? <h1 className="truncate">{title}</h1>}
             </div>
 
-            <div className="flex items-center justify-end gap-4">
+            <div className="flex items-center justify-end gap-4 pe-4">
                 {actions}
                 {actions && <div aria-hidden className="h-9 w-px bg-neutral-800" />}
                 <div className="flex flex-col items-center gap-1">
