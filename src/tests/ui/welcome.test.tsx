@@ -162,6 +162,24 @@ describe("welcome arrow", () => {
         expect(screen.getByRole("complementary")).toHaveStyle({ left: "114px" });
     });
 
+    test.each([
+        { layout: "shares its row with the window controls", outerHeight: 784, right: "284px" },
+        { layout: "is under a tab row", outerHeight: 822, right: "114px" },
+    ])("on Windows, points at $right when the toolbar $layout", async ({ outerHeight, right }) => {
+        const spies = [
+            spyOn(navigator, "userAgent", "get").mockReturnValue(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36",
+            ),
+            spyOn(window, "outerHeight", "get").mockReturnValue(outerHeight),
+            spyOn(window, "innerHeight", "get").mockReturnValue(719),
+        ];
+        restore.push(...spies.map((spy) => () => spy.mockRestore()));
+        renderApp(<WelcomePage />);
+        await findTitle(PIN);
+
+        expect(screen.getByRole("complementary")).toHaveStyle({ right });
+    });
+
     test("points at Edge's buttons in Edge, then at the pinned icon beside the puzzle piece", async () => {
         const userAgentSpy = spyOn(navigator, "userAgent", "get").mockReturnValue(
             "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",

@@ -75,11 +75,11 @@ function ToolbarArrow({
     return (
         // Zero width, so the content is centered on the offset.
         <aside
-            className="absolute top-5 flex w-0 flex-col items-center gap-2"
+            className="absolute top-3 flex w-0 flex-col items-center gap-2"
             style={toolbar.dir === "rtl" ? { left: offset } : { right: offset }}
         >
             <ArrowUp
-                className="size-16 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
+                className="size-24 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
                 strokeWidth={2.5}
                 aria-hidden="true"
             />
