@@ -4,7 +4,11 @@ import type {
     VodMediaEstimate,
 } from "@app-types/platforms.types";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
-import { getPlatformDisplayName, type ParsedKickMedia } from "@shared/domain/platformUrl";
+import {
+    getPlatformDisplayName,
+    isKickVideoUuid,
+    type ParsedKickMedia,
+} from "@shared/domain/platformUrl";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
 import * as cheerio from "cheerio";
@@ -165,6 +169,11 @@ async function estimateKickVod(mediaId: string, channelName?: string): Promise<V
             "unsupported_url",
             "Kick VOD links without a channel name can't be resolved",
         );
+    }
+
+    // Kick only serves VOD pages by UUID; older title-slug links are a 404.
+    if (!isKickVideoUuid(mediaId)) {
+        throw new MediaEstimateError("unavailable", "Kick VOD ID is not a UUID");
     }
 
     const html = await getKickHtml(`https://kick.com/${channelName}/videos/${mediaId}`);

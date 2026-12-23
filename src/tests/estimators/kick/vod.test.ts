@@ -126,13 +126,27 @@ describe("estimateKick (vod)", () => {
         ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
     });
 
-    test("classifies 404 pages (including dead slug-style links), 403 restricted VODs, and network errors", async () => {
-        stubFetch(() => new Response("Video Not Found", { status: 404 }));
-        await expect(
-            estimateKick(vodMedia("53fc3840-some-old-vod-title", "xqc")),
-        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
+    test.each(["53fc3840-some-old-vod-title", "..%2F..%2Flogout"])(
+        "classifies the non-UUID VOD ID %s as unavailable without fetching",
+        async (mediaId) => {
+            const fetchSpy = stubFetch(() => new Response("Video Not Found", { status: 404 }));
 
+            await expect(estimateKick(vodMedia(mediaId, "xqc"))).rejects.toMatchObject({
+                name: "MediaEstimateError",
+                code: "unavailable",
+            });
+            expect(fetchSpy).not.toHaveBeenCalled();
+        },
+    );
+
+    test("classifies 404 pages, 403 restricted VODs, and network errors", async () => {
         const uuid = "22222222-2222-3333-4444-555555555555";
+        stubFetch(() => new Response("Video Not Found", { status: 404 }));
+        await expect(estimateKick(vodMedia(uuid, "xqc"))).rejects.toMatchObject({
+            name: "MediaEstimateError",
+            code: "unavailable",
+        });
+
         stubFetch(() => new Response("Forbidden", { status: 403 }));
         await expect(estimateKick(vodMedia(uuid, "xqc"))).rejects.toMatchObject({
             name: "MediaEstimateError",
