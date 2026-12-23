@@ -1,7 +1,7 @@
 import useWelcomeStep, { type WelcomeStep } from "@hooks/useWelcomeStep";
 import { getToolbarLayout, type ToolbarLayout } from "@shared/extension/toolbar";
 import { cn } from "@shared/utils/utils";
-import { ArrowUp, Puzzle } from "lucide-react";
+import { Puzzle } from "lucide-react";
 
 import { t, type MessageKey } from "@/i18n/t";
 
@@ -78,11 +78,19 @@ function ToolbarArrow({
             className="absolute top-3 flex w-0 flex-col items-center gap-2"
             style={toolbar.dir === "rtl" ? { left: offset } : { right: offset }}
         >
-            <ArrowUp
-                className="size-28 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
+            {/* Lucide's arrow-up with a longer shaft. */}
+            <svg
+                viewBox="0 0 24 27"
+                className="w-24 text-sky-400 motion-safe:animate-[welcome-nudge_1.6s_ease-in-out_infinite]"
+                fill="none"
+                stroke="currentColor"
                 strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 aria-hidden="true"
-            />
+            >
+                <path d="m5 12 7-7 7 7M12 25V5" />
+            </svg>
             <p className="flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-sky-300">
                 {step === "pin" ? (
                     <MessageWithIcon
