@@ -484,7 +484,7 @@ describe("clearDatabaseData", () => {
     });
 });
 
-describe("granular deletion", () => {
+describe("selective deletion", () => {
     const yt = origin("https://www.youtube.com");
     const github = origin("https://github.com");
     const videoA = toVideoKey("youtube", "aaaaaaaaaaa");
