@@ -60,7 +60,7 @@ export default function VideosTable({
                 onSortChange={table.setSort}
                 filters={filters}
             />
-            {rows.length === 0 && <NoUsageData />}
+            {rows.length === 0 && <NoUsageData className="border-0" />}
             {rows.length > 0 && table.rows.length === 0 && <NoSearchResults query={table.query} />}
             {table.rows.length > 0 && (
                 <div className="flex flex-1 flex-col justify-between">

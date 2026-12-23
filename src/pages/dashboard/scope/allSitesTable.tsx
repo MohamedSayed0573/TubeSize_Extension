@@ -67,7 +67,7 @@ export default function AllSitesTable({
                     sortLabels={SORT_LABELS}
                     onSortChange={table.setSort}
                 />
-                {allRows.length === 0 && <NoUsageData />}
+                {allRows.length === 0 && <NoUsageData className="border-0" />}
                 {allRows.length > 0 && table.rows.length === 0 && (
                     <NoSearchResults query={table.query} />
                 )}

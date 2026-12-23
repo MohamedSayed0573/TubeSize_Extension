@@ -35,7 +35,7 @@ export default function DashboardHeader({
                         <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
                         {t("common_backToDashboard")}
                     </Link>
-                    <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex min-w-0 items-center gap-4">
                             {leading}
                             <div className="flex min-w-0 flex-col gap-2">
@@ -45,12 +45,12 @@ export default function DashboardHeader({
                                 {meta}
                             </div>
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="ms-auto flex items-center gap-4">
                             {actions}
                             {actions && (
                                 <div aria-hidden className="bg-dash-border-strong h-9 w-px" />
                             )}
-                            <div className="flex flex-col items-start gap-0.5 sm:items-end">
+                            <div className="flex flex-col items-end gap-0.5">
                                 <span className="text-[11px] font-medium tracking-wider text-teal-400 uppercase">
                                     {t("dashboard_totalDataUsed")}
                                 </span>
