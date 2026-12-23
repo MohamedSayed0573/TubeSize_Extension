@@ -1,6 +1,6 @@
 import { Button } from "@components/ui/button";
 import useLanguage from "@hooks/useLanguage";
-import type { BrowserDir } from "@shared/extension/toolbar";
+import type { ToolbarLayout } from "@shared/extension/toolbar";
 import {
     ChevronLeft,
     ChevronRight,
@@ -16,7 +16,7 @@ import { Card, CheckMark, MessageWithIcon, NamedIcon, StepNumber, Waiting } from
 import { OpenDashboardDemo, PinDemo } from "./toolbarDemo";
 
 interface StepProps {
-    browserDir: BrowserDir;
+    browserDir: ToolbarLayout["dir"];
     onSkip: () => void;
 }
 

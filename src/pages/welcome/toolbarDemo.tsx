@@ -1,4 +1,4 @@
-import type { BrowserDir } from "@shared/extension/toolbar";
+import type { ToolbarLayout } from "@shared/extension/toolbar";
 import { cn } from "@shared/utils/utils";
 import { CircleUserRound, EllipsisVertical, MousePointer2, Pin, Puzzle } from "lucide-react";
 import type { ReactNode } from "react";
@@ -12,7 +12,7 @@ const TARGET =
     "bg-sky-400/20 text-sky-400 motion-safe:animate-[welcome-demo-target_6s_linear_infinite]";
 
 interface DemoProps {
-    browserDir: BrowserDir;
+    browserDir: ToolbarLayout["dir"];
 }
 
 export function PinDemo({ browserDir }: DemoProps) {

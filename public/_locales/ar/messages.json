@@ -717,9 +717,9 @@
         "message": "تعرض الأيقونة مقدار البيانات التي استهلكتها اليوم، لكن المتصفح يخفيها حتى تثبّتها.",
         "description": "Why to pin the extension"
     },
-    "welcome_pin_hint": {
-        "message": "ابحث عن هذا الزر في الشريط أعلاه",
-        "description": "Hint under the toolbar, below the icon to look for",
+    "welcome_pin_arrow": {
+        "message": "ابحث عن $1 هنا في الأعلى",
+        "description": "Label under the arrow pointing at the browser's extensions button",
         "placeholders": {
             "icon": {
                 "content": "$1",
@@ -769,9 +769,9 @@
         "message": "تعرض مقدار البيانات التي يستهلكها كل موقع، وتُفتح من أيقونة TubeSize.",
         "description": "What the dashboard is and where it opens from"
     },
-    "welcome_open_hint": {
-        "message": "انقر على هذه الأيقونة في الشريط أعلاه",
-        "description": "Hint under the toolbar, below the icon to look for",
+    "welcome_open_arrow": {
+        "message": "انقر على $1 هنا في الأعلى",
+        "description": "Label under the arrow pointing at the pinned toolbar icon",
         "placeholders": {
             "icon": {
                 "content": "$1",
