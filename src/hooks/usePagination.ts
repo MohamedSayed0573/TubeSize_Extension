@@ -22,8 +22,7 @@ export function usePagination<T>(
     options: {
         defaultPageSize?: number;
         pageSizeOptions?: readonly number[];
-        /** Returns to page 1 whenever this value changes (e.g. a new search query). */
-        resetKey?: string;
+        pageResetKey?: string;
     } = {},
 ): PaginationState<T> {
     const pageSizeOptions = options.pageSizeOptions ?? PAGE_SIZE_OPTIONS;
@@ -32,9 +31,9 @@ export function usePagination<T>(
 
     const [rawPage, setRawPage] = useState(1);
     const [pageSize, setRawPageSize] = useState(defaultPageSize);
-    const [lastResetKey, setLastResetKey] = useState(options.resetKey);
-    if (options.resetKey !== lastResetKey) {
-        setLastResetKey(options.resetKey);
+    const [lastPageResetKey, setLastPageResetKey] = useState(options.pageResetKey);
+    if (options.pageResetKey !== lastPageResetKey) {
+        setLastPageResetKey(options.pageResetKey);
         setRawPage(1);
     }
 

@@ -22,6 +22,11 @@ const SORT_LABELS: Record<VideoSortKey, MessageKey> = {
     title: "dashboard_sort_title",
 };
 
+function getRowsSearchCannotMatch(rows: PlatformWatchRow[], query: string, limit: number) {
+    if (!query.trim()) return [];
+    return rows.filter((row) => isMetadataMissingOrInvalid(row)).slice(0, limit);
+}
+
 export default function VideosTable({
     rows,
     platform,
@@ -30,22 +35,18 @@ export default function VideosTable({
 }: {
     rows: PlatformWatchRow[];
     platform: PlatformId;
-    /** Extra toolbar controls, e.g. the platform and date range selects. */
     filters?: ReactNode;
-    /** Returns to page 1 when this changes (e.g. the selected platform or scope). */
     pageResetKey?: string;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const table = useTableQuery(rows, VIDEO_TABLE_QUERY);
     const pagination = usePagination(table.rows, {
-        resetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
+        pageResetKey: `${pageResetKey}\0${table.query}\0${table.sort}`,
     });
-    // Rows without metadata have no title to match, so a search hides them and
-    // they would never be repaired. While searching, also repair a page-sized batch.
-    const unsearchableRows = table.query.trim()
-        ? rows.filter((row) => isMetadataMissingOrInvalid(row)).slice(0, pagination.pageSize)
-        : [];
-    useWatchHistoryMetadataBackfill(platform, [...pagination.pageItems, ...unsearchableRows]);
+    useWatchHistoryMetadataBackfill(platform, [
+        ...pagination.pageItems,
+        ...getRowsSearchCannotMatch(rows, table.query, pagination.pageSize),
+    ]);
 
     return (
         <div ref={containerRef} className="flex flex-1 flex-col">
@@ -56,9 +57,8 @@ export default function VideosTable({
                 sort={table.sort}
                 sortLabels={SORT_LABELS}
                 onSortChange={table.setSort}
-            >
-                {filters}
-            </TableToolbar>
+                filters={filters}
+            />
             {rows.length === 0 && <NoUsageData />}
             {rows.length > 0 && table.rows.length === 0 && <NoSearchResults query={table.query} />}
             {table.rows.length > 0 && (

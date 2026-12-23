@@ -4,10 +4,6 @@ import { useSearchParams } from "react-router";
 const QUERY_PARAM = "q";
 const SORT_PARAM = "sort";
 
-/**
- * Search text and sort order for a dashboard table, kept in the URL (`?q=&sort=`)
- * so they survive back/forward navigation and carry across scope switches.
- */
 export function useTableQuery<Row, SortKey extends string>(
     rows: readonly Row[],
     spec: TableQuerySpec<Row, SortKey>,
