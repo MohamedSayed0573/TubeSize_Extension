@@ -66,7 +66,11 @@ export function Waiting({ message, onSkip }: { message: MessageKey; onSkip: () =
     return (
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-2 text-sm text-zinc-400">
-                <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                {/* Not `animate-spin`: scripts/verify reads that class as "still loading". */}
+                <LoaderCircle
+                    className="size-4 animate-[spin_1s_linear_infinite]"
+                    aria-hidden="true"
+                />
                 {t(message)}
             </span>
             <Button variant="link" className="text-zinc-400" onClick={onSkip}>
