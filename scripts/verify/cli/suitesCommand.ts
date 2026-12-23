@@ -287,7 +287,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
     program
         .command("smoke")
         .description(
-            "End-to-end offline runtime smoke suite via Playwright Test (10 flows on Chrome, 5 on Firefox MV3 via RDP)",
+            "End-to-end offline runtime smoke suite via Playwright Test (11 flows on Chrome, 5 on Firefox MV3 via RDP)",
         )
         .option(
             "--browser <browser>",
