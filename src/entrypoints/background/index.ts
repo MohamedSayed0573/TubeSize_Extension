@@ -1,5 +1,7 @@
+import { DEV_TOOLS_ENABLED } from "@shared/extension/devTools";
 import { defineBackground } from "wxt/utils/define-background";
 
+import { attachDevTools } from "./devTools";
 import { estimateMedia } from "./estimateMedia";
 import { estimatePlaylist } from "./estimatePlaylist";
 import { setupBackgroundLifecycle } from "./lifecycle";
@@ -21,6 +23,8 @@ export default defineBackground(() => {
         scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
         backfillVideoMetadata: (videoKeys) => backfillVideoMetadata(videoKeys),
     });
+
+    if (DEV_TOOLS_ENABLED) attachDevTools(usageTracker);
 
     usageTracker.start();
     pageVideoDiscovery.start();

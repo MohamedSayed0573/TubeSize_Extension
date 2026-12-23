@@ -23,7 +23,7 @@ interface RpcHandlers {
 }
 
 /** Content scripts share the message channel, but only extension pages may delete or replace usage. */
-function respondToExtensionPage(
+export function respondToExtensionPage(
     sender: chrome.runtime.MessageSender,
     resolve: () => Promise<null>,
 ) {

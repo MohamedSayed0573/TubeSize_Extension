@@ -7,6 +7,10 @@ import {
     DB_STORE_NAMES,
     DB_STORES,
 } from "../../src/shared/domain/dbSchema";
+import { toVideoKey } from "../../src/shared/domain/platformUrl";
+import { buildSampleUsage } from "../../src/shared/domain/sampleUsage";
+
+type UsageRecords = ReturnType<typeof buildSampleUsage>;
 
 export type SeedMode = "full" | "heavy" | "empty";
 
@@ -22,29 +26,44 @@ export interface DbSnapshot {
     videoMetaKeys: string[];
 }
 
+function buildSeedRecords(mode: SeedMode): UsageRecords | undefined {
+    if (mode === "empty") return undefined;
+    if (mode === "full") return buildSampleUsage(14);
+
+    const records = buildSampleUsage(90);
+    const benchmarkVideos = Array.from(
+        { length: 24 },
+        (_, index): UsageRecords["videoMetadata"][number] => {
+            const number = index + 4;
+            const channel = number % 6;
+            return {
+                videoKey: toVideoKey("youtube", `heavyVid${String(number).padStart(3, "0")}`),
+                type: "youtube",
+                title: `Heavy Benchmark Video #${number}`,
+                channelName: `Channel ${channel}`,
+                channelUrl: `https://www.youtube.com/@channel${channel}`,
+                thumbnailUrl: "",
+            };
+        },
+    );
+    return { ...records, videoMetadata: [...records.videoMetadata, ...benchmarkVideos] };
+}
+
 export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnapshot> {
     return await target.evaluate(
         async ({
-            seedMode,
+            records,
             dbName,
             idbVersion,
             stores,
             storeNames,
         }: {
-            seedMode: SeedMode;
+            records: UsageRecords | undefined;
             dbName: string;
             idbVersion: number;
             stores: Record<string, string>;
             storeNames: readonly string[];
         }): Promise<DbSnapshot> => {
-            const MB = 1_000_000;
-            let s = 0x54756265;
-            const rand = (min: number, max: number) => {
-                s = (s + 0x6d2b79f5) | 0;
-                let t = Math.imul(s ^ (s >>> 15), 1 | s);
-                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-                return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * (max - min + 1)) + min;
-            };
             const dayStr = (d: Date) => new Intl.DateTimeFormat("en-CA").format(d);
             const reqDone = <T>(r: IDBRequest<T>) =>
                 new Promise<T>((res, rej) => {
@@ -90,7 +109,7 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                 await Promise.all(storeNames.map((n) => reqDone(clearTx.objectStore(n).clear())));
                 await txDone(clearTx);
 
-                if (seedMode === "empty") {
+                if (!records) {
                     return {
                         siteUsageDays: 0,
                         watchHistoryDays: 0,
@@ -104,160 +123,44 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                     };
                 }
 
-                const yt = [
-                    {
-                        tag: "rfscVS0vtbw",
-                        title: "Learn Python - Full Course for Beginners",
-                        ch: "freeCodeCamp.org",
-                        url: "https://www.youtube.com/@freecodecamp",
-                    },
-                    {
-                        tag: "w7ejDZ8SWv8",
-                        title: "React in 100 Seconds",
-                        ch: "Fireship",
-                        url: "https://www.youtube.com/@Fireship",
-                    },
-                    {
-                        tag: "wKBu_dEaF9E",
-                        title: "تعلم البرمجة من الصفر | الدرس الأول",
-                        ch: "Elzero Web School",
-                        url: "https://www.youtube.com/@ElzeroWebSchool",
-                    },
-                ];
-                const meta = [
-                    ...yt.map((v) => ({
-                        videoKey: `youtube:${v.tag}`,
-                        type: "youtube",
-                        title: v.title,
-                        channelName: v.ch,
-                        channelUrl: v.url,
-                        thumbnailUrl: "",
-                    })),
-                    {
-                        videoKey: "twitch:1234567890",
-                        type: "twitch",
-                        title: "Ranked grind to Radiant — full VOD",
-                        channelName: "shroud",
-                        channelUrl: "https://www.twitch.tv/shroud",
-                        thumbnailUrl: "",
-                        contentType: "vod",
-                        url: "https://www.twitch.tv/videos/1234567890",
-                    },
-                    {
-                        videoKey: "twitch:shroud",
-                        type: "twitch",
-                        title: "shroud — Live",
-                        channelName: "shroud",
-                        channelUrl: "https://www.twitch.tv/shroud",
-                        thumbnailUrl: "",
-                        contentType: "live",
-                        url: "https://www.twitch.tv/shroud",
-                    },
-                    {
-                        videoKey: "kick:kick-vod-98231",
-                        type: "kick",
-                        title: "GTA RP — full session",
-                        channelName: "xqc",
-                        channelUrl: "https://kick.com/xqc",
-                        thumbnailUrl: "",
-                        contentType: "vod",
-                        url: "https://kick.com/xqc/videos/kick-vod-98231",
-                    },
-                ];
-
-                const totalDays = seedMode === "heavy" ? 90 : 14;
-                if (seedMode === "heavy") {
-                    for (let idx = 4; idx <= 27; idx++) {
-                        const tag = `heavyVid${String(idx).padStart(3, "0")}`;
-                        meta.push({
-                            videoKey: `youtube:${tag}`,
-                            type: "youtube",
-                            title: `Heavy Benchmark Video #${idx}`,
-                            channelName: `Channel ${idx % 6}`,
-                            channelUrl: `https://www.youtube.com/@channel${idx % 6}`,
-                            thumbnailUrl: "",
-                        });
-                    }
-                }
-
-                const siteRows: Array<{ day: string; usage: Record<string, number> }> = [];
-                const historyRows: Array<{
-                    day: string;
-                    videos: Record<string, number>;
-                }> = [];
-                let totalBytes = 0;
-
-                for (let ago = totalDays - 1; ago >= 0; ago--) {
-                    const d = new Date();
-                    d.setDate(d.getDate() - ago);
-                    const day = dayStr(d);
-                    const ytB = rand(250 * MB, 1400 * MB);
-                    const twB = rand(120 * MB, 650 * MB);
-                    const kkB = rand(60 * MB, 300 * MB);
-                    const ghB = rand(15 * MB, 90 * MB);
-                    const driveB = rand(10 * MB, 45 * MB);
-                    const mailB = rand(5 * MB, 20 * MB);
-                    const usage = {
-                        "https://www.youtube.com": ytB,
-                        "https://m.youtube.com": Math.round(ytB * 0.08),
-                        "https://www.twitch.tv": twB,
-                        "https://www.kick.com": kkB,
-                        "https://github.com": ghB,
-                        "https://drive.google.com": driveB,
-                        "https://mail.google.com": mailB,
-                    };
-                    totalBytes += Object.values(usage).reduce((a, b) => a + b, 0);
-                    const v = yt[ago % yt.length]!;
-                    siteRows.push({ day, usage });
-                    historyRows.push({
-                        day,
-                        videos: {
-                            [`youtube:${v.tag}`]: Math.round(ytB * 0.8),
-                            [ago % 2 === 0 ? "twitch:1234567890" : "twitch:shroud"]: Math.round(
-                                twB * 0.8,
-                            ),
-                            "kick:kick-vod-98231": Math.round(kkB * 0.8),
-                        },
-                    });
-                }
-
+                const { siteUsage, watchHistory, videoMetadata } = records;
                 const putAll = async (store: string, rows: unknown[]) => {
                     const tx = db.transaction([store], "readwrite");
                     await Promise.all(rows.map((r) => reqDone(tx.objectStore(store).put(r))));
                     await txDone(tx);
                 };
-                await putAll("siteUsage", siteRows);
-                await putAll("watchHistory", historyRows);
-                await putAll("videoMetaData", meta);
+                await putAll("siteUsage", siteUsage);
+                await putAll("watchHistory", watchHistory);
+                await putAll("videoMetaData", videoMetadata);
 
                 const todayKey = dayStr(new Date());
-                const todaySite = siteRows.find((r) => r.day === todayKey);
-                const todayHist = historyRows.find((r) => r.day === todayKey);
+                const todaySite = siteUsage.find((r) => r.day === todayKey);
+                const todayHist = watchHistory.find((r) => r.day === todayKey);
 
                 const siteTotals: Record<string, number> = {};
-                for (const { usage } of siteRows) {
+                for (const { usage } of siteUsage) {
                     for (const [site, bytes] of Object.entries(usage)) {
                         siteTotals[site] = (siteTotals[site] ?? 0) + bytes;
                     }
                 }
 
                 return {
-                    siteUsageDays: siteRows.length,
-                    watchHistoryDays: historyRows.length,
-                    videoMetaCount: meta.length,
-                    latestDay: siteRows.at(-1)?.day ?? null,
-                    totalBytes,
+                    siteUsageDays: siteUsage.length,
+                    watchHistoryDays: watchHistory.length,
+                    videoMetaCount: videoMetadata.length,
+                    latestDay: siteUsage.at(-1)?.day ?? null,
+                    totalBytes: Object.values(siteTotals).reduce((a, b) => a + b, 0),
                     siteTotals,
                     todayUsage: todaySite?.usage ?? {},
                     todayWatchHistory: todayHist?.videos ?? {},
-                    videoMetaKeys: meta.map((m) => m.videoKey),
+                    videoMetaKeys: videoMetadata.map((m) => m.videoKey),
                 };
             } finally {
                 db.close();
             }
         },
         {
-            seedMode: mode,
+            records: buildSeedRecords(mode),
             dbName: DB_NAME,
             idbVersion: DB_IDB_VERSION,
             stores: DB_STORES,
