@@ -73,6 +73,12 @@ function defineYoutubeCheck(spec: {
             };
         },
         async assertPopup({ popupText, mediaCacheKeys }) {
+            // First, because a broadcast that just ended leaves no live rows to count.
+            if (truth && truth.isLive !== spec.isLive) {
+                throw new InconclusiveError(
+                    `Expected a ${spec.isLive ? "live" : "VOD"} video, but ${truth.videoId} is ${truth.isLive ? "live" : "VOD"}`,
+                );
+            }
             const rows = parsePopupFormatRows(popupText).filter(
                 (r) => r.resolution > 0 && Boolean(r.isLive) === spec.isLive,
             );
@@ -85,11 +91,6 @@ function defineYoutubeCheck(spec: {
             if (!truth) {
                 throw new InconclusiveError(
                     `Popup listed ${rows.length} tiers, but YouTube's player response could not be read from the page for ground truth`,
-                );
-            }
-            if (truth.isLive !== spec.isLive) {
-                throw new InconclusiveError(
-                    `Expected a ${spec.isLive ? "live" : "VOD"} video, but ${truth.videoId} is ${truth.isLive ? "live" : "VOD"}`,
                 );
             }
             const videoId = truth.videoId;

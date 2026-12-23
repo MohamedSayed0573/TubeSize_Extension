@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,6 +29,7 @@ import {
     parseVideoFormats,
 } from "../../entrypoints/background/platforms/youtube/formats";
 import type { ytInitialPlayerResponse } from "../../entrypoints/background/platforms/youtube/innertube";
+import { restoreFetchStubs, stubFetch } from "../fetchStub";
 
 const ROOT = join(import.meta.dir, "../../..");
 
@@ -206,6 +207,33 @@ describe("bot-gated pages", () => {
         const { error, popupOpened } = await runGated({ popupError: new Error("unused") });
         expect(error).toBeInstanceOf(BotGateError);
         expect(popupOpened).toBe(false);
+    });
+});
+
+describe("youtube-live", () => {
+    afterEach(() => restoreFetchStubs());
+
+    test("is inconclusive when the broadcast became a VOD before the page opened", async () => {
+        const watchUrl = "https://www.youtube.com/watch?v=I82j7AzMU80";
+        stubFetch(() => new Response(`<link rel="canonical" href="${watchUrl}">`));
+        const check = PLATFORM_CHECKS.find(({ name }) => name === "youtube-live")!;
+        const ctx = {
+            page: {
+                on: () => undefined,
+                off: () => undefined,
+                url: () => watchUrl,
+                waitForFunction: () =>
+                    Promise.resolve({ jsonValue: () => Promise.resolve(vodFixture) }),
+            },
+            serviceWorker: { evaluate: () => Promise.resolve([]) },
+            timeoutMs: 1,
+            navigate: () => Promise.resolve(),
+            withToolbarPopup: () => Promise.resolve("Some video 1080p 100 MB 720p 60 MB"),
+        } as unknown as LiveCheckContext;
+
+        const error = await check.run(ctx).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(InconclusiveError);
+        expect((error as Error).message).toContain("Expected a live video");
     });
 });
 
