@@ -20,7 +20,6 @@ const SETTINGS_ITEMS = {
     }),
 } satisfies { [K in keyof SettingsMap]: { getValue(): Promise<SettingsMap[K]> } };
 
-// Device-scoped, expires on its own, so it stays out of the synced SettingsMap.
 const TOASTER_SNOOZED_UNTIL = storage.defineItem<number>("local:toasterSnoozedUntil", {
     fallback: 0,
 });

@@ -216,7 +216,6 @@ describe("renderHoverStrip and unmountHoverStrip", () => {
                 makeAnchorRect({ left: 1120, top: 220, width: 140, height: 80 }),
             );
 
-            // Default fallback strip width in Happy DOM is 240px -> maxLeft = 1265 - 240 - 8 = 1017
             expect(getHoverHost()).toHaveStyle({ left: "1017px" });
         } finally {
             if (originalClientWidth) {

@@ -25,7 +25,6 @@ export function PopupPreview() {
             className="overflow-hidden rounded-xl border border-[#d8e0ea] bg-white text-[#14181f] shadow-[0_12px_28px_-14px_rgba(20,24,31,0.16)] dark:border-slate-700 dark:bg-[#151b23] dark:text-slate-100"
             aria-label="Interactive TubeSize extension popup preview"
         >
-            {/* Header */}
             <div className="border-b border-[#e6ebf2] bg-[#fbfcfd] px-2.5 pt-2 pb-2.5 dark:border-slate-800 dark:bg-[#11161d]">
                 <div className="flex items-center justify-between gap-2 px-0.5 pt-1 pb-2">
                     <div className="truncate text-[13px] font-bold text-[#14181f] dark:text-slate-100">
@@ -45,7 +44,6 @@ export function PopupPreview() {
                 </div>
             </div>
 
-            {/* Today's Usage & Site Usage — above resolutions */}
             <div className="flex flex-col gap-1.5 border-b border-[#edf1f6] px-2.5 pt-2.5 pb-2 dark:border-slate-800">
                 <div className="group flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 transition-colors hover:border-teal-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-teal-500 dark:hover:bg-slate-800/80">
                     <div className="flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px] border-slate-600 bg-white text-[10px] font-bold text-[#14181f] tabular-nums dark:border-slate-400 dark:bg-slate-900 dark:text-slate-100">
@@ -94,7 +92,6 @@ export function PopupPreview() {
                 </div>
             </div>
 
-            {/* Quality Formats */}
             <div className="flex flex-col gap-1.5 px-2.5 pt-2 pb-2.5" dir="ltr">
                 {FORMATS.map((fmt) => {
                     const isCurrent = fmt.res === selectedRes;

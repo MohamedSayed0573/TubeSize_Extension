@@ -26,7 +26,6 @@ export function getLanguage(): Language {
     return language ?? browserLanguage();
 }
 
-/** Loads `sync:language` and keeps `getLanguage()` in sync with later writes from any extension context. */
 export async function initializeLanguage(): Promise<void> {
     unwatchLanguage?.();
     unwatchLanguage = languageItem.watch((next) => updateLanguage(toLanguage(next)));

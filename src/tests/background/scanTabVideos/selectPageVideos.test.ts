@@ -48,8 +48,6 @@ describe("selectPageVideos", () => {
             "direct:https://cdn.example.com/playing.mp4",
         ]);
 
-        // Main-frame candidates come before subframe ones, even when the
-        // subframe player is playing and the main-frame clip is not.
         const mainFrameClip = makeFrame({
             frameUrl: "https://blog.example.com/post",
             videos: [{ ...firstVideo, isPlaying: false, order: 9 }],
@@ -175,7 +173,6 @@ describe("selectPageVideos", () => {
     });
 
     test("pairs playing MSE player with latest manifest, handles in-page switches, and groups nested HLS variants", () => {
-        // When multiple blob players share one observed manifest, pair it with the playing player.
         const singleManifestFrames = [
             makeFrame({
                 videos: [
@@ -206,7 +203,6 @@ describe("selectPageVideos", () => {
             },
         ]);
 
-        // In-page video switch (1 blob player, older lesson-1 group + newer lesson-2 group):
         const switchedFrames = [
             makeFrame({
                 videos: [
@@ -232,7 +228,6 @@ describe("selectPageVideos", () => {
             },
         ]);
 
-        // Nested variant paths (e.g. Mux/hls.js) group under their parent master playlist.
         const muxFrames = [
             makeFrame({
                 videos: [
