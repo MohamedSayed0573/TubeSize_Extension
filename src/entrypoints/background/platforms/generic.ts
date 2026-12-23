@@ -19,11 +19,6 @@ async function probeDirectTrackSize(url: string): Promise<number | undefined> {
     });
 }
 
-/**
- * MSE-based players expose separate progressive files (typically one video and
- * one audio track). Discovery names the dominant track plus its audio track;
- * every successfully probed extra track is part of the same media item.
- */
 async function sumDirectTrackSizes(
     source: Extract<GenericVideoSource, { kind: "direct" }>,
 ): Promise<number | undefined> {

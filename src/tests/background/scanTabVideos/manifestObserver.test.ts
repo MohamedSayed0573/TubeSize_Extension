@@ -123,7 +123,6 @@ describe("createPageVideoDiscovery", () => {
                 ],
             }),
         );
-        // Adaptive-streaming segments belong to a manifest, not to progressive tracks.
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
                 type: "media",
@@ -169,7 +168,6 @@ describe("createPageVideoDiscovery", () => {
                 }),
             );
         }
-        // Re-observing s0 refreshes its recency so s1 becomes the oldest entry evicted by s40.
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s0/master.m3u8" }),
         );

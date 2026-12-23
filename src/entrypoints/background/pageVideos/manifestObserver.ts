@@ -9,15 +9,10 @@ export type ObservedMedia = {
     url: string;
     frameId: number;
     observedAt: number;
-    /** Completed responses seen for this URL. Progressive tracks reuse one URL per byte range. */
     hits?: number;
-    /** Sum of the observed response `Content-Length` headers, used to rank progressive tracks. */
     streamedBytes?: number;
-    /** Role of a progressive track; split players serve video and audio as separate files. */
     track?: ProgressiveTrackRole;
-    /** Provider-specific media identity, used to ignore preloads of other videos. */
     mediaGroup?: string;
-    /** Provider-reported media duration, used to match tracks to the active player. */
     durationSeconds?: number;
 };
 
@@ -51,7 +46,6 @@ const PROGRESSIVE_MEDIA_EXTENSIONS = new Set([
     ".oga",
     ".ogv",
 ]);
-// Adaptive-streaming segments already belong to an HLS/DASH manifest.
 const MEDIA_SEGMENT_EXTENSIONS = new Set([".m4s", ".ts", ".aac", ".cmfv", ".cmfa"]);
 const AUDIO_MEDIA_EXTENSIONS = new Set([".m4a", ".mp3", ".oga", ".ogg"]);
 

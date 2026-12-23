@@ -586,8 +586,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5e. Multi-video switcher stays in page order while the second clip plays;
-        // the off-screen third clip is a preload and stays out of the switcher.
+        // 5e. Multi-video switcher stays in page order while the second clip plays
         await navigateMainPage(fixtureTarget("fixture:multi-video"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
@@ -634,7 +633,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5f. A photo post with only an off-screen preloaded clip resolves to no video.
         await navigateMainPage(fixtureTarget("fixture:photo-post"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({

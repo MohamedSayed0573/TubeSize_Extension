@@ -8,7 +8,6 @@ import { PopupViewContainer } from "./popupViewContainer";
 
 type Props = {
     tabUrl?: string;
-    /** `offscreen` when the page mounts videos but none is in the viewport. */
     reason?: "offscreen";
 };
 

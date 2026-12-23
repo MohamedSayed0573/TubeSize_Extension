@@ -1309,8 +1309,6 @@ function buildMultiVideoPageHtml(): string {
 </html>`;
 }
 
-// Mirrors a photo post in a feed: the visible media is an image and the only
-// <video> element is an off-screen preload of a neighbouring post.
 function buildPhotoPostPageHtml(): string {
     return `<!doctype html>
 <html lang="en">

@@ -142,8 +142,6 @@ function toGenericSource(
     return { kind, url, ...(durationSeconds ? { durationSeconds } : undefined) };
 }
 
-// Progressive MSE players split video and audio into separate files with no
-// manifest. The estimator probes both candidates and sums their sizes.
 function toProgressiveSource(
     trackUrls: readonly string[],
     video: ScannedVideo | undefined,
@@ -171,10 +169,6 @@ function rankProgressiveTracks(tracks: readonly ObservedMedia[]): ObservedMedia[
 
 const DURATION_MATCH_TOLERANCE_SECONDS = 1;
 
-// Pick the dominant video track plus its separate audio track. Preloads of
-// neighbouring videos are ignored when the provider exposes a media identity.
-// The most-streamed group can belong to a reel the user already scrolled past,
-// so a provider duration matching the active player wins over raw byte totals.
 function selectProgressiveCandidates(
     tracks: readonly ObservedMedia[],
     player: ScannedVideo | undefined,
@@ -331,11 +325,6 @@ function viewportRatioOf(video: ScannedVideo): number {
     return video.viewportRatio ?? 0;
 }
 
-// Feeds preload off-screen players. Keep only videos that are playing or
-// meaningfully in the viewport. When nothing qualifies, keep paused players
-// that still touch the viewport so a paused page video resolves, but drop the
-// fully off-screen preloads a feed or photo post leaves mounted: otherwise a
-// post with no video on screen reports one of its neighbours.
 function selectInViewport(
     videos: readonly ScannedVideo[],
     includeOffscreen: boolean,
@@ -348,15 +337,10 @@ function selectInViewport(
     return videos.filter((video) => video.viewportRatio === undefined || video.viewportRatio > 0);
 }
 
-// A page title that only repeats the site name ("Facebook", "Instagram") is
-// not a usable video title; the popup shows "<Site> Video" instead.
 function isSiteNameTitle(title: string, frameUrl: string): boolean {
     return title.trim().toLowerCase() === getSiteLabel(frameUrl).trim().toLowerCase();
 }
 
-// In a feed a single page title cannot describe every player, so the page title
-// is only used when the frame holds one video. Off-screen preloads still count:
-// dropping them from the list must not promote a feed's page title.
 function resolveVideoTitle(frame: FrameScanResult, video: ScannedVideo): string | undefined {
     if (video.title) return video.title;
     if (frame.videos.length !== 1) return undefined;
@@ -423,9 +407,6 @@ function collectFrameCandidates(
                 continue;
             }
             if (!playable) {
-                // Meta-style players leave `src`/`currentSrc` empty and feed the
-                // element through Media Source Extensions. Only claim such a
-                // player when progressive tracks were actually observed.
                 if (
                     progressiveByFrame.has(frame.frameId) &&
                     (video.isPlaying || video.durationSeconds !== undefined)

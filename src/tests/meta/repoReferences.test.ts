@@ -47,7 +47,6 @@ function extractDocReferences(markdown: string): string[] {
         const token = match[1]?.trim();
         if (!token || /\s/.test(token)) continue;
         const cleaned = token.replace(/^\.\//, "").split("#")[0] ?? "";
-        // Placeholders such as `.scratch/<feature-slug>/` are not literal paths.
         if (cleaned.includes("<") || cleaned.includes(">")) continue;
         const slash = cleaned.indexOf("/");
         if (slash > 0 && TOP_LEVEL_DIRS.has(cleaned.slice(0, slash))) {
@@ -208,8 +207,6 @@ describe("repo file references", () => {
         expect(missingFromAllCi).toEqual([]);
         expect(actualInAllCi.has("build:firefox")).toBe(true);
 
-        // `bun run all` must cover CI, not the other way around: an agent that
-        // only runs the documented command must not skip a CI check.
         const actualInAll = new Set(
             extractAllScriptInvocations(allCommand!).map(({ scriptName }) => scriptName),
         );

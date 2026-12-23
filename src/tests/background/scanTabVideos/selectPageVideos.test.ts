@@ -501,7 +501,6 @@ describe("selectPageVideos", () => {
         );
         expect(siteName[0]?.title).toBeUndefined();
 
-        // A feed's single page title cannot describe every player.
         const feed = selectPageVideos(
             [
                 makeFrame({
@@ -573,7 +572,6 @@ describe("selectPageVideos", () => {
             "direct:https://cdn.example.com/bottom.mp4",
         ]);
 
-        // Playing off-screen players (e.g. Picture-in-Picture) are never dropped.
         const playingOffscreen = selectPageVideos(
             [
                 makeFrame({
@@ -640,9 +638,6 @@ describe("selectPageVideos", () => {
     });
 
     test("shows no page video on a photo post whose videos are all off-screen", () => {
-        // Instagram keeps neighbouring feed/reel players mounted off-screen and
-        // Meta preloads their progressive tracks. A photo post with no player in
-        // the viewport must resolve to nothing instead of the preloaded tracks.
         const result = selectPageVideos(
             [
                 makeFrame({
@@ -747,7 +742,6 @@ describe("selectPageVideos", () => {
                 }),
             ],
             [
-                // The previously watched reel streamed far more bytes overall.
                 makeObserved("https://video.example.com/two-video.mp4", {
                     kind: "progressive",
                     track: "video",

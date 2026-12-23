@@ -13,7 +13,6 @@ export type ScannedVideo = {
     isPlaying: boolean;
     title?: string;
     order?: number;
-    /** Fraction of the element's area inside the frame viewport (0–1). */
     viewportRatio?: number;
 };
 
@@ -59,9 +58,6 @@ export function scanFrameDom(): FrameDomScan {
         return cleanTitle(container?.querySelector("figcaption, h1, h2, h3")?.textContent);
     };
 
-    // Feeds keep off-screen players mounted. Report how much of each element is
-    // actually in the viewport so the popup can hide preloads. Picture-in-Picture
-    // reports a tiny or detached rect, so treat it as fully visible.
     // eslint-disable-next-line unicorn/consistent-function-scoping -- serialized into the page by chrome.scripting
     const viewportRatio = (element: Element) => {
         if (element.ownerDocument.pictureInPictureElement === element) return 1;
