@@ -17,16 +17,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
 
     if (isPending) return;
 
-    if (report.totalBytes === 0) {
-        return (
-            <>
-                <DashboardHeader title={siteName} totalDataUsage={0} />
-                <DashboardBody className="flex-1">
-                    <NoUsageData />
-                </DashboardBody>
-            </>
-        );
-    }
+    const isEmpty = report.totalBytes === 0;
 
     return (
         <>
@@ -38,15 +29,20 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                         label={t("dashboard_deleteSiteData")}
                         warning={t("dashboard_deleteSiteWarning", [targetSite])}
                         deletion={{ type: "site", siteKey: targetSite }}
+                        isEmpty={isEmpty}
                     />
                 }
             />
-            <DashboardBody>
-                <DailyUsageTable
-                    key={targetSite}
-                    usage={report.days}
-                    totalUsage={report.totalBytes}
-                />
+            <DashboardBody className={isEmpty ? "flex-1" : undefined}>
+                {isEmpty ? (
+                    <NoUsageData />
+                ) : (
+                    <DailyUsageTable
+                        key={targetSite}
+                        usage={report.days}
+                        totalUsage={report.totalBytes}
+                    />
+                )}
             </DashboardBody>
         </>
     );

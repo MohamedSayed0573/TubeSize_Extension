@@ -83,6 +83,7 @@ describe("selective deletion", () => {
             expect(await fakeBrowser.action.getBadgeText({})).toBe("");
         });
         expect(await screen.findByText(t("dashboard_noUsage"))).toBeInTheDocument();
+        expect(trigger).toBeDisabled();
     });
 
     test("a day with only watched videos left can still be deleted", async () => {
@@ -96,6 +97,15 @@ describe("selective deletion", () => {
         await waitFor(async () => {
             expect(await getAllWatchHistory()).toEqual([]);
         });
+    });
+
+    test("a day without any usage cannot be deleted", async () => {
+        await seed();
+        renderAt("/2026-05-01", "/:date", <ScopePage />);
+
+        expect(
+            await screen.findByRole("button", { name: t("dashboard_deleteDayData") }),
+        ).toBeDisabled();
     });
 
     test("range pages do not offer day deletion", async () => {

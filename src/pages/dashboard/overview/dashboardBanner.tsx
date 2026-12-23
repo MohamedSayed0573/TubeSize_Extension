@@ -1,16 +1,19 @@
 import { RateLink } from "@components/rateLink";
+import { DASHBOARD_ROUTES } from "@shared/extension/routes";
+import { Link } from "react-router";
 
 import { t } from "@/i18n/t";
 
 export default function DashboardBanner() {
     return (
         <div className="flex items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-900 px-4 py-1 text-gray-300">
-            <div className="flex items-center gap-1">
-                <img className="size-6" src="/icons/icon-32.png" alt="Dashboard Icon" />
-                <span className="font-mono text-sm font-bold tracking-wider uppercase">
-                    {t("dashboard_title")}
-                </span>
-            </div>
+            <Link
+                to={DASHBOARD_ROUTES.daily}
+                className="flex items-center gap-1.5 rounded-md font-mono text-sm font-bold tracking-wide transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-teal-400/60"
+            >
+                <img className="size-6" src="/icons/icon-32.png" alt="" />
+                {t("dashboard_title")}
+            </Link>
             <div className="flex items-center justify-center gap-3 p-3">
                 <div>
                     <a

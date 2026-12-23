@@ -1,112 +1,85 @@
 import type { UsageRange } from "@app-types/types";
+import { Skeleton } from "@components/ui/skeleton";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
-import { type RangeUsageSummary, summarizeRangeUsage } from "@shared/domain/usageAggregation";
+import { summarizeRangeUsage } from "@shared/domain/usageAggregation";
 import { buildRangePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { cn } from "@shared/utils/utils";
-import { Activity, CalendarDays, CalendarRange, Database } from "lucide-react";
+import { Activity, CalendarDays, CalendarRange, ChevronRight, Database } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { type MessageKey, t } from "@/i18n/t";
 
-const RANGE_TITLE_KEYS: Record<UsageRange, MessageKey> = {
-    today: "dashboard_today",
-    week: "dashboard_week",
-    month: "dashboard_month",
-    lifetime: "dashboard_lifetime",
-};
-
-function StatsCard({
-    range,
-    summary,
-    icon: Icon,
-    accentClass,
-}: {
+const CARDS: Array<{
     range: UsageRange;
-    summary: RangeUsageSummary;
+    titleKey: MessageKey;
     icon: LucideIcon;
     accentClass: string;
-}) {
-    return (
-        <div className="flex h-full flex-col justify-between gap-2.5 rounded-lg border border-white/8 bg-[#1d1d1d] py-4 ps-5 pe-3.5 transition-colors hover:cursor-pointer hover:bg-neutral-800">
-            <div className="flex min-w-0 items-center gap-2 font-mono text-sm font-semibold text-teal-400 uppercase">
-                <span
-                    className={cn(
-                        "flex size-6 shrink-0 items-center justify-center rounded-md",
-                        accentClass,
-                    )}
-                >
-                    <Icon className="size-3.5" />
-                </span>
-                <span className="truncate">{t(RANGE_TITLE_KEYS[range])}</span>
-            </div>
+}> = [
+    {
+        range: "today",
+        titleKey: "dashboard_today",
+        icon: CalendarDays,
+        accentClass: "bg-sky-500/10 text-sky-400",
+    },
+    {
+        range: "week",
+        titleKey: "dashboard_week",
+        icon: CalendarRange,
+        accentClass: "bg-emerald-500/10 text-emerald-400",
+    },
+    {
+        range: "month",
+        titleKey: "dashboard_month",
+        icon: Activity,
+        accentClass: "bg-violet-500/10 text-violet-400",
+    },
+    {
+        range: "lifetime",
+        titleKey: "dashboard_lifetime",
+        icon: Database,
+        accentClass: "bg-amber-500/10 text-amber-400",
+    },
+];
 
-            <div className="font-mono text-2xl font-bold text-stone-200">
-                {formatBytes(summary.totalBytes)}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 font-mono text-xs">
-                {summary.dailyAverageBytes !== undefined && (
-                    <span className="truncate text-neutral-400">
-                        {t("dashboard_dailyAverage", [formatBytes(summary.dailyAverageBytes)])}
-                    </span>
-                )}
-                <span className="ms-auto shrink-0 text-teal-600 underline">
-                    {t("dashboard_viewDetails")}
-                </span>
-            </div>
-        </div>
-    );
-}
-
-export function StatsRow({ usage }: { usage: SiteUsage[] }) {
+export function StatsRow({ usage }: { usage: SiteUsage[] | undefined }) {
     const today = useCurrentDateKey();
-    const summaries = summarizeRangeUsage(usage, today);
-
-    const cards: Array<{
-        to: string;
-        range: UsageRange;
-        summary: RangeUsageSummary;
-        icon: LucideIcon;
-        accentClass: string;
-    }> = [
-        {
-            to: buildRangePath("today"),
-            range: "today",
-            summary: summaries.today,
-            icon: CalendarDays,
-            accentClass: "bg-sky-500/10 text-sky-400",
-        },
-        {
-            to: buildRangePath("week"),
-            range: "week",
-            summary: summaries.week,
-            icon: CalendarRange,
-            accentClass: "bg-emerald-500/10 text-emerald-400",
-        },
-        {
-            to: buildRangePath("month"),
-            range: "month",
-            summary: summaries.month,
-            icon: Activity,
-            accentClass: "bg-violet-500/10 text-violet-400",
-        },
-        {
-            to: buildRangePath("lifetime"),
-            range: "lifetime",
-            summary: summaries.lifetime,
-            icon: Database,
-            accentClass: "bg-amber-500/10 text-amber-400",
-        },
-    ];
+    const summaries = usage && summarizeRangeUsage(usage, today);
 
     return (
         <div className="grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map((card) => (
-                <Link to={card.to} key={card.range} className="block">
-                    <StatsCard {...card} />
+            {CARDS.map(({ range, titleKey, icon: Icon, accentClass }) => (
+                <Link
+                    key={range}
+                    to={buildRangePath(range)}
+                    className="group flex items-center gap-3 rounded-lg border border-white/8 bg-[#1d1d1d] px-3.5 py-2 transition-colors hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-teal-400/60"
+                >
+                    <span
+                        className={cn(
+                            "flex size-8 shrink-0 items-center justify-center rounded-md",
+                            accentClass,
+                        )}
+                    >
+                        <Icon className="size-4" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col font-mono">
+                        <span className="truncate text-xs font-semibold text-teal-400 uppercase">
+                            {t(titleKey)}
+                        </span>
+                        <span className="truncate text-lg/6 font-bold text-stone-200">
+                            {summaries ? (
+                                formatBytes(summaries[range].totalBytes)
+                            ) : (
+                                <Skeleton className="my-1 h-4 w-20" />
+                            )}
+                        </span>
+                    </span>
+                    <ChevronRight
+                        className="size-4 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 rtl:rotate-180"
+                        aria-hidden="true"
+                    />
                 </Link>
             ))}
         </div>

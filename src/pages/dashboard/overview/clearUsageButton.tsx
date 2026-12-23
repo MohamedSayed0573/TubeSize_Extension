@@ -4,7 +4,9 @@ import { useState } from "react";
 
 import { t } from "@/i18n/t";
 
-export default function ClearUsageButton() {
+import DisabledReason from "../shared/disabledReason";
+
+export default function ClearUsageButton({ isEmpty }: { isEmpty: boolean }) {
     const [isClearingPending, setIsClearingPending] = useState(false);
 
     const clearUsage = () => {
@@ -19,12 +21,14 @@ export default function ClearUsageButton() {
     };
 
     return (
-        <AlertDialogBasic
-            descriptionText={t("dashboard_clearWarning")}
-            buttonText={t("dashboard_clearAllUsage")}
-            className="w-full"
-            disabled={isClearingPending}
-            onConfirm={clearUsage}
-        />
+        <DisabledReason reason={isEmpty ? t("dashboard_noUsage") : undefined}>
+            <AlertDialogBasic
+                descriptionText={t("dashboard_clearWarning")}
+                buttonText={t("dashboard_clearAllUsage")}
+                className="w-full"
+                disabled={isEmpty || isClearingPending}
+                onConfirm={clearUsage}
+            />
+        </DisabledReason>
     );
 }

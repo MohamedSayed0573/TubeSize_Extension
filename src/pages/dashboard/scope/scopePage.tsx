@@ -2,7 +2,7 @@ import type { DateKey, UsageScope } from "@app-types/types";
 import ButtonLink from "@components/buttonLink";
 import { Button } from "@components/ui/button";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
-import { useSiteUsage } from "@hooks/useUsage";
+import { usePlatformTotals, useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardBody from "@pages/dashboard/shared/dashboardBody";
@@ -114,11 +114,13 @@ function ScopeTitleContent({
 function ScopePageContent({ scope }: { scope: UsageScope }) {
     const today = useCurrentDateKey();
     const { data: usage, isPending } = useSiteUsage(scope);
+    const { data: platformTotals = [] } = usePlatformTotals(scope);
     const navigate = useNavigate();
     const { search } = useLocation();
 
     if (isPending) return <VideosTableSkeleton />;
 
+    const totalDataUsage = getUsageNumber(usage);
     const changeScope = (next: UsageScope) => {
         void navigate({ pathname: buildScopePath(next), search });
     };
@@ -129,19 +131,20 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                 titleContent={
                     <ScopeTitleContent scope={scope} today={today} onScopeChange={changeScope} />
                 }
-                totalDataUsage={getUsageNumber(usage)}
+                totalDataUsage={totalDataUsage}
                 actions={
                     scope.type === "date" ? (
                         <DeleteDataButton
                             label={t("dashboard_deleteDayData")}
                             warning={t("dashboard_deleteDayWarning", [scope.date])}
                             deletion={{ type: "day", day: scope.date }}
+                            isEmpty={totalDataUsage === 0 && platformTotals.length === 0}
                         />
                     ) : undefined
                 }
             />
             <DashboardBody className="gap-5">
-                <PlatformCards scope={scope} />
+                <PlatformCards scope={scope} totals={platformTotals} />
                 <AllSitesTable usage={usage} pageResetKey={formatScopeParam(scope)} />
             </DashboardBody>
         </>

@@ -69,12 +69,17 @@ afterEach(() => {
     setSystemTime();
 });
 
-describe("StatsRow daily averages", () => {
-    test("shows a daily average on the week, month, and lifetime cards but not today", () => {
+describe("StatsRow", () => {
+    test("links each range card to its page", () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
         renderApp(<StatsRow usage={OVERVIEW_USAGE} />);
 
-        expect(screen.getAllByText(/^avg .+\/day$/)).toHaveLength(3);
+        expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+            "/today",
+            "/week",
+            "/month",
+            "/lifetime",
+        ]);
     });
 });
 
