@@ -613,9 +613,9 @@
         "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف بيانات الاستهلاك نهائيًا",
         "description": "Clear usage warning"
     },
-    "dashboard_deleteSiteData": {
-        "message": "حذف بيانات الموقع",
-        "description": "Button that deletes all recorded usage for one site"
+    "dashboard_deleteData": {
+        "message": "حذف البيانات",
+        "description": "Button that deletes the usage shown on a site, day or date range page"
     },
     "dashboard_deleteSiteWarning": {
         "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل الاستهلاك المسجل لموقع $1 في جميع الأيام نهائيًا. لن يتأثر سجل الفيديوهات التي تمت مشاهدتها.",
@@ -627,10 +627,6 @@
             }
         }
     },
-    "dashboard_deleteDayData": {
-        "message": "حذف بيانات هذا اليوم",
-        "description": "Button that deletes all usage recorded on one day"
-    },
     "dashboard_deleteDayWarning": {
         "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها بتاريخ $1 نهائيًا.",
         "description": "Confirmation text for deleting one day's usage",
@@ -638,6 +634,20 @@
             "date": {
                 "content": "$1",
                 "example": "2024-01-01"
+            }
+        }
+    },
+    "dashboard_deleteRangeWarning": {
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها من $1 إلى $2 نهائيًا.",
+        "description": "Confirmation text for deleting a range of days",
+        "placeholders": {
+            "from": {
+                "content": "$1",
+                "example": "2024-01-01"
+            },
+            "to": {
+                "content": "$2",
+                "example": "2024-01-07"
             }
         }
     },

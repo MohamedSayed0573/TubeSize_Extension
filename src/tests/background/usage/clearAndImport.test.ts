@@ -128,7 +128,7 @@ describe("deleteUsage", () => {
             videos: { [VIDEO_KEY]: 5_000 },
         },
         {
-            deletion: { type: "day", day: getDateKey() },
+            deletion: { type: "dates", from: getDateKey(), to: getDateKey() },
             usage: { [DOWNLOAD_HOST]: 250_000 },
         },
         {

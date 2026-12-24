@@ -571,9 +571,9 @@
         "message": "This action cannot be undone. This will permanently delete your usage",
         "description": "Clear usage warning"
     },
-    "dashboard_deleteSiteData": {
-        "message": "Delete Site Data",
-        "description": "Button that deletes all recorded usage for one site"
+    "dashboard_deleteData": {
+        "message": "Delete Data",
+        "description": "Button that deletes the usage shown on a site, day or date range page"
     },
     "dashboard_deleteSiteWarning": {
         "message": "This action cannot be undone. This will permanently delete all recorded usage for $1 across every day. Watched video history is not affected.",
@@ -585,10 +585,6 @@
             }
         }
     },
-    "dashboard_deleteDayData": {
-        "message": "Delete This Day's Data",
-        "description": "Button that deletes all usage recorded on one day"
-    },
     "dashboard_deleteDayWarning": {
         "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded on $1.",
         "description": "Confirmation text for deleting one day's usage",
@@ -596,6 +592,20 @@
             "date": {
                 "content": "$1",
                 "example": "2024-01-01"
+            }
+        }
+    },
+    "dashboard_deleteRangeWarning": {
+        "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded from $1 to $2.",
+        "description": "Confirmation text for deleting a range of days",
+        "placeholders": {
+            "from": {
+                "content": "$1",
+                "example": "2024-01-01"
+            },
+            "to": {
+                "content": "$2",
+                "example": "2024-01-07"
             }
         }
     },

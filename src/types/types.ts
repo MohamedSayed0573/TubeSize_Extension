@@ -91,5 +91,5 @@ export type UsageScope =
 
 export type UsageDeletion =
     | { type: "site"; siteKey: SiteKey }
-    | { type: "day"; day: DateKey }
+    | { type: "dates"; from: DateKey; to: DateKey }
     | { type: "video"; day: DateKey; videoKey: VideoKey };

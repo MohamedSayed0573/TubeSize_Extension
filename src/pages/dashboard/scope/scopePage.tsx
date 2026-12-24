@@ -111,6 +111,31 @@ function ScopeTitleContent({
     );
 }
 
+function DeleteDatesButton({
+    from,
+    to,
+    isEmpty,
+}: {
+    from: DateKey;
+    to: DateKey;
+    isEmpty: boolean;
+}) {
+    const isSingleDay = from === to;
+
+    return (
+        <DeleteDataButton
+            label={t("dashboard_deleteData")}
+            warning={
+                isSingleDay
+                    ? t("dashboard_deleteDayWarning", [from])
+                    : t("dashboard_deleteRangeWarning", [from, to])
+            }
+            deletion={{ type: "dates", from, to }}
+            isEmpty={isEmpty}
+        />
+    );
+}
+
 function ScopePageContent({ scope }: { scope: UsageScope }) {
     const today = useCurrentDateKey();
     const { data: usage, isPending } = useSiteUsage(scope);
@@ -121,6 +146,7 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
     if (isPending) return <VideosTableSkeleton />;
 
     const totalDataUsage = getUsageNumber(usage);
+    const dates = getScopeDates(scope, today);
     const changeScope = (next: UsageScope) => {
         void navigate({ pathname: buildScopePath(next), search });
     };
@@ -133,14 +159,13 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                 }
                 totalDataUsage={totalDataUsage}
                 actions={
-                    scope.type === "date" ? (
-                        <DeleteDataButton
-                            label={t("dashboard_deleteDayData")}
-                            warning={t("dashboard_deleteDayWarning", [scope.date])}
-                            deletion={{ type: "day", day: scope.date }}
+                    dates && (
+                        <DeleteDatesButton
+                            from={dates.from}
+                            to={dates.to}
                             isEmpty={totalDataUsage === 0 && platformTotals.length === 0}
                         />
-                    ) : undefined
+                    )
                 }
             />
             <DashboardBody className="gap-5">

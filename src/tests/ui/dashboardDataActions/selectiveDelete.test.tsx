@@ -8,7 +8,13 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 import { refreshUsageBadge } from "@/badge";
-import { addVideoMetadata, commitUsageBatch, getAllSiteUsage, getAllWatchHistory } from "@/db";
+import {
+    addVideoMetadata,
+    commitUsageBatch,
+    getAllSiteUsage,
+    getAllWatchHistory,
+    setAllSiteUsage,
+} from "@/db";
 import { t } from "@/i18n/t";
 
 import { renderApp, screen, waitFor } from "../../render";
@@ -66,7 +72,7 @@ describe("selective deletion", () => {
         expect(await fakeBrowser.action.getBadgeText({})).toBe("2M");
         const { user } = renderAt("/site/youtube.com", "/site/:siteName", <SiteDetailPage />);
 
-        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteSiteData") });
+        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteData") });
         await user.click(trigger);
         expect(
             await screen.findByText(t("dashboard_deleteSiteWarning", ["youtube.com"])),
@@ -91,7 +97,7 @@ describe("selective deletion", () => {
         await commitUsageBatch({ origins: {}, videos: { [videoA]: 900 } });
         const { user } = renderAt("/2026-05-20", "/:date", <ScopePage />);
 
-        await user.click(await screen.findByRole("button", { name: t("dashboard_deleteDayData") }));
+        await user.click(await screen.findByRole("button", { name: t("dashboard_deleteData") }));
         await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
         await waitFor(async () => {
@@ -104,18 +110,47 @@ describe("selective deletion", () => {
         renderAt("/2026-05-01", "/:date", <ScopePage />);
 
         expect(
-            await screen.findByRole("button", { name: t("dashboard_deleteDayData") }),
+            await screen.findByRole("button", { name: t("dashboard_deleteData") }),
         ).toBeDisabled();
     });
 
-    test("range pages do not offer day deletion", async () => {
+    test("week page deletes its seven days and keeps older ones", async () => {
+        await setAllSiteUsage(
+            ["2026-05-13", "2026-05-14", "2026-05-20"].map((day) => ({
+                day: dateKey(day),
+                usage: { [github]: 500 },
+            })),
+        );
+        setSystemTime(new Date("2026-05-20T12:00:00"));
+        const { user } = renderAt("/week", "/:date", <ScopePage />);
+
+        const trigger = await screen.findByRole("button", {
+            name: t("dashboard_deleteData"),
+        });
+        await user.click(trigger);
+        expect(
+            await screen.findByText(
+                t("dashboard_deleteRangeWarning", ["2026-05-14", "2026-05-20"]),
+            ),
+        ).toBeInTheDocument();
+        await user.click(await screen.findByRole("button", { name: t("common_delete") }));
+
+        await waitFor(async () => {
+            expect(await getAllSiteUsage()).toEqual([
+                { day: dateKey("2026-05-13"), usage: { [github]: 500 } },
+            ]);
+        });
+        await waitFor(() => {
+            expect(trigger).toBeDisabled();
+        });
+    });
+
+    test("lifetime page does not offer deletion", async () => {
         await seed();
         renderAt("/lifetime", "/:date", <ScopePage />);
 
         expect(await screen.findByText("youtube.com")).toBeInTheDocument();
-        expect(
-            screen.queryByRole("button", { name: t("dashboard_deleteDayData") }),
-        ).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
     });
 
     test("platform video row deletes only that day's entry for the video", async () => {
@@ -150,7 +185,7 @@ describe("selective deletion", () => {
         );
         const { user } = renderAt("/2026-05-20", "/:date", <ScopePage />);
 
-        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteDayData") });
+        const trigger = await screen.findByRole("button", { name: t("dashboard_deleteData") });
         await user.click(trigger);
         await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
