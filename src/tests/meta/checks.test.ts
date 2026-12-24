@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { isProvableFix } from "../../../scripts/checks/fixTests";
 import { findNewComments, parseAddedLines } from "../../../scripts/checks/newComments";
 
 function checkDiff(diff: string, source: string) {
@@ -33,5 +34,21 @@ describe("check:comments", () => {
 
     test("ignores comments that were already there", () => {
         expect(checkDiff("@@ -0,0 +2 @@\n+add(1);", "// Adds one.\nadd(1);")).toEqual([]);
+    });
+});
+
+describe("check:fix-tests", () => {
+    const code = "src/badge.ts";
+    const testFile = "src/tests/lib/usage.test.ts";
+
+    test.each<[string, string, string[], boolean]>([
+        ["a fix with code and a test", "fix(badge): keep the count", [code, testFile], true],
+        ["a fix without a scope", "fix: keep the count", [code, testFile], true],
+        ["a refactor", "refactor(badge): split it", [code, testFile], false],
+        ["a fix that only changes tests", "fix(tests): wait longer", [testFile], false],
+        ["a fix without tests", "fix(popup): align the icon", [code], false],
+        ["a fix that only changes a test helper", "fix: x", [code, "src/tests/setup.ts"], false],
+    ])("%s", (_, subject, files, expected) => {
+        expect(isProvableFix(subject, files)).toBe(expected);
     });
 });
