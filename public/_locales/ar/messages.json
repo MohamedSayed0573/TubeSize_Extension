@@ -681,6 +681,54 @@
         "message": "الصفحة الأخيرة",
         "description": "Accessible label for jumping to the last page"
     },
+    "dashboard_search_sites": {
+        "message": "ابحث في المواقع",
+        "description": "Search box placeholder for the sites table"
+    },
+    "dashboard_search_videos": {
+        "message": "ابحث بالعنوان أو القناة",
+        "description": "Search box placeholder for the videos table"
+    },
+    "dashboard_search_noResults": {
+        "message": "لا توجد نتائج مطابقة لـ “$1”",
+        "description": "Empty state when a table search matches nothing; $1 is the search text"
+    },
+    "dashboard_sort_label": {
+        "message": "ترتيب حسب",
+        "description": "Accessible label for the table sort menu"
+    },
+    "dashboard_sort_largest": {
+        "message": "الأكبر أولًا",
+        "description": "Sort option: most data used first"
+    },
+    "dashboard_sort_smallest": {
+        "message": "الأصغر أولًا",
+        "description": "Sort option: least data used first"
+    },
+    "dashboard_sort_newest": {
+        "message": "الأحدث أولًا",
+        "description": "Sort option: most recent date first"
+    },
+    "dashboard_sort_oldest": {
+        "message": "الأقدم أولًا",
+        "description": "Sort option: oldest date first"
+    },
+    "dashboard_sort_name": {
+        "message": "الاسم (أ–ي)",
+        "description": "Sort option: alphabetical by site name"
+    },
+    "dashboard_sort_title": {
+        "message": "العنوان (أ–ي)",
+        "description": "Sort option: alphabetical by video title"
+    },
+    "dashboard_filter_range": {
+        "message": "النطاق الزمني",
+        "description": "Accessible label for the date range filter"
+    },
+    "dashboard_filter_platform": {
+        "message": "المنصة",
+        "description": "Accessible label for the platform filter"
+    },
     "welcome_installed": {
         "message": "تمت إضافة TubeSize",
         "description": "Status line on the welcome page before the extension is pinned"

@@ -2,12 +2,12 @@ import type { UsageScope } from "@app-types/types";
 import { useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import NoUsageData from "@pages/dashboard/shared/noUsageData";
+import ScopeSelect from "@pages/dashboard/shared/scopeSelect";
 import { getUsageNumber } from "@shared/domain/usageAggregation";
-import { parseScopeParam } from "@shared/extension/routes";
+import { buildScopePath, formatScopeParam, parseScopeParam } from "@shared/extension/routes";
 import { getLastNDays } from "@shared/utils/dateUtils";
 import { formatDate } from "@shared/utils/format";
-import { useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 
 import { t } from "@/i18n/t";
 
@@ -37,16 +37,14 @@ function getTitle(scope: UsageScope): string {
 
 function ScopePageContent({ scope }: { scope: UsageScope }) {
     const { data: usage, isPending } = useSiteUsage(scope);
+    const navigate = useNavigate();
+    const { search } = useLocation();
 
     if (isPending) return <VideosTableSkeleton />;
 
-    if (usage.length === 0)
-        return (
-            <>
-                <DashboardHeader title={getTitle(scope)} totalDataUsage={0} />
-                <NoUsageData />
-            </>
-        );
+    const changeScope = (next: UsageScope) => {
+        void navigate({ pathname: buildScopePath(next), search });
+    };
 
     return (
         <>
@@ -54,8 +52,9 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <PlatformCards scope={scope} />
                 <AllSitesTable
-                    key={scope.type === "date" ? scope.date : scope.range}
                     usage={usage}
+                    pageResetKey={formatScopeParam(scope)}
+                    filters={<ScopeSelect scope={scope} onScopeChange={changeScope} />}
                 />
             </div>
         </>

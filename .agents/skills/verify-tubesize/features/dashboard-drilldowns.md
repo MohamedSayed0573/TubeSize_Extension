@@ -9,6 +9,7 @@ Dashboard drill-downs let a user inspect usage for a specific time scope (a sing
 - `drilldown-platform` opens `#/platform/<youtube|twitch|kick>` showing `VideosTable` merged with `videoMetaData`, video count badge, external video/channel links, and scope date links (or `DashboardHeader` `0 B`, `No videos yet`, and `NoUsageData` for a valid platform on an empty scope).
 - `drilldown-google-subdomains` separates Google product subdomains (`drive.google.com`, `mail.google.com`) in `AllSitesTable` while merging subdomains of other domains (`www.youtube.com` + `m.youtube.com` under `youtube.com`).
 - `drilldown-site` opens `#/site/<domain>` showing `DailyUsageTable` sorted by descending byte usage with percentage share and date links.
+- `drilldown-table-query` filters `AllSitesTable` (`searchbox "Search sites"`) and `VideosTable` (`searchbox "Search titles or channels"`) and re-orders them via `combobox "Sort by"`, persisting `?q=` / `?sort=` in the hash URL; `combobox "Date range"` switches scope and `combobox "Platform"` switches platform while keeping `q`/`sort`.
 - `drilldown-not-found` renders `Page not found` (`DashboardNotFound`) cleanly for unknown routes, invalid `:date` params (such as `2026-02-30`), or unsupported platform IDs without crashing, while unknown sites and valid-but-empty dates render `DashboardHeader` (`0 B`) + `NoUsageData` and invalid platform query params fall back to `Lifetime`.
 
 ## How to get to it (user POV)
