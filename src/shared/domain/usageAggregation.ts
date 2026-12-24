@@ -7,7 +7,12 @@ import type {
     VideoContentType,
     VideoKey,
 } from "@app-types/types";
-import { countDaysInclusive, getDateKey, shiftDateKey } from "@shared/utils/dateUtils";
+import {
+    countDaysInclusive,
+    getDateKey,
+    getLastNDays,
+    shiftDateKey,
+} from "@shared/utils/dateUtils";
 import type { SiteUsage } from "@shared/utils/schema";
 import { typedEntries } from "@shared/utils/utils";
 
@@ -35,6 +40,18 @@ export interface SiteDailyUsageReport {
 export interface RangeUsageSummary {
     totalBytes: number;
     dailyAverageBytes?: number;
+}
+
+interface PngExportDay {
+    date: DateKey;
+    bytes: number;
+}
+
+export interface PngExportReport {
+    days: PngExportDay[];
+    totalBytes: number;
+    dailyAverageBytes: number;
+    busiestDay: PngExportDay;
 }
 
 export interface PlatformUsageTotal {
@@ -131,6 +148,29 @@ export function summarizeRangeUsage(
         month: summarize(monthTotal, 30),
         lifetime: summarize(lifetimeTotal, Infinity),
     };
+}
+
+const PNG_EXPORT_DAY_COUNT = 30;
+
+export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportReport | undefined {
+    const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage).month;
+    if (dailyAverageBytes === undefined) return undefined;
+
+    const bytesByDay = new Map<DateKey, number>();
+    for (const entry of usage) {
+        bytesByDay.set(entry.day, (bytesByDay.get(entry.day) ?? 0) + sumOriginBytes(entry.usage));
+    }
+
+    const days = getLastNDays(PNG_EXPORT_DAY_COUNT)
+        .toReversed()
+        .map((date) => ({ date, bytes: bytesByDay.get(date) ?? 0 }));
+
+    let busiestDay = days[0]!;
+    for (const day of days) {
+        if (day.bytes >= busiestDay.bytes) busiestDay = day;
+    }
+
+    return { days, totalBytes, dailyAverageBytes, busiestDay };
 }
 
 export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageTotal[] {

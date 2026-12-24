@@ -13,6 +13,7 @@ import {
 } from "@shared/domain/usage";
 import {
     aggregateSitesUsage,
+    buildPngExportReport,
     getUsageNumber,
     summarizeDailyUsage,
     summarizeRangeUsage,
@@ -100,6 +101,76 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             month: threeDayAverage,
             lifetime: threeDayAverage,
         });
+    });
+});
+
+describe("buildPngExportReport", () => {
+    const LAST_30_DAYS_TO_DEC_17 = [
+        ...Array.from({ length: 13 }, (_, i) => `2026-11-${String(18 + i).padStart(2, "0")}`),
+        ...Array.from({ length: 17 }, (_, i) => `2026-12-${String(1 + i).padStart(2, "0")}`),
+    ].map(dateKey);
+
+    test("zero-fills the last 30 days ending today and totals them like the Month card", () => {
+        setSystemTime(new Date("2026-12-17T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+        const gh = origin("https://github.com");
+        const usage: SiteUsage[] = [
+            { day: dateKey("2026-11-17"), usage: { [gh]: 9_000 } },
+            { day: dateKey("2026-11-18"), usage: { [gh]: 4_000 } },
+            { day: dateKey("2026-12-01"), usage: { [yt]: 6_500 } },
+            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000, [gh]: 500 } },
+        ];
+
+        const report = buildPngExportReport(usage);
+
+        expect(report?.days.map((day) => day.date)).toEqual(LAST_30_DAYS_TO_DEC_17);
+        expect(report?.days.filter((day) => day.bytes > 0)).toEqual([
+            { date: dateKey("2026-11-18"), bytes: 4_000 },
+            { date: dateKey("2026-12-01"), bytes: 6_500 },
+            { date: dateKey("2026-12-17"), bytes: 1_500 },
+        ]);
+        expect(report?.totalBytes).toBe(12_000);
+        expect(report?.totalBytes).toBe(summarizeRangeUsage(usage).month.totalBytes);
+        expect(report?.dailyAverageBytes).toBe(400);
+        expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-01"), bytes: 6_500 });
+    });
+
+    test("averages like the Month card when history is shorter than 30 days", () => {
+        setSystemTime(new Date("2026-12-17T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+
+        const report = buildPngExportReport([
+            { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } },
+            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000 } },
+        ]);
+
+        expect(report?.dailyAverageBytes).toBe(1_000);
+    });
+
+    test("picks the most recent day when several days tie for busiest", () => {
+        setSystemTime(new Date("2026-12-17T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+
+        const report = buildPngExportReport([
+            { day: dateKey("2026-12-02"), usage: { [yt]: 7_000 } },
+            { day: dateKey("2026-12-10"), usage: { [yt]: 7_000 } },
+            { day: dateKey("2026-12-16"), usage: { [yt]: 100 } },
+        ]);
+
+        expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-10"), bytes: 7_000 });
+    });
+
+    test("returns undefined when the last 30 days have no usage", () => {
+        setSystemTime(new Date("2026-12-17T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+
+        expect(buildPngExportReport([])).toBeUndefined();
+        expect(
+            buildPngExportReport([
+                { day: dateKey("2026-11-17"), usage: { [yt]: 5_000 } },
+                { day: dateKey("2026-12-17"), usage: { [yt]: 0 } },
+            ]),
+        ).toBeUndefined();
     });
 });
 

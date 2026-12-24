@@ -33,7 +33,7 @@ function FooterBtnsHarness() {
             {error && (
                 <AlertDestructive title={error.message} onClose={() => setError(undefined)} />
             )}
-            <FooterBtns setError={setError} />
+            <FooterBtns usage={[]} setError={setError} />
         </>
     );
 }
