@@ -1,5 +1,5 @@
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
-import { Effect } from "effect";
+import { Effect, RcMap, Scope } from "effect";
 import { z } from "zod";
 
 import { attempt, fetchText, toMediaEstimateError } from "@/entrypoints/background/media";
@@ -59,7 +59,7 @@ const ytInitialSchema = z.object({
 
 export type ytInitialPlayerResponse = z.infer<typeof ytInitialSchema>;
 
-function fetchYoutubeHtml(mediaId: string): Effect.Effect<string, MediaEstimateError> {
+function downloadWatchPage(mediaId: string): Effect.Effect<string, MediaEstimateError> {
     return fetchText(`https://www.youtube.com/watch?v=${mediaId}`, {
         init: {
             method: "GET",
@@ -70,6 +70,13 @@ function fetchYoutubeHtml(mediaId: string): Effect.Effect<string, MediaEstimateE
         readErrorPrefix: "HTTP",
     });
 }
+
+/** Callers asking for the same video share one download, which stops once all of them are gone. */
+const watchPages = Effect.runSync(
+    RcMap.make({ lookup: downloadWatchPage }).pipe(
+        Effect.provideService(Scope.Scope, Scope.makeUnsafe()),
+    ),
+);
 
 export function extractJsonObject(source: string, openBraceIndex: number): string | undefined {
     let depth = 0;
@@ -193,7 +200,7 @@ export const extractYtInitialResponse = Effect.fnUntraced(function* (
         if (parsed.definitive) return yield* Effect.fail(toMediaEstimateError(parsed.error));
     }
 
-    const fetchedHtml = yield* fetchYoutubeHtml(mediaId);
+    const fetchedHtml = yield* Effect.scoped(RcMap.get(watchPages, mediaId));
     const parsed = yield* attempt(() => tryParseYtInitialFromHtml(fetchedHtml, mediaId));
     if (!parsed.ok) return yield* Effect.fail(toMediaEstimateError(parsed.error));
     return parsed.data;

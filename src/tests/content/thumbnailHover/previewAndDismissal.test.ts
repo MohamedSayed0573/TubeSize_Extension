@@ -5,6 +5,7 @@ import { saveMediaCache } from "@shared/extension/mediaCache";
 import { fireEvent } from "@testing-library/dom";
 
 import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
+import { onBackgroundMessage } from "@/messaging";
 import { savePopupPrefs } from "@/ui/popupPrefs";
 
 import { waitFor } from "../../waitFor";
@@ -180,6 +181,42 @@ describe("createThumbnailHoverController preview and dismissal", () => {
             clientY: 430,
         });
         expect(getStripShadow()).toBeNull();
+    });
+
+    test("leaving a loading preview cancels its request, and leaving a finished one does not", async () => {
+        const requestIds: Array<string | undefined> = [];
+        const cancelledIds: string[] = [];
+        stubEstimateMedia((data) => {
+            requestIds.push(data.kind === "platform" ? data.requestId : undefined);
+            return requestIds.length === 1
+                ? new Promise(() => {})
+                : { success: true, data: SAMPLE_VOD };
+        });
+        onBackgroundMessage("cancelEstimate", ({ data }) => {
+            cancelledIds.push(data.requestId);
+            return { success: true, data: null };
+        });
+        const controller = mountController();
+        const { img } = createVideoCard("dQw4w9WgXcQ");
+
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(requestIds).toHaveLength(1);
+        });
+        controller.dismiss();
+        await waitFor(() => {
+            expect(cancelledIds).toEqual([requestIds[0]!]);
+        });
+
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(getTierTexts()).toHaveLength(4);
+        });
+        controller.dismiss();
+        await jest.advanceTimersByTimeAsync(100);
+        expect(cancelledIds).toHaveLength(1);
     });
 
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {

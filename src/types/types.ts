@@ -29,6 +29,8 @@ export type EstimateMediaMessage =
           isFromPopup?: boolean;
           html?: string;
           av1Supported?: boolean;
+          /** Set when the sender may cancel this estimate with `cancelEstimate`. */
+          requestId?: string;
       }
     | {
           kind: "generic";
