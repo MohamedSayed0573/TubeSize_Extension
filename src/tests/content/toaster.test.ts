@@ -276,7 +276,6 @@ describe("createToaster", () => {
         await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
-        // Exact threshold boundary (250_000 B/s * 3600 = 900 MB/h <= 900)
         await saveSettings({ toasterThreshold: 900 });
         await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).not.toBeInTheDocument();
@@ -285,7 +284,6 @@ describe("createToaster", () => {
         await toaster.show({ formats: vodFormats, currentQuality: 2160 });
         expect(getToastHost()).toBeInTheDocument();
 
-        // Unmapped resolution (not present in vodFormats)
         await toaster.show({ formats: vodFormats, currentQuality: 480 });
         expect(getToastHost()).not.toBeInTheDocument();
     });
@@ -312,7 +310,6 @@ describe("createToaster", () => {
                 expect(consoleErrorSpy).toHaveBeenCalled();
             });
 
-            // Further show() calls on this instance remain suppressed.
             await toaster.show({ formats: vodFormats, currentQuality: 2160 });
             expect(getToastHost()).not.toBeInTheDocument();
         } finally {

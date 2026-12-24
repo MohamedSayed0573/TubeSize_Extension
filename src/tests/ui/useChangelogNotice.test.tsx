@@ -92,7 +92,6 @@ describe("useChangelogNotice", () => {
             result.current.dismiss();
         });
 
-        // Optimistically hidden before storage write resolves
         await waitFor(() => {
             expect(result.current.isNewRelease).toBe(false);
         });

@@ -19,10 +19,6 @@ export type PlatformSessionController = {
 };
 
 export type ContentPlatformHooks = {
-    /**
-     * Mount a tab-scoped platform controller that lives across SPA navigations,
-     * including non-media pages (e.g. YouTube home/search feeds).
-     */
     mount?: (context: {
         isTopFrame: boolean;
         url: string;

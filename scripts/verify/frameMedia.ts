@@ -17,10 +17,6 @@ function formatAvailableFrames(frames: readonly FrameMatchCandidate[]): string {
         .join("; ");
 }
 
-/**
- * Resolve a `--frame` target (non-negative integer index or case-insensitive URL/name substring)
- * against a list of frames. Throws a descriptive error listing available frames when unmatched.
- */
 export function matchFrameTarget<T extends FrameMatchCandidate>(
     frames: readonly T[],
     target: string,

@@ -50,7 +50,6 @@ export default function App() {
 
     return (
         <div className="min-h-screen bg-[#f7f8fa] text-[#14181f] dark:bg-[#0b0f14] dark:text-slate-100">
-            {/* Header */}
             <header className="border-b border-[#e2e7ee] bg-white dark:border-slate-800 dark:bg-[#11161d]">
                 <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8">
                     <a
@@ -117,7 +116,6 @@ export default function App() {
             </header>
 
             <main id="top">
-                {/* Hero */}
                 <section className="border-b border-[#e2e7ee] bg-white dark:border-slate-800 dark:bg-[#11161d]">
                     <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1fr_320px] md:py-16">
                         <div>
@@ -216,7 +214,6 @@ export default function App() {
                     </div>
                 </section>
 
-                {/* After you browse */}
                 <section className="border-b border-[#e2e7ee] bg-[#f7f8fa] dark:border-slate-800 dark:bg-[#0b0f14]">
                     <div className="mx-auto max-w-5xl px-5 py-12 sm:px-8">
                         <div className="mb-5">
@@ -232,7 +229,6 @@ export default function App() {
                     </div>
                 </section>
 
-                {/* Compact Trust Strip */}
                 <section className="border-b border-[#e2e7ee] bg-white dark:border-slate-800 dark:bg-[#11161d]">
                     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-5 py-9 sm:grid-cols-3 sm:px-8">
                         <div>
@@ -263,7 +259,6 @@ export default function App() {
                 </section>
             </main>
 
-            {/* Footer */}
             <footer className="bg-[#f7f8fa] dark:bg-[#0b0f14]">
                 <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-[13px] text-[#526071] sm:px-8 dark:text-slate-400">
                     <span>

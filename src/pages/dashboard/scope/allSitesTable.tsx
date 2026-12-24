@@ -80,8 +80,6 @@ function SiteRow({ index, row, share }: { index: number; row: SiteUsageTotal; sh
                 <div className="flex items-center gap-2.5">
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-neutral-700 bg-neutral-950 p-1">
                         {isFirefox() ? (
-                            // Placeholder: no icon endpoint on Firefox, and
-                            // fetching here would contact closed-tab sites.
                             <Globe className="size-full rounded-sm" />
                         ) : (
                             <SiteIcon

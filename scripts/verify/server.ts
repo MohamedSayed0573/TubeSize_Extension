@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -95,18 +96,14 @@ async function main() {
     const launchTimeoutMs =
         Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 30_000;
     await withManagedSession(async (ctl) => {
-        ctl.registerCleanup(() => {
-            try {
-                if (existsSync(stateFile)) {
-                    const owner = SessionStateSchema.safeParse(
-                        JSON.parse(readFileSync(stateFile, "utf8")),
-                    );
-                    if (owner.success && owner.data.pid === process.pid) {
-                        rmSync(stateFile, { force: true });
-                    }
-                }
-            } catch {
-                // Best-effort state file cleanup.
+        ctl.registerCleanup(async () => {
+            const owner = SessionStateSchema.safeParse(
+                await Bun.file(stateFile)
+                    .json()
+                    .catch(() => null),
+            );
+            if (owner.success && owner.data.pid === process.pid) {
+                await rm(stateFile, { force: true }).catch(() => {});
             }
         });
 
@@ -648,11 +645,7 @@ async function main() {
         });
 
         ctl.registerCleanup(async () => {
-            try {
-                await server.stop(true);
-            } catch {
-                // Server already stopped.
-            }
+            await server.stop(true).catch(() => {});
         });
         ctl.registerCleanup(closePopup);
 
@@ -682,7 +675,6 @@ async function main() {
         if (init.url !== mainPage.url())
             await mainPage.goto(init.url, { waitUntil: "domcontentloaded" });
         else await mainPage.reload({ waitUntil: "domcontentloaded" });
-        // about:blank has no UI to settle.
         initialReady = init.url === "about:blank" ? true : await waitForSettle(mainPage);
 
         mkdirSync(dirname(stateFile), { recursive: true });

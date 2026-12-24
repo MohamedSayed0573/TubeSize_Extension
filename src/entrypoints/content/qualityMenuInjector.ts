@@ -8,26 +8,15 @@ const TUBESIZE_QUALITY_MENU_CLASS = "tubesize-quality-menu-panel";
 const ROOT_WAIT_TIMEOUT = 5_000;
 const BADGE_STYLE =
     "font-size:13px;color:#38bdf8;font-weight:500;margin-inline-start:6px;opacity:.9";
-// Leading nominal height of a player quality label: "1080p", "1080p60",
-// "1080p60(Source)", "2160p60 HDR". Non-tier rows ("Auto", "Audio only",
-// caption languages, playback speeds) never match.
 const QUALITY_LABEL_REGEX = /^\s*(\d{3,4})p/;
 
 type QualityMenuOption = {
-    /** Visible quality text, e.g. "1080p60". */
     label: string;
-    /** Element the size badge is appended to. */
     badgeHost: HTMLElement;
 };
 
-/** Where a player's quality menu lives and how to read its rows. */
 export type QualityMenuAdapter = {
-    /**
-     * Element observed for quality-menu mounts. It must exist shortly after
-     * navigation; menus portaled outside the player (Twitch, Kick) use `body`.
-     */
     rootSelector: string;
-    /** Quality rows currently rendered under `root` that should get a badge. */
     findOptions: (root: Element) => Iterable<QualityMenuOption>;
     badgeTag: "div" | "span";
 };
@@ -77,11 +66,6 @@ export const KICK_QUALITY_MENU: QualityMenuAdapter = {
     },
 };
 
-/**
- * Reads a row's first visible text node; when it is a quality tier, its parent
- * hosts the badge so it sits inline right after the label, independent of the
- * player's wrapper markup and hashed class names.
- */
 function readQualityTextRow(option: Element): QualityMenuOption | undefined {
     const walker = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
