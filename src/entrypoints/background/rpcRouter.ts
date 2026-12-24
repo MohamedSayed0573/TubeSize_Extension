@@ -22,7 +22,6 @@ interface RpcHandlers {
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 
-/** Content scripts share the message channel, but only extension pages may delete or replace usage. */
 function respondToExtensionPage(
     sender: chrome.runtime.MessageSender,
     resolve: () => Promise<null>,

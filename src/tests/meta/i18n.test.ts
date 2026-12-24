@@ -153,7 +153,7 @@ describe("EN/AR locale parity", () => {
         ];
         const corpus = contentRelevantFiles.map((file) => readFileSync(file, "utf8")).join("\n");
         const strippedKeyRegex =
-            /["'](?:dashboard_|settings_)[a-zA-Z0-9_]+["']|["'](?:extName|extDescription)["']/g;
+            /["'](?:dashboard_|settings_|welcome_)[a-zA-Z0-9_]+["']|["'](?:extName|extDescription)["']/g;
         const matches = corpus.match(strippedKeyRegex) ?? [];
 
         expect(matches).toEqual([]);

@@ -40,14 +40,6 @@ function isLocalOrMockFixtureUrl(url: string): boolean {
     }
 }
 
-/**
- * Decides whether a `pageerror` or `console.error` event should be recorded as a runtime issue
- * when external-site noise filtering is enabled (interactive sessions).
- *
- * Keeps all extension pages, content-script errors/stacks (`chrome-extension://<extId>/`),
- * local fixture server pages, `.mock.invalid` pages, and active platform fixture routes;
- * drops unrelated third-party console noise on live external `http(s)://` sites.
- */
 export function shouldRecordPageIssue(ctx: PageIssueFilterContext): boolean {
     const extOriginPrefix = `chrome-extension://${ctx.extId}/`;
     if (ctx.pageUrl.startsWith(extOriginPrefix)) return true;

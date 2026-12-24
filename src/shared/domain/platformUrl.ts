@@ -159,7 +159,6 @@ export function isTwitchLogin(value: string | null | undefined): value is string
     return typeof value === "string" && TWITCH_LOGIN_REGEX.test(value);
 }
 
-/** Twitch logins are canonically lowercase, so `Shroud` and `shroud` share one VideoKey. */
 function parseTwitchLiveChannel(candidate: string | undefined): ParsedTwitchMedia | undefined {
     if (!isTwitchLogin(candidate)) return undefined;
     const channelName = candidate.toLowerCase();
@@ -439,10 +438,6 @@ export function parsePlatformUrl(url: string): ParsedPlatformUrl | undefined {
     return descriptor.parseUrl(parsedUrl, segments);
 }
 
-/**
- * Single-pass media URL parser performing one `new URL()`, one pathname split,
- * and host-map lookups. When `includeEmbeds` is true, also accepts embed hosts.
- */
 export function parsePlatformMediaUrl(
     url: string,
     options?: { includeEmbeds?: boolean },

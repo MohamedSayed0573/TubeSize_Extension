@@ -38,11 +38,9 @@ describe("createFakeWebRequestEvent", () => {
             },
         ]);
 
-        // Non-matching type and tabId -> neither fires
         event.trigger({ type: "xmlhttprequest", tabId: 1, url: "https://example.com/a" });
         expect(received).toEqual([]);
 
-        // Matches both; frameListener removes itself during trigger without skipping tabListener
         event.trigger({ type: "main_frame", tabId: 7, url: "https://example.com/b" });
         expect(received).toEqual(["frame:https://example.com/b", "tab:https://example.com/b"]);
         expect(event.hasListener(frameListener)).toBe(false);

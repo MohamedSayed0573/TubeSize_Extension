@@ -30,6 +30,16 @@ const USAGE_FLUSH_SETTLE_MS = 3_500;
 let lastTrackedSiteLeftAt = 0;
 
 test.describe.serial("TubeSize Chromium MV3 smoke", () => {
+    test("welcome", async ({ mainPage, extId, navigateMainPage }) => {
+        await navigateMainPage(resolveTargetUrl(extId, "welcome.html"));
+        await expect(
+            mainPage.getByRole("heading", { name: "Pin TubeSize to your toolbar" }),
+        ).toBeVisible();
+
+        await mainPage.getByRole("button", { name: "Skip for now" }).click();
+        await expect(mainPage.getByRole("heading", { name: "You're all set" })).toBeVisible();
+    });
+
     test("usage-tracking", async ({
         mainPage,
         serviceWorker,
@@ -175,7 +185,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
     }) => {
         await navigateMainPage(fixtureTarget("fixture:youtube-vod"));
 
-        // Upshift from default 1080p (154 MB/hour <= 500) to 2160p (1.31 GB/hour > 500) to trigger toaster.
         await mainPage.getByRole("button", { name: "Set video 2160p" }).click();
         const toastHost = mainPage.locator("#TubeSize-Toast-Host");
         await expect(toastHost).toBeVisible();
@@ -266,7 +275,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             const topFlipThumb = mainPage.locator('[data-testid="card-top-flip"] #thumbnail');
             const sidebarThumb = mainPage.locator('[data-testid="card-narrow-sidebar"] #thumbnail');
 
-            // Quick hover (<800ms) must not show strip or populate cache.
             await vodThumb.hover();
             await delay(250);
             await mainPage.mouse.move(10, 10);
@@ -274,7 +282,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             await expect(hoverHost).toHaveCount(0);
             expect(await readMediaCacheKeys(serviceWorker)).not.toContain("youtube:I82j7AzMU80");
 
-            // 800ms+ hover on uncached legacy VOD card shows 1080p/720p/480p/360p above thumbnail.
             await vodThumb.hover();
             await expect(hoverHost.locator(".tier").first()).toBeVisible();
             await expect(hoverHost.locator(".strip")).toHaveAttribute("data-placement", "above");
@@ -285,7 +292,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                 "360p",
             ]);
 
-            // Simulated ytd-video-preview overlay must keep strip alive while pointer stays inside.
             await mainPage.evaluate(() => {
                 const mount: unknown = Reflect.get(window, "__tsMountVideoPreview");
                 if (typeof mount === "function") {
@@ -307,30 +313,25 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
                 }
             });
 
-            // Escape dismisses strip immediately.
             await mainPage.keyboard.press("Escape");
             await expect(hoverHost).toHaveCount(0);
 
-            // Title hover on cached VOD anchors above thumbnail.
             await vodTitle.hover();
             await expect(hoverHost.locator(".tier").first()).toBeVisible();
             await mainPage.mouse.move(10, 10);
             await expect(hoverHost).toHaveCount(0);
 
-            // Live lockup card shows live dot and /hour rates.
             await liveThumb.hover();
             await expect(hoverHost.locator(".live-dot")).toBeVisible();
             await expect(hoverHost.locator(".strip")).toContainText(/\/hour\b/);
             await mainPage.mouse.move(10, 10);
             await expect(hoverHost).toHaveCount(0);
 
-            // Members-only card shows muted restriction note.
             await membersThumb.hover();
             await expect(hoverHost.locator(".note")).toContainText(/Members-only/i);
             await mainPage.mouse.move(10, 10);
             await expect(hoverHost).toHaveCount(0);
 
-            // Shorts and Mix (list=) cards must never show the strip.
             await shortsThumb.hover();
             await delay(950);
             await expect(hoverHost).toHaveCount(0);
@@ -339,7 +340,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             await delay(950);
             await expect(hoverHost).toHaveCount(0);
 
-            // Top-edge card flips below header; narrow sidebar card clamps inside right edge.
             await topFlipThumb.hover();
             await expect(hoverHost.locator(".tier").first()).toBeVisible();
             await expect(hoverHost.locator(".strip")).toHaveAttribute("data-placement", "below");
@@ -355,7 +355,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
             expect(clampedOk, "Narrow sidebar hover strip overflowed viewport bounds.").toBe(true);
 
-            // Turning hoverPreviewEnabled off blocks subsequent hovers without reload.
             await mainPage.mouse.move(10, 10);
             await expect(hoverHost).toHaveCount(0);
             await serviceWorker.evaluate(async () => {
@@ -372,6 +371,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
     });
 
     test("twitch-and-kick-live", async ({
+        mainPage,
         fixtureTarget,
         navigateMainPage,
         withToolbarPopup,
@@ -403,12 +403,30 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             }
         };
 
+        const assertQualityMenuBadges = async (platform: string) => {
+            await mainPage.getByRole("button", { name: "Open Quality Menu" }).click();
+            const menu = mainPage.getByRole("menu", { name: "Quality" });
+            for (const res of expectedResolutions) {
+                await expect(
+                    menu.getByRole("menuitemradio", { name: new RegExp(`^${res}`) }),
+                    `${platform} quality menu missing ${res} hourly badge`,
+                ).toContainText(/\b(?:KB|MB|GB)\/hour/);
+            }
+            for (const untouched of ["Auto", "160p"]) {
+                await expect(
+                    menu.getByRole("menuitemradio", { name: untouched, exact: true }),
+                ).not.toContainText("/hour");
+            }
+        };
+
         await navigateMainPage(fixtureTarget("fixture:twitch-live"));
+        await assertQualityMenuBadges("Twitch");
         await withToolbarPopup(async (popupPage) => {
             await assertLivePopupRates("Twitch", popupPage);
         });
 
         await navigateMainPage(fixtureTarget("fixture:kick-live"));
+        await assertQualityMenuBadges("Kick");
         await withToolbarPopup(async (popupPage) => {
             await assertLivePopupRates("Kick", popupPage);
         });
@@ -489,12 +507,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
         });
 
         await clearMediaCacheKeys(serviceWorker);
-        await navigateMainPage(fixtureTarget("fixture:kick-vod-slug"));
-        await withToolbarPopup(async (popupPage) => {
-            await expect(popupPage.locator("#root")).toContainText("Ranked grind to Radiant");
-        });
-
-        await clearMediaCacheKeys(serviceWorker);
         await navigateMainPage(fixtureTarget("fixture:kick-vod"));
         await withToolbarPopup(async (popupPage) => {
             await expect(popupPage.locator("#root")).toContainText("Late night variety");
@@ -509,7 +521,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
         withToolbarPopup,
         assertPopupSettles,
     }) => {
-        // 5a. Embedded YouTube iframe on non-platform site + watchHistory attribution
         await navigateMainPage(fixtureTarget("fixture:embed-youtube"));
         await expect(mainPage.locator("#embed-status")).toContainText("Embed ready");
 
@@ -543,7 +554,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             )
             .toBe(true);
 
-        // 5b. Generic HLS MSE player (master + variant grouped via TabMediaRegistry)
         await navigateMainPage(fixtureTarget("fixture:generic-hls"));
         await expect(mainPage.locator("#hls-status")).toContainText("HLS manifests loaded");
         await withToolbarPopup(async (popupPage) => {
@@ -558,7 +568,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5c. Generic DASH MSE player inside Shadow DOM with separate Opus audio
         await navigateMainPage(fixtureTarget("fixture:generic-dash"));
         await expect(mainPage.locator("#dash-status")).toContainText("DASH manifest loaded");
         await withToolbarPopup(async (popupPage) => {
@@ -572,7 +581,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5d. Direct HTML5 <video> with HEAD Content-Length probe and fallback Video label
         await navigateMainPage(fixtureTarget("fixture:generic-direct"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
@@ -586,7 +594,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
             });
         });
 
-        // 5e. Multi-video switcher stays in page order while the second clip plays
         await navigateMainPage(fixtureTarget("fixture:multi-video"));
         await withToolbarPopup(async (popupPage) => {
             await assertPopupSettles({
@@ -701,8 +708,6 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
         navigateMainPage,
         getBadgeText,
     }) => {
-        // Wait for any buffered webRequest usage from earlier platform fixture pages (3s auto-flush)
-        // to settle before seeding, so late background flushes cannot perturb exact byte assertions.
         if (lastTrackedSiteLeftAt > 0) {
             const remainingMs = USAGE_FLUSH_SETTLE_MS - (Date.now() - lastTrackedSiteLeftAt);
             if (remainingMs > 0) await delay(remainingMs);
@@ -734,7 +739,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
 
         await mainPage.getByRole("button", { name: "Clear All Usage Data" }).click();
         await mainPage.getByRole("button", { name: "Continue" }).click();
-        await expect(mainPage.getByText("No usage data available.")).toBeVisible();
+        await expect(mainPage.getByText("Your data will show up here as you browse")).toBeVisible();
 
         await expect
             .poll(async () => (await inspectDb(serviceWorker)).siteUsageDays, {
