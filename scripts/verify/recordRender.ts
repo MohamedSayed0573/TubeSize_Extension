@@ -8,7 +8,6 @@ export interface CaptionCue {
     seconds: number;
 }
 
-/** One story action, in video seconds. Clicks start when pressed; `end` is when the next one began. */
 export interface StepWindow {
     label: string;
     start: number;
@@ -17,7 +16,6 @@ export interface StepWindow {
 
 export const CAPTION_STRIP = { width: CANVAS.width, height: 112 } as const;
 
-/** Sprite sizes in output pixels. */
 export const CURSOR_SIZE = 64;
 export const RIPPLE_SIZE = 160;
 export const RIPPLE_FRAMES = 24;
@@ -28,7 +26,6 @@ const STILLS_AT_ONCE = 4;
 const MAX_SECONDS = 45;
 const MAX_BYTES = 10_000_000;
 
-/** Turns caption start times into back-to-back cues that cover the whole recording. */
 export function buildCaptionTimeline(
     captions: ReadonlyArray<{ at: number; text: string }>,
     seconds: number,
@@ -66,7 +63,6 @@ async function ffmpeg(args: string[]): Promise<void> {
 const concatEntry = (file: string) => `file '${file}'\noption framerate ${FPS}`;
 const concatInput = (list: string) => ["-f", "concat", "-safe", "0", "-i", list];
 
-/** Images with display times for ffmpeg's concat demuxer. The last one is repeated so its duration counts. */
 function writeConcatList(path: string, images: ReadonlyArray<{ file: string; seconds: number }>) {
     const lines = images
         .filter((image) => image.seconds > 0)
@@ -77,7 +73,6 @@ function writeConcatList(path: string, images: ReadonlyArray<{ file: string; sec
     );
 }
 
-/** An ffmpeg expression for one cursor axis: the start plus every eased move so far. */
 export function buildCursorExpression(
     start: number,
     moves: ReadonlyArray<CursorMove>,
@@ -92,7 +87,6 @@ export function buildCursorExpression(
     return [(start * scale).toFixed(2), ...terms].join("+");
 }
 
-/** Ripple images with display times. A click cuts off the ripple before it, so later ones stay on time. */
 export function buildRippleTimeline(
     clicks: ReadonlyArray<{ at: number }>,
     sprites: { ripple: string[]; blank: string },
@@ -110,7 +104,6 @@ export function buildRippleTimeline(
     return images;
 }
 
-/** Renders the MP4 and one before/after still per step. Returns the MP4 size in bytes. */
 export async function renderDemo(opts: {
     workDir: string;
     outPath: string;
@@ -144,7 +137,6 @@ export async function renderDemo(opts: {
     const top = (height - opts.viewport.height * scale) / 2;
     const cursorAt = (axis: "x" | "y") =>
         buildCursorExpression(stage.start[axis], moves, axis, scale);
-    // Jumps to each click's position at the moment it is pressed.
     const rippleAt = (axis: "x" | "y") =>
         clicks
             .map((click, i) => {
@@ -152,7 +144,6 @@ export async function renderDemo(opts: {
                 return `(${delta.toFixed(2)})*gte(t,${(click.at - 0.001).toFixed(4)})`;
             })
             .join("+") || "0";
-    // The arrow's tip sits at 3/24, 2/24 of the sprite.
     const cursorX = left - (CURSOR_SIZE * 3) / 24;
     const cursorY = top - (CURSOR_SIZE * 2) / 24;
     const filter = [
@@ -185,7 +176,6 @@ export async function renderDemo(opts: {
         "veryfast",
         "-crf",
         "20",
-        // A keyframe every 2s keeps scrubbing and the stills below fast.
         "-g",
         String(FPS * 2),
         "-movflags",

@@ -36,7 +36,6 @@ export function isValidDateKey(value: string): value is DateKey {
         return false;
     }
 
-    // If value is 2022-02-34, new Date() will normalize them instead of rejecting them. So we need to check manually
     return date.getFullYear() === year && date.getMonth() + 1 === month && date.getDate() === day;
 }
 

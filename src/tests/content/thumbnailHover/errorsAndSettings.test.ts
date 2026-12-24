@@ -44,7 +44,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedIds).toEqual(["vid00000000"]);
 
-        // Re-hovering within 5 minutes reuses negative cache with 0 network calls
         controller.dismiss();
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
@@ -55,7 +54,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedIds).toEqual(["vid00000000"]);
 
-        // After 5-minute TTL expires, re-hovering fetches again
         controller.dismiss();
         await jest.advanceTimersByTimeAsync(NEGATIVE_CACHE_TTL_MS + 1);
         dispatchPointer("pointerover", firstCard.img, { clientX: 200, clientY: 250 });
@@ -85,7 +83,6 @@ describe("createThumbnailHoverController errors and settings", () => {
             expect(getStripShadow()).toBeNull();
         });
 
-        // Second hover tries again because network_error is not negative-cached
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -113,7 +110,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         const uncached2 = createVideoCard("uncached002");
         const cachedCard = createVideoCard("cached12345");
 
-        // First uncached hover hits 429 -> shows rate-limited note and starts cooldown
         dispatchPointer("pointerover", uncached1.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -121,7 +117,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedUrls).toHaveLength(1);
 
-        // Another uncached hover during cooldown shows the paused note without fetching
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -129,7 +124,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedUrls).toHaveLength(1);
 
-        // Cached video still renders during cooldown with zero network calls
         dispatchPointer("pointerover", cachedCard.img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -137,7 +131,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchedUrls).toHaveLength(1);
 
-        // After 5-minute cooldown expires, fresh fetches resume
         controller.dismiss();
         await jest.advanceTimersByTimeAsync(RATE_LIMIT_COOLDOWN_MS + 1);
         dispatchPointer("pointerover", uncached2.img, { clientX: 200, clientY: 250 });
@@ -165,7 +158,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         });
         expect(fetchCount).toBe(1);
 
-        // Disabling hoverPreviewEnabled blocks subsequent hovers without fetching
         controller.dismiss();
         await saveSettings({ hoverPreviewEnabled: false });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
@@ -174,7 +166,6 @@ describe("createThumbnailHoverController errors and settings", () => {
         expect(getStripShadow()).toBeNull();
         expect(fetchCount).toBe(1);
 
-        // Re-enabling restores hover preview on the next hover
         await saveSettings({ hoverPreviewEnabled: true });
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
@@ -207,7 +198,6 @@ describe("createThumbnailHoverController errors and settings", () => {
             expect(getStripShadow()).toBeNull();
             expect(fetchCount).toBe(0);
 
-            // Recovers cleanly once storage reads resolve again
             dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
             await waitFor(() => {
