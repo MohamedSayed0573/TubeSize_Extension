@@ -7,7 +7,8 @@ type PopupPath = "/" | "/settings";
 
 export type ExtensionPageTarget =
     | { page: "dashboard"; path?: DashboardPath }
-    | { page: "popup"; path?: PopupPath };
+    | { page: "popup"; path?: PopupPath }
+    | { page: "welcome" };
 
 export const DASHBOARD_ROUTES = {
     daily: "/daily",
@@ -59,6 +60,7 @@ export function buildPlatformPath(platform: PlatformId, scope: UsageScope): Dash
 }
 
 export function buildExtensionPagePath(target: ExtensionPageTarget): string {
+    if (target.page === "welcome") return "welcome.html";
     if (target.page === "dashboard") {
         return `dashboard.html#${target.path ?? DASHBOARD_ROUTES.daily}`;
     }

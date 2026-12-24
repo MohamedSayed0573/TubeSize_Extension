@@ -1,0 +1,96 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./shared.css";
+
+@source "../components";
+@source "../pages/welcome";
+
+@keyframes welcome-nudge {
+    50% {
+        transform: translateY(-10px);
+    }
+}
+
+@keyframes welcome-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+}
+
+@keyframes welcome-demo-cursor {
+    0%,
+    6%,
+    100% {
+        inset-inline-end: 290px;
+        top: 152px;
+    }
+    22%,
+    40% {
+        inset-inline-end: var(--first-end);
+        top: 22px;
+    }
+    56%,
+    92% {
+        inset-inline-end: var(--second-end);
+        top: 102px;
+    }
+}
+
+@keyframes welcome-demo-menu {
+    0%,
+    27%,
+    94%,
+    100% {
+        opacity: 0;
+    }
+    29%,
+    90% {
+        opacity: 1;
+    }
+}
+
+@keyframes welcome-demo-press {
+    0%,
+    24%,
+    94%,
+    100% {
+        background: transparent;
+    }
+    26%,
+    90% {
+        background: rgb(56 189 248 / 0.3);
+    }
+}
+
+@keyframes welcome-demo-target {
+    0%,
+    60% {
+        color: #a1a1aa;
+        background: transparent;
+    }
+    62%,
+    100% {
+        color: #38bdf8;
+        background: rgb(56 189 248 / 0.2);
+    }
+}
+
+@keyframes welcome-demo-icon {
+    0%,
+    62% {
+        opacity: 0;
+        transform: scale(0.4);
+    }
+    67%,
+    92% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    97%,
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
