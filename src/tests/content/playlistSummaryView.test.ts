@@ -2,13 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import {
     PLAYLIST_SUMMARY_HOST_ID,
+    type PlaylistSummaryViewState,
     renderPlaylistSummary,
     unmountPlaylistSummary,
 } from "@/entrypoints/content/playlistSummary/playlistSummaryView";
-import {
-    detectPlaylistHeaderTheme,
-    findPlaylistAnchor,
-} from "@/entrypoints/content/playlistSummary/youtubePlaylistAnchor";
+import { findPlaylistAnchor } from "@/entrypoints/content/playlistSummary/youtubePlaylistAnchor";
 
 afterEach(() => {
     unmountPlaylistSummary();
@@ -56,22 +54,6 @@ describe("youtubePlaylistAnchor", () => {
 
         expect(findPlaylistAnchor()).toBeNull();
     });
-
-    test("detects light vs dark theme from header text luminance", () => {
-        document.body.innerHTML = `
-            <yt-page-header-view-model id="light-hdr">
-                <h1 style="color: rgb(15, 15, 15)">Light Mode</h1>
-                <yt-flexible-actions-view-model id="light-anchor"></yt-flexible-actions-view-model>
-            </yt-page-header-view-model>
-            <yt-page-header-view-model id="dark-hdr">
-                <h1 style="color: rgb(241, 241, 241)">Dark Mode</h1>
-                <yt-flexible-actions-view-model id="dark-anchor"></yt-flexible-actions-view-model>
-            </yt-page-header-view-model>
-        `;
-
-        expect(detectPlaylistHeaderTheme(document.querySelector("#light-anchor")!)).toBe("light");
-        expect(detectPlaylistHeaderTheme(document.querySelector("#dark-anchor")!)).toBe("dark");
-    });
 });
 
 describe("renderPlaylistSummary", () => {
@@ -80,30 +62,59 @@ describe("renderPlaylistSummary", () => {
         const anchor = document.querySelector("#anchor")!;
         let clicks = 0;
 
-        renderPlaylistSummary(
-            { phase: "idle" },
-            { anchor, theme: "dark", onStart: () => (clicks += 1) },
-        );
+        renderPlaylistSummary({ phase: "idle" }, { anchor, onStart: () => (clicks += 1) });
         let shadow = document.querySelector(`#${PLAYLIST_SUMMARY_HOST_ID}`)!.shadowRoot!;
-        expect(shadow.textContent).toContain("Estimate playlist");
+        expect(shadow.textContent).toContain("Estimate playlist size");
         shadow.querySelector("button")!.click();
         expect(clicks).toBe(1);
 
-        renderPlaylistSummary(
-            { phase: "loading" },
-            { anchor, theme: "light", onStart: () => (clicks += 1) },
-        );
+        renderPlaylistSummary({ phase: "loading" }, { anchor, onStart: () => (clicks += 1) });
         shadow = document.querySelector(`#${PLAYLIST_SUMMARY_HOST_ID}`)!.shadowRoot!;
-        expect(shadow.querySelector("section")?.getAttribute("data-theme")).toBe("light");
+        expect(shadow.textContent).toContain("Adding up every video");
         expect(shadow.querySelector(".spinner")).not.toBeNull();
 
         renderPlaylistSummary(
             { phase: "error", errorCode: "network_error" },
-            { anchor, theme: "dark", onStart: () => (clicks += 1) },
+            { anchor, onStart: () => (clicks += 1) },
         );
         shadow = document.querySelector(`#${PLAYLIST_SUMMARY_HOST_ID}`)!.shadowRoot!;
         expect(shadow.querySelector('[role="alert"]')).not.toBeNull();
         shadow.querySelector("button")!.click();
         expect(clicks).toBe(2);
+    });
+
+    test.each<PlaylistSummaryViewState>([
+        { phase: "idle" },
+        { phase: "loading" },
+        { phase: "error", errorCode: "network_error" },
+        {
+            phase: "ready",
+            estimate: {
+                playlistId: "PLbrand",
+                title: "Course",
+                durationSeconds: 600,
+                hasAudio: true,
+                counts: { discovered: 1, estimated: 1, skipped: 0, truncated: false },
+                formats: [
+                    {
+                        resolution: 720,
+                        videoCount: 1,
+                        videoSizeBytes: 100_000_000,
+                        audioSizeBytes: 10_000_000,
+                        durationSeconds: 600,
+                    },
+                ],
+            },
+        },
+    ])("names TubeSize in the $phase state", (state) => {
+        document.body.innerHTML = `<div id="anchor"></div>`;
+        renderPlaylistSummary(state, {
+            anchor: document.querySelector("#anchor")!,
+            onStart: () => {},
+        });
+
+        const shadow = document.querySelector(`#${PLAYLIST_SUMMARY_HOST_ID}`)!.shadowRoot!;
+        expect(shadow.querySelector(".header")?.textContent).toContain("TubeSize");
+        expect(shadow.querySelector(".header img")).not.toBeNull();
     });
 });

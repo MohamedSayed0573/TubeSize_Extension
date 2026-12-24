@@ -11,7 +11,7 @@ import {
     renderPlaylistSummary,
     unmountPlaylistSummary,
 } from "./playlistSummaryView";
-import { detectPlaylistHeaderTheme, findPlaylistAnchor } from "./youtubePlaylistAnchor";
+import { findPlaylistAnchor } from "./youtubePlaylistAnchor";
 
 export { unmountPlaylistSummary };
 
@@ -77,7 +77,6 @@ export function createYoutubePlaylistSummaryController() {
 
         renderPlaylistSummary(viewState, {
             anchor,
-            theme: detectPlaylistHeaderTheme(anchor),
             onStart: () => void run("start"),
         });
     };

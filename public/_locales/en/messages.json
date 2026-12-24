@@ -1063,6 +1063,18 @@
         "message": "This may take a moment",
         "description": "Brief helper note shown beneath the Estimate playlist button"
     },
+    "playlist_cardEstimateButton": {
+        "message": "Estimate playlist size",
+        "description": "Button in the TubeSize card on YouTube playlist pages that starts estimating the playlist's total size"
+    },
+    "playlist_cardEstimating": {
+        "message": "Adding up every video…",
+        "description": "Shown in the TubeSize card on YouTube playlist pages while sizes are being estimated"
+    },
+    "playlist_cardAttribution": {
+        "message": "Added by your TubeSize extension",
+        "description": "Line under the estimate button on YouTube playlist pages, so people know the card is not part of YouTube"
+    },
     "playlist_partialTier": {
         "message": "$1/$2 videos",
         "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
