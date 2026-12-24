@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+
 import { probeContentLength } from "../../../../src/entrypoints/background/media";
 import { formatSiBytes } from "../../cli/shared";
 import { assertWithinTolerance, PROBE_TIMEOUT_MS } from "../helpers/compare";
@@ -54,10 +56,12 @@ export function createCustomUrlCheck(url: string): LiveCheck {
                 assertRateMatchesDuration(rows, prepared.videoDurationSeconds);
             }
             if (prepared.directVideoUrl && rows.length === 1) {
-                const httpBytes = await probeContentLength(prepared.directVideoUrl, {
-                    tryHead: true,
-                    timeoutMs: PROBE_TIMEOUT_MS,
-                });
+                const httpBytes = await Effect.runPromise(
+                    probeContentLength(prepared.directVideoUrl, {
+                        tryHead: true,
+                        timeoutMs: PROBE_TIMEOUT_MS,
+                    }),
+                );
                 if (httpBytes !== undefined) {
                     const err = assertWithinTolerance({
                         label: `Direct ${top.label}`,

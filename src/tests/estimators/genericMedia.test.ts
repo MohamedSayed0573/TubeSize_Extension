@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateDirectVideo } from "@/entrypoints/background/platforms/generic";
+import { estimateDirectVideo as estimateDirectVideoEffect } from "@/entrypoints/background/platforms/generic";
 
+import { asPromise } from "../asPromise";
 import { stubFetch } from "../fetchStub";
+
+const estimateDirectVideo = asPromise(estimateDirectVideoEffect);
 
 const VIDEO_URL = "https://cdn.example.com/clips/sample.mp4";
 

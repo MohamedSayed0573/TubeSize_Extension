@@ -3,10 +3,13 @@ import { describe, expect, test } from "bun:test";
 import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { storage } from "@wxt-dev/storage";
 
-import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
+import { estimateTwitch as estimateTwitchEffect } from "@/entrypoints/background/platforms/twitch";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
+
+const estimateTwitch = asPromise(estimateTwitchEffect);
 
 function liveMedia(channelName: string): ParsedTwitchMedia {
     return {

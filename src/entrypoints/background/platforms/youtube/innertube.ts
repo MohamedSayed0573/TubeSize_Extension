@@ -1,7 +1,8 @@
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { Effect } from "effect";
 import { z } from "zod";
 
-import { fetchText } from "@/entrypoints/background/media";
+import { attempt, fetchText, toMediaEstimateError } from "@/entrypoints/background/media";
 
 import { classifyYoutubePlayability, ytPlayabilityStatusSchema } from "./playability";
 
@@ -58,7 +59,7 @@ const ytInitialSchema = z.object({
 
 export type ytInitialPlayerResponse = z.infer<typeof ytInitialSchema>;
 
-async function fetchYoutubeHtml(mediaId: string) {
+function fetchYoutubeHtml(mediaId: string): Effect.Effect<string, MediaEstimateError> {
     return fetchText(`https://www.youtube.com/watch?v=${mediaId}`, {
         init: {
             method: "GET",
@@ -182,18 +183,18 @@ function tryParseYtInitialFromHtml(html: string, mediaId: string): ParseYtInitia
     return { ok: false, error: lastError ?? new Error("No match found"), definitive: false };
 }
 
-export async function extractYtInitialResponse(
+export const extractYtInitialResponse = Effect.fnUntraced(function* (
     mediaId: string,
     html: string | undefined,
-): Promise<ytInitialPlayerResponse> {
+): Effect.fn.Return<ytInitialPlayerResponse, MediaEstimateError> {
     if (html) {
-        const parsed = tryParseYtInitialFromHtml(html, mediaId);
+        const parsed = yield* attempt(() => tryParseYtInitialFromHtml(html, mediaId));
         if (parsed.ok) return parsed.data;
-        if (parsed.definitive) throw parsed.error;
+        if (parsed.definitive) return yield* Effect.fail(toMediaEstimateError(parsed.error));
     }
 
-    const fetchedHtml = await fetchYoutubeHtml(mediaId);
-    const parsed = tryParseYtInitialFromHtml(fetchedHtml, mediaId);
-    if (!parsed.ok) throw parsed.error;
+    const fetchedHtml = yield* fetchYoutubeHtml(mediaId);
+    const parsed = yield* attempt(() => tryParseYtInitialFromHtml(fetchedHtml, mediaId));
+    if (!parsed.ok) return yield* Effect.fail(toMediaEstimateError(parsed.error));
     return parsed.data;
-}
+});

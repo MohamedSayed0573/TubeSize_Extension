@@ -2,13 +2,14 @@ import type { PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { parsePlatformUrl, type ParsedPlatformPlaylist } from "@shared/domain/platformUrl";
+import { Effect } from "effect";
 
 import { estimatePlatformPlaylist, type PlatformPlaylistContext } from "./platforms";
 
 type PlatformPlaylistEstimator = (
     playlist: ParsedPlatformPlaylist,
     context: PlatformPlaylistContext,
-) => Promise<PlaylistEstimate | null>;
+) => Effect.Effect<PlaylistEstimate | null, MediaEstimateError>;
 
 export function createEstimatePlaylist(
     estimatePlatform: PlatformPlaylistEstimator = estimatePlatformPlaylist,
@@ -30,10 +31,10 @@ export function createEstimatePlaylist(
             av1Supported: message.av1Supported,
         };
         if (message.intent === "peek") {
-            return estimatePlatform(parsed, context);
+            return Effect.runPromise(estimatePlatform(parsed, context));
         }
 
-        const pending = estimatePlatform(parsed, context).finally(() => {
+        const pending = Effect.runPromise(estimatePlatform(parsed, context)).finally(() => {
             if (inFlight.get(key) === pending) inFlight.delete(key);
         });
         inFlight.set(key, pending);

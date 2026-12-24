@@ -4,10 +4,13 @@ import path from "node:path";
 
 import { getMediaCache } from "@shared/extension/mediaCache";
 
-import { estimateKick } from "@/entrypoints/background/platforms/kick";
+import { estimateKick as estimateKickEffect } from "@/entrypoints/background/platforms/kick";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
+
+const estimateKick = asPromise(estimateKickEffect);
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8");

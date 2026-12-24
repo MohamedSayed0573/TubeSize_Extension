@@ -3,17 +3,24 @@ import type {
     MediaEstimate,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
+import type { MediaEstimateError, MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import { isTwitchLogin, type ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
 import { storage } from "@wxt-dev/storage";
 import * as cheerio from "cheerio";
+import { Deferred, Effect } from "effect";
 import { z } from "zod";
 
 import type { VideoMetadataInput } from "@/db";
-import { resolveHlsStreams, toVodFormats } from "@/entrypoints/background/media";
-import { fetchJson, fetchText } from "@/entrypoints/background/media";
+import {
+    attemptPromise,
+    failWith,
+    fetchJson,
+    fetchText,
+    resolveHlsStreams,
+    toVodFormats,
+} from "@/entrypoints/background/media";
 
 const TWITCH_GQL_GRAPHQL_QUERY = `
         query PlaybackAccessToken_Template(
@@ -130,40 +137,41 @@ type TwitchGqlVariables = {
 
 const twitchClientIdItem = storage.defineItem<string>("local:twitchClientId");
 
-let clientIdRefresh: Promise<string> | undefined;
+let clientIdRefresh: Deferred.Deferred<string, MediaEstimateError> | undefined;
 
-async function fetchTwitchClientId(url: string): Promise<string> {
-    const data = await fetchText(url, {
+const fetchTwitchClientId = Effect.fnUntraced(function* (
+    url: string,
+): Effect.fn.Return<string, MediaEstimateError> {
+    const html = yield* fetchText(url, {
         fetchErrorPrefix: "Failed to fetch Twitch page",
         readErrorPrefix: "Failed to read Twitch page",
     });
-    const clientId = data.match(/clientId\s*=\s*"(.*?)"/);
-
-    if (!clientId?.[1]) {
-        throw new MediaEstimateError("unknown", "Failed to extract client ID from Twitch page");
+    const clientId = html.match(/clientId\s*=\s*"(.*?)"/)?.[1];
+    if (!clientId) {
+        return yield* failWith("unknown", "Failed to extract client ID from Twitch page");
     }
 
-    await twitchClientIdItem.setValue(clientId[1]);
-    return clientId[1];
-}
+    yield* attemptPromise(() => twitchClientIdItem.setValue(clientId));
+    return clientId;
+});
 
-function refreshTwitchClientId(url: string): Promise<string> {
-    clientIdRefresh ??= fetchTwitchClientId(url).finally(() => {
-        clientIdRefresh = undefined;
+function refreshTwitchClientId(url: string): Effect.Effect<string, MediaEstimateError> {
+    return Effect.suspend(() => {
+        if (clientIdRefresh) return Deferred.await(clientIdRefresh);
+
+        const refresh = Deferred.makeUnsafe<string, MediaEstimateError>();
+        clientIdRefresh = refresh;
+        return fetchTwitchClientId(url).pipe(
+            Effect.onExit((exit) => {
+                clientIdRefresh = undefined;
+                return Effect.asVoid(Deferred.done(refresh, exit));
+            }),
+        );
     });
-    return clientIdRefresh;
 }
 
-async function getTwitchClientId(url: string, forceRefresh = false): Promise<string> {
-    if (!forceRefresh) {
-        const cached = await twitchClientIdItem.getValue();
-        if (cached) return cached;
-    }
-    return refreshTwitchClientId(url);
-}
-
-function isClientIdRejection(error: unknown): boolean {
-    return error instanceof MediaEstimateError && (error.status === 400 || error.status === 401);
+function isClientIdRejection({ status }: MediaEstimateError): boolean {
+    return status === 400 || status === 401;
 }
 
 function classifyTwitchForbiddenReason(reasonCode: string | undefined): MediaEstimateErrorCode {
@@ -186,10 +194,10 @@ function classifyTwitchForbiddenReason(reasonCode: string | undefined): MediaEst
     return "restricted_content";
 }
 
-async function getTwitchToken(
+const getTwitchToken = Effect.fnUntraced(function* (
     clientId: string,
     variables: TwitchGqlVariables,
-): Promise<TwitchTokenData> {
+): Effect.fn.Return<TwitchTokenData, MediaEstimateError> {
     const headers = {
         "Client-Id": clientId,
         "Content-Type": "application/json",
@@ -199,7 +207,7 @@ async function getTwitchToken(
         variables,
     };
 
-    const parsedData = await fetchJson("https://gql.twitch.tv/gql", twitchGqlResponseSchema, {
+    const parsedData = yield* fetchJson("https://gql.twitch.tv/gql", twitchGqlResponseSchema, {
         init: {
             method: "POST",
             headers,
@@ -213,7 +221,7 @@ async function getTwitchToken(
 
     if (streamToken?.authorization?.isForbidden) {
         const reason = streamToken.authorization.forbiddenReasonCode?.trim();
-        throw new MediaEstimateError(
+        return yield* failWith(
             classifyTwitchForbiddenReason(reason),
             reason
                 ? `Twitch stream playback forbidden: ${reason}`
@@ -222,13 +230,13 @@ async function getTwitchToken(
     }
 
     if (!streamToken && !videoToken) {
-        throw new MediaEstimateError("unavailable", "Failed to get stream playback access token");
+        return yield* failWith("unavailable", "Failed to get stream playback access token");
     }
 
     const value = streamToken?.value ?? videoToken?.value;
     const signature = streamToken?.signature ?? videoToken?.signature;
     if (!value || !signature) {
-        throw new MediaEstimateError("unavailable", "Failed to retrieve Twitch token");
+        return yield* failWith("unavailable", "Failed to retrieve Twitch token");
     }
 
     const video = parsedData.data.video;
@@ -241,26 +249,27 @@ async function getTwitchToken(
         ...(video?.owner?.login ? { ownerLogin: video.owner.login } : {}),
         ...(video?.owner?.displayName ? { ownerDisplayName: video.owner.displayName } : {}),
     };
-}
+});
 
-async function getTwitchTokenWithClientId(
+const getTwitchTokenWithClientId = Effect.fnUntraced(function* (
     pageUrl: string,
     variables: TwitchGqlVariables,
-): Promise<TwitchTokenData> {
-    const cachedId = await twitchClientIdItem.getValue();
-    if (!cachedId) {
-        return getTwitchToken(await getTwitchClientId(pageUrl), variables);
-    }
+): Effect.fn.Return<TwitchTokenData, MediaEstimateError> {
+    const requestWithFreshId = refreshTwitchClientId(pageUrl).pipe(
+        Effect.flatMap((clientId) => getTwitchToken(clientId, variables)),
+    );
 
-    try {
-        return await getTwitchToken(cachedId, variables);
-    } catch (err) {
-        if (!isClientIdRejection(err)) throw err;
+    const cachedId = yield* attemptPromise(() => twitchClientIdItem.getValue());
+    if (!cachedId) return yield* requestWithFreshId;
 
-        await twitchClientIdItem.removeValue();
-        return getTwitchToken(await getTwitchClientId(pageUrl, true), variables);
-    }
-}
+    return yield* getTwitchToken(cachedId, variables).pipe(
+        Effect.catchIf(isClientIdRejection, () =>
+            attemptPromise(() => twitchClientIdItem.removeValue()).pipe(
+                Effect.andThen(requestWithFreshId),
+            ),
+        ),
+    );
+});
 
 function buildTwitchMasterUrl(tokenData: TwitchTokenData, baseUrl: string): URL {
     const masterUrl = new URL(baseUrl);
@@ -270,11 +279,11 @@ function buildTwitchMasterUrl(tokenData: TwitchTokenData, baseUrl: string): URL 
     return masterUrl;
 }
 
-async function estimateTwitchLive(
+const estimateTwitchLive = Effect.fnUntraced(function* (
     channelName: string,
     isFromPopup?: boolean,
-): Promise<LiveMediaEstimate> {
-    const twitchToken = await getTwitchTokenWithClientId(`https://www.twitch.tv/${channelName}`, {
+): Effect.fn.Return<LiveMediaEstimate, MediaEstimateError> {
+    const twitchToken = yield* getTwitchTokenWithClientId(`https://www.twitch.tv/${channelName}`, {
         login: channelName,
         isLive: true,
         vodID: "",
@@ -286,7 +295,7 @@ async function estimateTwitchLive(
         twitchToken,
         `https://usher.ttvnw.net/api/v2/channel/hls/${channelName}.m3u8`,
     );
-    const formats = await resolveHlsStreams(masterUrl, {
+    const formats = yield* resolveHlsStreams(masterUrl, {
         sampleSegments: isFromPopup,
         notFoundCode: "stream_offline",
     });
@@ -298,15 +307,17 @@ async function estimateTwitchLive(
         channelName,
         channelUrl: `https://www.twitch.tv/${channelName}`,
     };
-}
+});
 
-async function estimateTwitchVod(mediaId: string): Promise<VodMediaEstimate> {
-    const cached = await getMediaCache("twitch", mediaId);
+const estimateTwitchVod = Effect.fnUntraced(function* (
+    mediaId: string,
+): Effect.fn.Return<VodMediaEstimate, MediaEstimateError> {
+    const cached = yield* attemptPromise(() => getMediaCache("twitch", mediaId));
     if (cached?.contentType === "vod") {
         return cached;
     }
 
-    const twitchToken = await getTwitchTokenWithClientId(
+    const twitchToken = yield* getTwitchTokenWithClientId(
         `https://www.twitch.tv/videos/${mediaId}`,
         {
             login: "",
@@ -318,13 +329,13 @@ async function estimateTwitchVod(mediaId: string): Promise<VodMediaEstimate> {
         },
     );
     if (!twitchToken.durationSeconds) {
-        throw new MediaEstimateError("unavailable", "Failed to get Twitch VOD duration");
+        return yield* failWith("unavailable", "Failed to get Twitch VOD duration");
     }
     const masterUrl = buildTwitchMasterUrl(
         twitchToken,
         `https://usher.ttvnw.net/vod/v2/${mediaId}.m3u8`,
     );
-    const streams = await resolveHlsStreams(masterUrl);
+    const streams = yield* resolveHlsStreams(masterUrl);
 
     const ownerLogin = twitchToken.ownerLogin;
     const channelName = ownerLogin ?? twitchToken.ownerDisplayName;
@@ -337,15 +348,15 @@ async function estimateTwitchVod(mediaId: string): Promise<VodMediaEstimate> {
         formats: toVodFormats(streams, twitchToken.durationSeconds),
         durationSeconds: twitchToken.durationSeconds,
     };
-    await saveMediaCache("twitch", mediaId, estimate);
+    yield* attemptPromise(() => saveMediaCache("twitch", mediaId, estimate));
 
     return estimate;
-}
+});
 
 export function estimateTwitch(
     media: ParsedTwitchMedia,
     context: { isFromPopup?: boolean } = {},
-): Promise<MediaEstimate> {
+): Effect.Effect<MediaEstimate, MediaEstimateError> {
     return media.contentType === "vod"
         ? estimateTwitchVod(media.mediaId)
         : estimateTwitchLive(media.channelName, context.isFromPopup);

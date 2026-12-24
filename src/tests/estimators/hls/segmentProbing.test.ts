@@ -1,9 +1,12 @@
 import { describe, expect, jest, test } from "bun:test";
 
-import { resolveHlsStreams } from "@/entrypoints/background/media/hls";
+import { resolveHlsStreams as resolveHlsStreamsEffect } from "@/entrypoints/background/media/hls";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { buildMasterM3u8, buildMediaPlaylist, liveSegments, MASTER_URL } from "./helpers";
+
+const resolveHlsStreams = asPromise(resolveHlsStreamsEffect);
 
 describe("resolveHlsStreams segment probing", () => {
     test("computes bytes/sec from 206 Content-Range segment probes sorted by resolution descending without refetching the first media playlist", async () => {

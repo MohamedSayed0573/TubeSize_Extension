@@ -2,10 +2,13 @@ import { describe, expect, jest, test } from "bun:test";
 
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 
-import { resolveHlsStreams } from "@/entrypoints/background/media/hls";
+import { resolveHlsStreams as resolveHlsStreamsEffect } from "@/entrypoints/background/media/hls";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { buildMasterM3u8, MASTER_URL } from "./helpers";
+
+const resolveHlsStreams = asPromise(resolveHlsStreamsEffect);
 
 describe("resolveHlsStreams", () => {
     test("computes bytes/sec from Master M3U8 BANDWIDTH without fetching media playlists by default", async () => {

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateGenericDash } from "@/entrypoints/background/media/dash";
+import { estimateGenericDash as estimateGenericDashEffect } from "@/entrypoints/background/media/dash";
 
+import { asPromise } from "../asPromise";
 import { stubFetch } from "../fetchStub";
+
+const estimateGenericDash = asPromise(estimateGenericDashEffect);
 
 describe("estimateGenericDash", () => {
     test("parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track", async () => {

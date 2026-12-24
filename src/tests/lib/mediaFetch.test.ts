@@ -2,11 +2,21 @@ import { beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
+import { Effect } from "effect";
 import { z } from "zod";
 
-import { fetchBoundedText, fetchJson, fetchText } from "@/entrypoints/background/media/mediaFetch";
+import {
+    fetchBoundedText as fetchBoundedTextEffect,
+    fetchJson as fetchJsonEffect,
+    fetchText as fetchTextEffect,
+} from "@/entrypoints/background/media/mediaFetch";
 
+import { asPromise } from "../asPromise";
 import { stubFetch } from "../fetchStub";
+
+const fetchBoundedText = asPromise(fetchBoundedTextEffect);
+const fetchJson = asPromise(fetchJsonEffect);
+const fetchText = asPromise(fetchTextEffect);
 
 const BASE_OPTS = {
     fetchErrorPrefix: "Fetch failed",
@@ -123,15 +133,15 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         expect((err503 as MediaEstimateError).status).toBe(503);
     });
 
-    test("does not retry when caller signal is aborted", async () => {
-        const controller = new AbortController();
-        controller.abort("cancelled");
-        const fetchSpy = stubFetch(() => Promise.reject(controller.signal.reason));
+    test("does not retry when the request is aborted", async () => {
+        const fetchSpy = stubFetch(() =>
+            Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
+        );
 
-        const error = await fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", {
-            ...BASE_OPTS,
-            init: { signal: controller.signal },
-        }).catch((err: unknown) => err);
+        const error = await fetchText(
+            "https://www.youtube.com/watch?v=yaodD79Q4iE",
+            BASE_OPTS,
+        ).catch((err: unknown) => err);
 
         expect(error).toBeInstanceOf(MediaEstimateError);
         expect((error as MediaEstimateError).code).toBe("network_error");
@@ -238,11 +248,10 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
         expect((schemaErr as MediaEstimateError).cause).toBeInstanceOf(z.ZodError);
     });
 
-    test("fetchBoundedText resets per-attempt timeouts across retries and aborts backoff on caller signal", async () => {
+    test("fetchBoundedText resets per-attempt timeouts across retries and stops retrying when cancelled during backoff", async () => {
         const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
 
         try {
-            const caller = new AbortController();
             const sequence = [
                 new Response("Server Error", { status: 503 }),
                 new Response("ok", { status: 200 }),
@@ -254,7 +263,6 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
 
             const okPromise = fetchBoundedText("https://cdn.example.com/master.m3u8", {
                 ...BASE_OPTS,
-                init: { signal: caller.signal },
                 timeoutMs: 500,
                 maxRetries: 1,
             });
@@ -271,23 +279,46 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
 
         const cancelDuringBackoff = new AbortController();
         const abortFetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
-        const abortedPromise = fetchBoundedText("https://cdn.example.com/master.m3u8", {
-            ...BASE_OPTS,
-            init: { signal: cancelDuringBackoff.signal },
-            timeoutMs: 5000,
-            maxRetries: 2,
-        }).catch((err: unknown) => err);
+        const cancelled = Effect.runPromise(
+            fetchBoundedTextEffect("https://cdn.example.com/master.m3u8", {
+                ...BASE_OPTS,
+                timeoutMs: 5000,
+                maxRetries: 2,
+            }),
+            { signal: cancelDuringBackoff.signal },
+        ).catch(() => "cancelled");
 
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(jest.getTimerCount()).toBe(1);
-        cancelDuringBackoff.abort("user cancelled");
-        const err = await abortedPromise;
-
-        expect(err).toBeInstanceOf(MediaEstimateError);
-        expect((err as MediaEstimateError).code).toBe("network_error");
+        await jest.advanceTimersByTimeAsync(500);
+        cancelDuringBackoff.abort();
+        expect(await cancelled).toBe("cancelled");
+        await jest.advanceTimersByTimeAsync(10_000);
         expect(abortFetchSpy).toHaveBeenCalledTimes(1);
-        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test("cancelling while the body is being read aborts the request", async () => {
+        const cancel = new AbortController();
+        const bodyRequested = Promise.withResolvers<AbortSignal | null | undefined>();
+        stubFetch(
+            (_input, init) =>
+                new Response(
+                    new ReadableStream({
+                        pull() {
+                            bodyRequested.resolve(init?.signal);
+                            return new Promise(() => undefined);
+                        },
+                    }),
+                ),
+        );
+        const cancelled = Effect.runPromise(
+            fetchBoundedTextEffect("https://cdn.example.com/master.m3u8", BASE_OPTS),
+            { signal: cancel.signal },
+        ).catch(() => "cancelled");
+
+        const requestSignal = await bodyRequested.promise;
+        expect(requestSignal?.aborted).toBe(false);
+        cancel.abort();
+        expect(await cancelled).toBe("cancelled");
+        expect(requestSignal?.aborted).toBe(true);
     });
 
     test("fetchBoundedText stream-caps chunked bodies without Content-Length and decodes split UTF-8", async () => {

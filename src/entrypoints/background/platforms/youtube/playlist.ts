@@ -1,8 +1,9 @@
 import type { PlaylistFormatTier, VodMediaEstimate } from "@app-types/platforms.types";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import type { CachedPlaylistManifestItem } from "@shared/extension/mediaCache";
+import { Effect } from "effect";
 
-import { fetchBoundedText } from "@/entrypoints/background/media";
+import { attempt, fetchBoundedText } from "@/entrypoints/background/media";
 
 import { extractJsonObject } from "./innertube";
 
@@ -170,9 +171,11 @@ export function parseYoutubePlaylistHtml(html: string, playlistId: string): Play
     );
 }
 
-export async function fetchYoutubePlaylistPage(playlistId: string): Promise<PlaylistPage> {
+export function fetchYoutubePlaylistPage(
+    playlistId: string,
+): Effect.Effect<PlaylistPage, MediaEstimateError> {
     const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
-    const { text } = await fetchBoundedText(url, {
+    return fetchBoundedText(url, {
         maxBytes: MAX_PLAYLIST_HTML_BYTES,
         init: {
             method: "GET",
@@ -183,8 +186,9 @@ export async function fetchYoutubePlaylistPage(playlistId: string): Promise<Play
         readErrorPrefix: "YouTube playlist read",
         notFoundCode: "unavailable",
         forbiddenCode: "restricted_content",
-    });
-    return parseYoutubePlaylistHtml(text, playlistId);
+    }).pipe(
+        Effect.flatMap(({ text }) => attempt(() => parseYoutubePlaylistHtml(text, playlistId))),
+    );
 }
 
 export function aggregatePlaylistFormats(
