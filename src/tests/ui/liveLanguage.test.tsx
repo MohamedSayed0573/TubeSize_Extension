@@ -23,10 +23,8 @@ describe("live language switching", () => {
 
         expect(screen.getByText("OK")).toBeInTheDocument();
         expect(document.documentElement).toHaveAttribute("dir", "ltr");
-        // Let the page settle like a long-open tab before the preference changes.
         await new Promise((resolve) => setTimeout(resolve, 50));
 
-        // Another extension page (e.g. the popup's Settings) writes the preference.
         await storage.setItem("sync:language", "ar");
 
         expect(await screen.findByText("حسنًا")).toBeInTheDocument();

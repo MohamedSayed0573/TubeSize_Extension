@@ -214,7 +214,6 @@ describe("content script entrypoint", () => {
         card.querySelector("ytd-thumbnail")!.getBoundingClientRect = () =>
             new DOMRect(100, 200, 320, 180);
 
-        // Non-YouTube page
         (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
             "https://www.twitch.tv/directory",
         );
@@ -228,7 +227,6 @@ describe("content script entrypoint", () => {
             twitchRun.invalidate();
         }
 
-        // YouTube iframe (window !== window.top)
         (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
             "https://www.youtube.com/",
         );

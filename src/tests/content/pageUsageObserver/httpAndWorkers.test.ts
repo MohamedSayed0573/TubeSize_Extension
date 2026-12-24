@@ -182,7 +182,6 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const harness = setupHarness();
         harness.observer.install();
 
-        // Classic blob worker: wraps, revokes on WORKER_READY, relays valid usage only, preserves app messages.
         const { worker: classic } = spawnBlobWorker("classic", "self.originalLoaded = true;");
         const classicWrapped = FakeWorker.constructed[0]?.url as string;
         expect(classicWrapped.startsWith("blob:https://example.com/wrapped-")).toBe(true);
@@ -198,7 +197,6 @@ describe("createPageUsageObserver HTTP and workers", () => {
         harness.observer.flush();
         expect(harness.posted).toEqual([4_096]);
 
-        // Module blob worker: single inlined blob, preserves options, revokes on ready/error/CSP throw.
         const { worker: modOk } = spawnBlobWorker("mod-ok", "export const loaded = true;", {
             type: "module",
             name: "stream-mod",
@@ -232,7 +230,6 @@ describe("createPageUsageObserver HTTP and workers", () => {
         });
         expect(harness.revokedUrls).toHaveLength(4);
 
-        // Non-blob and TrustedScriptURL-like workers stay native without wrapping.
         FakeWorker.throwOnUrl = undefined;
         const trustedScriptUrl = { toString: () => "blob:https://example.com/trusted-worker" };
         const nativeUrls: unknown[] = [
@@ -262,9 +259,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const bootstrapSource = await harness.createdBlobs.get(wrappedUrl)!.text();
 
         class WorkerXhr extends FakeXMLHttpRequest {
-            override send() {
-                // Isolated from the page's patched FakeXMLHttpRequest.prototype.send.
-            }
+            override send() {}
         }
         class WorkerWs extends FakeWebSocket {
             override send(data: unknown) {
@@ -362,7 +357,6 @@ describe("createPageUsageObserver HTTP and workers", () => {
             { type: "WORKER_USAGE", bytes: 3 },
         ]);
 
-        // Tab closes before any interval tick: worker chunks are already page-side and flush once.
         harness.triggerPageHide();
         harness.triggerTick();
         harness.triggerPageHide();

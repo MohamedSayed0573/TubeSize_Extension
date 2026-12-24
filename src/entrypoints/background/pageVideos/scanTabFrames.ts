@@ -106,7 +106,7 @@ export function scanFrameDom(): FrameDomScan {
                         shadowRoot = chrome.dom.openOrClosedShadowRoot(element);
                     }
                 } catch {
-                    // Ignore environments without chrome.dom.
+                    shadowRoot = null;
                 }
             }
             if (!shadowRoot && "openOrClosedShadowRoot" in element) {
