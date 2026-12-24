@@ -41,7 +41,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
     return (
         <nav
             aria-label={t("dashboard_pagination_nav")}
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 bg-neutral-900/80 px-4 py-3 font-mono text-xs text-neutral-400"
+            className="border-dash-border bg-dash-surface-raised flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-xs text-zinc-400"
         >
             <span className="whitespace-nowrap">
                 {t("dashboard_pagination_showing", [startIndex + 1, endIndex, totalItems])}
@@ -64,7 +64,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                     >
                         <SelectTrigger
                             size="sm"
-                            className="h-7 min-w-16 border-neutral-700 bg-neutral-950 font-mono text-xs text-stone-200"
+                            className="border-dash-border-strong bg-dash-bg h-7 min-w-16 font-mono text-xs text-zinc-200"
                             aria-label={t("dashboard_pagination_rowsPerPage")}
                         >
                             <SelectValue />
@@ -79,7 +79,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                     </Select>
                 </div>
 
-                <span className="whitespace-nowrap text-stone-300">
+                <span className="whitespace-nowrap text-zinc-200">
                     {t("dashboard_pagination_pageOf", [page, totalPages])}
                 </span>
 
@@ -88,7 +88,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_first")}
                         disabled={isFirstPage}
                         onClick={() => handlePageChange(1)}
@@ -99,7 +99,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_previous")}
                         disabled={isFirstPage}
                         onClick={() => handlePageChange(page - 1)}
@@ -110,7 +110,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_next")}
                         disabled={isLastPage}
                         onClick={() => handlePageChange(page + 1)}
@@ -121,7 +121,7 @@ export default function TablePagination({ pagination, scrollTargetRef }: TablePa
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        className="border-neutral-700 bg-neutral-950 text-stone-200 hover:bg-neutral-800 hover:text-stone-100"
+                        className="border-dash-border-strong bg-dash-bg hover:bg-dash-surface text-zinc-200 hover:text-zinc-50"
                         aria-label={t("dashboard_pagination_last")}
                         disabled={isLastPage}
                         onClick={() => handlePageChange(totalPages)}

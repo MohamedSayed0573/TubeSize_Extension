@@ -124,6 +124,26 @@ body {
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+.dark {
+    --dash-bg: #111111;
+    --dash-surface: #171717;
+    --dash-surface-raised: #262626;
+    --dash-border: #262626;
+    --dash-border-strong: #404040;
+    --dash-accent: #2dd4bf;
+    --dash-accent-muted: oklch(0.78 0.12 182 / 14%);
+}
+
+@theme inline {
+    --color-dash-bg: var(--dash-bg);
+    --color-dash-surface: var(--dash-surface);
+    --color-dash-surface-raised: var(--dash-surface-raised);
+    --color-dash-border: var(--dash-border);
+    --color-dash-border-strong: var(--dash-border-strong);
+    --color-dash-accent: var(--dash-accent);
+    --color-dash-accent-muted: var(--dash-accent-muted);
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;

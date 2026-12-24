@@ -4,6 +4,7 @@ import { useTableQuery } from "@hooks/useTableQuery";
 import { useWatchHistoryMetadataBackfill } from "@hooks/useUsage";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import TablePagination from "@pages/dashboard/shared/tablePagination";
+import { TABLE_HEAD_ROW_CLASS, TABLE_HEADER_CLASS } from "@pages/dashboard/shared/tableStyles";
 import TableToolbar, { NoSearchResults } from "@pages/dashboard/shared/tableToolbar";
 import { isMetadataMissingOrInvalid, type PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { VIDEO_TABLE_QUERY, type VideoSortKey } from "@shared/domain/usageTableQuery";
@@ -59,17 +60,19 @@ export default function VideosTable({
                 onSortChange={table.setSort}
                 filters={filters}
             />
-            {rows.length === 0 && <NoUsageData />}
+            {rows.length === 0 && <NoUsageData className="border-0" />}
             {rows.length > 0 && table.rows.length === 0 && <NoSearchResults query={table.query} />}
             {table.rows.length > 0 && (
                 <div className="flex flex-1 flex-col justify-between">
-                    <Table className="font-mono">
-                        <TableHeader className="uppercase">
-                            <TableRow>
-                                <TableHead className="text-center">#</TableHead>
-                                <TableHead className="ps-4">{t("common_video")}</TableHead>
-                                <TableHead>{t("common_dataUsed")}</TableHead>
-                                <TableHead>
+                    <Table className="text-sm">
+                        <TableHeader className={TABLE_HEADER_CLASS}>
+                            <TableRow className={TABLE_HEAD_ROW_CLASS}>
+                                <TableHead className="w-12 text-center">#</TableHead>
+                                <TableHead className="ps-3">{t("common_video")}</TableHead>
+                                <TableHead className="w-36 px-4 text-end">
+                                    {t("common_dataUsed")}
+                                </TableHead>
+                                <TableHead className="w-12">
                                     <span className="sr-only">{t("dashboard_deleteVideo")}</span>
                                 </TableHead>
                             </TableRow>

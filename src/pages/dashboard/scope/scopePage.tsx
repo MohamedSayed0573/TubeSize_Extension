@@ -5,6 +5,7 @@ import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { useSiteUsage } from "@hooks/useUsage";
 import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import { getUsageNumber } from "@shared/domain/usageAggregation";
 import {
@@ -95,7 +96,7 @@ function ScopeTitleContent({
         scope.type === "date" || (scope.type === "range" && scope.range === "today");
 
     return (
-        <div className="flex min-w-0 flex-wrap items-center justify-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             {isSingleDay ? (
                 <DayNavigationHeader
                     activeDay={scope.type === "date" ? scope.date : today}
@@ -139,10 +140,10 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                     ) : undefined
                 }
             />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <DashboardBody className="gap-5">
                 <PlatformCards scope={scope} />
                 <AllSitesTable usage={usage} pageResetKey={formatScopeParam(scope)} />
-            </div>
+            </DashboardBody>
         </>
     );
 }

@@ -1,4 +1,5 @@
 import { useSiteDailyUsage } from "@hooks/useUsage";
+import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import DashboardNotFound from "@pages/dashboard/shared/notFound";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
@@ -20,7 +21,9 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
         return (
             <>
                 <DashboardHeader title={siteName} totalDataUsage={0} />
-                <NoUsageData />
+                <DashboardBody className="flex-1">
+                    <NoUsageData />
+                </DashboardBody>
             </>
         );
     }
@@ -38,13 +41,13 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                     />
                 }
             />
-            <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
+            <DashboardBody>
                 <DailyUsageTable
                     key={targetSite}
                     usage={report.days}
                     totalUsage={report.totalBytes}
                 />
-            </div>
+            </DashboardBody>
         </>
     );
 }
