@@ -13,6 +13,8 @@ export type PopupPlaylistState =
     | {
           status: "loading";
           header: HeaderViewData;
+          /** False while only checking for a cached result. */
+          isEstimating: boolean;
       }
     | {
           status: "idle";
@@ -78,6 +80,7 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         return {
             status: "loading",
             header,
+            isEstimating: startMutation.isPending,
         };
     }
 

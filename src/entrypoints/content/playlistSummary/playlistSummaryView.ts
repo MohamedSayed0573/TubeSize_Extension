@@ -52,11 +52,11 @@ export function renderPlaylistSummary(
         body = div(
             { class: "loading" },
             span({ class: "spinner", "aria-hidden": "true" }),
-            span(t("playlist_cardEstimating")),
+            span(t("playlist_estimating")),
         );
     } else if (state.phase === "idle") {
         body = [
-            actionButton("primary-btn", t("playlist_cardEstimateButton")),
+            actionButton("primary-btn", t("playlist_estimateButton")),
             p({ class: "attribution" }, t("playlist_cardAttribution")),
         ];
     } else {

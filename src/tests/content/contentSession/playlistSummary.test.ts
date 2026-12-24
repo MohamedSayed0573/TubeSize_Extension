@@ -36,7 +36,7 @@ describe("contentSession YouTube playlist summary", () => {
             document.querySelector("yt-flexible-actions-view-model"),
         );
         const shadow = host.shadowRoot!;
-        expect(shadow.textContent).toContain("Estimate playlist");
+        expect(shadow.textContent).toContain("Estimate playlist size");
 
         [...shadow.querySelectorAll("button")]
             .find((b) => b.textContent?.includes("Estimate"))!

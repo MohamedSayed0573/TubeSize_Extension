@@ -14,14 +14,14 @@ Platform size estimation inspects the active YouTube, Twitch, or Kick tab when t
 - `est-twitch-live-ads-fallback` detects non-live/ad segments (`liveSegments.length < 4`) and falls back to Master M3U8 `BANDWIDTH` estimates.
 - `est-kick-vod` reads the master playlist, duration and title from the VOD page's JSON-LD `VideoObject` (`kick.com/<channel>/videos/<vodId>`) and caches under `local:kick:<vodId>`. Channel-less `kick.com/video/<uuid>` links fail with `unsupported_url`, and non-UUID VOD IDs (old title slugs) fail with `unavailable`, both without a request.
 - `est-kick-live-hls` runs HLS segment sampling for Kick live channels without caching live results.
-- `est-youtube-playlist` opens a `Playlist` view on `youtube.com/playlist?list=<id>` tabs. Clicking `Estimate playlist` sums per-video sizes (`<done>/<total> videos`, `<N> unavailable skipped`, `Counting only the first <N> videos`) with its own `Include audio in sizes` switch (Advanced View only) and an error card that stays visible while retrying. The content script also mounts an in-page playlist size summary (`#TubeSize-Playlist-Host`) on the playlist header. No `fixture:*` serves a playlist page, so this can't be driven offline (see Gotchas).
+- `est-youtube-playlist` opens a `Playlist` view on `youtube.com/playlist?list=<id>` tabs. Clicking `Estimate playlist size` sums per-video sizes (`<done>/<total> videos`, `<N> unavailable skipped`, `Counting only the first <N> videos`) with its own `Include audio in sizes` switch (Advanced View only) and an error card that stays visible while retrying. The content script also mounts an in-page playlist size summary (`#TubeSize-Playlist-Host`) on the playlist header. No `fixture:*` serves a playlist page, so this can't be driven offline (see Gotchas).
 - `est-platform-no-video` renders heading `"No video found"` above `"Open a video or stream to see estimated data usage."` inside `[data-popup-state="no-video"]` on platform browse pages without an estimable video (`youtube.com/`, `twitch.tv/directory`, `kick.com/browse`).
 - `est-error-cards` classifies estimation failures into 11 `MediaEstimateErrorCode` states (`role="alert"`, `data-error-code`, such as `stream_offline`, `sign_in_required`, `members_only`, `geo_blocked`, `restricted_content`, `unavailable`, `rate_limited`, `network_error`, `no_formats`, `unsupported_url`, `unknown`) with an inline `Retry` (`Retrying...`) button for recoverable codes (omitted for `unsupported_url`).
 
 ## How to get to it (user POV)
 
 - Open a YouTube video/Shorts/live stream, Twitch stream/VOD, or Kick stream/VOD in the browser tab and click the TubeSize toolbar icon (or press `Alt+P`).
-- Open a YouTube playlist page (`youtube.com/playlist?list=...`), click the toolbar icon, then click `Estimate playlist`.
+- Open a YouTube playlist page (`youtube.com/playlist?list=...`), click the toolbar icon, then click `Estimate playlist size`.
 - Toggle `Advanced view` in Settings to inspect codecs, itags, fps tooltips, and toggle `Include audio in sizes`.
 
 ## Driving it with bun run verify
