@@ -31,7 +31,7 @@ export interface LivePrepareResult {
     playableEvidence?: string;
 }
 
-export interface EstimationCheckSpec {
+export interface PopupCheckSpec {
     name: string;
     kind: LiveCheckKind;
     url: string | (() => Promise<string>);
@@ -97,7 +97,7 @@ export function contradictUpstreamError(err: unknown, playableEvidence?: string)
     return new Error(`${err.message}; but ${playableEvidence}, so the extractor is broken`);
 }
 
-export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
+export function definePopupCheck(spec: PopupCheckSpec): LiveCheck {
     return {
         name: spec.name,
         kind: spec.kind,

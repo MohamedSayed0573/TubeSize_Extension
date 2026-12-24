@@ -1,4 +1,4 @@
-import { formatSiBytes } from "../cli/shared";
+import { formatSiBytes } from "../../cli/shared";
 
 export const RELATIVE_TOLERANCE = 0.03; // Tight enough to catch SI-vs-IEC (7.4%+) or missing audio, allows 2-decimal SI rounding.
 const ABSOLUTE_FLOOR_BYTES = 50_000;

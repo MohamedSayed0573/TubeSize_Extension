@@ -1,15 +1,26 @@
-import { createCustomUrlCheck, ESTIMATION_CHECKS } from "./estimation/checks";
-import { PLATFORM_CHECKS } from "./estimation/platforms";
+import { createCustomUrlCheck } from "./checks/customUrl";
+import { genericDash } from "./checks/genericDash";
+import { genericDirect } from "./checks/genericDirect";
+import { genericHls } from "./checks/genericHls";
+import { usageWebrtc } from "./checks/usageWebrtc";
+import { youtubeHover } from "./checks/youtubeHover";
+import { youtubeLive } from "./checks/youtubeLive";
+import { youtubePlaylist } from "./checks/youtubePlaylist";
+import { youtubeQualityMenu } from "./checks/youtubeQualityMenu";
+import { youtubeVod } from "./checks/youtubeVod";
 import { runLiveChecks } from "./runner";
 import { type LiveCheck, type LiveCheckName, type LiveReport } from "./types";
-import { USAGE_CHECKS } from "./usage/checks";
-import { YOUTUBE_PAGE_CHECKS } from "./youtubeUi/checks";
 
 const LIVE_CHECKS: readonly LiveCheck[] = [
-    ...PLATFORM_CHECKS,
-    ...YOUTUBE_PAGE_CHECKS,
-    ...ESTIMATION_CHECKS,
-    ...USAGE_CHECKS,
+    youtubeVod,
+    youtubeLive,
+    youtubeQualityMenu,
+    youtubePlaylist,
+    youtubeHover,
+    genericHls,
+    genericDash,
+    genericDirect,
+    usageWebrtc,
 ];
 
 export const LIVE_CHECK_NAMES: readonly LiveCheckName[] = LIVE_CHECKS.map(

@@ -3,32 +3,32 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { defaultMaxDataMb, resolveLiveCheckNames } from "../../../scripts/verify/live";
-import { createDataMeter } from "../../../scripts/verify/live/dataMeter";
 import {
     parseYoutubeCanonicalWatchUrl,
-    parseYoutubePlayerGroundTruth,
-    type YoutubePlayerGroundTruth,
-} from "../../../scripts/verify/live/estimation/groundTruth";
-import {
-    contradictUpstreamError,
-    defineEstimationCheck,
-} from "../../../scripts/verify/live/estimation/harness";
-import { PLATFORM_CHECKS } from "../../../scripts/verify/live/estimation/platforms";
+    youtubeLive,
+} from "../../../scripts/verify/live/checks/youtubeLive";
+import { assertPlaylistTotals } from "../../../scripts/verify/live/checks/youtubePlaylist";
+import { assertQualityMenu } from "../../../scripts/verify/live/checks/youtubeQualityMenu";
+import { createDataMeter } from "../../../scripts/verify/live/dataMeter";
 import {
     assertRowsMatchYoutubePlayer,
     PopupUpstreamError,
     type PopupFormatRow,
-} from "../../../scripts/verify/live/estimation/popup";
+} from "../../../scripts/verify/live/helpers/popup";
+import {
+    contradictUpstreamError,
+    definePopupCheck,
+} from "../../../scripts/verify/live/helpers/popupCheck";
+import {
+    parseYoutubePlayerGroundTruth,
+    type YoutubePlayerGroundTruth,
+} from "../../../scripts/verify/live/helpers/youtube";
+import { runParts } from "../../../scripts/verify/live/helpers/youtubeUi";
 import {
     BotGateError,
     InconclusiveError,
     type LiveCheckContext,
 } from "../../../scripts/verify/live/types";
-import {
-    assertPlaylistTotals,
-    assertQualityMenu,
-    runParts,
-} from "../../../scripts/verify/live/youtubeUi/judge";
 import {
     parseLiveFormats,
     parseVideoFormats,
@@ -167,7 +167,7 @@ describe("contradictUpstreamError", () => {
 
 async function runGated(opts: { gatedPopupCode?: string; popupError: Error }) {
     let popupOpened = false;
-    const check = defineEstimationCheck({
+    const check = definePopupCheck({
         name: "gated",
         kind: "platform-vod",
         url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
@@ -221,7 +221,6 @@ describe("youtube-live", () => {
     test("is inconclusive when the broadcast became a VOD before the page opened", async () => {
         const watchUrl = "https://www.youtube.com/watch?v=I82j7AzMU80";
         stubFetch(() => new Response(`<link rel="canonical" href="${watchUrl}">`));
-        const check = PLATFORM_CHECKS.find(({ name }) => name === "youtube-live")!;
         const ctx = {
             page: {
                 on: () => undefined,
@@ -236,7 +235,7 @@ describe("youtube-live", () => {
             withToolbarPopup: () => Promise.resolve("Some video 1080p 100 MB 720p 60 MB"),
         } as unknown as LiveCheckContext;
 
-        const error = await check.run(ctx).catch((err: unknown) => err);
+        const error = await youtubeLive.run(ctx).catch((err: unknown) => err);
         expect(error).toBeInstanceOf(InconclusiveError);
         expect((error as Error).message).toContain("Expected a live video");
     });

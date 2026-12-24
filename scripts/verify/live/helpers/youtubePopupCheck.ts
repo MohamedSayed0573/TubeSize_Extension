@@ -1,36 +1,31 @@
 import { formatSiBytes } from "../../cli/shared";
 import { InconclusiveError, type LiveCheck, type LiveCheckKind } from "../types";
 import {
-    BLOCK_YOUTUBE_VIDEO_ARGS,
-    hasPlayableFormats,
-    readYoutubeTruth,
-    YOUTUBE_VOD_URL,
-} from "../youtubePage";
-import { resolveYoutubeChannelLiveUrl, type YoutubePlayerGroundTruth } from "./groundTruth";
-import { defineEstimationCheck, type LivePrepareResult } from "./harness";
-import {
     assertRateMatchesDuration,
     assertRowsMatchYoutubePlayer,
     extractPopupTitle,
     parsePopupFormatRows,
 } from "./popup";
+import { definePopupCheck, type LivePrepareResult } from "./popupCheck";
+import {
+    BLOCK_YOUTUBE_VIDEO_ARGS,
+    hasPlayableFormats,
+    readYoutubeTruth,
+    type YoutubePlayerGroundTruth,
+} from "./youtube";
 
 // Ground truth must come from a path the extension does not use, or breakage
 // would hide in both.
 
-const YOUTUBE_24_7_LIVE_CHANNELS = [
-    "https://www.youtube.com/@LofiGirl/live",
-    "https://www.youtube.com/@SkyNews/live",
-] as const;
-
-function defineYoutubeCheck(spec: {
+/** The popup check that `youtube-vod` and `youtube-live` share. */
+export function defineYoutubePopupCheck(spec: {
     name: string;
     kind: LiveCheckKind;
     url: string | (() => Promise<string>);
     isLive: boolean;
 }): LiveCheck {
     let truth: YoutubePlayerGroundTruth | null = null;
-    return defineEstimationCheck({
+    return definePopupCheck({
         name: spec.name,
         kind: spec.kind,
         url: spec.url,
@@ -89,28 +84,3 @@ function defineYoutubeCheck(spec: {
         },
     });
 }
-
-export const PLATFORM_CHECKS: readonly LiveCheck[] = [
-    defineYoutubeCheck({
-        name: "youtube-vod",
-        kind: "platform-vod",
-        url: YOUTUBE_VOD_URL,
-        isLive: false,
-    }),
-    defineYoutubeCheck({
-        name: "youtube-live",
-        kind: "platform-live",
-        isLive: true,
-        async url() {
-            for (const channelLiveUrl of YOUTUBE_24_7_LIVE_CHANNELS) {
-                const watchUrl = await resolveYoutubeChannelLiveUrl(channelLiveUrl).catch(
-                    () => null,
-                );
-                if (watchUrl) return watchUrl;
-            }
-            throw new InconclusiveError(
-                `Could not resolve a current broadcast (channels offline, or YouTube blocked this IP): ${YOUTUBE_24_7_LIVE_CHANNELS.join(", ")}`,
-            );
-        },
-    }),
-];

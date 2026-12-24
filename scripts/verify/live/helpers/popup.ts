@@ -2,9 +2,9 @@ import type { Page } from "@playwright/test";
 
 import { inspectUiReadiness, waitForSettle } from "../../browser";
 import { formatSiBytes } from "../../cli/shared";
-import { assertWithinTolerance, RELATIVE_TOLERANCE, toSiBytes } from "../shared";
 import { InconclusiveError } from "../types";
-import type { YoutubePlayerGroundTruth } from "./groundTruth";
+import { assertWithinTolerance, RELATIVE_TOLERANCE, toSiBytes } from "./compare";
+import type { YoutubePlayerGroundTruth } from "./youtube";
 
 export interface PopupFormatRow {
     resolution: number; // 0 for generic "Video"
