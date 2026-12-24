@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
+import type { MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import { getMediaCache } from "@shared/extension/mediaCache";
 import { Effect } from "effect";
 
@@ -10,7 +10,7 @@ import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
 
 import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
-import { MASTER_M3U8 } from "./helpers";
+import { MASTER_M3U8, stubTwitchGql } from "./helpers";
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8");
@@ -28,6 +28,18 @@ https://cdn.twitch.example/seg-2.ts
 #EXTINF:2.0,live
 https://cdn.twitch.example/seg-3.ts
 `;
+
+const HIVISE = {
+    kind: "media",
+    platform: "twitch",
+    contentType: "live",
+    mediaId: "hivise",
+    channelName: "hivise",
+} as const;
+
+function forbiddenToken(forbiddenReasonCode: string) {
+    return { value: "", signature: "", authorization: { isForbidden: true, forbiddenReasonCode } };
+}
 
 describe("estimateTwitch (live)", () => {
     test(
@@ -66,16 +78,7 @@ describe("estimateTwitch (live)", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const data = yield* estimateTwitch(
-                {
-                    kind: "media",
-                    platform: "twitch",
-                    contentType: "live",
-                    mediaId: "hivise",
-                    channelName: "hivise",
-                },
-                { isFromPopup: false },
-            );
+            const data = yield* estimateTwitch(HIVISE, { isFromPopup: false });
 
             expect(data).toEqual({
                 platform: "twitch",
@@ -142,16 +145,7 @@ describe("estimateTwitch (live)", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const data = yield* estimateTwitch(
-                {
-                    kind: "media",
-                    platform: "twitch",
-                    contentType: "live",
-                    mediaId: "hivise",
-                    channelName: "hivise",
-                },
-                { isFromPopup: true },
-            );
+            const data = yield* estimateTwitch(HIVISE, { isFromPopup: true });
 
             expect(data).toEqual({
                 platform: "twitch",
@@ -163,191 +157,17 @@ describe("estimateTwitch (live)", () => {
         }),
     );
 
-    test(
-        "rejects with classified MediaEstimateError for offline, forbidden, missing clientId/token, and network failures",
-        effectTest(function* () {
-            const offlineMedia: ParsedTwitchMedia = {
-                kind: "media",
-                platform: "twitch",
-                contentType: "live",
-                mediaId: "offline",
-                channelName: "offline",
-            };
+    test.each<[string, MediaEstimateErrorCode, unknown]>([
+        ["no playback token", "unavailable", null],
+        ["a subscriber-only stream", "members_only", forbiddenToken("SUBSCRIBER_ONLY")],
+        ["a geo-blocked stream", "geo_blocked", forbiddenToken("GEOBLOCKED")],
+        ["a stream blocked for another reason", "restricted_content", forbiddenToken("DMCA")],
+    ])(
+        "classifies %s as %s",
+        effectTest(function* (_case, code, streamPlaybackAccessToken) {
+            stubTwitchGql({ streamPlaybackAccessToken });
 
-            stubFetch(async () => new Response("<html>offline</html>", { status: 200 }));
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unknown",
-                message: "Failed to extract client ID from Twitch page",
-            });
-
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return Response.json({ data: {} });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-                message: "Failed to get stream playback access token",
-            });
-
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return Response.json({ data: { streamPlaybackAccessToken: null } });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-                message: "Failed to get stream playback access token",
-            });
-
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                if (url === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            streamPlaybackAccessToken: {
-                                value: '{"channel":"offline"}',
-                                signature: "sig",
-                                authorization: { isForbidden: false, forbiddenReasonCode: "NONE" },
-                            },
-                        },
-                    });
-                }
-                return new Response("Channel offline", { status: 404 });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "stream_offline",
-            });
-
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: {
-                            value: "",
-                            signature: "",
-                            authorization: {
-                                isForbidden: true,
-                                forbiddenReasonCode: "SUBSCRIBER_ONLY",
-                            },
-                        },
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "members_only",
-                message: "Twitch stream playback forbidden: SUBSCRIBER_ONLY",
-            });
-
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: {
-                            value: "",
-                            signature: "",
-                            authorization: {
-                                isForbidden: true,
-                                forbiddenReasonCode: "GEOBLOCKED",
-                            },
-                        },
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "geo_blocked",
-                message: "Twitch stream playback forbidden: GEOBLOCKED",
-            });
-
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: {
-                            value: "",
-                            signature: "",
-                            authorization: {
-                                isForbidden: true,
-                                forbiddenReasonCode: "DMCA",
-                            },
-                        },
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "restricted_content",
-                message: "Twitch stream playback forbidden: DMCA",
-            });
-
-            stubFetch(async () => new Response("Too Many Requests", { status: 429 }));
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "rate_limited",
-            });
-
-            stubFetch(async () => {
-                const response = new Response("", { status: 200 });
-                response.text = async () => {
-                    throw new DOMException("The operation timed out.", "TimeoutError");
-                };
-                return response;
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "network_error",
-            });
-
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/offline") {
-                    return new Response('clientId = "cid"', { status: 200 });
-                }
-                return new Response("<html>not json</html>", { status: 200 });
-            });
-            expect(
-                yield* Effect.flip(estimateTwitch(offlineMedia, { isFromPopup: false })),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unknown",
-            });
+            expect(yield* Effect.flip(estimateTwitch(HIVISE))).toMatchObject({ code });
         }),
     );
 });

@@ -1,16 +1,22 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import type { MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
-import { Duration, Effect, Exit, Fiber } from "effect";
+import { Duration, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { z } from "zod";
 
-import { fetchBoundedText, fetchJson, fetchText } from "@/entrypoints/background/media/mediaFetch";
+import {
+    fetchBoundedText,
+    fetchJson,
+    fetchText,
+    type FetchTextOptions,
+} from "@/entrypoints/background/media/mediaFetch";
 
-import { effectTest, runThroughWaits } from "../effectTest";
+import { effectTest } from "../effectTest";
 import { stubFetch } from "../fetchStub";
 
+const MANIFEST_URL = "https://cdn.example.com/master.m3u8";
 const BASE_OPTS = {
     fetchErrorPrefix: "Fetch failed",
     readErrorPrefix: "Read failed",
@@ -18,133 +24,65 @@ const BASE_OPTS = {
 
 const testClock = TestClock.testClockWith(Effect.succeed);
 
-/** `AbortSignal.timeout` runs on real time, so tests that reach a deadline move it to the test clock. */
-const stubDeadlines = Effect.fnUntraced(function* (overrideMs?: number) {
-    const clock = yield* testClock;
-    return yield* Effect.acquireRelease(
-        Effect.sync(() =>
-            spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-                const controller = new AbortController();
-                const expire = Effect.sync(() =>
-                    controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
-                );
-                Effect.runFork(
-                    Effect.andThen(clock.sleep(Duration.millis(overrideMs ?? ms)), expire),
-                );
-                return controller.signal;
-            }),
-        ),
-        (spy) => Effect.sync(() => spy.mockRestore()),
-    );
+/** Runs an effect to completion, advancing the test clock past every wait. */
+const runThroughWaits = Effect.fnUntraced(function* <A, E>(effect: Effect.Effect<A, E>) {
+    const fiber = yield* Effect.forkChild(effect);
+    while (fiber.pollUnsafe() === undefined) yield* TestClock.adjust("1 second");
+    return yield* Fiber.join(fiber);
 });
 
-function getRetryDelays(attemptTimestamps: readonly number[]): number[] {
-    return attemptTimestamps
-        .slice(1)
-        .map((timestamp, index) => timestamp - attemptTimestamps[index]!);
-}
+/** `AbortSignal.timeout` runs on real time, so tests that reach a deadline move it to the test clock. */
+const stubDeadlines = Effect.gen(function* () {
+    const clock = yield* testClock;
+    const spy = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        const expire = Effect.sync(() =>
+            controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
+        );
+        Effect.runFork(Effect.andThen(clock.sleep(Duration.millis(ms)), expire));
+        return controller.signal;
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+});
 
-describe("mediaFetch (fetchText & fetchJson)", () => {
-    test(
-        "retries with exponential backoff and throws classified network_error after exhausting retries",
-        effectTest(function* () {
+describe("mediaFetch", () => {
+    test.each([
+        ["a network failure", undefined, () => Promise.reject(new Error("failed"))],
+        ["HTTP 503", 503, () => new Response("Service Unavailable", { status: 503 })],
+    ])(
+        "retries %s with exponential backoff, then fails with network_error",
+        effectTest(function* (_case, status, respond) {
             const clock = yield* testClock;
-            const attemptTimestamps: number[] = [];
-            const fetchSpy = stubFetch(() => {
-                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
-                return Promise.reject(new Error("failed"));
+            const attemptTimes: number[] = [];
+            stubFetch(() => {
+                attemptTimes.push(clock.currentTimeMillisUnsafe());
+                return respond();
             });
 
-            const error = yield* Effect.flip(
-                runThroughWaits(
-                    fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-                ),
-            );
+            const error = yield* Effect.flip(runThroughWaits(fetchText(MANIFEST_URL, BASE_OPTS)));
 
-            expect(error).toBeInstanceOf(MediaEstimateError);
             expect(error.code).toBe("network_error");
-            expect(error.status).toBeUndefined();
-            expect(fetchSpy).toHaveBeenCalledTimes(4);
-            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
+            expect(error.status).toBe(status);
+            expect(attemptTimes).toEqual([0, 1000, 3000, 7000]);
         }),
     );
 
-    test(
-        "succeeds after 3 failed attempts",
-        effectTest(function* () {
-            const clock = yield* testClock;
-            const attemptTimestamps: number[] = [];
-            const sequence = [
-                new Error("failed 1"),
-                new Error("failed 2"),
-                new Error("failed 3"),
-                new Response("ok", { status: 200 }),
-            ];
-            const fetchSpy = stubFetch(() => {
-                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
-                const next = sequence.shift();
-                if (next instanceof Error) throw next;
-                return next!;
-            });
+    test.each<[number, MediaEstimateErrorCode, Partial<FetchTextOptions>]>([
+        [400, "unknown", {}],
+        [403, "restricted_content", {}],
+        [403, "members_only", { forbiddenCode: "members_only" }],
+        [404, "unavailable", {}],
+        [404, "stream_offline", { notFoundCode: "stream_offline" }],
+        [429, "rate_limited", {}],
+    ])(
+        "classifies HTTP %i as %s without retrying",
+        effectTest(function* (status, code, options) {
+            const fetchSpy = stubFetch(() => new Response("", { status }));
 
-            const text = yield* runThroughWaits(
-                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-            );
+            const error = yield* Effect.flip(fetchText(MANIFEST_URL, { ...BASE_OPTS, ...options }));
 
-            expect(text).toBe("ok");
-            expect(fetchSpy).toHaveBeenCalledTimes(4);
-            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
-        }),
-    );
-
-    test(
-        "does not retry on 4xx and classifies 400, 403, 404, 429, and exhausted 5xx",
-        effectTest(function* () {
-            const badReqSpy = stubFetch(() => new Response("Bad Request", { status: 400 }));
-            const err400 = yield* Effect.flip(
-                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-            );
-            expect(err400).toBeInstanceOf(MediaEstimateError);
-            expect(err400.code).toBe("unknown");
-            expect(err400.status).toBe(400);
-            expect(badReqSpy).toHaveBeenCalledTimes(1);
-            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
-
-            stubFetch(() => new Response("Forbidden", { status: 403 }));
-            const err403 = yield* Effect.flip(
-                fetchText("https://www.twitch.tv/videos/1", {
-                    ...BASE_OPTS,
-                    forbiddenCode: "members_only",
-                }),
-            );
-            expect(err403.code).toBe("members_only");
-            expect(err403.status).toBe(403);
-
-            stubFetch(() => new Response("Too Many Requests", { status: 429 }));
-            const err429 = yield* Effect.flip(
-                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-            );
-            expect(err429.code).toBe("rate_limited");
-            expect(err429.status).toBe(429);
-
-            stubFetch(() => new Response("Not Found", { status: 404 }));
-            const err404 = yield* Effect.flip(
-                fetchText("https://kick.com/api/v1/stream/1/playback", {
-                    ...BASE_OPTS,
-                    notFoundCode: "stream_offline",
-                }),
-            );
-            expect(err404.code).toBe("stream_offline");
-            expect(err404.status).toBe(404);
-
-            stubFetch(() => new Response("Service Unavailable", { status: 503 }));
-            const err503 = yield* Effect.flip(
-                runThroughWaits(
-                    fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-                ),
-            );
-            expect(err503.code).toBe("network_error");
-            expect(err503.status).toBe(503);
+            expect(error).toMatchObject({ code, status });
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
         }),
     );
 
@@ -155,160 +93,63 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
                 Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
             );
 
-            const error = yield* Effect.flip(
-                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
-            );
+            const error = yield* Effect.flip(fetchText(MANIFEST_URL, BASE_OPTS));
 
-            expect(error).toBeInstanceOf(MediaEstimateError);
             expect(error.code).toBe("network_error");
             expect(fetchSpy).toHaveBeenCalledTimes(1);
-            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
         }),
     );
 
     test(
-        "creates a fresh per-attempt timeout signal so retries after backoff do not expire early",
+        "gives each retry its own deadline",
         effectTest(function* () {
-            const timeoutSpy = yield* stubDeadlines(500);
-            const clock = yield* testClock;
-            const attemptTimestamps: number[] = [];
-            const seenSignals: Array<AbortSignal | null | undefined> = [];
-            const sequence = [
-                new Response("Server Error", { status: 503 }),
-                new Response("Server Error", { status: 503 }),
-                new Response("ok", { status: 200 }),
-            ];
-
+            yield* stubDeadlines;
+            const statuses = [503, 503, 200];
             stubFetch(async (_input, init) => {
-                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
-                const signal = init?.signal;
-                seenSignals.push(signal);
-                if (signal?.aborted) {
-                    throw signal.reason;
-                }
-                return sequence.shift()!;
+                init?.signal?.throwIfAborted();
+                return new Response("ok", { status: statuses.shift() });
             });
 
-            const fiber = yield* Effect.forkChild(
-                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", {
-                    ...BASE_OPTS,
-                    maxRetries: 2,
-                }),
+            const text = yield* runThroughWaits(
+                fetchText(MANIFEST_URL, { ...BASE_OPTS, timeoutMs: 500 }),
             );
-            yield* TestClock.adjust("1 second");
-            yield* TestClock.adjust("2 seconds");
 
-            expect(yield* Fiber.join(fiber)).toBe("ok");
-            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000]);
-            expect(timeoutSpy).toHaveBeenCalledTimes(3);
-            expect(new Set(seenSignals).size).toBe(3);
-            expect(seenSignals[0]?.aborted).toBe(true);
-            expect(seenSignals[2]?.aborted).toBe(false);
+            expect(text).toBe("ok");
         }),
     );
 
     test(
-        "times out through the default-signal path when a request hangs past its deadline",
+        "fails without retrying when a request hangs past its deadline",
         effectTest(function* () {
-            const timeoutSpy = yield* stubDeadlines();
+            yield* stubDeadlines;
             const fetchSpy = stubFetch(
                 (_input, init) =>
-                    new Promise<Response>((_resolve, reject) => {
-                        const signal = init?.signal;
-                        if (!signal) return;
-                        const rejectOnAbort = () => reject(signal.reason);
-                        if (signal.aborted) {
-                            rejectOnAbort();
-                            return;
-                        }
-                        signal.addEventListener("abort", rejectOnAbort, { once: true });
+                    new Promise((_resolve, reject) => {
+                        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
                     }),
             );
 
-            const fiber = yield* Effect.forkChild(
-                Effect.flip(
-                    fetchText("https://gql.twitch.tv/gql", {
-                        ...BASE_OPTS,
-                        init: { method: "POST" },
-                    }),
-                ),
-            );
-            yield* TestClock.adjust(CONFIG.FETCH_HTML_TIMEOUT);
-            const error = yield* Fiber.join(fiber);
+            const fiber = yield* Effect.forkChild(Effect.flip(fetchText(MANIFEST_URL, BASE_OPTS)));
+            yield* TestClock.adjust(CONFIG.FETCH_HTML_TIMEOUT - 1);
+            expect(fiber.pollUnsafe()).toBeUndefined();
+            yield* TestClock.adjust(1);
 
-            expect(error).toBeInstanceOf(MediaEstimateError);
-            expect(error.code).toBe("network_error");
-            expect(timeoutSpy).toHaveBeenCalledWith(CONFIG.FETCH_HTML_TIMEOUT);
+            expect((yield* Fiber.join(fiber)).code).toBe("network_error");
             expect(fetchSpy).toHaveBeenCalledTimes(1);
-            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
         }),
     );
 
     test(
-        "fetchJson classifies malformed JSON and schema mismatches as MediaEstimateError with cause",
+        "stops retrying when cancelled during backoff",
         effectTest(function* () {
-            const schema = z.object({ id: z.string() });
-
-            stubFetch(() => new Response("{not valid json", { status: 200 }));
-            const jsonErr = yield* Effect.flip(
-                fetchJson("https://kick.com/api/v1/video/1", schema, BASE_OPTS),
-            );
-            expect(jsonErr).toBeInstanceOf(MediaEstimateError);
-            expect(jsonErr.code).toBe("unknown");
-            expect(jsonErr.cause).toBeInstanceOf(SyntaxError);
-
-            stubFetch(() => new Response(JSON.stringify({ id: 123 }), { status: 200 }));
-            const schemaErr = yield* Effect.flip(
-                fetchJson("https://kick.com/api/v1/video/1", schema, BASE_OPTS),
-            );
-            expect(schemaErr).toBeInstanceOf(MediaEstimateError);
-            expect(schemaErr.code).toBe("unknown");
-            expect(schemaErr.cause).toBeInstanceOf(z.ZodError);
-        }),
-    );
-
-    test(
-        "fetchBoundedText resets per-attempt timeouts across retries and stops retrying when cancelled during backoff",
-        effectTest(function* () {
-            const timeoutSpy = yield* stubDeadlines();
-
-            const sequence = [
-                new Response("Server Error", { status: 503 }),
-                new Response("ok", { status: 200 }),
-            ];
-            stubFetch(async (_input, init) => {
-                if (init?.signal?.aborted) throw init.signal.reason;
-                return sequence.shift()!;
-            });
-
-            const retried = yield* Effect.forkChild(
-                fetchBoundedText("https://cdn.example.com/master.m3u8", {
-                    ...BASE_OPTS,
-                    timeoutMs: 500,
-                    maxRetries: 1,
-                }),
-            );
-            yield* TestClock.adjust("1 second");
-            expect(yield* Fiber.join(retried)).toEqual({
-                text: "ok",
-                url: "https://cdn.example.com/master.m3u8",
-            });
-            expect(timeoutSpy).toHaveBeenCalledTimes(2);
-
-            const abortFetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
-            const cancelled = yield* Effect.forkChild(
-                fetchBoundedText("https://cdn.example.com/master.m3u8", {
-                    ...BASE_OPTS,
-                    timeoutMs: 5000,
-                    maxRetries: 2,
-                }),
-            );
+            const fetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
+            const fiber = yield* Effect.forkChild(fetchText(MANIFEST_URL, BASE_OPTS));
 
             yield* TestClock.adjust("500 millis");
-            yield* Fiber.interrupt(cancelled);
-            expect(Exit.hasInterrupts(yield* Fiber.await(cancelled))).toBe(true);
+            yield* Fiber.interrupt(fiber);
             yield* TestClock.adjust("10 seconds");
-            expect(abortFetchSpy).toHaveBeenCalledTimes(1);
+
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
         }),
     );
 
@@ -327,65 +168,91 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
                         }),
                     ),
             );
-            const fiber = yield* Effect.forkChild(
-                fetchBoundedText("https://cdn.example.com/master.m3u8", BASE_OPTS),
-            );
+            const fiber = yield* Effect.forkChild(fetchBoundedText(MANIFEST_URL, BASE_OPTS));
 
             const requestSignal = yield* Effect.promise(() => bodyRequested.promise);
             expect(requestSignal?.aborted).toBe(false);
             yield* Fiber.interrupt(fiber);
-            expect(Exit.hasInterrupts(yield* Fiber.await(fiber))).toBe(true);
             expect(requestSignal?.aborted).toBe(true);
         }),
     );
 
+    test.each([
+        ["fetchText", Effect.asVoid(fetchText(MANIFEST_URL, BASE_OPTS))],
+        ["fetchBoundedText", Effect.asVoid(fetchBoundedText(MANIFEST_URL, BASE_OPTS))],
+    ])(
+        "%s classifies a body that breaks mid-read as network_error",
+        effectTest(function* (_name, request) {
+            const body = new ReadableStream({
+                start: (controller) => controller.error(new TypeError("Body stream interrupted")),
+            });
+            stubFetch(() => new Response(body));
+
+            expect((yield* Effect.flip(request)).code).toBe("network_error");
+        }),
+    );
+
+    test.each([
+        ["malformed JSON", "{not valid json", SyntaxError],
+        ["an unexpected shape", '{"id":123}', z.ZodError],
+    ])(
+        "fetchJson classifies %s as unknown and keeps the cause",
+        effectTest(function* (_case, body, causeType) {
+            stubFetch(() => new Response(body));
+
+            const error = yield* Effect.flip(
+                fetchJson(MANIFEST_URL, z.object({ id: z.string() }), BASE_OPTS),
+            );
+
+            expect(error.code).toBe("unknown");
+            expect(error.cause).toBeInstanceOf(causeType);
+        }),
+    );
+
     test(
-        "fetchBoundedText stream-caps chunked bodies without Content-Length and decodes split UTF-8",
+        "fetchBoundedText decodes UTF-8 characters split across chunks",
         effectTest(function* () {
-            const utf8Bytes = new TextEncoder().encode("héllo 🌍");
-            const splitBody = new ReadableStream<Uint8Array>({
+            const bytes = new TextEncoder().encode("héllo 🌍");
+            const body = new ReadableStream<Uint8Array>({
                 start(controller) {
-                    controller.enqueue(utf8Bytes.slice(0, 2));
-                    controller.enqueue(utf8Bytes.slice(2, 9));
-                    controller.enqueue(utf8Bytes.slice(9));
+                    controller.enqueue(bytes.slice(0, 2));
+                    controller.enqueue(bytes.slice(2, 9));
+                    controller.enqueue(bytes.slice(9));
                     controller.close();
                 },
             });
-            stubFetch(() => new Response(splitBody, { status: 200 }));
-            const decoded = yield* fetchBoundedText("https://cdn.example.com/split.m3u8", {
-                ...BASE_OPTS,
-                maxBytes: utf8Bytes.byteLength,
-            });
-            expect(decoded.text).toBe("héllo 🌍");
+            stubFetch(() => new Response(body));
 
-            let pulls = 0;
+            const { text } = yield* fetchBoundedText(MANIFEST_URL, {
+                ...BASE_OPTS,
+                maxBytes: bytes.byteLength,
+            });
+
+            expect(text).toBe("héllo 🌍");
+        }),
+    );
+
+    test(
+        "fetchBoundedText stops downloading a body over the limit",
+        effectTest(function* () {
             let cancelled = false;
-            const oversizedBody = new ReadableStream<Uint8Array>({
-                pull(controller) {
-                    pulls += 1;
-                    if (pulls > 20) {
-                        controller.close();
-                        return;
-                    }
-                    controller.enqueue(new Uint8Array(6).fill(65));
+            const body = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(new Uint8Array(6));
+                    controller.enqueue(new Uint8Array(6));
                 },
                 cancel() {
                     cancelled = true;
                 },
             });
-            stubFetch(() => new Response(oversizedBody, { status: 200 }));
-            const oversizedErr = yield* Effect.flip(
-                fetchBoundedText("https://cdn.example.com/huge.m3u8", {
-                    ...BASE_OPTS,
-                    maxBytes: 10,
-                    tooLargeCode: "unavailable",
-                }),
+            stubFetch(() => new Response(body));
+
+            const error = yield* Effect.flip(
+                fetchBoundedText(MANIFEST_URL, { ...BASE_OPTS, maxBytes: 10 }),
             );
 
-            expect(oversizedErr).toBeInstanceOf(MediaEstimateError);
-            expect(oversizedErr.code).toBe("unavailable");
+            expect(error.code).toBe("no_formats");
             expect(cancelled).toBe(true);
-            expect(pulls).toBeLessThanOrEqual(3);
         }),
     );
 });

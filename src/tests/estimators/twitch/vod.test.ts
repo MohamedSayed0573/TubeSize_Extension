@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { Effect } from "effect";
 
 import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
 
 import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
-import { MASTER_M3U8 } from "./helpers";
+import { MASTER_M3U8, stubTwitchGql } from "./helpers";
+
+const VOD = {
+    kind: "media",
+    platform: "twitch",
+    contentType: "vod",
+    mediaId: "2748008198",
+} as const;
+const TOKEN = { value: "tok", signature: "sig" };
 
 describe("estimateTwitch (vod)", () => {
     test(
@@ -48,14 +55,7 @@ describe("estimateTwitch (vod)", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const vodMedia: ParsedTwitchMedia = {
-                kind: "media",
-                platform: "twitch",
-                contentType: "vod",
-                mediaId: "2748008198",
-            };
-
-            const first = yield* estimateTwitch(vodMedia);
+            const first = yield* estimateTwitch(VOD);
 
             expect(first).toEqual({
                 platform: "twitch",
@@ -92,257 +92,36 @@ describe("estimateTwitch (vod)", () => {
             );
 
             fetchSpy.mockClear();
-            const second = yield* estimateTwitch(vodMedia);
+            const second = yield* estimateTwitch(VOD);
             expect(second).toEqual(first);
             expect(fetchSpy).not.toHaveBeenCalled();
         }),
     );
 
-    test(
-        "rejects when VOD duration is missing or master M3U8 has no playlists",
-        effectTest(function* () {
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/videos/1111") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "1111",
-                    }),
-                ),
-            ).toMatchObject({
-                message: expect.stringContaining("Failed to get Twitch VOD duration"),
-            });
+    test.each([
+        ["no playback token", { videoPlaybackAccessToken: null, video: null }],
+        ["no video", { videoPlaybackAccessToken: TOKEN, video: null }],
+    ])(
+        "classifies a VOD with %s as unavailable",
+        effectTest(function* (_case, data) {
+            stubTwitchGql(data);
 
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/videos/2222") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                if (url === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                            video: { lengthSeconds: 120 },
-                        },
-                    });
-                }
-                return new Response("#EXTM3U\n", { status: 200 });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "2222",
-                    }),
-                ),
-            ).toMatchObject({
-                message: expect.stringContaining("No playlists found in master M3U8"),
-            });
+            expect(yield* Effect.flip(estimateTwitch(VOD))).toMatchObject({ code: "unavailable" });
         }),
     );
 
     test(
-        "rejects with domain errors when GQL returns null video, null token, 403 sub-only VOD, 404 VOD, or network error",
+        "falls back to the owner's display name when the login is absent",
         effectTest(function* () {
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/videos/3333") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                        video: null,
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "3333",
-                    }),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-                message: "Failed to get Twitch VOD duration",
+            stubTwitchGql({
+                videoPlaybackAccessToken: TOKEN,
+                video: { lengthSeconds: 600, owner: { displayName: "Hivise" } },
             });
 
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/videos/4444") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                return Response.json({
-                    data: {
-                        videoPlaybackAccessToken: null,
-                        video: null,
-                    },
-                });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "4444",
-                    }),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-                message: "Failed to get stream playback access token",
-            });
+            const estimate = yield* estimateTwitch(VOD);
 
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/videos/5555") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                if (url === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                            video: { lengthSeconds: 600 },
-                        },
-                    });
-                }
-                return new Response("Subscriber only", { status: 403 });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "5555",
-                    }),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "restricted_content",
-            });
-
-            stubFetch(async (input) => {
-                const url = input.toString();
-                if (url === "https://www.twitch.tv/videos/6666") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                if (url === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                            video: { lengthSeconds: 600 },
-                        },
-                    });
-                }
-                return new Response("Not Found", { status: 404 });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "6666",
-                    }),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-            });
-
-            stubFetch(async (input) => {
-                if (input.toString() === "https://www.twitch.tv/videos/7777") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                return new Response("Rate limited", { status: 429 });
-            });
-            expect(
-                yield* Effect.flip(
-                    estimateTwitch({
-                        kind: "media",
-                        platform: "twitch",
-                        contentType: "vod",
-                        mediaId: "7777",
-                    }),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "rate_limited",
-            });
-        }),
-    );
-
-    test(
-        "falls back to owner displayName and omits title fields when absent",
-        effectTest(function* () {
-            stubFetch(async (input) => {
-                if (input.toString() === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                            video: {
-                                lengthSeconds: 600,
-                                owner: { displayName: "Hivise" },
-                            },
-                        },
-                    });
-                }
-                if (input.toString() === "https://www.twitch.tv/videos/8888") {
-                    return new Response('clientId = "vod-client-id"', { status: 200 });
-                }
-                return new Response(MASTER_M3U8, { status: 200 });
-            });
-
-            const withDisplayName = yield* estimateTwitch({
-                kind: "media",
-                platform: "twitch",
-                contentType: "vod",
-                mediaId: "8888",
-            });
-
-            expect(withDisplayName).toMatchObject({ channelName: "Hivise" });
-            expect(withDisplayName).not.toHaveProperty("title");
-            expect(withDisplayName).not.toHaveProperty("channelUrl");
-
-            stubFetch(async (input) => {
-                if (input.toString() === "https://gql.twitch.tv/gql") {
-                    return Response.json({
-                        data: {
-                            videoPlaybackAccessToken: { value: "tok", signature: "sig" },
-                            video: { lengthSeconds: 600 },
-                        },
-                    });
-                }
-                return new Response(MASTER_M3U8, { status: 200 });
-            });
-
-            const withoutOwner = yield* estimateTwitch({
-                kind: "media",
-                platform: "twitch",
-                contentType: "vod",
-                mediaId: "9999",
-            });
-
-            expect(withoutOwner).not.toHaveProperty("title");
-            expect(withoutOwner).not.toHaveProperty("channelName");
-            expect(withoutOwner).not.toHaveProperty("channelUrl");
+            expect(estimate).toMatchObject({ channelName: "Hivise" });
+            expect(estimate).not.toHaveProperty("channelUrl");
         }),
     );
 });

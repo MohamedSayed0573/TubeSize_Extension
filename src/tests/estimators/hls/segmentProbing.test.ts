@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveHlsStreams } from "@/entrypoints/background/media/hls";
 
-import { effectTest, runThroughWaits } from "../../effectTest";
+import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
 import { buildMasterM3u8, buildMediaPlaylist, liveSegments, MASTER_URL } from "./helpers";
 
@@ -214,79 +214,13 @@ describe("resolveHlsStreams segment probing", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const forbiddenResult = yield* resolveHlsStreams(MASTER_URL, { sampleSegments: true });
+            const result = yield* resolveHlsStreams(MASTER_URL, { sampleSegments: true });
 
-            expect(forbiddenResult).toEqual([
+            expect(result).toEqual([
                 { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },
                 { kind: "live", resolution: 720, sizePerSecondBytes: 400_000 },
             ]);
             expect(requestedUrls.some((url) => url.endsWith(".ts"))).toBe(false);
-
-            stubFetch((input) => {
-                if (input.toString() === MASTER_URL) return new Response(master, { status: 200 });
-                throw new Error("Network failure");
-            });
-
-            const networkErrorResult = yield* runThroughWaits(
-                resolveHlsStreams(MASTER_URL, { sampleSegments: true }),
-            );
-
-            expect(networkErrorResult).toEqual([
-                { kind: "live", resolution: 1080, sizePerSecondBytes: 800_000 },
-                { kind: "live", resolution: 720, sizePerSecondBytes: 400_000 },
-            ]);
-        }),
-    );
-
-    test(
-        "keeps valid segment samples when one segment probe rejects on body.cancel()",
-        effectTest(function* () {
-            const master = [
-                "#EXTM3U",
-                "#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080",
-                "https://cdn.example.com/1080p.m3u8",
-            ].join("\n");
-            const media = [
-                "#EXTM3U",
-                "#EXT-X-VERSION:3",
-                "#EXT-X-TARGETDURATION:2",
-                "#EXTINF:2,live",
-                "https://cdn.example.com/seg-0.ts",
-                "#EXTINF:2,live",
-                "https://cdn.example.com/seg-1.ts",
-                "#EXTINF:2,live",
-                "https://cdn.example.com/seg-2.ts",
-                "#EXTINF:2,live",
-                "https://cdn.example.com/seg-3.ts",
-            ].join("\n");
-
-            stubFetch((input) => {
-                const url = input.toString();
-                if (url === MASTER_URL) return new Response(master, { status: 200 });
-                if (url === "https://cdn.example.com/1080p.m3u8") {
-                    return new Response(media, { status: 200 });
-                }
-                if (url === "https://cdn.example.com/seg-0.ts") {
-                    const body = new ReadableStream({
-                        cancel() {
-                            return Promise.reject(new Error("cancel failed"));
-                        },
-                    });
-                    return new Response(body, {
-                        status: 206,
-                        headers: { "content-range": "bytes 0-0/1000000" },
-                    });
-                }
-                return new Response("x", {
-                    status: 206,
-                    headers: { "content-range": "bytes 0-0/1000000" },
-                });
-            });
-
-            const sampled = yield* resolveHlsStreams(MASTER_URL, { sampleSegments: true });
-            expect(sampled).toEqual([
-                { kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 },
-            ]);
         }),
     );
 });

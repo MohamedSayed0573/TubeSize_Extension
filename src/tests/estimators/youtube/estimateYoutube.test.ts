@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AudioStreamInfo } from "@app-types/platforms.types";
-import { clearMediaCache } from "@shared/extension/mediaCache";
-import { Effect } from "effect";
 
 import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
 import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";
 
 import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
-import { readAsset, readJsonAsset } from "./helpers";
+import { readAsset, readJsonAsset, wrapPlayer } from "./helpers";
+
+const VIDEO = {
+    kind: "media",
+    platform: "youtube",
+    mediaId: "I82j7AzMU80",
+    isShorts: false,
+} as const;
+const WATCH_HTML = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
 
 const audio: AudioStreamInfo = {
     formatId: 251,
@@ -36,23 +42,6 @@ const liveAudio: AudioStreamInfo = {
 
 describe("extractYtInitialResponse", () => {
     test(
-        "should extract YtInitialPlayerResponse from html page",
-        effectTest(function* () {
-            const ytInitialPlayerResponse = readAsset("ytInitialPlayerResponse.json");
-            const html = `<script>var ytInitialPlayerResponse = ${ytInitialPlayerResponse};</script>`;
-
-            const result = yield* extractYtInitialResponse("I82j7AzMU80", html);
-            expect(result.videoDetails).toMatchObject({
-                videoId: "I82j7AzMU80",
-                title: "How does Claude Code *actually* work?",
-                author: "Theo - t3․gg",
-                lengthSeconds: "2363",
-            });
-            expect(result.streamingData.adaptiveFormats.length).toBeGreaterThan(0);
-        }),
-    );
-
-    test(
         "extracts ytInitialPlayerResponse when title and shortDescription contain '};' and escaped quotes",
         effectTest(function* () {
             const base = readJsonAsset("ytInitialPlayerResponse.json");
@@ -65,9 +54,8 @@ describe("extractYtInitialResponse", () => {
                     shortDescription: 'function demo() { return "};"; }; // \\\\"};',
                 },
             };
-            const html = `<script>var ytInitialPlayerResponse = ${JSON.stringify(payload)};</script>`;
 
-            const result = yield* extractYtInitialResponse("I82j7AzMU80", html);
+            const result = yield* extractYtInitialResponse("I82j7AzMU80", wrapPlayer(payload));
 
             expect(result.videoDetails.videoId).toBe("I82j7AzMU80");
             expect(result.videoDetails.title).toBe(title);
@@ -75,41 +63,28 @@ describe("extractYtInitialResponse", () => {
         }),
     );
 
-    test(
-        "falls back to fetching YouTube watch HTML when caller HTML fails to extract, parse, or match mediaId",
-        effectTest(function* () {
-            const validJson = readAsset("ytInitialPlayerResponse.json");
-            const validWatchHtml = `<script>var ytInitialPlayerResponse = ${validJson};</script>`;
-            const requestedUrls: string[] = [];
+    test.each([
+        ["has no player response", "<script>if (window.ytInitialPlayerResponse) {}</script>"],
+        [
+            "has a cut-off player response",
+            '<script>var ytInitialPlayerResponse = {"videoDetails": {;</script>',
+        ],
+        [
+            "still describes the previous video",
+            wrapPlayer({
+                playabilityStatus: { status: "LIVE_STREAM_OFFLINE", reason: "Old stream offline" },
+                videoDetails: { videoId: "staleVideoId" },
+            }),
+        ],
+    ])(
+        "fetches the watch page when the tab's HTML %s",
+        effectTest(function* (_case, tabHtml) {
+            const fetchSpy = stubFetch(() => new Response(WATCH_HTML));
 
-            stubFetch(async (input) => {
-                requestedUrls.push(input.toString());
-                return new Response(validWatchHtml, { status: 200 });
-            });
+            const result = yield* extractYtInitialResponse("I82j7AzMU80", tabHtml);
 
-            const noAssignment = yield* extractYtInitialResponse(
-                "I82j7AzMU80",
-                "<script>if (window.ytInitialPlayerResponse) {}</script>",
-            );
-            expect(noAssignment.videoDetails.videoId).toBe("I82j7AzMU80");
-
-            const invalidJson = yield* extractYtInitialResponse(
-                "I82j7AzMU80",
-                '<script>var ytInitialPlayerResponse = {"videoDetails": {;</script>',
-            );
-            expect(invalidJson.videoDetails.videoId).toBe("I82j7AzMU80");
-
-            const mismatched = readJsonAsset("ytInitialPlayerResponse.json");
-            mismatched.videoDetails.videoId = "staleVideoId";
-            const wrongVideoId = yield* extractYtInitialResponse(
-                "I82j7AzMU80",
-                `<script>var ytInitialPlayerResponse = ${JSON.stringify(mismatched)};</script>`,
-            );
-            expect(wrongVideoId.videoDetails.videoId).toBe("I82j7AzMU80");
-
-            expect(requestedUrls).toEqual([
-                "https://www.youtube.com/watch?v=I82j7AzMU80",
-                "https://www.youtube.com/watch?v=I82j7AzMU80",
+            expect(result.videoDetails.videoId).toBe("I82j7AzMU80");
+            expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
                 "https://www.youtube.com/watch?v=I82j7AzMU80",
             ]);
         }),
@@ -118,59 +93,36 @@ describe("extractYtInitialResponse", () => {
 
 describe("estimateYoutube", () => {
     test(
-        "returns normalized VOD metadata, audio, and keeps Shorts flag scoped to the request URL",
+        "returns normalized VOD metadata and audio, and keeps the Shorts flag out of the cache",
         effectTest(function* () {
-            yield* Effect.promise(() => clearMediaCache());
-            const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
-
             const shorts = yield* estimateYoutube(
-                { kind: "media", platform: "youtube", mediaId: "I82j7AzMU80", isShorts: true },
-                { html, av1Supported: false },
+                { ...VIDEO, isShorts: true },
+                { html: WATCH_HTML, av1Supported: false },
             );
-
-            expect(shorts.contentType).toBe("vod");
-            expect(shorts.title).toBe("How does Claude Code *actually* work?");
-            expect(shorts.channelName).toBe("Theo - t3․gg");
-            expect(shorts.audio).toEqual(audio);
-            expect(shorts.contentType === "vod" && shorts.isShorts).toBe(true);
-
-            const watchFromCache = yield* estimateYoutube({
-                kind: "media",
-                platform: "youtube",
-                mediaId: "I82j7AzMU80",
-                isShorts: false,
-            });
-            expect(watchFromCache.contentType === "vod" && watchFromCache.isShorts).toBeFalsy();
-
-            const shortsFromCache = yield* estimateYoutube({
-                kind: "media",
-                platform: "youtube",
-                mediaId: "I82j7AzMU80",
+            expect(shorts).toMatchObject({
+                contentType: "vod",
+                title: "How does Claude Code *actually* work?",
+                channelName: "Theo - t3․gg",
+                durationSeconds: 2363,
+                audio,
                 isShorts: true,
             });
-            expect(shortsFromCache.contentType === "vod" && shortsFromCache.isShorts).toBe(true);
+
+            expect(yield* estimateYoutube(VIDEO)).not.toHaveProperty("isShorts");
         }),
     );
 
     test(
         "caches an estimate only once AV1 support is known",
         effectTest(function* () {
-            yield* Effect.promise(() => clearMediaCache());
-            const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
-            const fetchSpy = stubFetch(async () => new Response(html, { status: 200 }));
-            const media = {
-                kind: "media",
-                platform: "youtube",
-                mediaId: "I82j7AzMU80",
-                isShorts: false,
-            } as const;
+            const fetchSpy = stubFetch(() => new Response(WATCH_HTML));
 
-            yield* estimateYoutube(media, { html });
-            yield* estimateYoutube(media);
+            yield* estimateYoutube(VIDEO, { html: WATCH_HTML });
+            yield* estimateYoutube(VIDEO);
             expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-            yield* estimateYoutube(media, { html, av1Supported: true });
-            yield* estimateYoutube(media);
+            yield* estimateYoutube(VIDEO, { html: WATCH_HTML, av1Supported: true });
+            yield* estimateYoutube(VIDEO);
             expect(fetchSpy).toHaveBeenCalledTimes(1);
         }),
     );
@@ -178,18 +130,16 @@ describe("estimateYoutube", () => {
     test(
         "returns normalized live metadata and audio for a live stream",
         effectTest(function* () {
-            yield* Effect.promise(() => clearMediaCache());
             const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponseLive.json")};</script>`;
 
-            const data = yield* estimateYoutube(
-                { kind: "media", platform: "youtube", mediaId: "feSFplc7tMY", isShorts: false },
-                { html },
-            );
-
-            expect(data.contentType).toBe("live");
-            expect(data.title).toBe("🔴LIVE Manchester Airport Plane Spotting 🛫");
-            expect(data.channelName).toBe("Think Planes");
-            expect(data.audio).toEqual(liveAudio);
+            expect(
+                yield* estimateYoutube({ ...VIDEO, mediaId: "feSFplc7tMY" }, { html }),
+            ).toMatchObject({
+                contentType: "live",
+                title: "🔴LIVE Manchester Airport Plane Spotting 🛫",
+                channelName: "Think Planes",
+                audio: liveAudio,
+            });
         }),
     );
 });

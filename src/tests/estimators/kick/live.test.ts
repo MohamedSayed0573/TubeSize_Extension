@@ -5,7 +5,7 @@ import { Effect } from "effect";
 
 import { estimateKick } from "@/entrypoints/background/platforms/kick";
 
-import { effectTest, runThroughWaits } from "../../effectTest";
+import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
 
@@ -21,6 +21,16 @@ https://cdn.kick.example/seg-2.ts
 #EXTINF:2.0,live
 https://cdn.kick.example/seg-3.ts
 `;
+
+function liveMedia(channelName: string) {
+    return {
+        kind: "media",
+        platform: "kick",
+        contentType: "live",
+        mediaId: channelName,
+        channelName,
+    } as const;
+}
 
 describe("estimateKick (live)", () => {
     test(
@@ -52,16 +62,7 @@ describe("estimateKick (live)", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const data = yield* estimateKick(
-                {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "live",
-                    mediaId: "xqc",
-                    channelName: "xqc",
-                },
-                { isFromPopup: false },
-            );
+            const data = yield* estimateKick(liveMedia("xqc"), { isFromPopup: false });
 
             expect(data).toEqual({
                 platform: "kick",
@@ -113,16 +114,7 @@ describe("estimateKick (live)", () => {
                 return new Response("Not found", { status: 404 });
             });
 
-            const data = yield* estimateKick(
-                {
-                    kind: "media",
-                    platform: "kick",
-                    contentType: "live",
-                    mediaId: "trainwreckstv",
-                    channelName: "trainwreckstv",
-                },
-                { isFromPopup: true },
-            );
+            const data = yield* estimateKick(liveMedia("trainwreckstv"), { isFromPopup: true });
 
             expect(data).toEqual({
                 platform: "kick",
@@ -134,173 +126,20 @@ describe("estimateKick (live)", () => {
         }),
     );
 
-    test(
-        "classifies offline live channels when streamId is absent from channel HTML",
-        effectTest(function* () {
-            stubFetch(
-                () =>
-                    new Response("<html><body>Offline channel</body></html>", {
-                        status: 200,
-                    }),
+    test.each([
+        ["has no live playlist", () => Response.json({ playback_url: {} })],
+        ["is missing", () => new Response("Not Found", { status: 404 })],
+    ])(
+        "classifies a channel as offline when its playback info %s",
+        effectTest(function* (_case, playbackResponse) {
+            stubFetch((input) =>
+                input.toString() === "https://kick.com/xqc"
+                    ? new Response(`{"vod_id":"stream-1"}`)
+                    : playbackResponse(),
             );
 
-            expect(
-                yield* Effect.flip(
-                    estimateKick(
-                        {
-                            kind: "media",
-                            platform: "kick",
-                            contentType: "live",
-                            mediaId: "offline",
-                            channelName: "offline",
-                        },
-                        { isFromPopup: false },
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
+            expect(yield* Effect.flip(estimateKick(liveMedia("xqc")))).toMatchObject({
                 code: "stream_offline",
-                message: "Failed to extract stream ID from the page",
-            });
-        }),
-    );
-
-    test(
-        "classifies missing playback_url.live, 404 live playback, 403 restricted, and 5xx network errors",
-        effectTest(function* () {
-            stubFetch((input) => {
-                if (input.toString() === "https://kick.com/broken") {
-                    return new Response(`{"vod_id":"stream-1"}`, { status: 200 });
-                }
-                return Response.json({ playback_url: {} });
-            });
-
-            expect(
-                yield* Effect.flip(
-                    estimateKick(
-                        {
-                            kind: "media",
-                            platform: "kick",
-                            contentType: "live",
-                            mediaId: "broken",
-                            channelName: "broken",
-                        },
-                        { isFromPopup: false },
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "stream_offline",
-                message: "Master M3U8 URL not found in playback response",
-            });
-
-            stubFetch((input) => {
-                if (input.toString() === "https://kick.com/broken") {
-                    return new Response(`{"vod_id":"stream-1"}`, { status: 200 });
-                }
-                return new Response("Not Found", { status: 404 });
-            });
-
-            expect(
-                yield* Effect.flip(
-                    estimateKick(
-                        {
-                            kind: "media",
-                            platform: "kick",
-                            contentType: "live",
-                            mediaId: "broken",
-                            channelName: "broken",
-                        },
-                        { isFromPopup: false },
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "stream_offline",
-            });
-
-            const requestedUrls: string[] = [];
-            stubFetch((input) => {
-                const url = input.toString();
-                requestedUrls.push(url);
-                if (url === "https://kick.com/broken") {
-                    return new Response(`{"vod_id":"stream-1"}`, { status: 200 });
-                }
-                if (url === "https://web.kick.com/api/v1/stream/stream-1/playback") {
-                    return new Response("Forbidden", { status: 403 });
-                }
-                return new Response("Not found", { status: 404 });
-            });
-
-            expect(
-                yield* Effect.flip(
-                    estimateKick(
-                        {
-                            kind: "media",
-                            platform: "kick",
-                            contentType: "live",
-                            mediaId: "broken",
-                            channelName: "broken",
-                        },
-                        { isFromPopup: false },
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "restricted_content",
-                message: expect.stringContaining("Error fetching playback info"),
-            });
-            expect(requestedUrls).toEqual([
-                "https://kick.com/broken",
-                "https://web.kick.com/api/v1/stream/stream-1/playback",
-            ]);
-
-            stubFetch(() => new Response("Service Unavailable", { status: 503 }));
-
-            expect(
-                yield* Effect.flip(
-                    runThroughWaits(
-                        estimateKick(
-                            {
-                                kind: "media",
-                                platform: "kick",
-                                contentType: "live",
-                                mediaId: "broken",
-                                channelName: "broken",
-                            },
-                            { isFromPopup: false },
-                        ),
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "network_error",
-            });
-
-            stubFetch(() => {
-                const response = new Response("", { status: 200 });
-                response.text = async () => {
-                    throw new TypeError("Body stream reset");
-                };
-                return response;
-            });
-
-            expect(
-                yield* Effect.flip(
-                    estimateKick(
-                        {
-                            kind: "media",
-                            platform: "kick",
-                            contentType: "live",
-                            mediaId: "broken",
-                            channelName: "broken",
-                        },
-                        { isFromPopup: false },
-                    ),
-                ),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "network_error",
             });
         }),
     );

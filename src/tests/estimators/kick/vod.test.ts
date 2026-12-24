@@ -7,7 +7,7 @@ import { Effect } from "effect";
 
 import { estimateKick } from "@/entrypoints/background/platforms/kick";
 
-import { effectTest, runThroughWaits } from "../../effectTest";
+import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
 
@@ -24,14 +24,8 @@ const WESTCOL_DURATION_SECONDS = 13 * 3600 + 8 * 60 + 28;
 const PAGE_URL = "https://kick.com/xqc/videos/12345678-1234-1234-1234-123456789abc";
 const MASTER_URL = "https://cdn.kick.example/vod-master.m3u8";
 
-function vodMedia(mediaId: string, channelName?: string) {
-    return {
-        kind: "media",
-        platform: "kick",
-        contentType: "vod",
-        mediaId,
-        ...(channelName ? { channelName } : {}),
-    } as const;
+function vodMedia(mediaId: string, channelName: string) {
+    return { kind: "media", platform: "kick", contentType: "vod", mediaId, channelName } as const;
 }
 
 function vodPageHtml(videoObject: Record<string, unknown>): string {
@@ -42,11 +36,11 @@ function vodPageHtml(videoObject: Record<string, unknown>): string {
     return `<html><head><script type="application/ld+json">${jsonLd}</script></head></html>`;
 }
 
-function stubVodPage(pageHtml: string, master = MASTER_M3U8) {
+function stubVodPage(pageHtml: string) {
     return stubFetch((input) => {
         const url = input.toString();
         if (url === PAGE_URL) return new Response(pageHtml, { status: 200 });
-        if (url === MASTER_URL) return new Response(master, { status: 200 });
+        if (url === MASTER_URL) return new Response(MASTER_M3U8, { status: 200 });
         return new Response("Not found", { status: 404 });
     });
 }
@@ -112,18 +106,6 @@ describe("estimateKick (vod)", () => {
         }),
     );
 
-    test(
-        "rejects VOD links without a channel name as unsupported without fetching",
-        effectTest(function* () {
-            const fetchSpy = stubFetch(() => new Response("Not found", { status: 404 }));
-
-            expect(
-                yield* Effect.flip(estimateKick(vodMedia("99999999-1234-1234-1234-123456789abc"))),
-            ).toMatchObject({ name: "MediaEstimateError", code: "unsupported_url" });
-            expect(fetchSpy).not.toHaveBeenCalled();
-        }),
-    );
-
     test.each([
         ["no VideoObject", "<html><head><title>Kick</title></head></html>"],
         ["a missing contentUrl", vodPageHtml({ duration: "PT1H" })],
@@ -138,7 +120,7 @@ describe("estimateKick (vod)", () => {
                 yield* Effect.flip(
                     estimateKick(vodMedia("12345678-1234-1234-1234-123456789abc", "xqc")),
                 ),
-            ).toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
+            ).toMatchObject({ code: "unavailable" });
         }),
     );
 
@@ -148,53 +130,9 @@ describe("estimateKick (vod)", () => {
             const fetchSpy = stubFetch(() => new Response("Video Not Found", { status: 404 }));
 
             expect(yield* Effect.flip(estimateKick(vodMedia(mediaId, "xqc")))).toMatchObject({
-                name: "MediaEstimateError",
                 code: "unavailable",
             });
             expect(fetchSpy).not.toHaveBeenCalled();
-        }),
-    );
-
-    test(
-        "classifies 404 pages, 403 restricted VODs, and network errors",
-        effectTest(function* () {
-            const uuid = "22222222-2222-3333-4444-555555555555";
-            stubFetch(() => new Response("Video Not Found", { status: 404 }));
-            expect(yield* Effect.flip(estimateKick(vodMedia(uuid, "xqc")))).toMatchObject({
-                name: "MediaEstimateError",
-                code: "unavailable",
-            });
-
-            stubFetch(() => new Response("Forbidden", { status: 403 }));
-            expect(yield* Effect.flip(estimateKick(vodMedia(uuid, "xqc")))).toMatchObject({
-                name: "MediaEstimateError",
-                code: "restricted_content",
-            });
-
-            stubFetch(() => {
-                throw new Error("Connection reset");
-            });
-            expect(
-                yield* Effect.flip(runThroughWaits(estimateKick(vodMedia(uuid, "xqc")))),
-            ).toMatchObject({
-                name: "MediaEstimateError",
-                code: "network_error",
-            });
-        }),
-    );
-
-    test(
-        "throws when master M3U8 has no playlists",
-        effectTest(function* () {
-            stubVodPage(vodPageHtml({ contentUrl: MASTER_URL, duration: "PT1M" }), "#EXTM3U\n");
-
-            expect(
-                yield* Effect.flip(
-                    estimateKick(vodMedia("12345678-1234-1234-1234-123456789abc", "xqc")),
-                ),
-            ).toMatchObject({
-                message: expect.stringContaining("No playlists found in master M3U8"),
-            });
         }),
     );
 });

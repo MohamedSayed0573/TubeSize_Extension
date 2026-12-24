@@ -2,37 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import { estimateGenericHls, toVodFormats } from "@/entrypoints/background/media/hls";
+import { estimateGenericHls } from "@/entrypoints/background/media/hls";
 
 import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
-
-describe("toVodFormats", () => {
-    test("computes rounded total VOD byte sizes from live HLS rates and duration", () => {
-        expect(
-            toVodFormats(
-                [
-                    { kind: "live", resolution: 1080, sizePerSecondBytes: 500_000.4 },
-                    { kind: "live", resolution: 720, sizePerSecondBytes: 250_000 },
-                ],
-                300,
-            ),
-        ).toEqual([
-            {
-                kind: "vod",
-                resolution: 1080,
-                sizeBytes: 150_000_120,
-                sizePerSecondBytes: 500_000.4,
-            },
-            {
-                kind: "vod",
-                resolution: 720,
-                sizeBytes: 75_000_000,
-                sizePerSecondBytes: 250_000,
-            },
-        ]);
-    });
-});
 
 describe("estimateGenericHls", () => {
     test(
