@@ -1,10 +1,18 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
+import type { PlaylistProgress } from "@app-types/types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { formatPlaylistHeader, type HeaderViewData } from "@shared/domain/mediaEstimate";
-import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import {
+    PLAYLIST_PROGRESS_POLL_MS,
+    requestPlaylistEstimate,
+    requestPlaylistProgress,
+} from "@shared/domain/mediaEstimateClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { sendTabMessage } from "@/messaging";
+
 import usePopupPrefs from "./usePopupPrefs";
+import useSettings from "./useSettings";
 
 type PlaylistPopupTarget = Extract<PopupTarget, { kind: "youtube-playlist" }>;
 
@@ -12,6 +20,10 @@ export type PopupPlaylistState =
     | {
           status: "loading";
           header: HeaderViewData;
+          /** False while only checking for a cached result. */
+          isEstimating: boolean;
+          /** Missing until the playlist's videos are known. */
+          progress?: PlaylistProgress;
       }
     | {
           status: "idle";
@@ -29,10 +41,19 @@ export type PopupPlaylistState =
           status: "ready";
           header: HeaderViewData;
           estimate: PlaylistEstimate;
+          showAudioToggle: boolean;
           includeAudio: boolean;
           isUpdatingAudio: boolean;
           setIncludeAudio: (includeAudio: boolean) => void;
       };
+
+function notifyPlaylistCard({ tabId, playlistId }: PlaylistPopupTarget): void {
+    if (tabId === undefined) return;
+    // The tab may have no content script, such as one opened before TubeSize was installed.
+    sendTabMessage("playlistEstimateStarted", { playlistId }, { tabId, frameId: 0 }).catch(
+        () => undefined,
+    );
+}
 
 export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistState {
     const queryClient = useQueryClient();
@@ -46,13 +67,28 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         refetchOnReconnect: true,
     });
 
-    // A retry passes the error it is retrying, so the error card stays up while pending.
     const startMutation = useMutation<PlaylistEstimate | null, Error, { retryingError: unknown }>({
-        mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
+        mutationFn: () => {
+            notifyPlaylistCard(target);
+            return requestPlaylistEstimate(target.tabUrl, { intent: "start" });
+        },
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
 
+    // The first check joins a run that is already going, so it can have progress to show too.
+    const { data: progress } = useQuery({
+        queryKey: ["playlistProgress", target.tabUrl],
+        queryFn: () => requestPlaylistProgress(target.tabUrl),
+        enabled: query.isPending || startMutation.isPending,
+        refetchInterval: PLAYLIST_PROGRESS_POLL_MS,
+        retry: false,
+    });
+
+    const { query: settingsQuery } = useSettings();
     const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
+    const advancedView = settingsQuery.data?.advancedView ?? false;
+    const arePreferencesPending =
+        settingsQuery.isPending || (advancedView && popupPrefsQuery.isPending);
 
     const retryingError = startMutation.isPending ? startMutation.variables.retryingError : null;
     const activeError = startMutation.error ?? retryingError ?? query.error;
@@ -69,10 +105,12 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         };
     }
 
-    if (query.isPending || startMutation.isPending || (estimate && popupPrefsQuery.isPending)) {
+    if (query.isPending || startMutation.isPending || (estimate && arePreferencesPending)) {
         return {
             status: "loading",
             header,
+            isEstimating: startMutation.isPending || Boolean(progress),
+            ...(progress && { progress }),
         };
     }
 
@@ -84,13 +122,15 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         };
     }
 
-    if (popupPrefsQuery.isError) throw popupPrefsQuery.error;
+    if (settingsQuery.isError) throw settingsQuery.error;
+    if (advancedView && popupPrefsQuery.isError) throw popupPrefsQuery.error;
 
     return {
         status: "ready",
         header,
         estimate,
-        includeAudio: popupPrefsQuery.data?.includeAudio ?? true,
+        showAudioToggle: advancedView && estimate.hasAudio,
+        includeAudio: advancedView ? (popupPrefsQuery.data?.includeAudio ?? true) : true,
         isUpdatingAudio: updateMutation.isPending,
         setIncludeAudio: (includeAudio) => updateMutation.mutate({ includeAudio }),
     };

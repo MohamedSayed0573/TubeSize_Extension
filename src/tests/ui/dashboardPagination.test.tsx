@@ -61,7 +61,7 @@ describe("VideosTable pagination", () => {
         expect(
             screen.queryByRole("navigation", { name: "Table pagination" }),
         ).not.toBeInTheDocument();
-        expect(screen.getAllByRole("row")).toHaveLength(11); // 1 header + 10 body rows
+        expect(screen.getAllByRole("row")).toHaveLength(11);
     });
 
     test("paginates long watch history with global rank numbers and lazy thumbnails", async () => {
@@ -75,7 +75,6 @@ describe("VideosTable pagination", () => {
         expect(screen.getByText("Video #25")).toBeInTheDocument();
         expect(screen.queryByText("Video #26")).not.toBeInTheDocument();
 
-        // Only 25 body rows + 1 header row are mounted in the DOM.
         expect(screen.getAllByRole("row")).toHaveLength(26);
         const thumbnails = screen.getAllByRole("img");
         expect(thumbnails).toHaveLength(25);
@@ -101,7 +100,7 @@ describe("VideosTable pagination", () => {
         await user.click(lastBtn);
         expect(screen.getByText("Showing 51–51 of 51")).toBeInTheDocument();
         expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
-        expect(screen.getAllByRole("row")).toHaveLength(2); // 1 header + 1 body row
+        expect(screen.getAllByRole("row")).toHaveLength(2);
         expect(screen.getByText("Video #51")).toBeInTheDocument();
         expect(nextBtn).toBeDisabled();
         expect(lastBtn).toBeDisabled();

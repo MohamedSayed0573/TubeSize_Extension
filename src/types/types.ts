@@ -29,6 +29,8 @@ export type EstimateMediaMessage =
           isFromPopup?: boolean;
           html?: string;
           av1Supported?: boolean;
+          /** Set when the sender may cancel this estimate with `cancelEstimate`. */
+          requestId?: string;
       }
     | {
           kind: "generic";
@@ -40,6 +42,12 @@ export type EstimatePlaylistMessage = {
     url: string;
     av1Supported?: boolean;
     intent?: "peek" | "start";
+};
+
+/** How many of a playlist's videos are done, counting cached and skipped ones. */
+export type PlaylistProgress = {
+    completed: number;
+    total: number;
 };
 
 export type BackfillVideoMetadataMessage = {

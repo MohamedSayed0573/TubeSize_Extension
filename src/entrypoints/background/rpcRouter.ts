@@ -3,6 +3,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    PlaylistProgress,
     UsageDeletion,
     VideoKey,
 } from "@app-types/types";
@@ -13,7 +14,9 @@ import { isExtensionUrl } from "./usage";
 
 interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
+    cancelEstimate: (requestId: string) => void;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
+    getPlaylistProgress: (url: string) => PlaylistProgress | null;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
@@ -22,7 +25,6 @@ interface RpcHandlers {
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 
-/** Content scripts share the message channel, but only extension pages may delete or replace usage. */
 export function respondToExtensionPage(
     sender: chrome.runtime.MessageSender,
     resolve: () => Promise<null>,
@@ -37,10 +39,19 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     onBackgroundMessage("estimateMedia", ({ data }) =>
         toBackgroundResponse(() => handlers.estimateMedia(data), { defaultErrorCode: "unknown" }),
     );
+    onBackgroundMessage("cancelEstimate", ({ data }) =>
+        toBackgroundResponse(async () => {
+            handlers.cancelEstimate(data.requestId);
+            return null;
+        }),
+    );
     onBackgroundMessage("estimatePlaylist", ({ data }) =>
         toBackgroundResponse(() => handlers.estimatePlaylist(data), {
             defaultErrorCode: "unknown",
         }),
+    );
+    onBackgroundMessage("getPlaylistProgress", ({ data }) =>
+        toBackgroundResponse(async () => handlers.getPlaylistProgress(data.url)),
     );
     onBackgroundMessage("addUsage", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),

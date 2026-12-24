@@ -1,6 +1,7 @@
 import type { LiveMediaFormat, MediaEstimate } from "@app-types/platforms.types";
-import { MediaEstimateError, type MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
+import type { MediaEstimateError, MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
+import { Effect } from "effect";
 
 import {
     computeSampledBytesPerSecond,
@@ -11,7 +12,12 @@ import {
     toLiveFormats,
     toVodFormats,
 } from "@/entrypoints/background/media/hlsParser";
-import { fetchBoundedText, probeContentLength } from "@/entrypoints/background/media/mediaFetch";
+import { attempt, failWith } from "@/entrypoints/background/media/mediaEffect";
+import {
+    fetchBoundedText,
+    type FetchBoundedTextOptions,
+    probeContentLength,
+} from "@/entrypoints/background/media/mediaFetch";
 
 export { toVodFormats } from "@/entrypoints/background/media/hlsParser";
 
@@ -23,124 +29,100 @@ interface ResolveHlsOptions {
 export type GenericHlsOptions = {
     durationSeconds?: number;
     title?: string;
-    timeoutMs?: number;
-    maxManifestBytes?: number;
 };
 
-type FetchManifestOptions = {
-    init?: RequestInit;
-    timeoutMs?: number;
-    maxBytes?: number;
-    notFoundCode?: MediaEstimateErrorCode;
-    fetchErrorPrefix: string;
-    readErrorPrefix: string;
-};
-
-async function fetchMediaSummary(
+function fetchMediaSummary(
     url: string | URL,
-    options: FetchManifestOptions,
-): Promise<HlsMediaSummary> {
-    const { text, url: finalUrl } = await fetchBoundedText(url, options);
-    return summarizeMediaPlaylist(text, finalUrl, CONFIG.NUMBER_OF_SEGMENTS_TO_CHECK);
+    options: FetchBoundedTextOptions,
+): Effect.Effect<HlsMediaSummary, MediaEstimateError> {
+    return fetchBoundedText(url, options).pipe(
+        Effect.flatMap(({ text, url: finalUrl }) =>
+            attempt(() =>
+                summarizeMediaPlaylist(text, finalUrl, CONFIG.NUMBER_OF_SEGMENTS_TO_CHECK),
+            ),
+        ),
+    );
 }
 
-async function fetchMasterVariants(
+const fetchMasterVariants = Effect.fnUntraced(function* (
     masterUrl: string | URL,
-    options: FetchManifestOptions & {
+    options: FetchBoundedTextOptions & {
         emptyPlaylistsMessage: string;
         requireResolution: boolean;
     },
-): Promise<HlsVariant[]> {
-    const { text, url: fetchedMasterUrl } = await fetchBoundedText(masterUrl, options);
-    const { hasPlaylists, variants } = parseMasterVariants(text, fetchedMasterUrl, {
-        requireResolution: options.requireResolution,
-    });
+): Effect.fn.Return<HlsVariant[], MediaEstimateError> {
+    const { text, url: fetchedMasterUrl } = yield* fetchBoundedText(masterUrl, options);
+    const { hasPlaylists, variants } = yield* attempt(() =>
+        parseMasterVariants(text, fetchedMasterUrl, {
+            requireResolution: options.requireResolution,
+        }),
+    );
     if (!hasPlaylists) {
-        throw new MediaEstimateError("no_formats", options.emptyPlaylistsMessage);
+        return yield* failWith("no_formats", options.emptyPlaylistsMessage);
     }
 
     return variants;
+});
+
+function sampleVariantBytesPerSecond(summary: HlsMediaSummary): Effect.Effect<number> {
+    return Effect.forEach(
+        summary.liveSegments,
+        ({ duration, url }) =>
+            probeContentLength(url).pipe(Effect.map((size) => ({ duration, size }))),
+        { concurrency: "unbounded" },
+    ).pipe(Effect.map(computeSampledBytesPerSecond));
 }
 
-async function sampleVariantBytesPerSecond(summary: HlsMediaSummary): Promise<number> {
-    const probed = await Promise.allSettled(
-        summary.liveSegments.map(async (segment) => ({
-            duration: segment.duration,
-            size: await probeContentLength(segment.url),
-        })),
-    );
-
-    const samples: Array<{ duration: number; size?: number }> = [];
-    for (const result of probed) {
-        if (result.status === "fulfilled") samples.push(result.value);
-    }
-
-    return computeSampledBytesPerSecond(samples);
-}
-
-async function sampleHlsStreams(variants: readonly HlsVariant[]): Promise<LiveMediaFormat[]> {
+const sampleHlsStreams = Effect.fnUntraced(function* (
+    variants: readonly HlsVariant[],
+): Effect.fn.Return<LiveMediaFormat[]> {
     const firstVariant = variants.find((variant) => variant.url !== "");
-    if (!firstVariant) {
-        return toLiveFormats(variants);
-    }
+    if (!firstVariant) return toLiveFormats(variants);
 
-    const mediaFetchOptions: FetchManifestOptions = {
+    const mediaFetchOptions: FetchBoundedTextOptions = {
         init: { cache: "no-store" },
         fetchErrorPrefix: "Error fetching media playlist M3U8",
         readErrorPrefix: "Error reading media playlist M3U8",
     };
 
-    let firstMedia: HlsMediaSummary;
-    try {
-        firstMedia = await fetchMediaSummary(firstVariant.url, mediaFetchOptions);
-    } catch {
-        return toLiveFormats(variants);
-    }
-    if (firstMedia.hasAdInterruption) {
-        return toLiveFormats(variants);
-    }
+    const firstMedia = yield* fetchMediaSummary(firstVariant.url, mediaFetchOptions).pipe(
+        Effect.orElseSucceed(() => undefined),
+    );
+    if (!firstMedia || firstMedia.hasAdInterruption) return toLiveFormats(variants);
 
-    const streams = await Promise.all(
-        variants.map(async (variant): Promise<LiveMediaFormat> => {
-            const fallbackRate = variant.bandwidth / 8;
-            if (!variant.url) {
-                return {
+    const sampleVariant = (variant: HlsVariant): Effect.Effect<number> => {
+        if (!variant.url) return Effect.succeed(0);
+        const media =
+            variant === firstVariant
+                ? Effect.succeed(firstMedia)
+                : fetchMediaSummary(variant.url, mediaFetchOptions);
+        return media.pipe(
+            Effect.flatMap(sampleVariantBytesPerSecond),
+            Effect.orElseSucceed(() => 0),
+        );
+    };
+
+    const streams = yield* Effect.forEach(
+        variants,
+        (variant) =>
+            sampleVariant(variant).pipe(
+                Effect.map((sampledRate): LiveMediaFormat => ({
                     kind: "live",
                     resolution: variant.resolution,
-                    sizePerSecondBytes: fallbackRate,
-                };
-            }
-
-            try {
-                const media =
-                    variant === firstVariant
-                        ? firstMedia
-                        : await fetchMediaSummary(variant.url, mediaFetchOptions);
-                const sampledRate = await sampleVariantBytesPerSecond(media);
-
-                return {
-                    kind: "live",
-                    resolution: variant.resolution,
-                    sizePerSecondBytes: sampledRate > 0 ? sampledRate : fallbackRate,
-                };
-            } catch {
-                return {
-                    kind: "live",
-                    resolution: variant.resolution,
-                    sizePerSecondBytes: fallbackRate,
-                };
-            }
-        }),
+                    sizePerSecondBytes: sampledRate > 0 ? sampledRate : variant.bandwidth / 8,
+                })),
+            ),
+        { concurrency: "unbounded" },
     );
 
     return streams.toSorted((a, b) => b.resolution - a.resolution);
-}
+});
 
-export async function resolveHlsStreams(
+export const resolveHlsStreams = Effect.fnUntraced(function* (
     masterUrl: string | URL,
     options: ResolveHlsOptions = {},
-): Promise<LiveMediaFormat[]> {
-    const variants = await fetchMasterVariants(masterUrl, {
+): Effect.fn.Return<LiveMediaFormat[], MediaEstimateError> {
+    const variants = yield* fetchMasterVariants(masterUrl, {
         notFoundCode: options.notFoundCode,
         fetchErrorPrefix: "Error fetching master M3U8",
         readErrorPrefix: "Error reading master M3U8",
@@ -148,21 +130,19 @@ export async function resolveHlsStreams(
         requireResolution: true,
     });
 
-    return options.sampleSegments ? sampleHlsStreams(variants) : toLiveFormats(variants);
-}
+    return options.sampleSegments ? yield* sampleHlsStreams(variants) : toLiveFormats(variants);
+});
 
 function toPositiveDuration(value: number | undefined): number | undefined {
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-export async function estimateGenericHls(
+export const estimateGenericHls = Effect.fnUntraced(function* (
     url: string,
     options: GenericHlsOptions = {},
-): Promise<MediaEstimate> {
-    const variants = await fetchMasterVariants(url, {
+): Effect.fn.Return<MediaEstimate, MediaEstimateError> {
+    const variants = yield* fetchMasterVariants(url, {
         init: { cache: "no-store", credentials: "include" },
-        timeoutMs: options.timeoutMs,
-        maxBytes: options.maxManifestBytes,
         fetchErrorPrefix: "Error fetching HLS playlist",
         readErrorPrefix: "Error reading HLS playlist",
         emptyPlaylistsMessage: "No playlists found in HLS manifest",
@@ -170,7 +150,7 @@ export async function estimateGenericHls(
     });
 
     if (variants.length === 0) {
-        throw new MediaEstimateError("no_formats", "No usable variants found in HLS playlist");
+        return yield* failWith("no_formats", "No usable variants found in HLS playlist");
     }
 
     const sortedVariants = variants.toSorted((a, b) => b.resolution - a.resolution);
@@ -180,34 +160,28 @@ export async function estimateGenericHls(
 
     const firstVariantUrl = sortedVariants.find((variant) => variant.url !== "")?.url;
     if (firstVariantUrl) {
-        try {
-            const mediaSummary = await fetchMediaSummary(firstVariantUrl, {
-                init: { cache: "no-store", credentials: "include" },
-                timeoutMs: options.timeoutMs,
-                maxBytes: options.maxManifestBytes,
-                fetchErrorPrefix: "Error fetching media playlist M3U8",
-                readErrorPrefix: "Error reading media playlist M3U8",
-            });
-            if (!mediaSummary.isVod) {
-                return {
-                    platform: "generic",
-                    contentType: "live",
-                    ...titleMeta,
-                    formats: liveFormats,
-                };
-            }
-            const duration = explicitDuration ?? mediaSummary.durationSeconds;
-            if (duration > 0) {
-                return {
-                    platform: "generic",
-                    contentType: "vod",
-                    ...titleMeta,
-                    durationSeconds: duration,
-                    formats: toVodFormats(liveFormats, duration),
-                };
-            }
-        } catch {
-            // Fall back to explicit duration or live estimate using master playlist bandwidths.
+        const mediaSummary = yield* fetchMediaSummary(firstVariantUrl, {
+            init: { cache: "no-store", credentials: "include" },
+            fetchErrorPrefix: "Error fetching media playlist M3U8",
+            readErrorPrefix: "Error reading media playlist M3U8",
+        }).pipe(Effect.orElseSucceed(() => undefined));
+        if (mediaSummary && !mediaSummary.isVod) {
+            return {
+                platform: "generic",
+                contentType: "live",
+                ...titleMeta,
+                formats: liveFormats,
+            };
+        }
+        const duration = explicitDuration ?? mediaSummary?.durationSeconds ?? 0;
+        if (mediaSummary && duration > 0) {
+            return {
+                platform: "generic",
+                contentType: "vod",
+                ...titleMeta,
+                durationSeconds: duration,
+                formats: toVodFormats(liveFormats, duration),
+            };
         }
     }
 
@@ -227,4 +201,4 @@ export async function estimateGenericHls(
         ...titleMeta,
         formats: liveFormats,
     };
-}
+});

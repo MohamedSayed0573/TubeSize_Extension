@@ -177,7 +177,6 @@ function compareFrameOrder(a: CandidateRank, b: CandidateRank): number {
     return a.order - b.order;
 }
 
-// A candidate keeps the earliest page position across every frame it appears in.
 function earlierRank(a: CandidateRank, b: CandidateRank): CandidateRank {
     return compareFrameOrder(a, b) < 0 ? a : b;
 }
@@ -235,8 +234,6 @@ function createCandidateCollector(): CandidateCollector {
     };
 }
 
-// Frames hosting a platform player (e.g. a YouTube embed's own document)
-// report playback state for that embed instead of standalone videos.
 function indexEmbedFrames(frames: readonly FrameScanResult[]) {
     const embedFrameStates = new Map<string, EmbedFrameState>();
     const embedFrameIds = new Set<number>();
@@ -371,14 +368,11 @@ function pairMseAndOrphanManifests(
             );
         }
 
-        // Older manifest groups in the same frame beyond the active player count
-        // are typically stale streams from in-page video switches.
         for (const group of frameGroups) {
             claimedGroupIds.add(group.id);
         }
     }
 
-    // Remaining distinct stream groups from frames without scanned MSE videos.
     for (const group of manifestGroups) {
         if (claimedGroupIds.has(group.id)) continue;
         collector.add(

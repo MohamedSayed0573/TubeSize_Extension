@@ -124,8 +124,6 @@ body {
     --sidebar-ring: oklch(0.556 0 0);
 }
 
-/* Dashboard surface tokens (`dash-*`). Defined here so every entry point and the
-   oxlint Tailwind plugin (entryPoint: popup.css) resolve them; the dashboard is dark-only. */
 .dark {
     --dash-bg: #111111;
     --dash-surface: #171717;

@@ -5,6 +5,7 @@ import { saveMediaCache } from "@shared/extension/mediaCache";
 import { fireEvent } from "@testing-library/dom";
 
 import { HOVER_DELAY_MS } from "@/entrypoints/content/hoverPreview";
+import { onBackgroundMessage } from "@/messaging";
 import { savePopupPrefs } from "@/ui/popupPrefs";
 
 import { waitFor } from "../../waitFor";
@@ -143,7 +144,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(400);
 
-        // Handoff into YouTube's hover video preview overlay keeps the pending timer alive
         dispatchPointer("pointerout", img, {
             relatedTarget: previewInner,
             clientX: 200,
@@ -155,7 +155,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
             expect(getTierTexts()).toHaveLength(4);
         });
 
-        // Moving inside the overlay keeps the visible strip alive
         dispatchPointer("pointerout", previewInner, {
             relatedTarget: preview,
             clientX: 210,
@@ -163,7 +162,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         });
         expect(getStripShadow()).not.toBeNull();
 
-        // Real exit off the preview overlay dismisses the strip
         dispatchPointer("pointerout", preview, {
             relatedTarget: document.body,
             clientX: 10,
@@ -171,7 +169,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         });
         expect(getStripShadow()).toBeNull();
 
-        // Hover again, become visible, then move to the channel link in the same card -> dismisses
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -184,6 +181,42 @@ describe("createThumbnailHoverController preview and dismissal", () => {
             clientY: 430,
         });
         expect(getStripShadow()).toBeNull();
+    });
+
+    test("leaving a loading preview cancels its request, and leaving a finished one does not", async () => {
+        const requestIds: Array<string | undefined> = [];
+        const cancelledIds: string[] = [];
+        stubEstimateMedia((data) => {
+            requestIds.push(data.kind === "platform" ? data.requestId : undefined);
+            return requestIds.length === 1
+                ? new Promise(() => {})
+                : { success: true, data: SAMPLE_VOD };
+        });
+        onBackgroundMessage("cancelEstimate", ({ data }) => {
+            cancelledIds.push(data.requestId);
+            return { success: true, data: null };
+        });
+        const controller = mountController();
+        const { img } = createVideoCard("dQw4w9WgXcQ");
+
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(requestIds).toHaveLength(1);
+        });
+        controller.dismiss();
+        await waitFor(() => {
+            expect(cancelledIds).toEqual([requestIds[0]!]);
+        });
+
+        dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
+        await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
+        await waitFor(() => {
+            expect(getTierTexts()).toHaveLength(4);
+        });
+        controller.dismiss();
+        await jest.advanceTimersByTimeAsync(100);
+        expect(cancelledIds).toHaveLength(1);
     });
 
     test("dismisses immediately on scroll, wheel, pointerdown, Escape, blur, visibilitychange, and dismiss()", async () => {
@@ -209,7 +242,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
                 expect(getStripShadow()).not.toBeNull();
             });
 
-            // Non-Escape key does not dismiss
             fireEvent.keyDown(window, { key: "Enter" });
             expect(getStripShadow()).not.toBeNull();
 
@@ -233,7 +265,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         const masthead = document.createElement("header");
         document.body.append(masthead);
 
-        // Exiting at exact right edge (100 + 320 = 420) before 800ms cancels the timer
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(200);
         dispatchPointer("pointerout", img, {
@@ -245,7 +276,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         expect(fetchCount).toBe(0);
         expect(getStripShadow()).toBeNull();
 
-        // Hover to visible, moving into an internal card overlay inside thumb bounds stays alive
         dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
         await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
         await waitFor(() => {
@@ -258,7 +288,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         });
         expect(getStripShadow()).not.toBeNull();
 
-        // Moving into external overlapping masthead dismisses even when pointer is inside thumb rect
         dispatchPointer("pointerout", overlayBtn, {
             relatedTarget: masthead,
             clientX: 210,
@@ -274,7 +303,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
 
         const controller = mountController();
 
-        // Case 1: hidden 0x0 thumbEl falls back to visible titleEl (rendered above titleEl at top 460)
         const hiddenThumbCard = createVideoCard("hidden00001");
         mockRect(hiddenThumbCard.thumb, { left: 0, top: 0, width: 0, height: 0 });
         mockRect(hiddenThumbCard.title, { left: 500, top: 460, width: 220, height: 20 });
@@ -287,7 +315,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         expect(host?.style.left).toBe("490px");
         expect(host?.style.top).toBe("422px");
 
-        // Case 2: thumbnail scrolled behind 64px header falls back to visible titleEl below header (flipped below top 60 + height 20 + gap 6 = 86px)
         controller.dismiss();
         const scrolledCard = createVideoCard("scroll00002");
         mockRect(scrolledCard.thumb, { left: 400, top: -170, width: 320, height: 180 });
@@ -299,7 +326,6 @@ describe("createThumbnailHoverController preview and dismissal", () => {
         });
         expect(document.querySelector<HTMLElement>("#TubeSize-Hover-Host")?.style.top).toBe("86px");
 
-        // Case 3: both thumbEl and titleEl zero-sized -> skips rendering
         controller.dismiss();
         const zeroCard = createVideoCard("zero0000003");
         mockRect(zeroCard.thumb, { left: 0, top: 0, width: 0, height: 0 });

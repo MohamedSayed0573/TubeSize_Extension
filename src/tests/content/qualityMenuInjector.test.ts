@@ -3,7 +3,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { DisplayFormat } from "@app-types/platforms.types";
 import { within } from "@testing-library/dom";
 
-import { clearQualityMenu, injectQualityMenu } from "@/entrypoints/content/qualityMenuInjector";
+import {
+    clearQualityMenu,
+    injectQualityMenu,
+    KICK_QUALITY_MENU,
+    TWITCH_QUALITY_MENU,
+    YOUTUBE_QUALITY_MENU,
+} from "@/entrypoints/content/qualityMenuInjector";
 
 import { waitFor } from "../waitFor";
 
@@ -18,6 +24,7 @@ function createSignal(): AbortController {
 afterEach(() => {
     while (controllers.length > 0) controllers.pop()?.abort();
     clearQualityMenu();
+    document.body.replaceChildren();
 });
 
 function createSettingsMenu(qualityLabels: Array<{ label: string; isPremium?: boolean }> = []) {
@@ -102,7 +109,7 @@ describe("qualityMenuInjector", () => {
             { label: "Auto" },
         ]);
 
-        await injectQualityMenu(sampleVodFormats, createSignal().signal);
+        await injectQualityMenu(YOUTUBE_QUALITY_MENU, sampleVodFormats, createSignal().signal);
 
         const badges = [...settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")].map(
             (node) => node.textContent,
@@ -123,7 +130,7 @@ describe("qualityMenuInjector", () => {
     test("observes dynamic quality menu mounts and renders live hourly rates", async () => {
         const settingsMenu = createSettingsMenu();
 
-        await injectQualityMenu(sampleLiveFormats, createSignal().signal);
+        await injectQualityMenu(YOUTUBE_QUALITY_MENU, sampleLiveFormats, createSignal().signal);
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
 
         settingsMenu.append(createQualityPanel([{ label: "1080p" }]));
@@ -135,7 +142,7 @@ describe("qualityMenuInjector", () => {
         const settingsMenu = createSettingsMenu([{ label: "1080p" }]);
 
         const firstController = createSignal();
-        await injectQualityMenu(sampleVodFormats, firstController.signal);
+        await injectQualityMenu(YOUTUBE_QUALITY_MENU, sampleVodFormats, firstController.signal);
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(1);
         const firstBadge = within(settingsMenu).getByText("500 MB");
 
@@ -160,6 +167,7 @@ describe("qualityMenuInjector", () => {
 
         const secondController = createSignal();
         await injectQualityMenu(
+            YOUTUBE_QUALITY_MENU,
             [
                 {
                     kind: "vod",
@@ -176,5 +184,110 @@ describe("qualityMenuInjector", () => {
 
         secondController.abort();
         expect(settingsMenu.querySelectorAll(".tubesize-quality-menu-panel")).toHaveLength(0);
+    });
+});
+
+// Mirrors the Twitch player settings menu (captured 2026-12-18): it is portaled
+// into a body-level `.tw-dialog-layer`, and each tier is a radio whose label
+// nests the tier text in hashed-class divs, e.g. `1080p60<span>(Source)</span>`.
+function twitchQualityOption(labelHtml: string) {
+    return `<div role="menuitemradio"><div class="tw-radio" data-a-target="player-settings-submenu-quality-option">
+        <input type="radio" name="player-settings-submenu-quality-option" />
+        <label class="tw-radio__label"><div class="Layout-a">${labelHtml}</div></label>
+    </div></div>`;
+}
+
+function mountTwitchQualityMenu(labelsHtml: string[]) {
+    const layer = document.createElement("div");
+    layer.className = "tw-dialog-layer";
+    layer.innerHTML = `<div data-a-target="player-settings-menu">${labelsHtml
+        .map(twitchQualityOption)
+        .join("")}</div>`;
+    document.body.append(layer);
+    return layer;
+}
+
+// Mirrors Kick's Radix player settings dropdown (captured 2026-12-18).
+function mountKickQualityMenu(rowsHtml: string[]) {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-radix-popper-content-wrapper", "");
+    wrapper.innerHTML = `<div role="menu" data-radix-menu-content="">
+        <div role="menuitem"><span class="sr-only">Back</span>Quality</div>
+        ${rowsHtml.map((row) => `<div role="menuitemradio">${row}</div>`).join("")}
+    </div>`;
+    document.body.append(wrapper);
+    return wrapper;
+}
+
+const twitchLiveFormats: DisplayFormat[] = [
+    { kind: "live", key: 1080, resolution: 1080, sizePerSecondBytes: 1_000_000 },
+    { kind: "live", key: 720, resolution: 720, sizePerSecondBytes: 500_000 },
+    { kind: "live", key: 160, resolution: 160, sizePerSecondBytes: 50_000 },
+];
+
+function badgeTexts(root: ParentNode) {
+    return [...root.querySelectorAll(".tubesize-quality-menu-panel")].map(
+        (node) => node.textContent,
+    );
+}
+
+describe("qualityMenuInjector on Twitch", () => {
+    test("badges tier rows inline after the label text, skipping Auto", async () => {
+        const layer = mountTwitchQualityMenu([
+            "Auto",
+            '<div class="Layout-b">1080p60<span>(Source)</span></div>',
+            '<div class="Layout-b">720p60</div>',
+            '<div class="Layout-b">160p</div>',
+        ]);
+
+        await injectQualityMenu(TWITCH_QUALITY_MENU, twitchLiveFormats, createSignal().signal);
+
+        expect(badgeTexts(layer)).toEqual(["3.6 GB/hour", "1.8 GB/hour", "180 MB/hour"]);
+        const sourceBadge = within(layer).getByText("3.6 GB/hour");
+        expect(sourceBadge.tagName).toBe("SPAN");
+        expect(sourceBadge.parentElement).toHaveTextContent("1080p60(Source)3.6 GB/hour");
+    });
+
+    test("badges a menu that opens after injection and clears on abort", async () => {
+        const controller = createSignal();
+        await injectQualityMenu(TWITCH_QUALITY_MENU, twitchLiveFormats, controller.signal);
+        expect(badgeTexts(document.body)).toEqual([]);
+
+        const layer = mountTwitchQualityMenu(['<div class="Layout-b">720p60</div>']);
+        expect(await within(layer).findByText("1.8 GB/hour")).toBeInTheDocument();
+
+        controller.abort();
+        expect(badgeTexts(document.body)).toEqual([]);
+    });
+});
+
+describe("qualityMenuInjector on Kick", () => {
+    test("badges Radix quality rows, including login-gated tiers, and ignores other menus", async () => {
+        const wrapper = mountKickQualityMenu([
+            '<span>Auto</span><span data-state="checked"></span>',
+            "<span>1080p60</span><div>Login required</div>",
+            "<span>720p60</span>",
+            "<span>160p</span>",
+        ]);
+        const captionsMenu = mountKickQualityMenu(["<span>English</span>", "<span>Off</span>"]);
+
+        await injectQualityMenu(KICK_QUALITY_MENU, twitchLiveFormats, createSignal().signal);
+
+        expect(badgeTexts(wrapper)).toEqual(["3.6 GB/hour", "1.8 GB/hour", "180 MB/hour"]);
+        expect(within(wrapper).getByText("3.6 GB/hour").parentElement).toHaveTextContent(
+            "1080p603.6 GB/hour",
+        );
+        expect(badgeTexts(captionsMenu)).toEqual([]);
+    });
+
+    test("keeps one badge per row when the menu re-renders around it", async () => {
+        const wrapper = mountKickQualityMenu(["<span>720p60</span>"]);
+        await injectQualityMenu(KICK_QUALITY_MENU, twitchLiveFormats, createSignal().signal);
+        expect(badgeTexts(wrapper)).toEqual(["1.8 GB/hour"]);
+
+        wrapper.querySelector('[role="menu"]')?.append(document.createElement("div"));
+        await waitFor(() => {
+            expect(badgeTexts(wrapper)).toEqual(["1.8 GB/hour"]);
+        });
     });
 });

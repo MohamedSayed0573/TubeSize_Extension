@@ -1,9 +1,15 @@
-import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import {
+    PLAYLIST_PROGRESS_POLL_MS,
+    requestPlaylistEstimate,
+    requestPlaylistProgress,
+} from "@shared/domain/mediaEstimateClient";
 import {
     getMediaEstimateErrorCode,
     isExpectedMediaEstimateError,
 } from "@shared/domain/mediaEstimateError";
-import { parsePlatformUrl } from "@shared/domain/platformUrl";
+import { extractYoutubePlaylistId } from "@shared/domain/platformUrl";
+
+import { onTabMessage } from "@/messaging";
 
 import {
     PLAYLIST_SUMMARY_HOST_ID,
@@ -11,7 +17,7 @@ import {
     renderPlaylistSummary,
     unmountPlaylistSummary,
 } from "./playlistSummaryView";
-import { detectPlaylistHeaderTheme, findPlaylistAnchor } from "./youtubePlaylistAnchor";
+import { findPlaylistAnchor } from "./youtubePlaylistAnchor";
 
 export { unmountPlaylistSummary };
 
@@ -43,6 +49,22 @@ export function createYoutubePlaylistSummaryController() {
         unmountPlaylistSummary();
     };
 
+    /** Shows how far the estimate is until the returned function is called. */
+    const followProgress = (url: string) => {
+        let isFollowing = true;
+        const poll = async () => {
+            const progress = await requestPlaylistProgress(url).catch(() => null);
+            if (!isFollowing || !progress) return;
+            viewState = { phase: "loading", progress };
+            render();
+        };
+        const timer = setInterval(() => void poll(), PLAYLIST_PROGRESS_POLL_MS);
+        return () => {
+            isFollowing = false;
+            clearInterval(timer);
+        };
+    };
+
     const run = async (intent: "peek" | "start") => {
         if (!activeUrl) return;
         activeAbort?.abort();
@@ -51,19 +73,24 @@ export function createYoutubePlaylistSummaryController() {
             viewState = { phase: "loading" };
             render();
         }
+        // A peek joins a run that is already going, so it can have progress to show too.
+        const stopFollowing = followProgress(activeUrl);
+        ctrl.signal.addEventListener("abort", stopFollowing);
         try {
-            const result = await requestPlaylistEstimate(activeUrl, { intent });
+            const result = await requestPlaylistEstimate(activeUrl, { intent }).finally(
+                stopFollowing,
+            );
             if (ctrl.signal.aborted) return;
             if (result) {
                 viewState = { phase: "ready", estimate: result };
                 render();
-            } else if (intent === "start") {
+            } else if (viewState.phase === "loading") {
                 viewState = { phase: "idle" };
                 render();
             }
         } catch (err) {
             if (ctrl.signal.aborted) return;
-            if (intent === "start") {
+            if (viewState.phase === "loading") {
                 viewState = { phase: "error", errorCode: getMediaEstimateErrorCode(err) };
                 render();
             }
@@ -77,15 +104,18 @@ export function createYoutubePlaylistSummaryController() {
 
         renderPlaylistSummary(viewState, {
             anchor,
-            theme: detectPlaylistHeaderTheme(anchor),
             onStart: () => void run("start"),
         });
     };
 
+    const stopListening = onTabMessage("playlistEstimateStarted", ({ data }) => {
+        if (extractYoutubePlaylistId(activeUrl) === data.playlistId) void run("start");
+    });
+
     return {
         onNavigate: (url: string) => {
             stop();
-            if (parsePlatformUrl(url)?.kind !== "playlist") return;
+            if (!extractYoutubePlaylistId(url)) return;
             activeUrl = url;
             if (document.body) {
                 observer = new MutationObserver(syncMount);
@@ -93,13 +123,16 @@ export function createYoutubePlaylistSummaryController() {
                     childList: true,
                     subtree: true,
                     attributes: true,
-                    attributeFilter: ["hidden"],
+                    attributeFilter: ["hidden", "page-subtype"],
                 });
                 window.addEventListener("resize", syncMount, { passive: true });
             }
             render();
             void run("peek");
         },
-        dispose: stop,
+        dispose: () => {
+            stopListening();
+            stop();
+        },
     };
 }

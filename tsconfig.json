@@ -7,7 +7,6 @@
         "skipLibCheck": true,
         "jsx": "react-jsx",
 
-        /* Linting */
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
@@ -30,6 +29,5 @@
             "@layouts/*": ["./src/layouts/*"]
         }
     },
-    // `.wxt/wxt.d.ts` pulls in WXT's generated types (import.meta.env` globals like `BROWSER`/`FIREFOX`).
     "include": ["./src", "./scripts", "wxt.config.ts", "./.wxt/wxt.d.ts"]
 }

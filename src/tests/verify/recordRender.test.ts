@@ -47,7 +47,6 @@ describe("buildCaptionTimeline", () => {
 
 const clip = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-/** Evaluates the subset of ffmpeg's expression language that the cursor uses. */
 function evaluateAt(expression: string, t: number): number {
     // eslint-disable-next-line typescript/no-implied-eval -- the expression comes from our own code
     const run = new Function("t", "clip", "pow", `return ${expression}`) as (
@@ -83,7 +82,6 @@ describe("buildRippleTimeline", () => {
         ripple: Array.from({ length: 24 }, (_, i) => `r${i}`),
         blank: "blank",
     };
-    /** When each ripple's first image appears, in seconds. */
     const rippleStarts = (clicks: Array<{ at: number }>) => {
         let at = 0;
         const starts: number[] = [];

@@ -2,11 +2,13 @@ import { resolve } from "node:path";
 
 import { test as base, expect } from "@playwright/test";
 
-import type { RuntimeIssue } from "../browser";
-import { readFixturePort } from "../fixturePort";
-import { type FixtureTarget, resolveFixtureTarget } from "../fixtures";
+import type { RuntimeIssue } from "../../browser";
+import { readFixturePort } from "../../fixturePort";
+import { type FixtureTarget, resolveFixtureTarget } from "../../fixtures";
 
-/** Fixtures both browser suites share; each suite extends this with its own session. */
+export const USAGE_SITE_EXPECTED_BYTES = 570_000;
+export const USAGE_FLUSH_SETTLE_MS = 3_500;
+
 export const smokeTest = base.extend<
     {
         fixtureTarget: (target: FixtureTarget) => {
@@ -27,10 +29,10 @@ export const smokeTest = base.extend<
     },
 });
 
-/** Built extension directory, overridable by `envVar` (set by `verify smoke`). */
 export function resolveExtDir(envVar: string, outputDir: "chrome-mv3" | "firefox-mv3"): string {
     return (
-        process.env[envVar] ?? resolve(import.meta.dirname, "..", "..", "..", ".output", outputDir)
+        process.env[envVar] ??
+        resolve(import.meta.dirname, "..", "..", "..", "..", ".output", outputDir)
     );
 }
 
@@ -38,10 +40,6 @@ export function readLaunchTimeoutMs(): number {
     return Number(process.env.TUBESIZE_LAUNCH_TIMEOUT_MS ?? 30_000);
 }
 
-/**
- * Runs `prepare` on a launched session, then hands it to `use`, asserting no runtime issues
- * at startup or at teardown, and always closing it.
- */
 export async function useSessionWithIssueChecks<
     S extends { issues: RuntimeIssue[]; close(): Promise<void> },
 >(
@@ -66,7 +64,6 @@ export async function useSessionWithIssueChecks<
     }
 }
 
-/** Asserts no runtime issues were logged during the test, then clears them for the next test. */
 export function expectNoNewIssues(issues: RuntimeIssue[], browserLabel: string): void {
     expect(issues.splice(0), `Unexpected ${browserLabel} extension runtime issue(s)`).toEqual([]);
 }

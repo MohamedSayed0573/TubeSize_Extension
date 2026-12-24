@@ -16,12 +16,10 @@ import {
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
-/** CSS size of the card; the PNG is rendered at `PNG_EXPORT_SCALE` times this (1920×1080). */
 export const PNG_EXPORT_WIDTH = 960;
 export const PNG_EXPORT_HEIGHT = 540;
 export const PNG_EXPORT_SCALE = 2;
 
-// Fixed chart size (the panel's content box) so the chart is fully drawn on first paint.
 const CHART_WIDTH = 870;
 const CHART_HEIGHT = 280;
 

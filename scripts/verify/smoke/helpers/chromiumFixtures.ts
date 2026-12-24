@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Page, Worker } from "@playwright/test";
 
 import {
@@ -6,14 +8,16 @@ import {
     launchExtension,
     readPageSummary,
     waitForSettle,
-} from "../browser";
-import { installPlatformRoutes } from "../fixtures";
+} from "../../browser";
+import { installPlatformRoutes } from "../../fixtures";
+import { applySeed, type DbSnapshot, type SeedMode } from "../../seed";
 import {
     expect,
     expectNoNewIssues,
     readLaunchTimeoutMs,
     resolveExtDir,
     smokeTest,
+    USAGE_FLUSH_SETTLE_MS,
     useSessionWithIssueChecks,
 } from "./sharedFixtures";
 
@@ -27,6 +31,8 @@ export interface ChromiumTestFixtures {
     extId: string;
     profileDir: string;
     getBadgeText: () => Promise<string>;
+    /** Waits out usage writes from the previous test's page, then seeds the database. */
+    resetUsage: (seed: SeedMode) => Promise<DbSnapshot>;
     navigateMainPage: (target: {
         url: string;
         viewport?: { width: number; height: number };
@@ -85,6 +91,17 @@ export const test = smokeTest.extend<ChromiumTestFixtures, ChromiumWorkerFixture
         );
     },
 
+    resetUsage: async ({ mainPage, serviceWorker }, use) => {
+        await use(async (seed) => {
+            await mainPage.goto("about:blank");
+            await delay(USAGE_FLUSH_SETTLE_MS);
+            await serviceWorker.evaluate(async () => {
+                await chrome.action.setBadgeText({ text: "" });
+            });
+            return await applySeed(serviceWorker, seed);
+        });
+    },
+
     navigateMainPage: async ({ mainPage }, use) => {
         await use(async (target) => {
             if (target.viewport) await mainPage.setViewportSize(target.viewport);
@@ -119,11 +136,15 @@ export const test = smokeTest.extend<ChromiumTestFixtures, ChromiumWorkerFixture
         await use(async ({ popupPage, requiredPatterns, requireResolutionLabel = true }) => {
             const root = popupPage.locator("#root");
             await expect(root).toBeVisible();
-            await expect(root.locator('[data-slot="skeleton"], .animate-spin')).toHaveCount(0);
+            await expect(
+                root.locator('[data-slot="skeleton"], .animate-spin, [role="progressbar"]'),
+            ).toHaveCount(0);
             await expect(root).not.toHaveText(/^\s*$/);
             if (requireResolutionLabel) {
                 await expect(root).toContainText(/\b\d+p\b/, { useInnerText: true });
-                await expect(root).toContainText(/\b(?:B|KB|MB|GB)\b/, { useInnerText: true });
+                await expect(root).toContainText(/\b(?:B|KB|MB|GB)\b/, {
+                    useInnerText: true,
+                });
             }
 
             const summary = await readPageSummary(popupPage);

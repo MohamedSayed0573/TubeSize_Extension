@@ -107,8 +107,6 @@ function SiteCell({ row }: { row: SiteUsageTotal }) {
         <div className="flex min-w-0 items-center gap-2.5">
             <span className="bg-dash-bg ring-dash-border flex size-6 shrink-0 items-center justify-center rounded-md p-1 ring-1">
                 {isFirefox() ? (
-                    // Placeholder: no icon endpoint on Firefox, and
-                    // fetching here would contact closed-tab sites.
                     <Globe className="size-full rounded-sm text-zinc-400" />
                 ) : (
                     <SiteIcon

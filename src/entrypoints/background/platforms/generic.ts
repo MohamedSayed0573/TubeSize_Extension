@@ -1,25 +1,29 @@
 import type { MediaEstimate, VodMediaEstimate } from "@app-types/platforms.types";
 import type { GenericVideoSource } from "@app-types/types";
-import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import type { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import { Effect } from "effect";
 
-import { estimateGenericDash } from "@/entrypoints/background/media";
-import { estimateGenericHls } from "@/entrypoints/background/media";
-import { probeContentLength } from "@/entrypoints/background/media";
+import {
+    estimateGenericDash,
+    estimateGenericHls,
+    failWith,
+    probeContentLength,
+} from "@/entrypoints/background/media";
 
 export type DirectVideoOptions = {
     title?: string;
 };
 
-export async function estimateDirectVideo(
+export const estimateDirectVideo = Effect.fnUntraced(function* (
     source: Extract<GenericVideoSource, { kind: "direct" }>,
     options: DirectVideoOptions = {},
-): Promise<VodMediaEstimate> {
-    const sizeBytes = await probeContentLength(source.url, {
+): Effect.fn.Return<VodMediaEstimate, MediaEstimateError> {
+    const sizeBytes = yield* probeContentLength(source.url, {
         credentials: "include",
         tryHead: true,
     });
     if (sizeBytes === undefined) {
-        throw new MediaEstimateError("no_formats", "Could not determine direct video file size");
+        return yield* failWith("no_formats", "Could not determine direct video file size");
     }
 
     const durationSeconds =
@@ -49,12 +53,12 @@ export async function estimateDirectVideo(
             },
         ],
     };
-}
+});
 
 export function estimateGenericMedia(
     source: GenericVideoSource,
     title?: string,
-): Promise<MediaEstimate> {
+): Effect.Effect<MediaEstimate, MediaEstimateError> {
     switch (source.kind) {
         case "hls":
             return estimateGenericHls(source.url, {

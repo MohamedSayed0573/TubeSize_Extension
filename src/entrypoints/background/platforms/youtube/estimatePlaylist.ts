@@ -1,10 +1,6 @@
 import type { MediaEstimate, PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import type { EstimatePlaylistMessage } from "@app-types/types";
-import {
-    getMediaEstimateErrorCode,
-    MediaEstimateError,
-    type MediaEstimateErrorCode,
-} from "@shared/domain/mediaEstimateError";
+import type { EstimatePlaylistMessage, PlaylistProgress } from "@app-types/types";
+import type { MediaEstimateError, MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import type { ParsedYoutubePlaylist } from "@shared/domain/platformUrl";
 import {
     type CachedPlaylistManifest,
@@ -12,7 +8,9 @@ import {
     getPlaylistManifestCache,
     savePlaylistManifestCache,
 } from "@shared/extension/mediaCache";
-import pLimit from "p-limit";
+import { Effect } from "effect";
+
+import { attemptPromise, failWith } from "@/entrypoints/background/media";
 
 import { estimateYoutube } from "./estimate";
 import {
@@ -25,6 +23,7 @@ import {
 export type YoutubePlaylistEstimateContext = {
     intent?: EstimatePlaylistMessage["intent"];
     av1Supported?: boolean;
+    onProgress?: (progress: PlaylistProgress) => void;
 };
 
 type State = {
@@ -75,7 +74,10 @@ function buildEstimate(manifest: CachedPlaylistManifest, s: State) {
     return { dominantFailureCode, estimate };
 }
 
-async function hydrateFromCache(manifest: CachedPlaylistManifest, s: State) {
+const hydrateFromCache = Effect.fnUntraced(function* (
+    manifest: CachedPlaylistManifest,
+    s: State,
+): Effect.fn.Return<string[], MediaEstimateError> {
     const ids = new Set<string>();
     for (const item of manifest.items) {
         if (item.isPlayable === false) continue;
@@ -83,25 +85,28 @@ async function hydrateFromCache(manifest: CachedPlaylistManifest, s: State) {
         else ids.add(item.videoId);
     }
     const uncached: string[] = [];
-    const results = await Promise.all(
-        [...ids].map(async (id) => [id, await getMediaCache("youtube", id)] as const),
+    const cached = yield* attemptPromise(() =>
+        Promise.all([...ids].map(async (id) => [id, await getMediaCache("youtube", id)] as const)),
     );
-    for (const [id, est] of results) {
+    for (const [id, est] of cached) {
         if (!est) uncached.push(id);
         else recordEstimate(id, est, s);
     }
     return uncached;
-}
+});
 
 export function createYoutubePlaylistEstimator(deps?: {
-    fetchFirstPage?: (playlistId: string) => Promise<PlaylistPage>;
-    estimateVideo?: (mediaId: string, av1Supported?: boolean) => Promise<MediaEstimate>;
+    fetchFirstPage?: (playlistId: string) => Effect.Effect<PlaylistPage, MediaEstimateError>;
+    estimateVideo?: (
+        mediaId: string,
+        av1Supported?: boolean,
+    ) => Effect.Effect<MediaEstimate, MediaEstimateError>;
     concurrency?: number;
     maxItems?: number;
 }): (
     playlist: ParsedYoutubePlaylist,
     context?: YoutubePlaylistEstimateContext,
-) => Promise<PlaylistEstimate | null> {
+) => Effect.Effect<PlaylistEstimate | null, MediaEstimateError> {
     const fetchFirstPage = deps?.fetchFirstPage ?? fetchYoutubePlaylistPage;
     const estimateVideo =
         deps?.estimateVideo ??
@@ -113,12 +118,16 @@ export function createYoutubePlaylistEstimator(deps?: {
     const concurrency = Math.max(1, Math.trunc(deps?.concurrency ?? 3));
     const maxItems = Math.max(1, deps?.maxItems ?? DEFAULT_MAX_PLAYLIST_ITEMS);
 
-    const discoverManifest = async (playlistId: string) => {
-        const cached = await getPlaylistManifestCache(playlistId);
+    const discoverManifest = Effect.fnUntraced(function* (
+        playlistId: string,
+    ): Effect.fn.Return<CachedPlaylistManifest, MediaEstimateError> {
+        const cached = yield* attemptPromise(() => getPlaylistManifestCache(playlistId));
         if (cached) return cached;
-        const page = await fetchFirstPage(playlistId);
+        const page = yield* fetchFirstPage(playlistId);
         const items = page.items.slice(0, maxItems);
-        if (items.length === 0) throw new MediaEstimateError("unavailable", "Empty playlist");
+        if (items.length === 0) {
+            return yield* failWith("unavailable", "Empty playlist");
+        }
 
         const manifest: CachedPlaylistManifest = {
             playlistId,
@@ -126,42 +135,41 @@ export function createYoutubePlaylistEstimator(deps?: {
             truncated: (page.hasMore ?? false) || page.items.length > maxItems,
             items,
         };
-        await savePlaylistManifestCache(playlistId, manifest);
+        yield* attemptPromise(() => savePlaylistManifestCache(playlistId, manifest));
         return manifest;
-    };
+    });
 
-    const runEstimation = async (playlistId: string, av1?: boolean) => {
-        const manifest = await discoverManifest(playlistId);
+    const runEstimation = Effect.fnUntraced(function* (
+        playlistId: string,
+        { av1Supported, onProgress }: YoutubePlaylistEstimateContext,
+    ): Effect.fn.Return<PlaylistEstimate, MediaEstimateError> {
+        const manifest = yield* discoverManifest(playlistId);
         const s = emptyState();
-        const uncachedIds = await hydrateFromCache(manifest, s);
-        let rateLimitErr: MediaEstimateError | undefined;
+        const uncachedIds = yield* hydrateFromCache(manifest, s);
 
-        if (uncachedIds.length > 0) {
-            const limit = pLimit(concurrency);
-            await limit.map(uncachedIds, async (id) => {
-                if (rateLimitErr) return;
-                try {
-                    const est = await estimateVideo(id, av1);
-                    if (!rateLimitErr) recordEstimate(id, est, s);
-                } catch (err) {
-                    if (rateLimitErr) return;
-                    const code = getMediaEstimateErrorCode(err);
-                    if (code === "rate_limited") {
-                        rateLimitErr =
-                            err instanceof MediaEstimateError
-                                ? err
-                                : new MediaEstimateError("rate_limited", "429");
-                        return;
-                    }
-                    s.failed.set(id, code);
-                }
-            });
-        }
-        if (rateLimitErr) throw rateLimitErr;
+        const total = manifest.items.length;
+        let completed = total - uncachedIds.length;
+        onProgress?.({ completed, total });
+
+        yield* Effect.forEach(
+            uncachedIds,
+            (id) =>
+                estimateVideo(id, av1Supported).pipe(
+                    Effect.map((est) => recordEstimate(id, est, s)),
+                    Effect.catchIf(
+                        ({ code }) => code !== "rate_limited",
+                        ({ code }) => Effect.sync(() => s.failed.set(id, code)),
+                    ),
+                    Effect.tap(() =>
+                        Effect.sync(() => onProgress?.({ completed: ++completed, total })),
+                    ),
+                ),
+            { concurrency, discard: true },
+        );
 
         const { estimate, dominantFailureCode } = buildEstimate(manifest, s);
         if (estimate.counts.estimated === 0) {
-            throw new MediaEstimateError(dominantFailureCode, "No estimable videos");
+            return yield* failWith(dominantFailureCode, "No estimable videos");
         }
         if (s.liveIds.size > 0 || s.failed.size > 0) {
             const items = manifest.items.map((item) => {
@@ -169,23 +177,27 @@ export function createYoutubePlaylistEstimator(deps?: {
                 const failed = s.failed.get(item.videoId);
                 return failed && failed !== "network_error" ? { ...item, isPlayable: false } : item;
             });
-            await savePlaylistManifestCache(playlistId, { ...manifest, items });
+            yield* attemptPromise(() =>
+                savePlaylistManifestCache(playlistId, { ...manifest, items }),
+            );
         }
         return estimate;
-    };
+    });
 
-    return async (playlist, context = {}) => {
-        const { playlistId } = playlist;
-        if (context.intent === "peek") {
-            const manifest = await getPlaylistManifestCache(playlistId);
-            if (!manifest) return null;
-            const s = emptyState();
-            return (await hydrateFromCache(manifest, s)).length === 0 && s.vods.size > 0
-                ? buildEstimate(manifest, s).estimate
-                : null;
-        }
-        return runEstimation(playlistId, context.av1Supported);
-    };
+    const peek = Effect.fnUntraced(function* (
+        playlistId: string,
+    ): Effect.fn.Return<PlaylistEstimate | null, MediaEstimateError> {
+        const manifest = yield* attemptPromise(() => getPlaylistManifestCache(playlistId));
+        if (!manifest) return null;
+        const s = emptyState();
+        const uncachedIds = yield* hydrateFromCache(manifest, s);
+        return uncachedIds.length === 0 && s.vods.size > 0
+            ? buildEstimate(manifest, s).estimate
+            : null;
+    });
+
+    return ({ playlistId }, context = {}) =>
+        context.intent === "peek" ? peek(playlistId) : runEstimation(playlistId, context);
 }
 
 export const estimateYoutubePlaylist = createYoutubePlaylistEstimator();

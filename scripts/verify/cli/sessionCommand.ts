@@ -35,15 +35,12 @@ export interface StartOptions {
     prevVersion?: string;
     build: boolean;
     timeout: number;
-    /** Route preflight diagnostics to stderr so stdout stays pure JSON. */
     json?: boolean;
 }
 
-/** Launches the verify session server (stopping any prior session) and waits until it is ready. */
 export async function runStart(
     opts: StartOptions,
     log: (line: string) => void = out,
-    /** Called with the server's pid as soon as it is spawned, before it is ready. */
     onSpawn?: (pid: number) => void,
 ): Promise<number> {
     const startTimeoutMs = opts.timeout;

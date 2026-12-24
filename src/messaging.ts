@@ -5,6 +5,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    PlaylistProgress,
     UsageDeletion,
 } from "@app-types/types";
 import {
@@ -45,12 +46,14 @@ export async function toBackgroundResponse<T>(
 
 interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
+    cancelEstimate(data: { requestId: string }): BackgroundResponse<null>;
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
+    /** `null` when no run is going, or while its videos are still being listed. */
+    getPlaylistProgress(data: { url: string }): BackgroundResponse<PlaylistProgress | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
     deleteUsage(data: UsageDeletion): BackgroundResponse<null>;
     importUsage(data: { jsonText: string }): BackgroundResponse<null>;
-    /** Only handled in development builds. */
     fillSampleUsage(data: undefined): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
     backfillVideoMetadata(data: BackfillVideoMetadataMessage): BackgroundResponse<null>;
@@ -58,6 +61,8 @@ interface BackgroundProtocolMap {
 
 interface TabProtocolMap {
     getCurrentResolution(data: undefined): number | undefined;
+    /** The popup started this playlist's estimate; the in-page card joins the same run. */
+    playlistEstimateStarted(data: { playlistId: string }): void;
 }
 
 type ProtocolMap = BackgroundProtocolMap & TabProtocolMap;

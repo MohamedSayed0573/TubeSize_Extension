@@ -3,8 +3,8 @@ import { afterEach, beforeEach, spyOn } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { clearDatabaseData } from "@/db";
-import { estimateMedia } from "@/entrypoints/background/estimateMedia";
-import { estimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
+import { cancelEstimate, estimateMedia } from "@/entrypoints/background/estimateMedia";
+import { estimatePlaylist, getPlaylistProgress } from "@/entrypoints/background/estimatePlaylist";
 import { createPageVideoDiscovery } from "@/entrypoints/background/pageVideos";
 import { attachRpcRouter } from "@/entrypoints/background/rpcRouter";
 import { backfillVideoMetadata, createUsageTracker } from "@/entrypoints/background/usage";
@@ -22,7 +22,9 @@ export function setupRpcRouterHarness() {
         const pageVideoDiscovery = createPageVideoDiscovery();
         attachRpcRouter({
             estimateMedia,
+            cancelEstimate,
             estimatePlaylist,
+            getPlaylistProgress,
             addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
             clearUsage: () => usageTracker.clearUsage(),
             deleteUsage: (deletion) => usageTracker.deleteUsage(deletion),

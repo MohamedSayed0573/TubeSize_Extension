@@ -52,17 +52,13 @@ async function readTabRtcSnapshot(page: Page): Promise<TabRtcSnapshot> {
 
         for (const pc of pcs) {
             states.push(pc.connectionState || pc.iceConnectionState || "unknown");
-            try {
-                const stats = await pc.getStats();
-                stats.forEach((report) => {
-                    if (report.type === "transport") {
-                        const r = report as { bytesReceived?: number; bytesSent?: number };
-                        transportBytes += (r.bytesReceived ?? 0) + (r.bytesSent ?? 0);
-                    }
-                });
-            } catch {
-                // Closed peer connection.
-            }
+            const stats = await pc.getStats().catch(() => new Map());
+            stats.forEach((report) => {
+                if (report.type === "transport") {
+                    const r = report as { bytesReceived?: number; bytesSent?: number };
+                    transportBytes += (r.bytesReceived ?? 0) + (r.bytesSent ?? 0);
+                }
+            });
         }
 
         return { pcCount: pcs.length, states, transportBytes };
@@ -133,8 +129,6 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
             );
         }
 
-        // Let initial page/signaling load settle, then align both endpoints to IndexedDB
-        // flush boundaries so the 3s PageUsageObserver flush cadence does not alias the window.
         await Bun.sleep(STREAM_WARMUP_MS);
 
         const waitForNextUsageFlush = async (prevTotal: number): Promise<number> => {
@@ -223,12 +217,10 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
     }
 }
 
-export const USAGE_CHECKS: readonly LiveCheck[] = [
-    {
-        name: "usage-webrtc",
-        kind: "webrtc",
-        url: VDO_NINJA_ORIGIN,
-        extraArgs: FAKE_MEDIA_ARGS,
-        run: runUsageWebRtcCheck,
-    },
-];
+export const usageWebrtc: LiveCheck = {
+    name: "usage-webrtc",
+    kind: "webrtc",
+    url: VDO_NINJA_ORIGIN,
+    extraArgs: FAKE_MEDIA_ARGS,
+    run: runUsageWebRtcCheck,
+};

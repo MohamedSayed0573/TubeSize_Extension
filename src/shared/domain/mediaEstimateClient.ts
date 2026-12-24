@@ -1,5 +1,5 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
-import type { PageVideo } from "@app-types/types";
+import type { PageVideo, PlaylistProgress } from "@app-types/types";
 import { isMediaEstimateErrorCode, MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { extractYoutubePlaylistId, parsePlatformMediaUrl } from "@shared/domain/platformUrl";
 import { getAv1Support } from "@shared/extension/codecSupport";
@@ -9,6 +9,8 @@ import { type BackgroundResponse, sendBackgroundMessage } from "@/messaging";
 export type EstimateMediaOptions = {
     html?: string;
     isFromPopup?: boolean;
+    /** Aborting tells the background to stop working on this estimate. */
+    signal?: AbortSignal;
 };
 
 function unwrapEstimateResponse<T>(response: BackgroundResponse<T>): T {
@@ -33,14 +35,27 @@ async function sendPlatformEstimate(
     options?: EstimateMediaOptions,
 ): Promise<MediaEstimate> {
     const av1Supported = await detectAv1Support();
-    const response = await sendBackgroundMessage("estimateMedia", {
-        kind: "platform",
-        url,
-        isFromPopup: options?.isFromPopup,
-        html: options?.html,
-        av1Supported,
-    });
-    return unwrapEstimateResponse(response);
+    const signal = options?.signal;
+    signal?.throwIfAborted();
+
+    const requestId = signal && crypto.randomUUID();
+    const cancel = () => {
+        if (requestId) sendBackgroundMessage("cancelEstimate", { requestId }).catch(console.error);
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+        const response = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
+            url,
+            isFromPopup: options?.isFromPopup,
+            html: options?.html,
+            av1Supported,
+            ...(requestId && { requestId }),
+        });
+        return unwrapEstimateResponse(response);
+    } finally {
+        signal?.removeEventListener("abort", cancel);
+    }
 }
 
 export async function requestMediaEstimate(
@@ -86,4 +101,11 @@ export async function requestPlaylistEstimate(
     });
 
     return unwrapEstimateResponse(response);
+}
+
+export const PLAYLIST_PROGRESS_POLL_MS = 300;
+
+/** Resolves to `null` when no estimate of this playlist is running or its size is unknown. */
+export async function requestPlaylistProgress(url: string): Promise<PlaylistProgress | null> {
+    return unwrapEstimateResponse(await sendBackgroundMessage("getPlaylistProgress", { url }));
 }

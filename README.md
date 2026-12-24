@@ -99,7 +99,7 @@ Get estimated data usage for every quality on YouTube, Twitch, and Kick.
 - **YouTube Quality Estimates**: View calculated file sizes for standard resolutions on video pages, Shorts, and Live streams.
 - **Twitch Stream Diagnostics**: Compare data consumption across resolutions for live streams and VODs.
 - **Kick Platform Support**: Compare data usage estimates for Kick live streams and VODs using HLS stream bandwidth profiles.
-- **Quality Menu Integration**: Embed calculated file size details directly inside YouTube's native player settings and quality selection dropdowns.
+- **Quality Menu Integration**: Embed calculated file sizes or hourly data rates directly inside the native player quality menus on YouTube, Twitch, and Kick.
 - **Bandwidth Warning Toasts**: Set data thresholds in Settings and receive automated notifications if a stream's bitrate exceeds your limits, with a one-click 24-hour snooze.
 
 ---

@@ -38,28 +38,29 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
 
     return (
         <div className="flex flex-col gap-2 px-3 py-2 text-xs text-zinc-400">
-            <TrackingStatusBar />
-
-            {hasUsageCards && (
-                <div className="flex flex-col gap-1.5">
-                    <PopupUsage
-                        text={t("popup_totalUsageToday")}
-                        usage={todayUsage?.totalBytes}
-                        navigateTo={{ page: "dashboard", path: buildRangePath("today") }}
-                        variant="todayUsage"
-                    />
-
-                    {origin && siteKey && (
+            <section className="flex flex-col divide-y divide-white/6 overflow-hidden rounded-lg border border-white/8 bg-white/3">
+                <TrackingStatusBar />
+                {hasUsageCards && (
+                    <>
                         <PopupUsage
-                            text={t("popup_siteUsage", [getSiteLabel(origin)])}
-                            usage={todayUsage?.siteBytes}
-                            navigateTo={{ page: "dashboard", path: buildSitePath(siteKey) }}
-                            variant="siteUsage"
-                            origin={origin}
+                            text={t("popup_totalUsageToday")}
+                            usage={todayUsage?.totalBytes}
+                            navigateTo={{ page: "dashboard", path: buildRangePath("today") }}
+                            variant="todayUsage"
                         />
-                    )}
-                </div>
-            )}
+
+                        {origin && siteKey && (
+                            <PopupUsage
+                                text={t("popup_siteUsage", [getSiteLabel(origin)])}
+                                usage={todayUsage?.siteBytes}
+                                navigateTo={{ page: "dashboard", path: buildSitePath(siteKey) }}
+                                variant="siteUsage"
+                                origin={origin}
+                            />
+                        )}
+                    </>
+                )}
+            </section>
 
             {children}
 

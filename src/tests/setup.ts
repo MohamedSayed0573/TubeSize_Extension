@@ -37,7 +37,6 @@ installI18nStubs();
 installManifestStub();
 installFakeWebRequest();
 
-// eslint-disable-next-line unicorn/no-global-object-property-assignment
 globalThis.chrome = fakeBrowser as unknown as typeof chrome;
 
 // Loaded after `chrome` is stubbed: this module graph reads extension storage on import.

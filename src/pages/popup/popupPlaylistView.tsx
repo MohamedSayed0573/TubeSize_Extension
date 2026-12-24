@@ -1,19 +1,57 @@
+import type { PlaylistProgress } from "@app-types/types";
+import { Progress } from "@base-ui/react/progress";
 import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import Spinner from "@components/spinner";
 import { usePopupPlaylist } from "@hooks/usePopupPlaylist";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { projectPlaylistSummary } from "@shared/domain/mediaEstimate";
 import { formatDisplaySizes } from "@shared/utils/format";
-import { ListVideo } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { t } from "@/i18n/t";
+import { t, tPlural } from "@/i18n/t";
 
 import Header from "./header";
 import { IncludeAudioToggle } from "./platforms/includeAudioToggle";
 import MediaEstimateErrorCard from "./platforms/mediaEstimateErrorCard";
-import SizeColumn from "./platforms/sizeColumn";
 import { PopupViewContainer } from "./popupViewContainer";
+import { SizeValue } from "./sizeValue";
+
+function PlaylistPanel({ state, children }: { state?: "idle"; children: ReactNode }) {
+    return (
+        <section
+            data-popup-playlist=""
+            data-popup-playlist-state={state}
+            aria-label={t("playlist_summaryTitle")}
+            className="flex flex-col divide-y divide-white/6 overflow-hidden rounded-lg border border-white/8 bg-white/3"
+        >
+            {children}
+        </section>
+    );
+}
+
+function PlaylistProgressBar({ progress }: { progress?: PlaylistProgress }) {
+    return (
+        <Progress.Root
+            value={progress?.completed ?? null}
+            max={progress?.total ?? 100}
+            className="flex flex-col gap-2 px-2.5 pt-2 pb-2.5"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <Progress.Label className="text-zinc-100">
+                    {t(progress ? "playlist_estimating" : "playlist_finding")}
+                </Progress.Label>
+                {progress && (
+                    <span className="whitespace-nowrap tabular-nums" dir="ltr">
+                        {progress.completed} / {progress.total}
+                    </span>
+                )}
+            </div>
+            <Progress.Track className="h-1 overflow-hidden rounded-full bg-white/14">
+                <Progress.Indicator className="bg-dash-accent data-indeterminate:animate-progress-slide h-full rounded-full transition-[width] duration-300 ease-linear data-indeterminate:w-[30%] motion-reduce:transition-none motion-reduce:data-indeterminate:animate-none" />
+            </Progress.Track>
+        </Progress.Root>
+    );
+}
 
 export function PopupPlaylistView({
     target,
@@ -32,65 +70,72 @@ export function PopupPlaylistView({
             />
         );
     } else if (state.status === "loading") {
-        content = <Spinner />;
+        content = state.isEstimating ? (
+            <PlaylistPanel>
+                <PlaylistProgressBar progress={state.progress} />
+            </PlaylistPanel>
+        ) : (
+            <Spinner />
+        );
     } else if (state.status === "idle") {
         content = (
-            <div
-                data-popup-playlist=""
-                data-popup-playlist-state="idle"
-                className="flex flex-col items-center gap-2.5 rounded-lg border border-white/10 bg-stone-800/80 px-4 py-5 text-center"
-            >
-                <ListVideo className="size-5 text-teal-400" aria-hidden="true" />
-                <button
-                    type="button"
-                    onClick={state.start}
-                    className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-600"
-                >
-                    {t("playlist_estimateButton")}
-                </button>
-                <p className="text-[11px] text-zinc-400">{t("playlist_estimateHint")}</p>
-            </div>
+            <PlaylistPanel state="idle">
+                <div className="flex items-center justify-between gap-2 py-1.5 ps-2.5 pe-1.5">
+                    <span className="text-[13px] font-semibold text-white">
+                        {t("playlist_summaryTitle")}
+                    </span>
+                    <button
+                        type="button"
+                        aria-label={t("playlist_estimateButton")}
+                        onClick={state.start}
+                        className="h-6.5 cursor-pointer rounded-md bg-white/12 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white/40"
+                    >
+                        {t("playlist_estimateButtonShort")}
+                    </button>
+                </div>
+            </PlaylistPanel>
         );
     } else {
         const { formats, noteText } = projectPlaylistSummary(state.estimate, {
             includeAudio: state.includeAudio,
         });
+        const videoCount = state.estimate.counts.estimated;
 
         content = (
-            <div data-popup-playlist="" className="flex flex-col gap-1.5">
-                {state.estimate.hasAudio && (
-                    <IncludeAudioToggle
-                        checked={state.includeAudio}
-                        disabled={state.isUpdatingAudio}
-                        onCheckedChange={state.setIncludeAudio}
-                    />
+            <PlaylistPanel>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                    <span>{t("playlist_summaryTitle")}</span>
+                    <span>{tPlural("common_videosCount", videoCount, [videoCount])}</span>
+                </div>
+                {state.showAudioToggle && (
+                    <div>
+                        <IncludeAudioToggle
+                            className="rounded-none border-0 bg-transparent px-2.5"
+                            checked={state.includeAudio}
+                            disabled={state.isUpdatingAudio}
+                            onCheckedChange={state.setIncludeAudio}
+                        />
+                    </div>
                 )}
-
                 {formats.map((f) => (
                     <div
                         key={f.key}
-                        className="flex items-center justify-between rounded-lg border border-teal-950 bg-stone-800 px-3 py-2.5 hover:border-teal-800"
+                        className="flex items-center justify-between gap-1.5 px-2.5 py-1.5"
                         dir="ltr"
                     >
-                        <div className="flex flex-col items-start gap-0.5">
-                            <span className="text-sm font-semibold text-white">
-                                {f.resolutionLabel}
-                            </span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums">
+                            <span className="text-[13px] text-white">{f.resolutionLabel}</span>
                             {f.partialLabel && (
-                                <span
-                                    dir="auto"
-                                    className="rounded-full bg-white/10 px-1.5 py-0.5 text-[11px] leading-tight font-medium whitespace-nowrap text-zinc-300 tabular-nums"
-                                >
+                                <span dir="auto" className="text-[11px] whitespace-nowrap">
                                     {f.partialLabel}
                                 </span>
                             )}
                         </div>
-                        <SizeColumn {...formatDisplaySizes(f)} />
+                        <SizeValue size={formatDisplaySizes(f).primary} />
                     </div>
                 ))}
-
-                {noteText && <p className="px-1 text-[11px] text-zinc-400">{noteText}</p>}
-            </div>
+                {noteText && <p className="px-2.5 py-1.5 text-[11px]">{noteText}</p>}
+            </PlaylistPanel>
         );
     }
 

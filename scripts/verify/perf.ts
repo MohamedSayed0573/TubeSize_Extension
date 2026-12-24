@@ -22,11 +22,6 @@ interface MetricSummary {
     mean: number;
 }
 
-/**
- * Main-thread CPU time for one page load, from CDP `Performance.getMetrics`. `taskMs` is all
- * main-thread task time; `otherMs` is what script, layout and style recalculation don't cover
- * (parsing, paint, GC, idle-time tasks, …).
- */
 export interface CpuBreakdown {
     taskMs: number;
     scriptMs: number;
@@ -35,7 +30,6 @@ export interface CpuBreakdown {
     otherMs: number;
 }
 
-/** First run (cold: includes one-off startup costs) reported apart from the rest (warm). */
 export interface ColdWarmSummary {
     coldMs: number;
     warm: MetricSummary | null;
@@ -114,7 +108,6 @@ export interface DashboardPerfReport {
     pageHeapUsedBytes: number | null;
     pageDomNodes: number | null;
     pageEventListeners: number | null;
-    /** CPU for the last run, from navigation start until data was ready. */
     pageCpu: CpuBreakdown | null;
 }
 
@@ -169,7 +162,6 @@ function summarizeNumbers(raw: number[]): MetricSummary {
     };
 }
 
-/** Splits run-ordered samples into the first (cold) run and a summary of the rest (warm). */
 export function summarizeColdWarm(raw: number[]): ColdWarmSummary {
     if (raw.length === 0) return { coldMs: 0, warm: null };
     const [cold, ...warm] = raw;
@@ -308,15 +300,10 @@ async function queryServiceWorkerHeap(
         return await new Promise((resolvePromise) => {
             const ws = new WebSocket(sw.webSocketDebuggerUrl!);
             const timer = setTimeout(() => {
-                try {
-                    ws.close();
-                } catch {
-                    // Socket already closed.
-                }
+                ws.close();
                 resolvePromise(null);
             }, 3000);
             ws.addEventListener("open", () => {
-                // Collect garbage (id 0) and only read the heap (id 1) once that has finished.
                 ws.send(JSON.stringify({ id: 0, method: "HeapProfiler.collectGarbage" }));
             });
             ws.addEventListener("message", (ev) => {
@@ -413,7 +400,6 @@ interface CpuWindow {
     before: CpuTotals;
 }
 
-/** Opens a CDP session and takes the starting CPU reading, or returns null if CDP fails. */
 async function startCpuWindow(page: Page): Promise<CpuWindow | null> {
     let cdp: CdpSession | null = null;
     try {
@@ -434,7 +420,6 @@ async function endCpuWindow(window: CpuWindow): Promise<CpuBreakdown | null> {
     }
 }
 
-/** Reads heap/DOM metrics, reusing `opts.cdp` when the caller already has a session. */
 async function readPageCdpMetrics(
     page: Page,
     opts: { cdp?: CdpSession } = {},
@@ -443,7 +428,6 @@ async function readPageCdpMetrics(
         const cdp = opts.cdp ?? (await page.context().newCDPSession(page));
         try {
             await cdp.send("Performance.enable");
-            // Collect garbage first so heap readings exclude memory that is merely unreclaimed.
             await cdp.send("HeapProfiler.collectGarbage");
             const { metrics } = await cdp.send("Performance.getMetrics");
             const map = new Map(metrics.map((m) => [m.name, m.value]));
@@ -466,6 +450,14 @@ async function readPageCdpMetrics(
     }
 }
 
+function readProcFile(pid: string, name: "cmdline" | "status"): string | undefined {
+    try {
+        return readFileSync(`/proc/${pid}/${name}`, "utf8");
+    } catch {
+        return undefined;
+    }
+}
+
 function readProcessRss(profileDir: string, extId: string): MemoryPerfReport["chromiumProcesses"] {
     if (process.platform !== "linux" || !existsSync("/proc")) return null;
     const byType: Record<string, { count: number; rssBytes: number }> = {};
@@ -474,23 +466,20 @@ function readProcessRss(profileDir: string, extId: string): MemoryPerfReport["ch
 
     for (const entry of readdirSync("/proc")) {
         if (!/^\d+$/.test(entry)) continue;
-        try {
-            const cmd = readFileSync(`/proc/${entry}/cmdline`, "utf8").replaceAll("\0", " ");
-            if (!cmd.includes(profileDir) && !cmd.includes(extId)) continue;
-            const status = readFileSync(`/proc/${entry}/status`, "utf8");
-            const rssMatch = status.match(/VmRSS:\s+(\d+)\s+kB/);
-            const rssBytes = rssMatch ? Number(rssMatch[1]) * 1024 : 0;
-            const typeMatch = cmd.match(/--type=([^\s]+)/);
-            const procType = typeMatch?.[1] ?? "browser";
-            const bucket = byType[procType] ?? { count: 0, rssBytes: 0 };
-            bucket.count += 1;
-            bucket.rssBytes += rssBytes;
-            byType[procType] = bucket;
-            totalRssBytes += rssBytes;
-            processCount += 1;
-        } catch {
-            // Process exited while scanning /proc.
-        }
+        const cmd = readProcFile(entry, "cmdline")?.replaceAll("\0", " ");
+        if (!cmd || (!cmd.includes(profileDir) && !cmd.includes(extId))) continue;
+        const status = readProcFile(entry, "status");
+        if (status === undefined) continue;
+        const rssMatch = status.match(/VmRSS:\s+(\d+)\s+kB/);
+        const rssBytes = rssMatch ? Number(rssMatch[1]) * 1024 : 0;
+        const typeMatch = cmd.match(/--type=([^\s]+)/);
+        const procType = typeMatch?.[1] ?? "browser";
+        const bucket = byType[procType] ?? { count: 0, rssBytes: 0 };
+        bucket.count += 1;
+        bucket.rssBytes += rssBytes;
+        byType[procType] = bucket;
+        totalRssBytes += rssBytes;
+        processCount += 1;
     }
 
     return processCount > 0 ? { totalRssBytes, processCount, byType } : null;
@@ -678,7 +667,6 @@ export async function measureDashboardPerf(opts: {
     for (let i = 1; i <= opts.runs; i++) {
         await opts.mainPage.goto("about:blank", { waitUntil: "domcontentloaded" });
         const isLastRun = i === opts.runs;
-        // The main tab is reused across runs, so CPU is measured as a delta around this load.
         const cpuWindow = isLastRun ? await startCpuWindow(opts.mainPage) : null;
         try {
             const t0 = performance.now();
@@ -688,21 +676,24 @@ export async function measureDashboardPerf(opts: {
                     const root = document.getElementById("root");
                     if (!root) return false;
                     if (root.innerText.trim().length === 0) return false;
-                    if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
+                    if (
+                        root.querySelector(
+                            '[data-slot="skeleton"], .animate-spin, [role="progressbar"]',
+                        )
+                    )
+                        return false;
                     if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
                     return true;
                 },
                 expectsChart,
                 { timeout: 10_000 },
             );
-            // Read the page's clock at the ready moment, so later reads (CPU, timings) are excluded.
             const navToDataReadyMs = await opts.mainPage.evaluate(async () => {
                 if (document.fonts?.ready) await document.fonts.ready;
                 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
                 return performance.now();
             });
             const wallToDataReadyMs = performance.now() - t0;
-            // End the CPU window before our own timing/heap reads run in the page.
             if (cpuWindow) pageCpu = await endCpuWindow(cpuWindow);
             const timings = await readPageTimings(opts.mainPage);
 
@@ -722,7 +713,6 @@ export async function measureDashboardPerf(opts: {
                 fcpMs: timings.fcpMs !== null ? round1(timings.fcpMs) : null,
             });
         } finally {
-            // Detach even when a run times out, so Performance is not left enabled.
             await cpuWindow?.cdp.detach().catch(() => {});
         }
     }

@@ -44,9 +44,6 @@ describe("attachRpcRouter estimateMedia RPC", () => {
         ensureRpcRouterAttached();
         const html = `<script>var ytInitialPlayerResponse = ${readAsset("ytInitialPlayerResponse.json")};</script>`;
 
-        // Real callers (mediaEstimateClient) always send detected AV1 support;
-        // estimates made without it are not cached, and the Shorts call below
-        // must be served from this call's cache entry.
         const ok = await sendBackgroundMessage("estimateMedia", {
             kind: "platform",
             url: "https://www.youtube.com/watch?v=I82j7AzMU80",
@@ -333,11 +330,16 @@ describe("attachRpcRouter estimateMedia RPC", () => {
                     playback_url: { live: "https://cdn.kick.example/master.m3u8" },
                 });
             }
-            if (url === "https://kick.com/api/v1/video/12345678-1234-1234-1234-123456789abc") {
-                return Response.json({
-                    source: "https://cdn.kick.example/master.m3u8",
-                    livestream: { duration: 120_000 },
-                });
+            if (url === "https://kick.com/xqc/videos/12345678-1234-1234-1234-123456789abc") {
+                const videoObject = {
+                    "@type": "VideoObject",
+                    contentUrl: "https://cdn.kick.example/master.m3u8",
+                    duration: "PT2M",
+                };
+                return new Response(
+                    `<script type="application/ld+json">${JSON.stringify(videoObject)}</script>`,
+                    { status: 200 },
+                );
             }
             if (url === "https://cdn.kick.example/master.m3u8") {
                 return new Response(TWITCH_MASTER_M3U8, { status: 200 });
@@ -372,6 +374,12 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             });
         }
 
+        const channelless = await sendBackgroundMessage("estimateMedia", {
+            kind: "platform",
+            url: "https://kick.com/video/99999999-1234-1234-1234-123456789abc",
+        });
+        expect(channelless).toMatchObject({ success: false, errorCode: "unsupported_url" });
+
         stubFetch(async () => new Response("<html>offline</html>", { status: 200 }));
         const liveErr = await sendBackgroundMessage("estimateMedia", {
             kind: "platform",
@@ -383,5 +391,31 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             message: "Failed to extract stream ID from the page",
             errorCode: "stream_offline",
         });
+    });
+
+    test("aborting a request stops its download without affecting another request", async () => {
+        ensureRpcRouterAttached();
+        const cancelledDownload = Promise.withResolvers<AbortSignal>();
+        const otherDownload = Promise.withResolvers<AbortSignal>();
+        stubFetch((url, init) => {
+            const isCancelled = url.toString().endsWith("cancelled01");
+            (isCancelled ? cancelledDownload : otherDownload).resolve(init!.signal!);
+            return new Promise<Response>(() => {});
+        });
+        const request = new AbortController();
+
+        const cancelled = requestMediaEstimate("https://www.youtube.com/watch?v=cancelled01", {
+            signal: request.signal,
+        });
+        void requestMediaEstimate("https://www.youtube.com/watch?v=untouched01", {
+            signal: new AbortController().signal,
+        });
+        const cancelledSignal = await cancelledDownload.promise;
+        const otherSignal = await otherDownload.promise;
+        request.abort();
+
+        await expect(cancelled).rejects.toBeInstanceOf(MediaEstimateError);
+        expect(cancelledSignal.aborted).toBe(true);
+        expect(otherSignal.aborted).toBe(false);
     });
 });
