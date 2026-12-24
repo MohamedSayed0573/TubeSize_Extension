@@ -50,6 +50,8 @@ function dateKey(value: string) {
     return parsed;
 }
 
+const TODAY = dateKey("2026-05-20");
+
 beforeEach(async () => {
     await clearDatabaseData();
 });
@@ -61,7 +63,6 @@ afterEach(async () => {
 
 describe("getUsageNumber and summarizeRangeUsage", () => {
     test("sums bytes across days and computes totals and averages in one pass", () => {
-        setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
 
@@ -75,13 +76,13 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
 
         expect(getUsageNumber(undefined)).toBe(0);
         expect(getUsageNumber(usage)).toBe(15_500);
-        expect(summarizeRangeUsage([])).toEqual({
+        expect(summarizeRangeUsage([], dateKey("2026-05-31"))).toEqual({
             today: { totalBytes: 0 },
             week: { totalBytes: 0 },
             month: { totalBytes: 0 },
             lifetime: { totalBytes: 0 },
         });
-        expect(summarizeRangeUsage(usage)).toEqual({
+        expect(summarizeRangeUsage(usage, dateKey("2026-05-31"))).toEqual({
             today: { totalBytes: 1_500 },
             week: { totalBytes: 3_500, dailyAverageBytes: 3_500 / 7 },
             month: { totalBytes: 10_500, dailyAverageBytes: 10_500 / 30 },
@@ -111,9 +112,9 @@ describe("buildPngExportReport", () => {
         ...Array.from({ length: 13 }, (_, i) => `2026-11-${String(18 + i).padStart(2, "0")}`),
         ...Array.from({ length: 17 }, (_, i) => `2026-12-${String(1 + i).padStart(2, "0")}`),
     ].map(dateKey);
+    const DEC_17 = dateKey("2026-12-17");
 
     test("zero-fills the last 30 days ending today and totals them like the Month card", () => {
-        setSystemTime(new Date("2026-12-17T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
         const usage: SiteUsage[] = [
@@ -123,7 +124,7 @@ describe("buildPngExportReport", () => {
             { day: dateKey("2026-12-17"), usage: { [yt]: 1_000, [gh]: 500 } },
         ];
 
-        const report = buildPngExportReport(usage);
+        const report = buildPngExportReport(usage, DEC_17);
 
         expect(report?.days.map((day) => day.date)).toEqual(LAST_30_DAYS_TO_DEC_17);
         expect(report?.days.filter((day) => day.bytes > 0)).toEqual([
@@ -132,46 +133,52 @@ describe("buildPngExportReport", () => {
             { date: dateKey("2026-12-17"), bytes: 1_500 },
         ]);
         expect(report?.totalBytes).toBe(12_000);
-        expect(report?.totalBytes).toBe(summarizeRangeUsage(usage).month.totalBytes);
+        expect(report?.totalBytes).toBe(summarizeRangeUsage(usage, DEC_17).month.totalBytes);
         expect(report?.dailyAverageBytes).toBe(400);
         expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-01"), bytes: 6_500 });
     });
 
     test("averages like the Month card when history is shorter than 30 days", () => {
-        setSystemTime(new Date("2026-12-17T12:00:00"));
         const yt = origin("https://www.youtube.com");
 
-        const report = buildPngExportReport([
-            { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } },
-            { day: dateKey("2026-12-17"), usage: { [yt]: 1_000 } },
-        ]);
+        const report = buildPngExportReport(
+            [
+                { day: dateKey("2026-12-13"), usage: { [yt]: 4_000 } },
+                { day: dateKey("2026-12-17"), usage: { [yt]: 1_000 } },
+            ],
+            DEC_17,
+        );
 
         expect(report?.dailyAverageBytes).toBe(1_000);
     });
 
     test("picks the most recent day when several days tie for busiest", () => {
-        setSystemTime(new Date("2026-12-17T12:00:00"));
         const yt = origin("https://www.youtube.com");
 
-        const report = buildPngExportReport([
-            { day: dateKey("2026-12-02"), usage: { [yt]: 7_000 } },
-            { day: dateKey("2026-12-10"), usage: { [yt]: 7_000 } },
-            { day: dateKey("2026-12-16"), usage: { [yt]: 100 } },
-        ]);
+        const report = buildPngExportReport(
+            [
+                { day: dateKey("2026-12-02"), usage: { [yt]: 7_000 } },
+                { day: dateKey("2026-12-10"), usage: { [yt]: 7_000 } },
+                { day: dateKey("2026-12-16"), usage: { [yt]: 100 } },
+            ],
+            DEC_17,
+        );
 
         expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-10"), bytes: 7_000 });
     });
 
     test("returns undefined when the last 30 days have no usage", () => {
-        setSystemTime(new Date("2026-12-17T12:00:00"));
         const yt = origin("https://www.youtube.com");
 
-        expect(buildPngExportReport([])).toBeUndefined();
+        expect(buildPngExportReport([], DEC_17)).toBeUndefined();
         expect(
-            buildPngExportReport([
-                { day: dateKey("2026-11-17"), usage: { [yt]: 5_000 } },
-                { day: dateKey("2026-12-17"), usage: { [yt]: 0 } },
-            ]),
+            buildPngExportReport(
+                [
+                    { day: dateKey("2026-11-17"), usage: { [yt]: 5_000 } },
+                    { day: dateKey("2026-12-17"), usage: { [yt]: 0 } },
+                ],
+                DEC_17,
+            ),
         ).toBeUndefined();
     });
 });
@@ -211,7 +218,6 @@ describe("aggregateSitesUsage and summarizeDailyUsage", () => {
 
 describe("scoped SiteUsage queries and today summary", () => {
     test("filters SiteUsage by explicit date, rolling range, and lifetime", async () => {
-        setSystemTime(new Date("2026-05-20T12:00:00"));
         const yt = origin("https://www.youtube.com");
 
         await setAllSiteUsage([
@@ -221,36 +227,41 @@ describe("scoped SiteUsage queries and today summary", () => {
             { day: dateKey("2026-05-20"), usage: { [yt]: 400 } },
         ]);
 
-        expect((await getScopedSiteUsage()).map((u) => u.day)).toEqual([
+        expect((await getScopedSiteUsage(undefined, TODAY)).map((u) => u.day)).toEqual([
             dateKey("2026-04-01"),
             dateKey("2026-05-10"),
             dateKey("2026-05-18"),
             dateKey("2026-05-20"),
         ]);
         expect(
-            (await getScopedSiteUsage({ type: "date", date: dateKey("2026-05-10") })).map(
+            (await getScopedSiteUsage({ type: "date", date: dateKey("2026-05-10") }, TODAY)).map(
                 (u) => u.day,
             ),
         ).toEqual([dateKey("2026-05-10")]);
         expect(
-            (await getScopedSiteUsage({ type: "range", range: "today" })).map((u) => u.day),
+            (await getScopedSiteUsage({ type: "range", range: "today" }, TODAY)).map((u) => u.day),
         ).toEqual([dateKey("2026-05-20")]);
         expect(
-            (await getScopedSiteUsage({ type: "range", range: "week" })).map((u) => u.day),
+            (await getScopedSiteUsage({ type: "range", range: "week" }, TODAY)).map((u) => u.day),
         ).toEqual([dateKey("2026-05-18"), dateKey("2026-05-20")]);
         expect(
-            (await getScopedSiteUsage({ type: "range", range: "month" })).map((u) => u.day),
+            (await getScopedSiteUsage({ type: "range", range: "month" }, TODAY)).map((u) => u.day),
         ).toEqual([dateKey("2026-05-10"), dateKey("2026-05-18"), dateKey("2026-05-20")]);
         expect(
-            (await getScopedSiteUsage({ type: "range", range: "lifetime" })).map((u) => u.day),
+            (await getScopedSiteUsage({ type: "range", range: "lifetime" }, TODAY)).map(
+                (u) => u.day,
+            ),
         ).toHaveLength(4);
         expect(
             (
-                await getScopedSiteUsage({
-                    type: "custom",
-                    from: dateKey("2026-05-10"),
-                    to: dateKey("2026-05-18"),
-                })
+                await getScopedSiteUsage(
+                    {
+                        type: "custom",
+                        from: dateKey("2026-05-10"),
+                        to: dateKey("2026-05-18"),
+                    },
+                    TODAY,
+                )
             ).map((u) => u.day),
         ).toEqual([dateKey("2026-05-10"), dateKey("2026-05-18")]);
     });
@@ -261,22 +272,22 @@ describe("scoped SiteUsage queries and today summary", () => {
         const ytMobile = origin("https://m.youtube.com");
         const gh = origin("https://github.com");
 
-        expect(await getTodayUsageSummary(getSiteKey(ytWww))).toEqual({
+        expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
             totalBytes: 0,
             siteBytes: 0,
         });
 
         await addSiteUsage({ [ytWww]: 1_500, [ytMobile]: 500, [gh]: 800 });
 
-        expect(await getTodayUsageSummary()).toEqual({
+        expect(await getTodayUsageSummary(undefined, TODAY)).toEqual({
             totalBytes: 2_800,
             siteBytes: 0,
         });
-        expect(await getTodayUsageSummary(getSiteKey(ytWww))).toEqual({
+        expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
             totalBytes: 2_800,
             siteBytes: 2_000,
         });
-        expect(await getTodayUsageSummary(getSiteKey("https://example.com"))).toEqual({
+        expect(await getTodayUsageSummary(getSiteKey("https://example.com"), TODAY)).toEqual({
             totalBytes: 2_800,
             siteBytes: 0,
         });
@@ -349,23 +360,27 @@ describe("watch history platform totals and indexed metadata join", () => {
             url: "",
         });
 
-        expect(await getPlatformUsageTotals({ type: "range", range: "lifetime" })).toEqual([
+        expect(await getPlatformUsageTotals({ type: "range", range: "lifetime" }, TODAY)).toEqual([
             { platform: "youtube", bytes: 15_000 },
             { platform: "twitch", bytes: 9_000 },
             { platform: "kick", bytes: 3_000 },
         ]);
 
-        expect(await getPlatformUsageTotals({ type: "date", date: dateKey("2026-05-10") })).toEqual(
-            [
-                { platform: "twitch", bytes: 9_000 },
-                { platform: "youtube", bytes: 5_000 },
-            ],
-        );
+        expect(
+            await getPlatformUsageTotals({ type: "date", date: dateKey("2026-05-10") }, TODAY),
+        ).toEqual([
+            { platform: "twitch", bytes: 9_000 },
+            { platform: "youtube", bytes: 5_000 },
+        ]);
 
-        const ytRows = await getPlatformWatchReport("youtube", {
-            type: "range",
-            range: "lifetime",
-        });
+        const ytRows = await getPlatformWatchReport(
+            "youtube",
+            {
+                type: "range",
+                range: "lifetime",
+            },
+            TODAY,
+        );
         expect(ytRows).toEqual([
             {
                 mediaId: "abcdefghijk",
@@ -402,32 +417,47 @@ describe("watch history platform totals and indexed metadata join", () => {
             },
         ]);
 
-        const twitchRows = await getPlatformWatchReport("twitch", {
-            type: "range",
-            range: "lifetime",
-        });
+        const twitchRows = await getPlatformWatchReport(
+            "twitch",
+            {
+                type: "range",
+                range: "lifetime",
+            },
+            TODAY,
+        );
         expect(twitchRows).toHaveLength(1);
         expect(twitchRows[0]?.contentType).toBe("live");
         expect(twitchRows[0]?.url).toBe("https://www.twitch.tv/shroud");
 
-        const kickRows = await getPlatformWatchReport("kick", {
-            type: "range",
-            range: "lifetime",
-        });
+        const kickRows = await getPlatformWatchReport(
+            "kick",
+            {
+                type: "range",
+                range: "lifetime",
+            },
+            TODAY,
+        );
         expect(kickRows).toHaveLength(1);
         expect(kickRows[0]?.contentType).toBe("vod");
         expect(kickRows[0]?.url).toBeUndefined();
 
         expect(
-            await getPlatformWatchReport("kick", { type: "date", date: dateKey("2026-05-10") }),
+            await getPlatformWatchReport(
+                "kick",
+                { type: "date", date: dateKey("2026-05-10") },
+                TODAY,
+            ),
         ).toEqual([]);
 
         expect(
-            await getPlatformUsageTotals({
-                type: "custom",
-                from: dateKey("2026-05-11"),
-                to: dateKey("2026-05-12"),
-            }),
+            await getPlatformUsageTotals(
+                {
+                    type: "custom",
+                    from: dateKey("2026-05-11"),
+                    to: dateKey("2026-05-12"),
+                },
+                TODAY,
+            ),
         ).toEqual([
             { platform: "youtube", bytes: 10_000 },
             { platform: "kick", bytes: 3_000 },
