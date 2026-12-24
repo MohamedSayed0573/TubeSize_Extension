@@ -36,6 +36,8 @@ import {
     type SiteUsage,
 } from "@/db";
 
+import { waitFor } from "../waitFor";
+
 function origin(url: string) {
     const parsed = toOrigin(url);
     if (!parsed) throw new Error(`Invalid test origin: ${url}`);
@@ -490,6 +492,27 @@ describe("refreshUsageBadge", () => {
             });
         } finally {
             badgeColorSpy.mockRestore();
+        }
+    });
+
+    test("a refresh asked for during a failing one still runs", async () => {
+        const failure = Promise.withResolvers<void>();
+        const badgeTextSpy = spyOn(chrome.action, "setBadgeText").mockImplementationOnce(
+            () => failure.promise,
+        );
+        try {
+            const failing = refreshUsageBadge();
+            await waitFor(() => {
+                expect(badgeTextSpy).toHaveBeenCalledTimes(1);
+            });
+            await addSiteUsage({ [origin("https://www.youtube.com")]: 2_500_000 });
+            const queued = refreshUsageBadge();
+            failure.reject(new Error("badge unavailable"));
+            await Promise.allSettled([failing, queued]);
+
+            expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
+        } finally {
+            badgeTextSpy.mockRestore();
         }
     });
 });

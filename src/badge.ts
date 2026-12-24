@@ -37,11 +37,14 @@ export function refreshUsageBadge(): Promise<void> {
         try {
             do {
                 refreshPending = false;
-                // eslint-disable-next-line no-await-in-loop -- badge refreshes must execute sequentially so the latest state wins
-                await runRefreshUsageBadge();
+                try {
+                    // eslint-disable-next-line no-await-in-loop -- badge refreshes must execute sequentially so the latest state wins
+                    await runRefreshUsageBadge();
+                } catch (err) {
+                    if (!refreshPending) throw err;
+                }
             } while (refreshPending);
         } finally {
-            refreshPending = false;
             activeRefresh = undefined;
         }
     })();
