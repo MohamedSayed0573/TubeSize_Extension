@@ -1055,21 +1055,17 @@
         "message": "Playlist size",
         "description": "Compact section title shown inside the inline YouTube playlist sidebar card"
     },
-    "playlist_estimateButton": {
-        "message": "Estimate playlist",
-        "description": "Button label to start estimating total download size for a YouTube playlist"
-    },
     "playlist_estimateHint": {
         "message": "This may take a moment",
-        "description": "Brief helper note shown beneath the Estimate playlist button"
+        "description": "Brief helper note shown beneath the estimate button in the popup"
     },
-    "playlist_cardEstimateButton": {
+    "playlist_estimateButton": {
         "message": "Estimate playlist size",
-        "description": "Button in the TubeSize card on YouTube playlist pages that starts estimating the playlist's total size"
+        "description": "Button that starts estimating a YouTube playlist's total size, in the popup and in the card on YouTube playlist pages"
     },
-    "playlist_cardEstimating": {
+    "playlist_estimating": {
         "message": "Adding up every video…",
-        "description": "Shown in the TubeSize card on YouTube playlist pages while sizes are being estimated"
+        "description": "Shown while a YouTube playlist's sizes are being estimated, in the popup and in the card on YouTube playlist pages"
     },
     "playlist_cardAttribution": {
         "message": "Added by your TubeSize extension",

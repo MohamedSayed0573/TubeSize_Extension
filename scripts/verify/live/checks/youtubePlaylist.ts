@@ -81,7 +81,7 @@ export const youtubePlaylist: LiveCheck = {
             throw new InconclusiveError(`YouTube listed no videos on ${YOUTUBE_PLAYLIST_URL}`);
         }
 
-        await card.getByRole("button", { name: "Estimate playlist" }).click();
+        await card.getByRole("button", { name: "Estimate playlist size" }).click();
         const error = card.getByRole("alert");
         if (!(await isShown(card.locator(".tier").or(error), PLAYLIST_TIMEOUT_MS))) {
             throw new Error("The playlist card never finished estimating");

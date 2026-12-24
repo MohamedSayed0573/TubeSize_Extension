@@ -55,23 +55,29 @@ describe("popup playlist estimation UI", () => {
         await resetPopupState();
     });
 
-    test("starts idle, displays exact per-tier totals, N/M labels, and MB/min", async () => {
+    test("starts idle, says it is estimating, then displays exact per-tier totals and N/M labels", async () => {
         stubTab(PLAYLIST_URL);
         const intents: Array<string | undefined> = [];
+        const startResponse = Promise.withResolvers<void>();
         cleanups.push(
-            onBackgroundMessage("estimatePlaylist", ({ data }) => {
+            onBackgroundMessage("estimatePlaylist", async ({ data }) => {
                 intents.push(data.intent);
-                return { success: true, data: data.intent === "peek" ? null : SAMPLE_ESTIMATE };
+                if (data.intent === "peek") return { success: true, data: null };
+                await startResponse.promise;
+                return { success: true, data: SAMPLE_ESTIMATE };
             }),
         );
 
         const user = userEvent.setup();
         renderApp(<Popup />);
-        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist size" }));
+        expect(await screen.findByText("Adding up every video…")).toBeInTheDocument();
+        startResponse.resolve();
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
-        for (const text of ["1/2 videos", "110 MB", "11 MB/min", "180 MB", "6 MB/min"]) {
+        for (const text of ["2 videos", "1/2 videos", "110 MB", "180 MB"]) {
             expect(screen.getByText(text)).toBeInTheDocument();
         }
+        expect(screen.queryByText(/\/min/)).not.toBeInTheDocument();
         expect(screen.queryByText("2/2 videos")).not.toBeInTheDocument();
         expect(screen.getByText(/1 unavailable skipped/)).toBeInTheDocument();
         expect(intents).toEqual(["peek", "start"]);
@@ -120,7 +126,7 @@ describe("popup playlist estimation UI", () => {
         );
 
         const { user } = renderApp(<Popup />);
-        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist size" }));
         await user.click(await screen.findByRole("button", { name: "Retry" }));
         await waitFor(() => expect(startCalls).toBe(2));
 
@@ -152,13 +158,15 @@ describe("popup playlist estimation UI", () => {
 
         const { unmount } = renderApp(<Popup />);
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Estimate playlist" })).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Estimate playlist size" }),
+        ).not.toBeInTheDocument();
         unmount();
 
         mode = "429";
         const user = userEvent.setup();
         const view = renderApp(<Popup />);
-        await user.click(await screen.findByRole("button", { name: "Estimate playlist" }));
+        await user.click(await screen.findByRole("button", { name: "Estimate playlist size" }));
         expect(await screen.findByText("Too many requests")).toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Retry" }));
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
