@@ -42,13 +42,8 @@ function perEntryVisualizer(): Plugin {
 }
 
 const LOCALE_MESSAGES_RE = /[/\\]public[/\\]_locales[/\\][^/\\]+[/\\]messages\.json$/;
-const PAGE_ONLY_LOCALE_KEY_RE = /^(?:dashboard_|settings_|extName$|extDescription$)/;
+const PAGE_ONLY_LOCALE_KEY_RE = /^(?:dashboard_|settings_|welcome_|extName$|extDescription$)/;
 
-// Locale files in public/_locales/*/messages.json include WebExtension metadata
-// (`description`, `placeholders`) that browsers read from public/ directly,
-// whereas JS bundles only need the plain message string for runtime lookups.
-// Content scripts never render dashboard/settings/manifest strings, so omit
-// those prefixes when building content-script entrypoints.
 function stripLocaleMetadata(): Plugin {
     let omitPageOnlyKeys = false;
     return {
@@ -112,6 +107,7 @@ export default defineConfig({
             default_icon: {
                 48: "icons/icon-48.png",
             },
+            ...(browser === "firefox" && { default_area: "navbar" as const }),
         },
         host_permissions: ["<all_urls>"],
         permissions: [

@@ -9,7 +9,6 @@ const AR_UNITS: Record<string, string> = {
     ms: "مث",
 };
 
-// pretty-ms always emits space-separated "<count><unit>" parts like "2h 1m",
 function toArabicUnits(formatted: string): string {
     return formatted
         .split(" ")

@@ -78,7 +78,6 @@ interface RenderAppOptions extends Omit<RenderOptions, "wrapper"> {
     retry?: boolean;
     gcTime?: number;
     wrapper?: ComponentType<{ children: ReactNode }>;
-    /** Initial `MemoryRouter` location for `providers: "app"`, e.g. `/platform/youtube?date=2026-03-15`. */
     route?: string;
 }
 

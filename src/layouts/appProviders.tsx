@@ -15,7 +15,6 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
     return (
         <LanguageContext value={{ language, changeLanguage: setLanguage }}>
-            {/* Remount on language change so memoized t() output re-renders. */}
             <DirectionProvider key={language} direction={direction}>
                 {children}
             </DirectionProvider>

@@ -25,13 +25,6 @@ export async function hasOptionalPermission(
     return await permissionsApi.contains(toPermissionRequest(permission));
 }
 
-/**
- * Prompts the user to grant `permission`.
- *
- * Kept intentionally non-`async` so `chrome.permissions.request(...)` executes
- * synchronously inside the caller's click handler, preserving the user-gesture
- * activation required by Firefox and Chromium.
- */
 export function requestOptionalPermission(permission: OptionalPermission): Promise<boolean> {
     if (!chrome.permissions?.request) return Promise.resolve(false);
     return chrome.permissions.request(toPermissionRequest(permission));

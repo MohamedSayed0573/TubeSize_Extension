@@ -1,4 +1,3 @@
-// Categories: correctness (definite bugs), suspicious (likely bugs), perf (faster code), pedantic (stricter checks), style (conventions), restriction (explicit bans — cherry-pick only), nursery (experimental).
 {
     "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "promise", "oxc", "import"],
     "jsPlugins": [

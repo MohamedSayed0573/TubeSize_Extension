@@ -106,7 +106,6 @@ describe("popup actionable platform error states", () => {
             },
         ];
 
-        // Verify full Popup integration (Header + UsageCards + fail-fast without retries)
         for (const testCase of [cases[0]!]) {
             let callCount = 0;
             const unsubscribe = onBackgroundMessage("estimateMedia", () => {
@@ -143,7 +142,6 @@ describe("popup actionable platform error states", () => {
             }
         }
 
-        // Verify every MediaEstimateErrorCode maps to its expected title and retry button state
         for (const testCase of cases) {
             const { unmount } = renderApp(
                 <MediaEstimateErrorCard

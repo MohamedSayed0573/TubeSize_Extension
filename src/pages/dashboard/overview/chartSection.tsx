@@ -54,7 +54,7 @@ export function UsageChartSection({
     chart: "daily" | "sites";
 }) {
     if (usage.length === 0) {
-        return <NoUsageData />;
+        return <NoUsageData message={t("dashboard_overviewEmpty")} />;
     }
 
     const dayCount = usage.length;
