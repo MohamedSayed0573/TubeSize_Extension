@@ -330,7 +330,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
         .option("--json", "Emit JSON report", false)
         .option(
             "--max-data <mb>",
-            "Stop once the browser has downloaded this many MB (default: 60 when only YouTube checks run, otherwise unlimited). Embedded players and the extension's own requests count once each finishes, so a run can go slightly over",
+            "Stop once the browser has downloaded this many MB (default: 60 when only YouTube checks run, otherwise unlimited). Embedded players and the extension's own requests count once each finishes, so a run can go slightly over. Video call media (usage-webrtc) and the small lookups the checks make outside the browser are not counted",
             parsePositiveIntOption,
         )
         .action(

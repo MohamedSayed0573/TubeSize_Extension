@@ -57,9 +57,9 @@ export function defineYoutubePopupCheck(spec: {
                     `Expected >=${minRows} ${spec.isLive ? "live" : "VOD"} YouTube quality tiers, got ${rows.length}. Popup: ${popupText.slice(0, 260)}`,
                 );
             }
-            if (!truth) {
+            if (!truth || truth.videoBytesByHeight.size === 0) {
                 throw new InconclusiveError(
-                    `Popup listed ${rows.length} tiers, but YouTube's player response could not be read from the page for ground truth`,
+                    `Popup listed ${rows.length} tiers, but YouTube's page gave no formats to compare them with (${truth?.playabilityStatus ?? "no player response"})`,
                 );
             }
             const videoId = truth.videoId;

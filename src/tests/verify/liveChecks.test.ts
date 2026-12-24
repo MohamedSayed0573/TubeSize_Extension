@@ -9,6 +9,7 @@ import {
 } from "../../../scripts/verify/live/checks/youtubeLive";
 import { assertPlaylistTotals } from "../../../scripts/verify/live/checks/youtubePlaylist";
 import { assertQualityMenu } from "../../../scripts/verify/live/checks/youtubeQualityMenu";
+import { youtubeVod } from "../../../scripts/verify/live/checks/youtubeVod";
 import { createDataMeter } from "../../../scripts/verify/live/dataMeter";
 import {
     assertRowsMatchYoutubePlayer,
@@ -215,25 +216,44 @@ describe("bot-gated pages", () => {
     });
 });
 
+function youtubeContext(watchUrl: string, playerResponse: unknown, popupText: string) {
+    return {
+        page: {
+            on: () => undefined,
+            off: () => undefined,
+            url: () => watchUrl,
+            waitForFunction: () =>
+                Promise.resolve({ jsonValue: () => Promise.resolve(playerResponse) }),
+        },
+        serviceWorker: { evaluate: () => Promise.resolve([]) },
+        timeoutMs: 1,
+        navigate: () => Promise.resolve(),
+        withToolbarPopup: () => Promise.resolve(popupText),
+    } as unknown as LiveCheckContext;
+}
+
+describe("youtube-vod", () => {
+    test("is inconclusive when YouTube's page has no formats but the popup found sizes", async () => {
+        const { streamingData: _, ...withoutFormats } = vodFixture;
+        const ctx = youtubeContext(
+            "https://www.youtube.com/watch?v=I82j7AzMU80",
+            withoutFormats,
+            "Some video 1080p 100 MB 720p 60 MB 480p 40 MB",
+        );
+
+        const error = await youtubeVod.run(ctx).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(InconclusiveError);
+        expect((error as Error).message).toContain("no formats to compare");
+    });
+});
+
 describe("youtube-live", () => {
     afterEach(() => restoreFetchStubs());
 
     test("is inconclusive when the broadcast became a VOD before the page opened", async () => {
         const watchUrl = "https://www.youtube.com/watch?v=I82j7AzMU80";
         stubFetch(() => new Response(`<link rel="canonical" href="${watchUrl}">`));
-        const ctx = {
-            page: {
-                on: () => undefined,
-                off: () => undefined,
-                url: () => watchUrl,
-                waitForFunction: () =>
-                    Promise.resolve({ jsonValue: () => Promise.resolve(vodFixture) }),
-            },
-            serviceWorker: { evaluate: () => Promise.resolve([]) },
-            timeoutMs: 1,
-            navigate: () => Promise.resolve(),
-            withToolbarPopup: () => Promise.resolve("Some video 1080p 100 MB 720p 60 MB"),
-        } as unknown as LiveCheckContext;
+        const ctx = youtubeContext(watchUrl, vodFixture, "Some video 1080p 100 MB 720p 60 MB");
 
         const error = await youtubeLive.run(ctx).catch((err: unknown) => err);
         expect(error).toBeInstanceOf(InconclusiveError);
