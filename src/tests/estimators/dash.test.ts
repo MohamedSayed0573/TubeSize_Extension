@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateGenericDash as estimateGenericDashEffect } from "@/entrypoints/background/media/dash";
+import { Effect } from "effect";
 
-import { asPromise } from "../asPromise";
+import { estimateGenericDash } from "@/entrypoints/background/media/dash";
+
+import { effectTest } from "../effectTest";
 import { stubFetch } from "../fetchStub";
 
-const estimateGenericDash = asPromise(estimateGenericDashEffect);
-
 describe("estimateGenericDash", () => {
-    test("parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track", async () => {
-        const mpd = `<?xml version="1.0" encoding="UTF-8"?>
+    test(
+        "parses static VOD MPD with deduplicated video resolutions, codecs, and separate audio track",
+        effectTest(function* () {
+            const mpd = `<?xml version="1.0" encoding="UTF-8"?>
 <MPD type="static" mediaPresentationDuration="PT2M">
   <Period>
     <AdaptationSet contentType="video" mimeType="video/mp4">
@@ -24,53 +26,59 @@ describe("estimateGenericDash", () => {
   </Period>
 </MPD>`;
 
-        let seenCredentials: RequestCredentials | undefined;
-        stubFetch((_input, init) => {
-            seenCredentials = init?.credentials;
-            return new Response(mpd, { status: 200 });
-        });
+            let seenCredentials: RequestCredentials | undefined;
+            stubFetch((_input, init) => {
+                seenCredentials = init?.credentials;
+                return new Response(mpd, { status: 200 });
+            });
 
-        const estimate = await estimateGenericDash("https://cdn.example.com/video/manifest.mpd", {
-            title: "DASH Clip",
-        });
-
-        expect(seenCredentials).toBe("include");
-        expect(estimate).toEqual({
-            platform: "generic",
-            contentType: "vod",
-            title: "DASH Clip",
-            durationSeconds: 120,
-            audio: {
-                formatId: 0,
-                codec: "opus",
-                bitrate: 160_000,
-                bytesPerSecond: 20_000,
-                sizeBytes: 2_400_000,
-                itags: [],
-            },
-            formats: [
+            const estimate = yield* estimateGenericDash(
+                "https://cdn.example.com/video/manifest.mpd",
                 {
-                    kind: "vod",
-                    resolution: 1080,
-                    sizePerSecondBytes: 800_000,
-                    sizeBytes: 96_000_000,
-                    fps: 60,
-                    codec: "av01",
+                    title: "DASH Clip",
                 },
-                {
-                    kind: "vod",
-                    resolution: 720,
-                    sizePerSecondBytes: 300_000,
-                    sizeBytes: 36_000_000,
-                    fps: 30,
-                    codec: "avc",
-                },
-            ],
-        });
-    });
+            );
 
-    test("falls back to Period duration and handles dynamic live streams", async () => {
-        const periodVodMpd = `<?xml version="1.0"?>
+            expect(seenCredentials).toBe("include");
+            expect(estimate).toEqual({
+                platform: "generic",
+                contentType: "vod",
+                title: "DASH Clip",
+                durationSeconds: 120,
+                audio: {
+                    formatId: 0,
+                    codec: "opus",
+                    bitrate: 160_000,
+                    bytesPerSecond: 20_000,
+                    sizeBytes: 2_400_000,
+                    itags: [],
+                },
+                formats: [
+                    {
+                        kind: "vod",
+                        resolution: 1080,
+                        sizePerSecondBytes: 800_000,
+                        sizeBytes: 96_000_000,
+                        fps: 60,
+                        codec: "av01",
+                    },
+                    {
+                        kind: "vod",
+                        resolution: 720,
+                        sizePerSecondBytes: 300_000,
+                        sizeBytes: 36_000_000,
+                        fps: 30,
+                        codec: "avc",
+                    },
+                ],
+            });
+        }),
+    );
+
+    test(
+        "falls back to Period duration and handles dynamic live streams",
+        effectTest(function* () {
+            const periodVodMpd = `<?xml version="1.0"?>
 <MPD type="static">
   <Period duration="PT1H2M3.5S">
     <AdaptationSet mimeType="video/mp4">
@@ -79,24 +87,24 @@ describe("estimateGenericDash", () => {
   </Period>
 </MPD>`;
 
-        stubFetch(() => new Response(periodVodMpd, { status: 200 }));
-        const vodEstimate = await estimateGenericDash("https://cdn.example.com/period.mpd");
+            stubFetch(() => new Response(periodVodMpd, { status: 200 }));
+            const vodEstimate = yield* estimateGenericDash("https://cdn.example.com/period.mpd");
 
-        expect(vodEstimate).toEqual({
-            platform: "generic",
-            contentType: "vod",
-            durationSeconds: 3723.5,
-            formats: [
-                {
-                    kind: "vod",
-                    resolution: 480,
-                    sizePerSecondBytes: 200_000,
-                    sizeBytes: 744_700_000,
-                },
-            ],
-        });
+            expect(vodEstimate).toEqual({
+                platform: "generic",
+                contentType: "vod",
+                durationSeconds: 3723.5,
+                formats: [
+                    {
+                        kind: "vod",
+                        resolution: 480,
+                        sizePerSecondBytes: 200_000,
+                        sizeBytes: 744_700_000,
+                    },
+                ],
+            });
 
-        const liveMpd = `<?xml version="1.0"?>
+            const liveMpd = `<?xml version="1.0"?>
 <MPD type="dynamic">
   <Period>
     <AdaptationSet mimeType="video/mp4">
@@ -110,28 +118,34 @@ describe("estimateGenericDash", () => {
   </Period>
 </MPD>`;
 
-        stubFetch(() => new Response(liveMpd, { status: 200 }));
-        const liveEstimate = await estimateGenericDash("https://cdn.example.com/live.mpd", {
-            durationSeconds: 180,
-        });
+            stubFetch(() => new Response(liveMpd, { status: 200 }));
+            const liveEstimate = yield* estimateGenericDash("https://cdn.example.com/live.mpd", {
+                durationSeconds: 180,
+            });
 
-        expect(liveEstimate).toEqual({
-            platform: "generic",
-            contentType: "live",
-            formats: [{ kind: "live", resolution: 720, sizePerSecondBytes: 400_000 }],
-        });
-    });
+            expect(liveEstimate).toEqual({
+                platform: "generic",
+                contentType: "live",
+                formats: [{ kind: "live", resolution: 720, sizePerSecondBytes: 400_000 }],
+            });
+        }),
+    );
 
-    test("throws classified MediaEstimateError on invalid manifests or HTTP errors", async () => {
-        stubFetch(() => new Response("<html />", { status: 200 }));
-        await expect(estimateGenericDash("https://cdn.example.com/bad.mpd")).rejects.toMatchObject({
-            name: "MediaEstimateError",
-            code: "no_formats",
-        });
+    test(
+        "throws classified MediaEstimateError on invalid manifests or HTTP errors",
+        effectTest(function* () {
+            stubFetch(() => new Response("<html />", { status: 200 }));
+            expect(
+                yield* Effect.flip(estimateGenericDash("https://cdn.example.com/bad.mpd")),
+            ).toMatchObject({
+                name: "MediaEstimateError",
+                code: "no_formats",
+            });
 
-        stubFetch(() => new Response("Not found", { status: 404 }));
-        await expect(
-            estimateGenericDash("https://cdn.example.com/missing.mpd"),
-        ).rejects.toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
-    });
+            stubFetch(() => new Response("Not found", { status: 404 }));
+            expect(
+                yield* Effect.flip(estimateGenericDash("https://cdn.example.com/missing.mpd")),
+            ).toMatchObject({ name: "MediaEstimateError", code: "unavailable" });
+        }),
+    );
 });

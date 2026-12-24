@@ -24,7 +24,7 @@ import {
 } from "@/entrypoints/background/platforms/youtube/playlist";
 import { onBackgroundMessage } from "@/messaging";
 
-import { asPromise } from "../../asPromise";
+import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
 
 const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({
@@ -199,17 +199,15 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
 
     test("peek returns null cold, hydrates warm cache with zero fetches, and rejects /watch URLs", async () => {
         let fetches = 0;
-        const est = asPromise(
-            createYoutubePlaylistEstimator({
-                fetchFirstPage: () =>
-                    Effect.sync(() => ({ title: "Warm", items: [{ videoId: `v${++fetches}` }] })),
-                estimateVideo: () =>
-                    Effect.sync(() => {
-                        fetches++;
-                        throw new Error("should not fetch");
-                    }),
-            }),
-        );
+        const est = createYoutubePlaylistEstimator({
+            fetchFirstPage: () =>
+                Effect.sync(() => ({ title: "Warm", items: [{ videoId: `v${++fetches}` }] })),
+            estimateVideo: () =>
+                Effect.sync(() => {
+                    fetches++;
+                    throw new Error("should not fetch");
+                }),
+        });
         const playlist = {
             kind: "playlist" as const,
             platform: "youtube" as const,
@@ -218,7 +216,9 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         const url = "https://www.youtube.com/playlist?list=PLwarm000001";
         const detach = onBackgroundMessage("estimatePlaylist", async ({ data }) => ({
             success: true,
-            data: await est(playlist, { intent: data.intent, av1Supported: data.av1Supported }),
+            data: await Effect.runPromise(
+                est(playlist, { intent: data.intent, av1Supported: data.av1Supported }),
+            ),
         }));
         try {
             expect(await requestPlaylistEstimate(url, { intent: "peek" })).toBeNull();
@@ -235,7 +235,7 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         await saveMediaCache("youtube", "vid00000001", vod(100, [[1080, 10e6]], 1e6), 600);
         await saveMediaCache("youtube", "vid00000002", vod(200, [[1080, 20e6]], 2e6), 600);
 
-        const warm = await est(playlist, { intent: "peek" });
+        const warm = await Effect.runPromise(est(playlist, { intent: "peek" }));
         expect(warm?.title).toBe("Warm Course");
         expect(warm?.formats[0]).toMatchObject({ videoSizeBytes: 30e6, audioSizeBytes: 3e6 });
         expect(fetches).toBe(0);
@@ -309,14 +309,15 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         expect(await retried).toEqual(estADefault);
     });
 
-    test("caps at maxItems with truncated=true, skips unavailable/live, and throws rate_limited on 429", async () => {
-        const live: LiveMediaEstimate = {
-            platform: "youtube",
-            contentType: "live",
-            formats: [{ kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 }],
-        };
-        const capped = await asPromise(
-            createYoutubePlaylistEstimator({
+    test(
+        "caps at maxItems with truncated=true, skips unavailable/live, and throws rate_limited on 429",
+        effectTest(function* () {
+            const live: LiveMediaEstimate = {
+                platform: "youtube",
+                contentType: "live",
+                formats: [{ kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 }],
+            };
+            const capped = yield* createYoutubePlaylistEstimator({
                 maxItems: 4,
                 fetchFirstPage: () => attemptPromise(fetchCappedFirstPage),
                 estimateVideo: (id) => {
@@ -325,22 +326,20 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
                     }
                     return Effect.succeed(id === "vid00000003" ? live : vod(100, [[720, 25e6]]));
                 },
-            }),
-        )(
-            { kind: "playlist", platform: "youtube", playlistId: "PLcapped001" },
-            { intent: "start" },
-        );
-        expect(capped?.counts).toEqual({
-            discovered: 4,
-            estimated: 2,
-            skipped: 2,
-            truncated: true,
-        });
-        expect(capped?.formats[0]?.videoSizeBytes).toBe(50e6);
+            })(
+                { kind: "playlist", platform: "youtube", playlistId: "PLcapped001" },
+                { intent: "start" },
+            );
+            expect(capped?.counts).toEqual({
+                discovered: 4,
+                estimated: 2,
+                skipped: 2,
+                truncated: true,
+            });
+            expect(capped?.formats[0]?.videoSizeBytes).toBe(50e6);
 
-        let rateLimited = true;
-        const rlEst = asPromise(
-            createYoutubePlaylistEstimator({
+            let rateLimited = true;
+            const rlEst = createYoutubePlaylistEstimator({
                 concurrency: 1,
                 fetchFirstPage: () =>
                     Effect.succeed({
@@ -351,21 +350,21 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
                     id === "v2" && rateLimited
                         ? Effect.fail(new MediaEstimateError("rate_limited", "429"))
                         : Effect.succeed(vod(100, [[720, 15e6]])),
-            }),
-        );
-        const rlPlaylist = {
-            kind: "playlist" as const,
-            platform: "youtube" as const,
-            playlistId: "PLrate000001",
-        };
-        await expect(rlEst(rlPlaylist, { intent: "start" })).rejects.toMatchObject({
-            code: "rate_limited",
-        });
-        rateLimited = false;
-        expect((await rlEst(rlPlaylist, { intent: "start" }))?.formats[0]?.videoSizeBytes).toBe(
-            30e6,
-        );
-    });
+            });
+            const rlPlaylist = {
+                kind: "playlist" as const,
+                platform: "youtube" as const,
+                playlistId: "PLrate000001",
+            };
+            expect(yield* Effect.flip(rlEst(rlPlaylist, { intent: "start" }))).toMatchObject({
+                code: "rate_limited",
+            });
+            rateLimited = false;
+            expect(
+                (yield* rlEst(rlPlaylist, { intent: "start" }))?.formats[0]?.videoSizeBytes,
+            ).toBe(30e6);
+        }),
+    );
 
     test("a rate limit aborts the videos still being fetched and starts no more", async () => {
         const ids = ["vid00000001", "vid00000002", "vid00000003", "vid00000004"];

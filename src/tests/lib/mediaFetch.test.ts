@@ -1,36 +1,42 @@
-import { beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import CONFIG from "@shared/utils/constants";
-import { Effect } from "effect";
+import { Duration, Effect, Exit, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 import { z } from "zod";
 
-import {
-    fetchBoundedText as fetchBoundedTextEffect,
-    fetchJson as fetchJsonEffect,
-    fetchText as fetchTextEffect,
-} from "@/entrypoints/background/media/mediaFetch";
+import { fetchBoundedText, fetchJson, fetchText } from "@/entrypoints/background/media/mediaFetch";
 
-import { asPromise } from "../asPromise";
+import { effectTest, runThroughWaits } from "../effectTest";
 import { stubFetch } from "../fetchStub";
-
-const fetchBoundedText = asPromise(fetchBoundedTextEffect);
-const fetchJson = asPromise(fetchJsonEffect);
-const fetchText = asPromise(fetchTextEffect);
 
 const BASE_OPTS = {
     fetchErrorPrefix: "Fetch failed",
     readErrorPrefix: "Read failed",
 } as const;
 
-function fakeAbortSignalTimeout(ms: number): AbortSignal {
-    const controller = new AbortController();
-    setTimeout(
-        () => controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
-        ms,
+const testClock = TestClock.testClockWith(Effect.succeed);
+
+/** `AbortSignal.timeout` runs on real time, so tests that reach a deadline move it to the test clock. */
+const stubDeadlines = Effect.fnUntraced(function* (overrideMs?: number) {
+    const clock = yield* testClock;
+    return yield* Effect.acquireRelease(
+        Effect.sync(() =>
+            spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+                const controller = new AbortController();
+                const expire = Effect.sync(() =>
+                    controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
+                );
+                Effect.runFork(
+                    Effect.andThen(clock.sleep(Duration.millis(overrideMs ?? ms)), expire),
+                );
+                return controller.signal;
+            }),
+        ),
+        (spy) => Effect.sync(() => spy.mockRestore()),
     );
-    return controller.signal;
-}
+});
 
 function getRetryDelays(attemptTimestamps: readonly number[]): number[] {
     return attemptTimestamps
@@ -39,219 +45,233 @@ function getRetryDelays(attemptTimestamps: readonly number[]): number[] {
 }
 
 describe("mediaFetch (fetchText & fetchJson)", () => {
-    beforeEach(() => {
-        jest.useFakeTimers();
-    });
-
-    test("retries with exponential backoff and throws classified network_error after exhausting retries", async () => {
-        const attemptTimestamps: number[] = [];
-        const fetchSpy = stubFetch(() => {
-            attemptTimestamps.push(Date.now());
-            return Promise.reject(new Error("failed"));
-        });
-
-        const promise = fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS).catch(
-            (err: unknown) => err,
-        );
-        await jest.runAllTimersAsync();
-        const error = await promise;
-
-        expect(error).toBeInstanceOf(MediaEstimateError);
-        expect((error as MediaEstimateError).code).toBe("network_error");
-        expect((error as MediaEstimateError).status).toBeUndefined();
-        expect(fetchSpy).toHaveBeenCalledTimes(4);
-        expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
-    });
-
-    test("succeeds after 3 failed attempts", async () => {
-        const attemptTimestamps: number[] = [];
-        const sequence = [
-            new Error("failed 1"),
-            new Error("failed 2"),
-            new Error("failed 3"),
-            new Response("ok", { status: 200 }),
-        ];
-        const fetchSpy = stubFetch(() => {
-            attemptTimestamps.push(Date.now());
-            const next = sequence.shift();
-            if (next instanceof Error) throw next;
-            return next!;
-        });
-
-        const promise = fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS);
-        await jest.runAllTimersAsync();
-
-        expect(await promise).toBe("ok");
-        expect(fetchSpy).toHaveBeenCalledTimes(4);
-        expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
-    });
-
-    test("does not retry on 4xx and classifies 400, 403, 404, 429, and exhausted 5xx", async () => {
-        const badReqSpy = stubFetch(() => new Response("Bad Request", { status: 400 }));
-        const err400 = await fetchText(
-            "https://www.youtube.com/watch?v=yaodD79Q4iE",
-            BASE_OPTS,
-        ).catch((err: unknown) => err);
-        expect(err400).toBeInstanceOf(MediaEstimateError);
-        expect((err400 as MediaEstimateError).code).toBe("unknown");
-        expect((err400 as MediaEstimateError).status).toBe(400);
-        expect(badReqSpy).toHaveBeenCalledTimes(1);
-        expect(jest.getTimerCount()).toBe(0);
-
-        stubFetch(() => new Response("Forbidden", { status: 403 }));
-        const err403 = await fetchText("https://www.twitch.tv/videos/1", {
-            ...BASE_OPTS,
-            forbiddenCode: "members_only",
-        }).catch((err: unknown) => err);
-        expect((err403 as MediaEstimateError).code).toBe("members_only");
-        expect((err403 as MediaEstimateError).status).toBe(403);
-
-        stubFetch(() => new Response("Too Many Requests", { status: 429 }));
-        const err429 = await fetchText(
-            "https://www.youtube.com/watch?v=yaodD79Q4iE",
-            BASE_OPTS,
-        ).catch((err: unknown) => err);
-        expect((err429 as MediaEstimateError).code).toBe("rate_limited");
-        expect((err429 as MediaEstimateError).status).toBe(429);
-
-        stubFetch(() => new Response("Not Found", { status: 404 }));
-        const err404 = await fetchText("https://kick.com/api/v1/stream/1/playback", {
-            ...BASE_OPTS,
-            notFoundCode: "stream_offline",
-        }).catch((err: unknown) => err);
-        expect((err404 as MediaEstimateError).code).toBe("stream_offline");
-        expect((err404 as MediaEstimateError).status).toBe(404);
-
-        stubFetch(() => new Response("Service Unavailable", { status: 503 }));
-        const err503Promise = fetchText(
-            "https://www.youtube.com/watch?v=yaodD79Q4iE",
-            BASE_OPTS,
-        ).catch((err: unknown) => err);
-        await jest.runAllTimersAsync();
-        const err503 = await err503Promise;
-        expect((err503 as MediaEstimateError).code).toBe("network_error");
-        expect((err503 as MediaEstimateError).status).toBe(503);
-    });
-
-    test("does not retry when the request is aborted", async () => {
-        const fetchSpy = stubFetch(() =>
-            Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
-        );
-
-        const error = await fetchText(
-            "https://www.youtube.com/watch?v=yaodD79Q4iE",
-            BASE_OPTS,
-        ).catch((err: unknown) => err);
-
-        expect(error).toBeInstanceOf(MediaEstimateError);
-        expect((error as MediaEstimateError).code).toBe("network_error");
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(jest.getTimerCount()).toBe(0);
-    });
-
-    test("creates a fresh per-attempt timeout signal so retries after backoff do not expire early", async () => {
-        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(() =>
-            fakeAbortSignalTimeout(500),
-        );
-        const attemptTimestamps: number[] = [];
-        const seenSignals: Array<AbortSignal | null | undefined> = [];
-        const sequence = [
-            new Response("Server Error", { status: 503 }),
-            new Response("Server Error", { status: 503 }),
-            new Response("ok", { status: 200 }),
-        ];
-
-        stubFetch(async (_input, init) => {
-            attemptTimestamps.push(Date.now());
-            const signal = init?.signal;
-            seenSignals.push(signal);
-            if (signal?.aborted) {
-                throw signal.reason;
-            }
-            return sequence.shift()!;
-        });
-
-        try {
-            const promise = fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", {
-                ...BASE_OPTS,
-                maxRetries: 2,
+    test(
+        "retries with exponential backoff and throws classified network_error after exhausting retries",
+        effectTest(function* () {
+            const clock = yield* testClock;
+            const attemptTimestamps: number[] = [];
+            const fetchSpy = stubFetch(() => {
+                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
+                return Promise.reject(new Error("failed"));
             });
-            await jest.advanceTimersByTimeAsync(1000);
-            await jest.advanceTimersByTimeAsync(2000);
 
-            expect(await promise).toBe("ok");
+            const error = yield* Effect.flip(
+                runThroughWaits(
+                    fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+                ),
+            );
+
+            expect(error).toBeInstanceOf(MediaEstimateError);
+            expect(error.code).toBe("network_error");
+            expect(error.status).toBeUndefined();
+            expect(fetchSpy).toHaveBeenCalledTimes(4);
+            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
+        }),
+    );
+
+    test(
+        "succeeds after 3 failed attempts",
+        effectTest(function* () {
+            const clock = yield* testClock;
+            const attemptTimestamps: number[] = [];
+            const sequence = [
+                new Error("failed 1"),
+                new Error("failed 2"),
+                new Error("failed 3"),
+                new Response("ok", { status: 200 }),
+            ];
+            const fetchSpy = stubFetch(() => {
+                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
+                const next = sequence.shift();
+                if (next instanceof Error) throw next;
+                return next!;
+            });
+
+            const text = yield* runThroughWaits(
+                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+            );
+
+            expect(text).toBe("ok");
+            expect(fetchSpy).toHaveBeenCalledTimes(4);
+            expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000, 4000]);
+        }),
+    );
+
+    test(
+        "does not retry on 4xx and classifies 400, 403, 404, 429, and exhausted 5xx",
+        effectTest(function* () {
+            const badReqSpy = stubFetch(() => new Response("Bad Request", { status: 400 }));
+            const err400 = yield* Effect.flip(
+                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+            );
+            expect(err400).toBeInstanceOf(MediaEstimateError);
+            expect(err400.code).toBe("unknown");
+            expect(err400.status).toBe(400);
+            expect(badReqSpy).toHaveBeenCalledTimes(1);
+            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
+
+            stubFetch(() => new Response("Forbidden", { status: 403 }));
+            const err403 = yield* Effect.flip(
+                fetchText("https://www.twitch.tv/videos/1", {
+                    ...BASE_OPTS,
+                    forbiddenCode: "members_only",
+                }),
+            );
+            expect(err403.code).toBe("members_only");
+            expect(err403.status).toBe(403);
+
+            stubFetch(() => new Response("Too Many Requests", { status: 429 }));
+            const err429 = yield* Effect.flip(
+                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+            );
+            expect(err429.code).toBe("rate_limited");
+            expect(err429.status).toBe(429);
+
+            stubFetch(() => new Response("Not Found", { status: 404 }));
+            const err404 = yield* Effect.flip(
+                fetchText("https://kick.com/api/v1/stream/1/playback", {
+                    ...BASE_OPTS,
+                    notFoundCode: "stream_offline",
+                }),
+            );
+            expect(err404.code).toBe("stream_offline");
+            expect(err404.status).toBe(404);
+
+            stubFetch(() => new Response("Service Unavailable", { status: 503 }));
+            const err503 = yield* Effect.flip(
+                runThroughWaits(
+                    fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+                ),
+            );
+            expect(err503.code).toBe("network_error");
+            expect(err503.status).toBe(503);
+        }),
+    );
+
+    test(
+        "does not retry when the request is aborted",
+        effectTest(function* () {
+            const fetchSpy = stubFetch(() =>
+                Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
+            );
+
+            const error = yield* Effect.flip(
+                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", BASE_OPTS),
+            );
+
+            expect(error).toBeInstanceOf(MediaEstimateError);
+            expect(error.code).toBe("network_error");
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
+        }),
+    );
+
+    test(
+        "creates a fresh per-attempt timeout signal so retries after backoff do not expire early",
+        effectTest(function* () {
+            const timeoutSpy = yield* stubDeadlines(500);
+            const clock = yield* testClock;
+            const attemptTimestamps: number[] = [];
+            const seenSignals: Array<AbortSignal | null | undefined> = [];
+            const sequence = [
+                new Response("Server Error", { status: 503 }),
+                new Response("Server Error", { status: 503 }),
+                new Response("ok", { status: 200 }),
+            ];
+
+            stubFetch(async (_input, init) => {
+                attemptTimestamps.push(clock.currentTimeMillisUnsafe());
+                const signal = init?.signal;
+                seenSignals.push(signal);
+                if (signal?.aborted) {
+                    throw signal.reason;
+                }
+                return sequence.shift()!;
+            });
+
+            const fiber = yield* Effect.forkChild(
+                fetchText("https://www.youtube.com/watch?v=yaodD79Q4iE", {
+                    ...BASE_OPTS,
+                    maxRetries: 2,
+                }),
+            );
+            yield* TestClock.adjust("1 second");
+            yield* TestClock.adjust("2 seconds");
+
+            expect(yield* Fiber.join(fiber)).toBe("ok");
             expect(getRetryDelays(attemptTimestamps)).toEqual([1000, 2000]);
             expect(timeoutSpy).toHaveBeenCalledTimes(3);
             expect(new Set(seenSignals).size).toBe(3);
             expect(seenSignals[0]?.aborted).toBe(true);
             expect(seenSignals[2]?.aborted).toBe(false);
-        } finally {
-            timeoutSpy.mockRestore();
-            jest.clearAllTimers();
-        }
-    });
+        }),
+    );
 
-    test("times out through the default-signal path when a request hangs past its deadline", async () => {
-        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
-        const fetchSpy = stubFetch(
-            (_input, init) =>
-                new Promise<Response>((_resolve, reject) => {
-                    const signal = init?.signal;
-                    if (!signal) return;
-                    const rejectOnAbort = () => reject(signal.reason);
-                    if (signal.aborted) {
-                        rejectOnAbort();
-                        return;
-                    }
-                    signal.addEventListener("abort", rejectOnAbort, { once: true });
-                }),
-        );
+    test(
+        "times out through the default-signal path when a request hangs past its deadline",
+        effectTest(function* () {
+            const timeoutSpy = yield* stubDeadlines();
+            const fetchSpy = stubFetch(
+                (_input, init) =>
+                    new Promise<Response>((_resolve, reject) => {
+                        const signal = init?.signal;
+                        if (!signal) return;
+                        const rejectOnAbort = () => reject(signal.reason);
+                        if (signal.aborted) {
+                            rejectOnAbort();
+                            return;
+                        }
+                        signal.addEventListener("abort", rejectOnAbort, { once: true });
+                    }),
+            );
 
-        try {
-            const promise = fetchText("https://gql.twitch.tv/gql", {
-                ...BASE_OPTS,
-                init: { method: "POST" },
-            }).catch((err: unknown) => err);
-            await jest.advanceTimersByTimeAsync(CONFIG.FETCH_HTML_TIMEOUT);
-            const error = await promise;
+            const fiber = yield* Effect.forkChild(
+                Effect.flip(
+                    fetchText("https://gql.twitch.tv/gql", {
+                        ...BASE_OPTS,
+                        init: { method: "POST" },
+                    }),
+                ),
+            );
+            yield* TestClock.adjust(CONFIG.FETCH_HTML_TIMEOUT);
+            const error = yield* Fiber.join(fiber);
 
             expect(error).toBeInstanceOf(MediaEstimateError);
-            expect((error as MediaEstimateError).code).toBe("network_error");
+            expect(error.code).toBe("network_error");
             expect(timeoutSpy).toHaveBeenCalledWith(CONFIG.FETCH_HTML_TIMEOUT);
             expect(fetchSpy).toHaveBeenCalledTimes(1);
-            expect(jest.getTimerCount()).toBe(0);
-        } finally {
-            timeoutSpy.mockRestore();
-            jest.clearAllTimers();
-        }
-    });
+            expect((yield* testClock).stateUnsafe().sleeps).toEqual([]);
+        }),
+    );
 
-    test("fetchJson classifies malformed JSON and schema mismatches as MediaEstimateError with cause", async () => {
-        const schema = z.object({ id: z.string() });
+    test(
+        "fetchJson classifies malformed JSON and schema mismatches as MediaEstimateError with cause",
+        effectTest(function* () {
+            const schema = z.object({ id: z.string() });
 
-        stubFetch(() => new Response("{not valid json", { status: 200 }));
-        const jsonErr = await fetchJson("https://kick.com/api/v1/video/1", schema, BASE_OPTS).catch(
-            (err: unknown) => err,
-        );
-        expect(jsonErr).toBeInstanceOf(MediaEstimateError);
-        expect((jsonErr as MediaEstimateError).code).toBe("unknown");
-        expect((jsonErr as MediaEstimateError).cause).toBeInstanceOf(SyntaxError);
+            stubFetch(() => new Response("{not valid json", { status: 200 }));
+            const jsonErr = yield* Effect.flip(
+                fetchJson("https://kick.com/api/v1/video/1", schema, BASE_OPTS),
+            );
+            expect(jsonErr).toBeInstanceOf(MediaEstimateError);
+            expect(jsonErr.code).toBe("unknown");
+            expect(jsonErr.cause).toBeInstanceOf(SyntaxError);
 
-        stubFetch(() => new Response(JSON.stringify({ id: 123 }), { status: 200 }));
-        const schemaErr = await fetchJson(
-            "https://kick.com/api/v1/video/1",
-            schema,
-            BASE_OPTS,
-        ).catch((err: unknown) => err);
-        expect(schemaErr).toBeInstanceOf(MediaEstimateError);
-        expect((schemaErr as MediaEstimateError).code).toBe("unknown");
-        expect((schemaErr as MediaEstimateError).cause).toBeInstanceOf(z.ZodError);
-    });
+            stubFetch(() => new Response(JSON.stringify({ id: 123 }), { status: 200 }));
+            const schemaErr = yield* Effect.flip(
+                fetchJson("https://kick.com/api/v1/video/1", schema, BASE_OPTS),
+            );
+            expect(schemaErr).toBeInstanceOf(MediaEstimateError);
+            expect(schemaErr.code).toBe("unknown");
+            expect(schemaErr.cause).toBeInstanceOf(z.ZodError);
+        }),
+    );
 
-    test("fetchBoundedText resets per-attempt timeouts across retries and stops retrying when cancelled during backoff", async () => {
-        const timeoutSpy = spyOn(AbortSignal, "timeout").mockImplementation(fakeAbortSignalTimeout);
+    test(
+        "fetchBoundedText resets per-attempt timeouts across retries and stops retrying when cancelled during backoff",
+        effectTest(function* () {
+            const timeoutSpy = yield* stubDeadlines();
 
-        try {
             const sequence = [
                 new Response("Server Error", { status: 503 }),
                 new Response("ok", { status: 200 }),
@@ -261,108 +281,111 @@ describe("mediaFetch (fetchText & fetchJson)", () => {
                 return sequence.shift()!;
             });
 
-            const okPromise = fetchBoundedText("https://cdn.example.com/master.m3u8", {
-                ...BASE_OPTS,
-                timeoutMs: 500,
-                maxRetries: 1,
-            });
-            await jest.advanceTimersByTimeAsync(1000);
-            expect(await okPromise).toEqual({
+            const retried = yield* Effect.forkChild(
+                fetchBoundedText("https://cdn.example.com/master.m3u8", {
+                    ...BASE_OPTS,
+                    timeoutMs: 500,
+                    maxRetries: 1,
+                }),
+            );
+            yield* TestClock.adjust("1 second");
+            expect(yield* Fiber.join(retried)).toEqual({
                 text: "ok",
                 url: "https://cdn.example.com/master.m3u8",
             });
             expect(timeoutSpy).toHaveBeenCalledTimes(2);
-        } finally {
-            timeoutSpy.mockRestore();
-            jest.clearAllTimers();
-        }
 
-        const cancelDuringBackoff = new AbortController();
-        const abortFetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
-        const cancelled = Effect.runPromise(
-            fetchBoundedTextEffect("https://cdn.example.com/master.m3u8", {
-                ...BASE_OPTS,
-                timeoutMs: 5000,
-                maxRetries: 2,
-            }),
-            { signal: cancelDuringBackoff.signal },
-        ).catch(() => "cancelled");
+            const abortFetchSpy = stubFetch(() => new Response("Server Error", { status: 503 }));
+            const cancelled = yield* Effect.forkChild(
+                fetchBoundedText("https://cdn.example.com/master.m3u8", {
+                    ...BASE_OPTS,
+                    timeoutMs: 5000,
+                    maxRetries: 2,
+                }),
+            );
 
-        await jest.advanceTimersByTimeAsync(500);
-        cancelDuringBackoff.abort();
-        expect(await cancelled).toBe("cancelled");
-        await jest.advanceTimersByTimeAsync(10_000);
-        expect(abortFetchSpy).toHaveBeenCalledTimes(1);
-    });
+            yield* TestClock.adjust("500 millis");
+            yield* Fiber.interrupt(cancelled);
+            expect(Exit.hasInterrupts(yield* Fiber.await(cancelled))).toBe(true);
+            yield* TestClock.adjust("10 seconds");
+            expect(abortFetchSpy).toHaveBeenCalledTimes(1);
+        }),
+    );
 
-    test("cancelling while the body is being read aborts the request", async () => {
-        const cancel = new AbortController();
-        const bodyRequested = Promise.withResolvers<AbortSignal | null | undefined>();
-        stubFetch(
-            (_input, init) =>
-                new Response(
-                    new ReadableStream({
-                        pull() {
-                            bodyRequested.resolve(init?.signal);
-                            return new Promise(() => undefined);
-                        },
-                    }),
-                ),
-        );
-        const cancelled = Effect.runPromise(
-            fetchBoundedTextEffect("https://cdn.example.com/master.m3u8", BASE_OPTS),
-            { signal: cancel.signal },
-        ).catch(() => "cancelled");
+    test(
+        "cancelling while the body is being read aborts the request",
+        effectTest(function* () {
+            const bodyRequested = Promise.withResolvers<AbortSignal | null | undefined>();
+            stubFetch(
+                (_input, init) =>
+                    new Response(
+                        new ReadableStream({
+                            pull() {
+                                bodyRequested.resolve(init?.signal);
+                                return new Promise(() => undefined);
+                            },
+                        }),
+                    ),
+            );
+            const fiber = yield* Effect.forkChild(
+                fetchBoundedText("https://cdn.example.com/master.m3u8", BASE_OPTS),
+            );
 
-        const requestSignal = await bodyRequested.promise;
-        expect(requestSignal?.aborted).toBe(false);
-        cancel.abort();
-        expect(await cancelled).toBe("cancelled");
-        expect(requestSignal?.aborted).toBe(true);
-    });
+            const requestSignal = yield* Effect.promise(() => bodyRequested.promise);
+            expect(requestSignal?.aborted).toBe(false);
+            yield* Fiber.interrupt(fiber);
+            expect(Exit.hasInterrupts(yield* Fiber.await(fiber))).toBe(true);
+            expect(requestSignal?.aborted).toBe(true);
+        }),
+    );
 
-    test("fetchBoundedText stream-caps chunked bodies without Content-Length and decodes split UTF-8", async () => {
-        const utf8Bytes = new TextEncoder().encode("héllo 🌍");
-        const splitBody = new ReadableStream<Uint8Array>({
-            start(controller) {
-                controller.enqueue(utf8Bytes.slice(0, 2));
-                controller.enqueue(utf8Bytes.slice(2, 9));
-                controller.enqueue(utf8Bytes.slice(9));
-                controller.close();
-            },
-        });
-        stubFetch(() => new Response(splitBody, { status: 200 }));
-        const decoded = await fetchBoundedText("https://cdn.example.com/split.m3u8", {
-            ...BASE_OPTS,
-            maxBytes: utf8Bytes.byteLength,
-        });
-        expect(decoded.text).toBe("héllo 🌍");
-
-        let pulls = 0;
-        let cancelled = false;
-        const oversizedBody = new ReadableStream<Uint8Array>({
-            pull(controller) {
-                pulls += 1;
-                if (pulls > 20) {
+    test(
+        "fetchBoundedText stream-caps chunked bodies without Content-Length and decodes split UTF-8",
+        effectTest(function* () {
+            const utf8Bytes = new TextEncoder().encode("héllo 🌍");
+            const splitBody = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(utf8Bytes.slice(0, 2));
+                    controller.enqueue(utf8Bytes.slice(2, 9));
+                    controller.enqueue(utf8Bytes.slice(9));
                     controller.close();
-                    return;
-                }
-                controller.enqueue(new Uint8Array(6).fill(65));
-            },
-            cancel() {
-                cancelled = true;
-            },
-        });
-        stubFetch(() => new Response(oversizedBody, { status: 200 }));
-        const oversizedErr = await fetchBoundedText("https://cdn.example.com/huge.m3u8", {
-            ...BASE_OPTS,
-            maxBytes: 10,
-            tooLargeCode: "unavailable",
-        }).catch((err: unknown) => err);
+                },
+            });
+            stubFetch(() => new Response(splitBody, { status: 200 }));
+            const decoded = yield* fetchBoundedText("https://cdn.example.com/split.m3u8", {
+                ...BASE_OPTS,
+                maxBytes: utf8Bytes.byteLength,
+            });
+            expect(decoded.text).toBe("héllo 🌍");
 
-        expect(oversizedErr).toBeInstanceOf(MediaEstimateError);
-        expect((oversizedErr as MediaEstimateError).code).toBe("unavailable");
-        expect(cancelled).toBe(true);
-        expect(pulls).toBeLessThanOrEqual(3);
-    });
+            let pulls = 0;
+            let cancelled = false;
+            const oversizedBody = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    pulls += 1;
+                    if (pulls > 20) {
+                        controller.close();
+                        return;
+                    }
+                    controller.enqueue(new Uint8Array(6).fill(65));
+                },
+                cancel() {
+                    cancelled = true;
+                },
+            });
+            stubFetch(() => new Response(oversizedBody, { status: 200 }));
+            const oversizedErr = yield* Effect.flip(
+                fetchBoundedText("https://cdn.example.com/huge.m3u8", {
+                    ...BASE_OPTS,
+                    maxBytes: 10,
+                    tooLargeCode: "unavailable",
+                }),
+            );
+
+            expect(oversizedErr).toBeInstanceOf(MediaEstimateError);
+            expect(oversizedErr.code).toBe("unavailable");
+            expect(cancelled).toBe(true);
+            expect(pulls).toBeLessThanOrEqual(3);
+        }),
+    );
 });
