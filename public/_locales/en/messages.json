@@ -523,7 +523,7 @@
         "message": "No videos yet",
         "description": "Empty videos label"
     },
-    "dashboard_videosCount_one": {
+    "common_videosCount_one": {
         "message": "$1 video",
         "description": "Singular videos count",
         "placeholders": {
@@ -533,7 +533,7 @@
             }
         }
     },
-    "dashboard_videosCount_other": {
+    "common_videosCount_other": {
         "message": "$1 videos",
         "description": "Plural videos count",
         "placeholders": {

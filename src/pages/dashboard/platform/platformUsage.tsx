@@ -58,7 +58,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                         <span className="border-dash-border rounded-full border px-2.5 py-0.5 text-xs text-zinc-400">
                             {rows.length === 0
                                 ? t("dashboard_noVideos")
-                                : tPlural("dashboard_videosCount", rows.length, [rows.length])}
+                                : tPlural("common_videosCount", rows.length, [rows.length])}
                         </span>
                     </div>
                 }

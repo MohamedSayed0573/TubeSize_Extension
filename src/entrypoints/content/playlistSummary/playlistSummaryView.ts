@@ -9,7 +9,7 @@ import { formatDisplaySizes } from "@shared/utils/format";
 import van from "vanjs-core";
 
 import { getLanguage } from "@/i18n/language";
-import { t } from "@/i18n/t";
+import { t, tPlural } from "@/i18n/t";
 
 import { mountShadowHost, unmountShadowHost } from "../shadowHost";
 import logoUrl from "./logo.png?inline";
@@ -81,6 +81,7 @@ export function renderPlaylistSummary(
     const actionButton = (cls: string, text: string) =>
         button({ class: cls, type: "button", onclick: onStart }, text);
 
+    let title = t("playlist_summaryTitle");
     let body: HTMLElement | HTMLElement[];
 
     if (state.phase === "error") {
@@ -97,6 +98,8 @@ export function renderPlaylistSummary(
             p({ class: "attribution" }, t("playlist_cardAttribution")),
         ];
     } else {
+        const videoCount = state.estimate.counts.estimated;
+        title += ` · ${tPlural("common_videosCount", videoCount, [videoCount])}`;
         const { formats, noteText } = projectPlaylistSummary(state.estimate, {
             includeAudio: true,
         });
@@ -128,7 +131,7 @@ export function renderPlaylistSummary(
             { class: "header" },
             img({ class: "logo", src: logoUrl, alt: "", width: 24, height: 24 }),
             span({ class: "brand", dir: "ltr" }, "TubeSize"),
-            span({ class: "title" }, t("playlist_summaryTitle")),
+            span({ class: "title" }, title),
         ),
         body,
     );

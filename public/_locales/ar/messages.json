@@ -535,7 +535,7 @@
         "message": "لا توجد فيديوهات بعد",
         "description": "Empty videos label"
     },
-    "dashboard_videosCount_one": {
+    "common_videosCount_one": {
         "message": "$1 فيديو",
         "description": "Singular videos count",
         "placeholders": {
@@ -545,7 +545,7 @@
             }
         }
     },
-    "dashboard_videosCount_two": {
+    "common_videosCount_two": {
         "message": "$1 فيديو",
         "description": "Dual videos count",
         "placeholders": {
@@ -555,7 +555,7 @@
             }
         }
     },
-    "dashboard_videosCount_few": {
+    "common_videosCount_few": {
         "message": "$1 فيديوهات",
         "description": "Few videos count",
         "placeholders": {
@@ -565,7 +565,7 @@
             }
         }
     },
-    "dashboard_videosCount_many": {
+    "common_videosCount_many": {
         "message": "$1 فيديو",
         "description": "Many videos count",
         "placeholders": {
@@ -575,7 +575,7 @@
             }
         }
     },
-    "dashboard_videosCount_other": {
+    "common_videosCount_other": {
         "message": "$1 فيديو",
         "description": "Other videos count",
         "placeholders": {

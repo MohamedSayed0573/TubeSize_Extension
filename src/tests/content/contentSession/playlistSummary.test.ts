@@ -46,6 +46,7 @@ describe("contentSession YouTube playlist summary", () => {
         await waitFor(() => expect(shadow.textContent).toContain("110 MB"));
         expect(requests.map((r) => r.intent)).toEqual(["peek", "start"]);
         for (const text of [
+            "Playlist size · 2 videos",
             "1080p",
             "1/2 videos",
             "720p",

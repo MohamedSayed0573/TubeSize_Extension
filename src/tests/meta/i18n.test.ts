@@ -58,8 +58,8 @@ describe("i18n t() and tPlural()", () => {
         await setLanguage("en");
         expect(tPlural("dashboard_days", 1)).toBe("Day");
         expect(tPlural("dashboard_days", 5)).toBe("Days");
-        expect(tPlural("dashboard_videosCount", 1, [1])).toBe("1 video");
-        expect(tPlural("dashboard_videosCount", 3, [3])).toBe("3 videos");
+        expect(tPlural("common_videosCount", 1, [1])).toBe("1 video");
+        expect(tPlural("common_videosCount", 3, [3])).toBe("3 videos");
 
         await setLanguage("ar");
         expect(tPlural("dashboard_days", 0)).toBe(ar.dashboard_days_other.message);
@@ -68,7 +68,7 @@ describe("i18n t() and tPlural()", () => {
         expect(tPlural("dashboard_days", 5)).toBe(ar.dashboard_days_few.message);
         expect(tPlural("dashboard_days", 15)).toBe(ar.dashboard_days_many.message);
         expect(tPlural("dashboard_days", 100)).toBe(ar.dashboard_days_other.message);
-        expect(tPlural("dashboard_videosCount", 5, [5])).toBe("5 فيديوهات");
+        expect(tPlural("common_videosCount", 5, [5])).toBe("5 فيديوهات");
     });
 });
 
