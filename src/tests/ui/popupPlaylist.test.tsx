@@ -7,10 +7,11 @@ import userEvent from "@testing-library/user-event";
 
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
-import { onBackgroundMessage } from "@/messaging";
+import { onBackgroundMessage, onTabMessage } from "@/messaging";
 import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
 
 import { renderApp, screen, waitFor } from "../render";
+import { deliverTabMessages } from "../tabMessages";
 
 const PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLcourse00001";
 const WATCH_URL = "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLcourse00001&index=2";
@@ -58,8 +59,13 @@ describe("popup playlist estimation UI", () => {
     test("starts idle, says it is estimating, then displays exact per-tier totals and N/M labels", async () => {
         stubTab(PLAYLIST_URL);
         const intents: Array<string | undefined> = [];
+        const notifiedPlaylists: string[] = [];
         const startResponse = Promise.withResolvers<void>();
         cleanups.push(
+            deliverTabMessages(),
+            onTabMessage("playlistEstimateStarted", ({ data }) => {
+                notifiedPlaylists.push(data.playlistId);
+            }),
             onBackgroundMessage("estimatePlaylist", async ({ data }) => {
                 intents.push(data.intent);
                 if (data.intent === "peek") return { success: true, data: null };
@@ -70,8 +76,13 @@ describe("popup playlist estimation UI", () => {
 
         const user = userEvent.setup();
         renderApp(<Popup />);
-        await user.click(await screen.findByRole("button", { name: "Estimate playlist size" }));
+        const estimateButton = await screen.findByRole("button", {
+            name: "Estimate playlist size",
+        });
+        expect(notifiedPlaylists).toEqual([]);
+        await user.click(estimateButton);
         expect(await screen.findByText("Adding up every video…")).toBeInTheDocument();
+        await waitFor(() => expect(notifiedPlaylists).toEqual(["PLcourse00001"]));
         startResponse.resolve();
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
         for (const text of ["2 videos", "1/2 videos", "110 MB", "180 MB"]) {

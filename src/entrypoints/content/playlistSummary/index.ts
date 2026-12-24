@@ -3,7 +3,9 @@ import {
     getMediaEstimateErrorCode,
     isExpectedMediaEstimateError,
 } from "@shared/domain/mediaEstimateError";
-import { parsePlatformUrl } from "@shared/domain/platformUrl";
+import { extractYoutubePlaylistId } from "@shared/domain/platformUrl";
+
+import { onTabMessage } from "@/messaging";
 
 import {
     PLAYLIST_SUMMARY_HOST_ID,
@@ -81,10 +83,14 @@ export function createYoutubePlaylistSummaryController() {
         });
     };
 
+    const stopListening = onTabMessage("playlistEstimateStarted", ({ data }) => {
+        if (extractYoutubePlaylistId(activeUrl) === data.playlistId) void run("start");
+    });
+
     return {
         onNavigate: (url: string) => {
             stop();
-            if (parsePlatformUrl(url)?.kind !== "playlist") return;
+            if (!extractYoutubePlaylistId(url)) return;
             activeUrl = url;
             if (document.body) {
                 observer = new MutationObserver(syncMount);
@@ -99,6 +105,9 @@ export function createYoutubePlaylistSummaryController() {
             render();
             void run("peek");
         },
-        dispose: stop,
+        dispose: () => {
+            stopListening();
+            stop();
+        },
     };
 }

@@ -4,6 +4,8 @@ import { formatPlaylistHeader, type HeaderViewData } from "@shared/domain/mediaE
 import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { sendTabMessage } from "@/messaging";
+
 import usePopupPrefs from "./usePopupPrefs";
 import useSettings from "./useSettings";
 
@@ -38,6 +40,14 @@ export type PopupPlaylistState =
           setIncludeAudio: (includeAudio: boolean) => void;
       };
 
+function notifyPlaylistCard({ tabId, playlistId }: PlaylistPopupTarget): void {
+    if (tabId === undefined) return;
+    // The tab may have no content script, such as one opened before TubeSize was installed.
+    sendTabMessage("playlistEstimateStarted", { playlistId }, { tabId, frameId: 0 }).catch(
+        () => undefined,
+    );
+}
+
 export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistState {
     const queryClient = useQueryClient();
     const queryKey = ["playlistEstimate", target.tabUrl] as const;
@@ -51,7 +61,10 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
     });
 
     const startMutation = useMutation<PlaylistEstimate | null, Error, { retryingError: unknown }>({
-        mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
+        mutationFn: () => {
+            notifyPlaylistCard(target);
+            return requestPlaylistEstimate(target.tabUrl, { intent: "start" });
+        },
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
 
