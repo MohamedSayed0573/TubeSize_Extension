@@ -11,11 +11,12 @@ import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
 import { mountShadowHost, unmountShadowHost } from "../shadowHost";
+import logoUrl from "./logo.png?inline";
 
 import playlistSummaryCss from "@styles/playlistSummary.css?inline";
 
 export const PLAYLIST_SUMMARY_HOST_ID = "TubeSize-Playlist-Host";
-const { button, div, p, section, span } = van.tags;
+const { button, div, img, p, section, span } = van.tags;
 
 export type PlaylistSummaryViewState =
     | { phase: "idle" }
@@ -31,11 +32,10 @@ export function renderPlaylistSummary(
     state: PlaylistSummaryViewState,
     options: {
         anchor: Element;
-        theme: "light" | "dark";
         onStart: () => void;
     },
 ): void {
-    const { anchor, theme, onStart } = options;
+    const { anchor, onStart } = options;
     const lang = getLanguage();
     const actionButton = (cls: string, text: string) =>
         button({ class: cls, type: "button", onclick: onStart }, text);
@@ -52,14 +52,13 @@ export function renderPlaylistSummary(
         body = div(
             { class: "loading" },
             span({ class: "spinner", "aria-hidden": "true" }),
-            span({ class: "hint" }, t("hoverPreview_estimating")),
+            span(t("playlist_cardEstimating")),
         );
     } else if (state.phase === "idle") {
-        body = div(
-            { class: "cta" },
-            actionButton("primary-btn", t("playlist_estimateButton")),
-            p({ class: "hint" }, t("playlist_estimateHint")),
-        );
+        body = [
+            actionButton("primary-btn", t("playlist_cardEstimateButton")),
+            p({ class: "attribution" }, t("playlist_cardAttribution")),
+        ];
     } else {
         const { formats, noteText } = projectPlaylistSummary(state.estimate, {
             includeAudio: true,
@@ -76,7 +75,6 @@ export function renderPlaylistSummary(
             ),
         );
         body = [
-            div({ class: "heading" }, t("playlist_summaryTitle")),
             div({ class: "tiers" }, rows),
             ...(noteText ? [p({ class: "note" }, noteText)] : []),
         ];
@@ -87,9 +85,14 @@ export function renderPlaylistSummary(
             class: "card",
             lang,
             dir: lang === "ar" ? "rtl" : "ltr",
-            "data-theme": theme,
             "aria-label": t("playlist_summaryTitle"),
         },
+        div(
+            { class: "header" },
+            img({ class: "logo", src: logoUrl, alt: "", width: 24, height: 24 }),
+            span({ class: "brand", dir: "ltr" }, "TubeSize"),
+            span({ class: "title" }, t("playlist_summaryTitle")),
+        ),
         body,
     );
 

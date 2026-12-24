@@ -8,79 +8,23 @@
 * {
     box-sizing: border-box;
 }
-.card,
-.cta,
-.tiers {
+/* Always dark, like the popup, so the card reads as TubeSize and not as part of YouTube. */
+.card {
+    --muted: #a1a1aa;
+    --surface: #292524;
+    --accent: #2dd4bf;
     display: flex;
     flex-direction: column;
-}
-.card {
-    --bd: rgba(255, 255, 255, 0.14);
-    --mt: rgba(255, 255, 255, 0.72);
-    --bt: rgba(255, 255, 255, 0.18);
     gap: 8px;
     padding: 12px;
     border-radius: 12px;
-    border: 1px solid var(--bd);
-    background: rgba(255, 255, 255, 0.1);
+    background: #1c1917;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
     color: #fff;
     font-size: 13px;
     line-height: 1.35;
 }
-.card[data-theme="light"] {
-    --bd: rgba(0, 0, 0, 0.1);
-    --mt: #606060;
-    --bt: rgba(0, 0, 0, 0.08);
-    background: rgba(0, 0, 0, 0.05);
-    color: #0f0f0f;
-}
-.cta {
-    gap: 6px;
-}
-.primary-btn,
-.small-btn {
-    border: 0;
-    border-radius: 18px;
-    background: var(--bt);
-    color: inherit;
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-    padding: 4px 10px;
-}
-.primary-btn {
-    min-height: 36px;
-    padding: 0 16px;
-}
-.small-btn {
-    flex-shrink: 0;
-    font-size: 12px;
-}
-.primary-btn:hover,
-.small-btn:hover {
-    filter: brightness(1.15);
-}
-.hint,
-.note,
-.heading,
-.partial {
-    margin: 0;
-    color: var(--mt);
-    font-size: 11px;
-}
-.hint,
-.heading,
-.banner {
-    font-size: 12px;
-}
-.hint {
-    text-align: center;
-}
-.heading,
-.res,
-.size {
-    font-weight: 600;
-}
+.header,
 .loading,
 .tier,
 .banner,
@@ -89,16 +33,74 @@
     align-items: center;
     gap: 8px;
 }
+.header {
+    margin-bottom: 4px;
+}
+.logo {
+    flex-shrink: 0;
+}
+.brand {
+    font-size: 14px;
+    font-weight: 600;
+}
+.title,
+.attribution,
+.note,
+.partial {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+.title {
+    margin-inline-start: auto;
+}
+.attribution {
+    text-align: center;
+}
+.primary-btn,
+.small-btn {
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.primary-btn {
+    min-height: 36px;
+    padding: 0 16px;
+    background: #0f766e;
+    font-weight: 600;
+}
+.primary-btn:hover {
+    background: #0d9488;
+}
+.small-btn {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    background: rgba(255, 255, 255, 0.14);
+    font-size: 12px;
+    font-weight: 500;
+}
+.small-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+.primary-btn:focus-visible,
+.small-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 .loading {
-    justify-content: center;
-    padding: 8px 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--surface);
 }
 .spinner {
+    flex-shrink: 0;
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    border: 2px solid var(--bd);
-    border-top-color: currentColor;
+    border: 2px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent);
     animation: spin 0.7s linear infinite;
 }
 @keyframes spin {
@@ -106,16 +108,22 @@
         transform: rotate(360deg);
     }
 }
+.tiers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
 .tier,
 .banner {
     justify-content: space-between;
-    padding: 6px 0;
 }
-.tier + .tier {
-    border-top: 1px solid var(--bd);
+.tier {
+    padding: 8px 12px;
+    border: 1px solid #042f2e;
+    border-radius: 8px;
+    background: var(--surface);
 }
 .tier-start {
-    gap: 6px;
     flex-wrap: wrap;
 }
 .res,
@@ -124,10 +132,15 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+.res,
+.size {
+    font-weight: 600;
+}
+.size {
+    color: var(--accent);
+}
 .partial {
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--bd);
+    font-size: 11px;
 }
 .banner {
     padding: 8px 10px;

@@ -24,14 +24,3 @@ export function findPlaylistAnchor(doc: Document = document): Element | null {
         null
     );
 }
-
-export function detectPlaylistHeaderTheme(anchor: Element): "light" | "dark" {
-    const h = anchor
-        .closest("yt-page-header-view-model, ytd-playlist-header-renderer")
-        ?.querySelector("h1, yt-dynamic-text-view-model, yt-dynamic-sizing-formatted-string");
-    const m = h && /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(h).color);
-    const isLight = Boolean(
-        m && (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255 < 0.45,
-    );
-    return isLight ? "light" : "dark";
-}
