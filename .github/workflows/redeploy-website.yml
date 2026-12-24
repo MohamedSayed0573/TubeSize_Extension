@@ -1,6 +1,12 @@
-name: Weekly Website Redeploy
+name: Redeploy Website on Vercel
 
 on:
+    push:
+        branches:
+            - main
+        paths:
+            - "website/**"
+            - ".github/workflows/redeploy-website.yml"
     schedule:
         - cron: "0 0 * * 0"
     workflow_dispatch:
