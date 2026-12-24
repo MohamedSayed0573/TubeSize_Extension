@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -101,7 +102,6 @@ export function resolveTargetUrl(
     viewport?: { width: number; height: number };
 } {
     const extBase = `chrome-extension://${extId}/`;
-    // Neutral page that loads no extension UI (e.g. so a first perf run is genuinely cold).
     if (raw === "blank") return { url: "about:blank" };
     const today = new Intl.DateTimeFormat("en-CA").format(new Date());
     if (raw === "popup")
@@ -162,10 +162,14 @@ export interface ManagedSessionContext {
     trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;
 }
 
-/**
- * Coordinates signal handling (`SIGINT`/`SIGTERM`), in-flight browser launch tracking,
- * and LIFO resource cleanup for verification runners.
- */
+export function shortTmpDir(): string {
+    // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids the 108-byte Unix socket path limit
+    const shortTmp = "/tmp";
+    return process.platform !== "win32" && tmpdir().length > 40 && existsSync(shortTmp)
+        ? shortTmp
+        : tmpdir();
+}
+
 export async function withManagedSession<T>(
     fn: (ctl: ManagedSessionContext) => Promise<T>,
 ): Promise<T> {
@@ -179,19 +183,13 @@ export async function withManagedSession<T>(
         if (cleanupPromise) return cleanupPromise;
         cleanupPromise = (async () => {
             if (pendingLaunch) {
-                try {
-                    await pendingLaunch;
-                } catch {
-                    // Launchers clean up their own ephemeral profiles on failure.
-                }
+                await pendingLaunch.catch(() => {});
                 pendingLaunch = null;
             }
             for (let i = cleanups.length - 1; i >= 0; i--) {
-                try {
-                    await cleanups[i]?.();
-                } catch {
-                    // Best-effort LIFO teardown.
-                }
+                await Promise.resolve()
+                    .then(cleanups[i])
+                    .catch(() => {});
             }
         })();
         return cleanupPromise;
@@ -326,13 +324,7 @@ async function launchExtensionImpl(
         throw new Error("Chromium not found. Set CHROME_PATH or install Playwright Chromium.");
 
     const extId = computeExtensionId(absExt);
-    // Avoid Linux 108-byte Unix socket path limit when TMPDIR is deeply nested.
-    const safeTmp =
-        // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
-        process.platform !== "win32" && tmpdir().length > 40 && existsSync("/tmp")
-            ? // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
-              "/tmp"
-            : tmpdir();
+    const safeTmp = shortTmpDir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-"));
     let context: BrowserContext | null = null;
     let closed = false;
@@ -343,18 +335,8 @@ async function launchExtensionImpl(
         if (serviceWorkerMonitor) {
             await serviceWorkerMonitor.detach().catch(() => {});
         }
-        if (context) {
-            try {
-                await context.close();
-            } catch {
-                // Context already closed.
-            }
-        }
-        try {
-            rmSync(profileDir, { recursive: true, force: true });
-        } catch {
-            // Best-effort ephemeral profile cleanup.
-        }
+        await context?.close().catch(() => {});
+        await rm(profileDir, { recursive: true, force: true }).catch(() => {});
     };
 
     try {

@@ -19,10 +19,6 @@ export interface DownloadTrackingDeps {
 export interface DownloadTrackingHandle {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
-    /**
-     * Restarts the tracker around `replace`, which must delete all download checkpoints.
-     * A tracker without checkpoints counts only bytes received after it starts.
-     */
     replaceUsage(replace: () => Promise<void>): Promise<void>;
     stop(): void;
 }
@@ -89,7 +85,6 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
             try {
                 await replace();
             } finally {
-                // Unless permission was revoked or tracking stopped in the meantime.
                 if (previous && activeTracker === previous) activeTracker = createTracker();
             }
         },

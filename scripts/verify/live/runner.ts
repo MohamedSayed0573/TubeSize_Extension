@@ -8,7 +8,9 @@ import {
     withManagedSession,
 } from "../browser";
 import { applySeed } from "../seed";
+import { createDataMeter } from "./dataMeter";
 import {
+    BotGateError,
     InconclusiveError,
     type LiveCheck,
     type LiveCheckContext,
@@ -54,7 +56,7 @@ async function navigateLivePage(page: Page, url: string, timeoutMs: number): Pro
         return `${title}\n${sample}`;
     });
     if (BOT_OR_AUTH_GATE_RE.test(gateCheck)) {
-        throw new InconclusiveError(`Blocked by upstream bot check or sign-in gate at ${url}`);
+        throw new BotGateError(`Blocked by upstream bot check or sign-in gate at ${url}`);
     }
 }
 
@@ -62,6 +64,7 @@ export async function runLiveChecks(opts: {
     extDir: string;
     timeoutMs: number;
     checks: readonly LiveCheck[];
+    maxDataBytes?: number;
 }): Promise<LiveReport> {
     const suiteStartedAt = performance.now();
     return await withManagedSession(async (ctl) => {
@@ -82,6 +85,8 @@ export async function runLiveChecks(opts: {
         if (!cdpPort) {
             throw new Error("CDP port was not assigned for live validation session.");
         }
+
+        const meter = await createDataMeter(context, opts.maxDataBytes);
 
         await applySeed(serviceWorker, "empty");
         await serviceWorker.evaluate(async () => {
@@ -113,6 +118,7 @@ export async function runLiveChecks(opts: {
 
         for (const check of opts.checks) {
             const startedAt = performance.now();
+            const dataStart = meter.total();
             const browserIssueStart = browserIssues.length;
             const popupIssueStart = popupIssues.length;
 
@@ -135,7 +141,7 @@ export async function runLiveChecks(opts: {
             };
 
             try {
-                const verified = await check.run(ctx);
+                const verified = await meter.run(() => check.run(ctx));
                 detail = verified.detail;
                 if (verified.url) resolvedUrl = verified.url;
             } catch (err) {
@@ -148,6 +154,9 @@ export async function runLiveChecks(opts: {
                 }
             } finally {
                 await popupController.close();
+                // Stop the previous check's player so a live stream left
+                // buffering cannot starve the next check's network.
+                await mainPage.goto("about:blank").catch(() => undefined);
             }
 
             const stepExtIssues = [
@@ -169,6 +178,7 @@ export async function runLiveChecks(opts: {
                 url: resolvedUrl,
                 status,
                 durationMs: Math.round(performance.now() - startedAt),
+                dataBytes: meter.total() - dataStart,
                 detail,
                 ...(error ? { error } : undefined),
                 issues: stepExtIssues,
@@ -188,6 +198,7 @@ export async function runLiveChecks(opts: {
             status,
             extId,
             totalDurationMs: Math.round(performance.now() - suiteStartedAt),
+            totalDataBytes: meter.total(),
             checks,
             issues: allExtensionIssues,
         };

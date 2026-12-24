@@ -34,3 +34,4 @@ Preconditions:
 - The strip needs an 800 ms hover. Always `wait --selector "#TubeSize-Hover-Host"` (or `wait --ms 1200` before a negative check) rather than snapshotting right after `hover`.
 - A later `hover` on another card replaces the strip. Asserting that a card shows nothing needs `--gone` after a wait longer than 800 ms.
 - Hover estimates fill `local:youtube:<id>` media cache keys, so a later popup on that video reads from the cache.
+- The fixtures only mimic YouTube's markup. `bun run verify live youtube-hover` checks the strip on real YouTube search, channel and watch-page sidebar cards. It is opt-in live-internet traffic, so ask the user first.

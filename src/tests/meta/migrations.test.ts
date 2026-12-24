@@ -1,5 +1,3 @@
-// Guards against premature Dexie version bumps and dev-only storage migrations:
-// unreleased schema or storage-key changes should be edited in place until a release ships.
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";

@@ -182,7 +182,6 @@ describe("popup review prompt and footer rate link", () => {
     test("stays hidden on estimate error, while loading, on unsupported URL, and on no-video view", async () => {
         await storage.setItem("local:reviewFirstSeenAt", BASE_TIME - 8 * DAY_MS);
 
-        // 1. Estimate error
         stubActiveTab(YOUTUBE_WATCH_URL);
         cleanups.push(
             onBackgroundMessage("estimateMedia", () => ({
@@ -199,7 +198,6 @@ describe("popup review prompt and footer rate link", () => {
         }
         while (cleanups.length > 0) cleanups.pop()?.();
 
-        // 2. While loading
         stubActiveTab(YOUTUBE_WATCH_URL);
         cleanups.push(onBackgroundMessage("estimateMedia", () => new Promise(() => {})));
         {
@@ -211,7 +209,6 @@ describe("popup review prompt and footer rate link", () => {
         }
         while (cleanups.length > 0) cleanups.pop()?.();
 
-        // 3. Unsupported URL error
         stubActiveTab(YOUTUBE_WATCH_URL);
         cleanups.push(
             onBackgroundMessage("estimateMedia", () => ({
@@ -228,7 +225,6 @@ describe("popup review prompt and footer rate link", () => {
         }
         while (cleanups.length > 0) cleanups.pop()?.();
 
-        // 4. No-video view
         stubActiveTab("https://example.com/article");
         cleanups.push(
             onBackgroundMessage("scanTabVideos", () => ({
@@ -353,7 +349,6 @@ describe("popup review prompt and footer rate link", () => {
             unmount();
         }
 
-        // +6 days: still hidden
         setSystemTime(new Date(BASE_TIME + 6 * DAY_MS));
         {
             const { unmount } = renderApp(<Popup />);
@@ -362,7 +357,6 @@ describe("popup review prompt and footer rate link", () => {
             unmount();
         }
 
-        // +7 days: reappears, snooze a second time
         setSystemTime(new Date(BASE_TIME + 7 * DAY_MS));
         {
             const { user, unmount } = renderApp(<Popup />);
@@ -374,7 +368,6 @@ describe("popup review prompt and footer rate link", () => {
             unmount();
         }
 
-        // +13 days: still hidden
         setSystemTime(new Date(BASE_TIME + 13 * DAY_MS));
         {
             const { unmount } = renderApp(<Popup />);
@@ -383,7 +376,6 @@ describe("popup review prompt and footer rate link", () => {
             unmount();
         }
 
-        // +14 days: reappears again
         setSystemTime(new Date(BASE_TIME + 14 * DAY_MS));
         renderApp(<Popup />);
         expect(await screen.findByText("Enjoying TubeSize?")).toBeInTheDocument();

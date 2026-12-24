@@ -199,8 +199,6 @@ describe("webRequest deduplication and regressions", () => {
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
 
-        // While permission is revoked, matching an active-looking download URL is not suppressed
-        // (tracking is off), and normal requests count immediately.
         triggerCompletedRequest("4000", {
             tabId: tab.id,
             type: "main_frame",

@@ -1,6 +1,6 @@
-import { formatSiBytes } from "../cli/shared";
+import { formatSiBytes } from "../../cli/shared";
 
-export const RELATIVE_TOLERANCE = 0.03; // Tight enough to catch SI-vs-IEC (7.4%+) or missing audio, allows 2-decimal SI rounding.
+export const RELATIVE_TOLERANCE = 0.03;
 const ABSOLUTE_FLOOR_BYTES = 50_000;
 
 const SI_MULTIPLIERS: Record<string, number> = {
@@ -28,7 +28,7 @@ export function assertWithinTolerance(opts: {
     const relError = opts.expectedBytes > 0 ? diff / opts.expectedBytes : 0;
     if (diff > ABSOLUTE_FLOOR_BYTES && relError > tolerance) {
         throw new Error(
-            `${opts.label} size mismatch: popup showed ${formatSiBytes(opts.actualBytes)}, ground truth is ${formatSiBytes(opts.expectedBytes)} (${(relError * 100).toFixed(1)}% diff > ${(tolerance * 100).toFixed(0)}% tolerance)`,
+            `${opts.label} size mismatch: TubeSize showed ${formatSiBytes(opts.actualBytes)}, ground truth is ${formatSiBytes(opts.expectedBytes)} (${(relError * 100).toFixed(1)}% diff > ${(tolerance * 100).toFixed(0)}% tolerance)`,
         );
     }
     return relError;

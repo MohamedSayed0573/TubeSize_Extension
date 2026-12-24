@@ -1298,6 +1298,16 @@ function buildGenericDirectPageHtml(): string {
 </html>`;
 }
 
+function parseGqlBody(postData: string | null): {
+    variables?: { isLive?: boolean; isVod?: boolean; login?: string };
+} {
+    try {
+        return JSON.parse(postData ?? "{}") as ReturnType<typeof parseGqlBody>;
+    } catch {
+        return {};
+    }
+}
+
 function buildMultiVideoPageHtml(): string {
     return `<!doctype html>
 <html lang="en">
@@ -1573,14 +1583,7 @@ export async function installPlatformRoutes(context: BrowserContext): Promise<vo
             });
         }
 
-        let body: {
-            variables?: { isLive?: boolean; isVod?: boolean; login?: string };
-        } = {};
-        try {
-            body = JSON.parse(route.request().postData() ?? "{}") as typeof body;
-        } catch {
-            // Treat malformed fixture request bodies as empty.
-        }
+        const body = parseGqlBody(route.request().postData());
 
         if (body.variables?.isVod) {
             return await route.fulfill({

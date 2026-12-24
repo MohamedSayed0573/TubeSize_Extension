@@ -58,7 +58,6 @@ describe("downloadReconciler", () => {
         expect(dedup.matchRequest({ type: "other", url: "https://files.example.com/b.bin" })).toBe(
             true,
         );
-        // Consumed once
         expect(dedup.matchRequest({ type: "other", url: "https://files.example.com/b.bin" })).toBe(
             false,
         );

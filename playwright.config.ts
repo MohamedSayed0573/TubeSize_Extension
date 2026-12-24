@@ -5,7 +5,6 @@ import { FIXTURE_PORT_ENV, readFixturePort } from "./scripts/verify/fixturePort"
 const fixturePort = readFixturePort();
 
 export default defineConfig({
-    testDir: "./scripts/verify/smoke",
     testMatch: "**/*.pw.ts",
     fullyParallel: false,
     workers: 1,
@@ -30,11 +29,11 @@ export default defineConfig({
     projects: [
         {
             name: "chromium",
-            testMatch: /chromium\.pw\.ts$/,
+            testDir: "./scripts/verify/smoke/chromium",
         },
         {
             name: "firefox",
-            testMatch: /firefox\.pw\.ts$/,
+            testDir: "./scripts/verify/smoke/firefox",
         },
     ],
 });

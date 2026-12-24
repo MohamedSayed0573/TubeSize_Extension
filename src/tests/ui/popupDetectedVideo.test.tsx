@@ -274,7 +274,6 @@ describe("popup target resolution and page video switcher", () => {
 
         const { user, unmount } = renderApp(<Popup />, { gcTime: Infinity });
 
-        // Video 1 renders immediately; videos 2 and 3 are NOT eagerly fetched.
         expect(await screen.findByText(/25 MB/)).toBeInTheDocument();
         expect(screen.getByText("First Clip")).toBeInTheDocument();
         expect(screen.getByText("1 / 3")).toBeInTheDocument();
@@ -283,19 +282,16 @@ describe("popup target resolution and page video switcher", () => {
         const nextButton = screen.getByRole("button", { name: "Next video" });
         const prevButton = screen.getByRole("button", { name: "Previous video" });
 
-        // Step to video 2 (errors out): switcher stays mounted so user can step past it.
         await user.click(nextButton);
         expect(await screen.findByRole("alert")).toBeInTheDocument();
         expect(screen.getByText("2 / 3")).toBeInTheDocument();
         expect(screen.getByText("Broken Clip")).toBeInTheDocument();
 
-        // Step to video 3.
         await user.click(nextButton);
         expect(await screen.findByText(/60 MB/)).toBeInTheDocument();
         expect(screen.getByText("3 / 3")).toBeInTheDocument();
         expect(screen.getByText("Third Clip")).toBeInTheDocument();
 
-        // Wrap around back to video 1: served from TanStack Query cache without re-fetching.
         await user.click(nextButton);
         expect(await screen.findByText(/25 MB/)).toBeInTheDocument();
         expect(screen.getByText("1 / 3")).toBeInTheDocument();
@@ -305,14 +301,12 @@ describe("popup target resolution and page video switcher", () => {
             "https://cdn.example.com/clip-3.mp4",
         ]);
 
-        // Stepping backwards wraps from 1 / 3 to 3 / 3 (also cached).
         await user.click(prevButton);
         expect(await screen.findByText(/60 MB/)).toBeInTheDocument();
         expect(screen.getByText("3 / 3")).toBeInTheDocument();
 
         unmount();
 
-        // Arabic RTL labels and direction.
         await setLanguage("ar");
         renderApp(<Popup />);
         expect(

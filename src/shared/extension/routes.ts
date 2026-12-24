@@ -21,7 +21,6 @@ export const POPUP_ROUTES = {
 } as const satisfies Record<string, PopupPath>;
 
 function isUsageRange(value: string): value is UsageRange {
-    // eslint-disable-next-line unicorn/prefer-includes
     return CONFIG.RANGES.some((range) => range === value);
 }
 

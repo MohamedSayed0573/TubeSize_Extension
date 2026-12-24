@@ -27,7 +27,6 @@ function workerBootstrap(
 ) {
     if (scope.tsPatched) return;
     scope.tsPatched = true;
-    // Workers take a transfer list, not the targetOrigin of Window.postMessage.
     const post = (message: object) => scope.postMessage(message, []);
     post({ type: "WORKER_READY" });
     const meter: UsageMeter = {

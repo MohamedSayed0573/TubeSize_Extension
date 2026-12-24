@@ -49,7 +49,6 @@ export interface PlatformWatchRow {
     date: DateKey;
 }
 
-/** Placeholder older builds stored when a Twitch VOD page named no channel login. */
 const LEGACY_TWITCH_CHANNEL_SENTINEL = "Twitch Channel";
 
 export function isMetadataMissingOrInvalid(

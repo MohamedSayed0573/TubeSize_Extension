@@ -16,16 +16,18 @@ import {
 import { launchFirefoxExtension } from "../firefox/browser";
 import { FIXTURE_PORT_ENV } from "../fixturePort";
 import {
-    isLiveCheckName,
+    defaultMaxDataMb,
     LIVE_CHECK_NAMES,
     type LiveCheckName,
     type LiveCheckResult,
     type LiveReport,
+    resolveLiveCheckNames,
     runLiveValidation,
 } from "../live";
 import type { BrowserTarget } from "../protocol";
 import { ensureVerifyPrereqs } from "./preflight";
 import {
+    formatSiBytes,
     out,
     parseBrowserTargetOption,
     parsePositiveIntOption,
@@ -96,7 +98,8 @@ function formatLiveCheck(check: LiveCheckResult, nameWidth: number): string {
     const label = check.name.padEnd(nameWidth);
     const ms = `${check.durationMs} ms`.padStart(8);
     const summary = check.status === "passed" ? check.detail : (check.error ?? "Failed");
-    return `  [${mark}] ${label}  ${ms}  ${summary}`;
+    const data = formatSiBytes(check.dataBytes).padStart(9);
+    return `  [${mark}] ${label}  ${ms}  ${data}  ${summary}`;
 }
 
 function printLiveReport(rep: LiveReport): void {
@@ -116,7 +119,7 @@ function printLiveReport(rep: LiveReport): void {
         rep.status === "passed" ? "PASS" : rep.status === "inconclusive" ? "INCONCLUSIVE" : "FAIL";
     const extra = inconclusiveCount > 0 ? `, ${inconclusiveCount} inconclusive` : "";
     out(
-        `${status}: ${passedCount}/${rep.checks.length} live site checks passed${extra} in ${totalSeconds}s (${rep.issues.length} extension issue(s)).`,
+        `${status}: ${passedCount}/${rep.checks.length} live site checks passed${extra} in ${totalSeconds}s, ${formatSiBytes(rep.totalDataBytes)} downloaded (${rep.issues.length} extension issue(s)).`,
     );
 }
 
@@ -126,6 +129,7 @@ async function runLiveCommand(opts: {
     json: boolean;
     checkNames?: readonly LiveCheckName[];
     customUrl?: string;
+    maxDataMb?: number;
 }): Promise<number> {
     if (opts.customUrl && !/^https?:\/\//.test(opts.customUrl)) {
         out(`FAIL: --url must be an http:// or https:// URL (got "${opts.customUrl}").`);
@@ -145,6 +149,7 @@ async function runLiveCommand(opts: {
         timeoutMs: opts.timeoutMs,
         checkNames: opts.checkNames,
         customUrl: opts.customUrl,
+        maxDataMb: opts.maxDataMb ?? defaultMaxDataMb(opts.checkNames),
     });
     if (opts.json) out(JSON.stringify(liveReport, null, 2));
     else printLiveReport(liveReport);
@@ -188,32 +193,29 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
                     hasErrorBoundary: false,
                     textLength: 0,
                 };
-                try {
-                    await expect
-                        .poll(
-                            async () => {
-                                popupState = await session
-                                    .evalInUrlTarget<UiReadinessResult>(
-                                        "popup.html",
-                                        `(${inspectUiReadiness.toString()})()`,
-                                        6_000,
-                                    )
-                                    .catch(() => ({
-                                        ready: false,
-                                        hasErrorBoundary: false,
-                                        textLength: 0,
-                                    }));
-                                return (
-                                    popupState.ready ||
-                                    (popupState.textLength > 0 && popupState.hasErrorBoundary)
-                                );
-                            },
-                            { timeout: 6_000, intervals: [150] },
-                        )
-                        .toBe(true);
-                } catch {
-                    // Timed out; handled below using latest popupState.
-                }
+                await expect
+                    .poll(
+                        async () => {
+                            popupState = await session
+                                .evalInUrlTarget<UiReadinessResult>(
+                                    "popup.html",
+                                    `(${inspectUiReadiness.toString()})()`,
+                                    6_000,
+                                )
+                                .catch(() => ({
+                                    ready: false,
+                                    hasErrorBoundary: false,
+                                    textLength: 0,
+                                }));
+                            return (
+                                popupState.ready ||
+                                (popupState.textLength > 0 && popupState.hasErrorBoundary)
+                            );
+                        },
+                        { timeout: 6_000, intervals: [150] },
+                    )
+                    .toBe(true)
+                    .catch(() => {});
                 const hasErrorBoundary = popupState.textLength > 0 && popupState.hasErrorBoundary;
                 if (
                     session.issues.length > 0 ||
@@ -320,16 +322,27 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
     program
         .command("live [checks...]")
         .description(
-            `Validate TubeSize features on real public websites (${LIVE_CHECK_NAMES.join(" | ")})`,
+            `Validate TubeSize features on real public websites (${LIVE_CHECK_NAMES.join(" | ")}; "youtube" runs every youtube-* check)`,
         )
         .option("--url <url>", "Custom public https:// URL to validate")
         .option("--build", "Rebuild extension before running", false)
         .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
         .option("--json", "Emit JSON report", false)
+        .option(
+            "--max-data <mb>",
+            "Stop once the browser has downloaded this many MB (default: 60 when only YouTube checks run, otherwise unlimited). Embedded players and the extension's own requests count once each finishes, so a run can go slightly over. Video call media (usage-webrtc) and the small lookups the checks make outside the browser are not counted",
+            parsePositiveIntOption,
+        )
         .action(
             async (
                 checks: string[],
-                opts: { url?: string; build: boolean; timeout: number; json: boolean },
+                opts: {
+                    url?: string;
+                    build: boolean;
+                    timeout: number;
+                    json: boolean;
+                    maxData?: number;
+                },
             ) => {
                 if (opts.url && checks.length > 0) {
                     out("FAIL: Pass either --url <https://...> or named live checks, not both.");
@@ -338,15 +351,15 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
                 }
                 let checkNames: LiveCheckName[] | undefined;
                 if (checks.length > 0) {
-                    const invalid = checks.filter((name) => !isLiveCheckName(name));
-                    if (invalid.length > 0) {
+                    const { names, unknown } = resolveLiveCheckNames(checks);
+                    if (unknown.length > 0) {
                         out(
-                            `FAIL: Unknown live check(s): ${invalid.join(", ")}. Available: ${LIVE_CHECK_NAMES.join(", ")}`,
+                            `FAIL: Unknown live check(s): ${unknown.join(", ")}. Available: youtube, ${LIVE_CHECK_NAMES.join(", ")}`,
                         );
                         setExitCode(1);
                         return;
                     }
-                    checkNames = [...new Set(checks)] as LiveCheckName[];
+                    checkNames = names;
                 }
                 setExitCode(
                     await runLiveCommand({
@@ -355,6 +368,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
                         json: opts.json,
                         checkNames,
                         customUrl: opts.url,
+                        maxDataMb: opts.maxData,
                     }),
                 );
             },

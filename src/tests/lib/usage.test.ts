@@ -63,11 +63,11 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         const gh = origin("https://github.com");
 
         const usage: SiteUsage[] = [
-            { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } }, // today (day 1)
-            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } }, // 7th day (inside week)
-            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } }, // 8th day (outside week, inside month)
-            { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } }, // 30th day (inside month)
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } }, // 31st day (lifetime only)
+            { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } },
+            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } },
+            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } },
+            { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } },
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
         ];
 
         expect(getUsageNumber(undefined)).toBe(0);

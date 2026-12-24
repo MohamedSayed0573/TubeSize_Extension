@@ -4,7 +4,6 @@ type ReleaseTag = `extension-v${number}.${number}.${number}`;
 
 type Migration = {
     name: string;
-    /** Shipped `extension-v*` release tag that persisted the legacy state being migrated. */
     fromRelease: ReleaseTag;
     run: () => Promise<void>;
 };
