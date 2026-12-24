@@ -3,7 +3,7 @@ import type {
     MediaEstimate,
     VodMediaEstimate,
 } from "@app-types/platforms.types";
-import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
+import type { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import {
     getPlatformDisplayName,
     isKickVideoUuid,
@@ -12,12 +12,20 @@ import {
 import { getMediaCache, saveMediaCache } from "@shared/extension/mediaCache";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
 import * as cheerio from "cheerio";
+import { Effect } from "effect";
 import { parse, toSeconds } from "iso8601-duration";
 import { z } from "zod";
 
 import type { VideoMetadataInput } from "@/db";
-import { resolveHlsStreams, toVodFormats } from "@/entrypoints/background/media";
-import { fetchJson, fetchText } from "@/entrypoints/background/media";
+import {
+    attempt,
+    attemptPromise,
+    failWith,
+    fetchJson,
+    fetchText,
+    resolveHlsStreams,
+    toVodFormats,
+} from "@/entrypoints/background/media";
 
 const kickPlaybackResponseSchema = z.object({
     playback_url: z
@@ -42,7 +50,7 @@ const kickVodVideoObjectSchema = z.object({
 
 const jsonLdGraphSchema = z.object({ "@graph": z.array(z.unknown()) });
 
-async function getKickHtml(url: string): Promise<string> {
+function getKickHtml(url: string): Effect.Effect<string, MediaEstimateError> {
     return fetchText(url, {
         init: {
             method: "GET",
@@ -59,7 +67,9 @@ function getKickStreamId(html: string): string | undefined {
     return match[1];
 }
 
-async function getKickLiveMasterM3u8Url(streamId: string): Promise<string> {
+const getKickLiveMasterM3u8Url = Effect.fnUntraced(function* (
+    streamId: string,
+): Effect.fn.Return<string, MediaEstimateError> {
     const url = `https://web.kick.com/api/v1/stream/${streamId}/playback`;
     const payload = {
         video_player: {
@@ -86,7 +96,7 @@ async function getKickLiveMasterM3u8Url(streamId: string): Promise<string> {
         },
     };
 
-    const parsedPlayback = await fetchJson(url, kickPlaybackResponseSchema, {
+    const parsedPlayback = yield* fetchJson(url, kickPlaybackResponseSchema, {
         init: {
             method: "POST",
             body: JSON.stringify(payload),
@@ -103,27 +113,24 @@ async function getKickLiveMasterM3u8Url(streamId: string): Promise<string> {
     });
     const m3u8Url = parsedPlayback.playback_url?.live;
     if (!m3u8Url) {
-        throw new MediaEstimateError(
-            "stream_offline",
-            "Master M3U8 URL not found in playback response",
-        );
+        return yield* failWith("stream_offline", "Master M3U8 URL not found in playback response");
     }
 
     return m3u8Url;
-}
+});
 
-async function estimateKickLive(
+const estimateKickLive = Effect.fnUntraced(function* (
     channelName: string,
     isFromPopup?: boolean,
-): Promise<LiveMediaEstimate> {
-    const html = await getKickHtml(`https://kick.com/${channelName}`);
+): Effect.fn.Return<LiveMediaEstimate, MediaEstimateError> {
+    const html = yield* getKickHtml(`https://kick.com/${channelName}`);
     const streamId = getKickStreamId(html);
     if (!streamId) {
-        throw new MediaEstimateError("stream_offline", "Failed to extract stream ID from the page");
+        return yield* failWith("stream_offline", "Failed to extract stream ID from the page");
     }
 
-    const masterM3u8Url = await getKickLiveMasterM3u8Url(streamId);
-    const formats = await resolveHlsStreams(masterM3u8Url, {
+    const masterM3u8Url = yield* getKickLiveMasterM3u8Url(streamId);
+    const formats = yield* resolveHlsStreams(masterM3u8Url, {
         sampleSegments: isFromPopup,
         notFoundCode: "stream_offline",
     });
@@ -135,7 +142,7 @@ async function estimateKickLive(
         channelName,
         channelUrl: `https://kick.com/${channelName}`,
     };
-}
+});
 
 type KickVodVideoObject = z.infer<typeof kickVodVideoObjectSchema>;
 
@@ -157,15 +164,18 @@ function findKickVodVideoObject(html: string): KickVodVideoObject | undefined {
     return undefined;
 }
 
-async function estimateKickVod(mediaId: string, channelName?: string): Promise<VodMediaEstimate> {
-    const cached = await getMediaCache("kick", mediaId);
+const estimateKickVod = Effect.fnUntraced(function* (
+    mediaId: string,
+    channelName?: string,
+): Effect.fn.Return<VodMediaEstimate, MediaEstimateError> {
+    const cached = yield* attemptPromise(() => getMediaCache("kick", mediaId));
     if (cached?.contentType === "vod") {
         return cached;
     }
 
     // Kick serves VOD pages only under the channel path; /video/{uuid} is a 404.
     if (!channelName) {
-        throw new MediaEstimateError(
+        return yield* failWith(
             "unsupported_url",
             "Kick VOD links without a channel name can't be resolved",
         );
@@ -173,20 +183,20 @@ async function estimateKickVod(mediaId: string, channelName?: string): Promise<V
 
     // Kick only serves VOD pages by UUID; older title-slug links are a 404.
     if (!isKickVideoUuid(mediaId)) {
-        throw new MediaEstimateError("unavailable", "Kick VOD ID is not a UUID");
+        return yield* failWith("unavailable", "Kick VOD ID is not a UUID");
     }
 
-    const html = await getKickHtml(`https://kick.com/${channelName}/videos/${mediaId}`);
-    const video = findKickVodVideoObject(html);
+    const html = yield* getKickHtml(`https://kick.com/${channelName}/videos/${mediaId}`);
+    const video = yield* attempt(() => findKickVodVideoObject(html));
     if (!video) {
-        throw new MediaEstimateError(
+        return yield* failWith(
             "unavailable",
             "Kick VOD playlist or duration not found on the VOD page",
         );
     }
 
     const durationSeconds = video.duration;
-    const streams = await resolveHlsStreams(video.contentUrl);
+    const streams = yield* resolveHlsStreams(video.contentUrl);
     const estimate: VodMediaEstimate = {
         platform: "kick",
         contentType: "vod",
@@ -196,15 +206,15 @@ async function estimateKickVod(mediaId: string, channelName?: string): Promise<V
         durationSeconds,
         formats: toVodFormats(streams, durationSeconds),
     };
-    await saveMediaCache("kick", mediaId, estimate);
+    yield* attemptPromise(() => saveMediaCache("kick", mediaId, estimate));
 
     return estimate;
-}
+});
 
 export function estimateKick(
     media: ParsedKickMedia,
     context: { isFromPopup?: boolean } = {},
-): Promise<MediaEstimate> {
+): Effect.Effect<MediaEstimate, MediaEstimateError> {
     return media.contentType === "vod"
         ? estimateKickVod(media.mediaId, media.channelName)
         : estimateKickLive(media.channelName, context.isFromPopup);

@@ -3,11 +3,15 @@ import { describe, expect, test } from "bun:test";
 import type { AudioStreamInfo } from "@app-types/platforms.types";
 import { clearMediaCache } from "@shared/extension/mediaCache";
 
-import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
-import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";
+import { estimateYoutube as estimateYoutubeEffect } from "@/entrypoints/background/platforms/youtube";
+import { extractYtInitialResponse as extractYtInitialResponseEffect } from "@/entrypoints/background/platforms/youtube/innertube";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { readAsset, readJsonAsset } from "./helpers";
+
+const estimateYoutube = asPromise(estimateYoutubeEffect);
+const extractYtInitialResponse = asPromise(extractYtInitialResponseEffect);
 
 const audio: AudioStreamInfo = {
     formatId: 251,

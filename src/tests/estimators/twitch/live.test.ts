@@ -5,10 +5,13 @@ import path from "node:path";
 import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { getMediaCache } from "@shared/extension/mediaCache";
 
-import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
+import { estimateTwitch as estimateTwitchEffect } from "@/entrypoints/background/platforms/twitch";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
+
+const estimateTwitch = asPromise(estimateTwitchEffect);
 
 function readAsset(name: string): string {
     return fs.readFileSync(path.join(process.cwd(), "src", "tests", "assets", name), "utf8");

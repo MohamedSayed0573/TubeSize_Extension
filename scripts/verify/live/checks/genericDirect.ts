@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+
 import { probeContentLength } from "../../../../src/entrypoints/background/media";
 import { formatSiBytes } from "../../cli/shared";
 import { assertWithinTolerance, PROBE_TIMEOUT_MS } from "../helpers/compare";
@@ -48,10 +50,12 @@ export const genericDirect = definePopupCheck({
             );
         }
 
-        const httpBytes = await probeContentLength(prepared.directVideoUrl, {
-            tryHead: true,
-            timeoutMs: PROBE_TIMEOUT_MS,
-        });
+        const httpBytes = await Effect.runPromise(
+            probeContentLength(prepared.directVideoUrl, {
+                tryHead: true,
+                timeoutMs: PROBE_TIMEOUT_MS,
+            }),
+        );
         if (httpBytes === undefined) {
             throw new InconclusiveError(
                 `Independent HTTP HEAD/Range probe returned no Content-Length for ${prepared.directVideoUrl}`,

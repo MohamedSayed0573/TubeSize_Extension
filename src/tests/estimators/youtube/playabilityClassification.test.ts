@@ -3,11 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { clearMediaCache } from "@shared/extension/mediaCache";
 
-import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
-import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";
+import { estimateYoutube as estimateYoutubeEffect } from "@/entrypoints/background/platforms/youtube";
+import { extractYtInitialResponse as extractYtInitialResponseEffect } from "@/entrypoints/background/platforms/youtube/innertube";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { readAsset, wrapPlayer } from "./helpers";
+
+const estimateYoutube = asPromise(estimateYoutubeEffect);
+const extractYtInitialResponse = asPromise(extractYtInitialResponseEffect);
 
 describe("estimateYoutube playability classification", () => {
     test("classifies playabilityStatus offline, restricted, unavailable, missing streamingData, and network errors", async () => {

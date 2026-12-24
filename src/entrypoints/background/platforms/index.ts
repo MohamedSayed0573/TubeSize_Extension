@@ -1,7 +1,9 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
+import type { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import type { ParsedPlatformMedia, ParsedPlatformPlaylist } from "@shared/domain/platformUrl";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
+import type { Effect } from "effect";
 
 import type { VideoMetadataInput } from "@/db";
 
@@ -25,7 +27,7 @@ export type PlatformPlaylistContext = {
 export function estimatePlatformMedia(
     media: ParsedPlatformMedia,
     context: PlatformEstimateContext,
-): Promise<MediaEstimate> {
+): Effect.Effect<MediaEstimate, MediaEstimateError> {
     switch (media.platform) {
         case "youtube":
             return estimateYoutube(media, context);
@@ -43,7 +45,7 @@ export function estimatePlatformMedia(
 export function estimatePlatformPlaylist(
     playlist: ParsedPlatformPlaylist,
     context: PlatformPlaylistContext = {},
-): Promise<PlaylistEstimate | null> {
+): Effect.Effect<PlaylistEstimate | null, MediaEstimateError> {
     switch (playlist.platform) {
         case "youtube":
             return estimateYoutubePlaylist(playlist, context);

@@ -2,10 +2,13 @@ import { describe, expect, jest, test } from "bun:test";
 
 import { getMediaCache } from "@shared/extension/mediaCache";
 
-import { estimateKick } from "@/entrypoints/background/platforms/kick";
+import { estimateKick as estimateKickEffect } from "@/entrypoints/background/platforms/kick";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
+
+const estimateKick = asPromise(estimateKickEffect);
 
 const LIVE_MEDIA_M3U8 = `#EXTM3U
 #EXT-X-VERSION:3

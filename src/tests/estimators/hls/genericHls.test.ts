@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateGenericHls, toVodFormats } from "@/entrypoints/background/media/hls";
+import {
+    estimateGenericHls as estimateGenericHlsEffect,
+    toVodFormats,
+} from "@/entrypoints/background/media/hls";
 
+import { asPromise } from "../../asPromise";
 import { stubFetch } from "../../fetchStub";
+
+const estimateGenericHls = asPromise(estimateGenericHlsEffect);
 
 describe("toVodFormats", () => {
     test("computes rounded total VOD byte sizes from live HLS rates and duration", () => {

@@ -13,14 +13,19 @@ import {
     saveMediaCache,
     savePlaylistManifestCache,
 } from "@shared/extension/mediaCache";
+import { Effect } from "effect";
 
 import { createEstimatePlaylist } from "@/entrypoints/background/estimatePlaylist";
+import { attemptPromise } from "@/entrypoints/background/media";
 import { createYoutubePlaylistEstimator } from "@/entrypoints/background/platforms/youtube/estimatePlaylist";
 import {
     aggregatePlaylistFormats,
     parseYoutubePlaylistHtml,
 } from "@/entrypoints/background/platforms/youtube/playlist";
 import { onBackgroundMessage } from "@/messaging";
+
+import { asPromise } from "../../asPromise";
+import { stubFetch } from "../../fetchStub";
 
 const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({
     platform: "youtube",
@@ -194,13 +199,17 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
 
     test("peek returns null cold, hydrates warm cache with zero fetches, and rejects /watch URLs", async () => {
         let fetches = 0;
-        const est = createYoutubePlaylistEstimator({
-            fetchFirstPage: async () => ({ title: "Warm", items: [{ videoId: `v${++fetches}` }] }),
-            estimateVideo: async () => {
-                fetches++;
-                throw new Error("should not fetch");
-            },
-        });
+        const est = asPromise(
+            createYoutubePlaylistEstimator({
+                fetchFirstPage: () =>
+                    Effect.sync(() => ({ title: "Warm", items: [{ videoId: `v${++fetches}` }] })),
+                estimateVideo: () =>
+                    Effect.sync(() => {
+                        fetches++;
+                        throw new Error("should not fetch");
+                    }),
+            }),
+        );
         const playlist = {
             kind: "playlist" as const,
             platform: "youtube" as const,
@@ -249,14 +258,16 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             reject: (err: Error) => void;
         };
         const deferredByCall: Array<{ key: string; deferred: Deferred }> = [];
-        const estimate = createEstimatePlaylist(
-            (playlist, context) =>
-                new Promise<PlaylistEstimate>((resolve, reject) => {
-                    deferredByCall.push({
-                        key: `${playlist.playlistId}:${context.av1Supported ? "av1" : "default"}`,
-                        deferred: { resolve, reject },
-                    });
-                }),
+        const estimate = createEstimatePlaylist((playlist, context) =>
+            attemptPromise(
+                () =>
+                    new Promise<PlaylistEstimate>((resolve, reject) => {
+                        deferredByCall.push({
+                            key: `${playlist.playlistId}:${context.av1Supported ? "av1" : "default"}`,
+                            deferred: { resolve, reject },
+                        });
+                    }),
+            ),
         );
         const urlA = "https://www.youtube.com/playlist?list=PLdedup0001";
         const urlB = "https://www.youtube.com/playlist?list=PLdedup0002";
@@ -304,15 +315,18 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             contentType: "live",
             formats: [{ kind: "live", resolution: 1080, sizePerSecondBytes: 500_000 }],
         };
-        const capped = await createYoutubePlaylistEstimator({
-            maxItems: 4,
-            fetchFirstPage: fetchCappedFirstPage,
-            estimateVideo: async (id) => {
-                if (id === "vid00000002") throw new MediaEstimateError("members_only", "Members");
-                if (id === "vid00000003") return live;
-                return vod(100, [[720, 25e6]]);
-            },
-        })(
+        const capped = await asPromise(
+            createYoutubePlaylistEstimator({
+                maxItems: 4,
+                fetchFirstPage: () => attemptPromise(fetchCappedFirstPage),
+                estimateVideo: (id) => {
+                    if (id === "vid00000002") {
+                        return Effect.fail(new MediaEstimateError("members_only", "Members"));
+                    }
+                    return Effect.succeed(id === "vid00000003" ? live : vod(100, [[720, 25e6]]));
+                },
+            }),
+        )(
             { kind: "playlist", platform: "youtube", playlistId: "PLcapped001" },
             { intent: "start" },
         );
@@ -325,17 +339,20 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         expect(capped?.formats[0]?.videoSizeBytes).toBe(50e6);
 
         let rateLimited = true;
-        const rlEst = createYoutubePlaylistEstimator({
-            concurrency: 1,
-            fetchFirstPage: async () => ({
-                title: "RL",
-                items: [{ videoId: "v1" }, { videoId: "v2" }],
+        const rlEst = asPromise(
+            createYoutubePlaylistEstimator({
+                concurrency: 1,
+                fetchFirstPage: () =>
+                    Effect.succeed({
+                        title: "RL",
+                        items: [{ videoId: "v1" }, { videoId: "v2" }],
+                    }),
+                estimateVideo: (id) =>
+                    id === "v2" && rateLimited
+                        ? Effect.fail(new MediaEstimateError("rate_limited", "429"))
+                        : Effect.succeed(vod(100, [[720, 15e6]])),
             }),
-            estimateVideo: async (id) => {
-                if (id === "v2" && rateLimited) throw new MediaEstimateError("rate_limited", "429");
-                return vod(100, [[720, 15e6]]);
-            },
-        });
+        );
         const rlPlaylist = {
             kind: "playlist" as const,
             platform: "youtube" as const,
@@ -348,5 +365,36 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         expect((await rlEst(rlPlaylist, { intent: "start" }))?.formats[0]?.videoSizeBytes).toBe(
             30e6,
         );
+    });
+
+    test("a rate limit aborts the videos still being fetched and starts no more", async () => {
+        const ids = ["vid00000001", "vid00000002", "vid00000003", "vid00000004"];
+        await savePlaylistManifestCache("PLabort00001", {
+            playlistId: "PLabort00001",
+            truncated: false,
+            items: ids.map((videoId) => ({ videoId })),
+        });
+        const requested: string[] = [];
+        const aborted: string[] = [];
+        stubFetch((input, init) => {
+            const videoId = new URL(input.toString()).searchParams.get("v") ?? "";
+            requested.push(videoId);
+            if (videoId === "vid00000003") return new Response("slow down", { status: 429 });
+            return new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                    aborted.push(videoId);
+                    reject(init.signal?.reason);
+                });
+            });
+        });
+
+        await expect(
+            createEstimatePlaylist()({
+                url: "https://www.youtube.com/playlist?list=PLabort00001",
+                intent: "start",
+            }),
+        ).rejects.toMatchObject({ code: "rate_limited", status: 429 });
+        expect(requested).toEqual(["vid00000001", "vid00000002", "vid00000003"]);
+        expect(aborted).toEqual(["vid00000001", "vid00000002"]);
     });
 });
