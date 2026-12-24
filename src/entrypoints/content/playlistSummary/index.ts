@@ -93,7 +93,7 @@ export function createYoutubePlaylistSummaryController() {
                     childList: true,
                     subtree: true,
                     attributes: true,
-                    attributeFilter: ["hidden"],
+                    attributeFilter: ["hidden", "page-subtype"],
                 });
                 window.addEventListener("resize", syncMount, { passive: true });
             }
