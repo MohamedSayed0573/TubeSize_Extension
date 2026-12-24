@@ -14,6 +14,7 @@ import { isExtensionUrl } from "./usage";
 
 interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
+    cancelEstimate: (requestId: string) => void;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     getPlaylistProgress: (url: string) => PlaylistProgress | null;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
@@ -37,6 +38,12 @@ export function respondToExtensionPage(
 export function attachRpcRouter(handlers: RpcHandlers): void {
     onBackgroundMessage("estimateMedia", ({ data }) =>
         toBackgroundResponse(() => handlers.estimateMedia(data), { defaultErrorCode: "unknown" }),
+    );
+    onBackgroundMessage("cancelEstimate", ({ data }) =>
+        toBackgroundResponse(async () => {
+            handlers.cancelEstimate(data.requestId);
+            return null;
+        }),
     );
     onBackgroundMessage("estimatePlaylist", ({ data }) =>
         toBackgroundResponse(() => handlers.estimatePlaylist(data), {

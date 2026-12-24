@@ -46,6 +46,7 @@ export async function toBackgroundResponse<T>(
 
 interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
+    cancelEstimate(data: { requestId: string }): BackgroundResponse<null>;
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     /** `null` when no run is going, or while its videos are still being listed. */
     getPlaylistProgress(data: { url: string }): BackgroundResponse<PlaylistProgress | null>;

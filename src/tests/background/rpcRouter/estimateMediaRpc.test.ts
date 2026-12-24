@@ -392,4 +392,30 @@ describe("attachRpcRouter estimateMedia RPC", () => {
             errorCode: "stream_offline",
         });
     });
+
+    test("aborting a request stops its download without affecting another request", async () => {
+        ensureRpcRouterAttached();
+        const cancelledDownload = Promise.withResolvers<AbortSignal>();
+        const otherDownload = Promise.withResolvers<AbortSignal>();
+        stubFetch((url, init) => {
+            const isCancelled = url.toString().endsWith("cancelled01");
+            (isCancelled ? cancelledDownload : otherDownload).resolve(init!.signal!);
+            return new Promise<Response>(() => {});
+        });
+        const request = new AbortController();
+
+        const cancelled = requestMediaEstimate("https://www.youtube.com/watch?v=cancelled01", {
+            signal: request.signal,
+        });
+        void requestMediaEstimate("https://www.youtube.com/watch?v=untouched01", {
+            signal: new AbortController().signal,
+        });
+        const cancelledSignal = await cancelledDownload.promise;
+        const otherSignal = await otherDownload.promise;
+        request.abort();
+
+        await expect(cancelled).rejects.toBeInstanceOf(MediaEstimateError);
+        expect(cancelledSignal.aborted).toBe(true);
+        expect(otherSignal.aborted).toBe(false);
+    });
 });

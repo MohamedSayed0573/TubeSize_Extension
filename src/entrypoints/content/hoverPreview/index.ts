@@ -48,7 +48,7 @@ type HoverState =
           timerId: ReturnType<typeof setTimeout> | null;
           token: number;
       }
-    | { phase: "loading"; target: YoutubeCardTarget; requestId: number }
+    | { phase: "loading"; target: YoutubeCardTarget; requestId: number; request: AbortController }
     | { phase: "visible"; target: YoutubeCardTarget };
 
 function getAnchorRect(target: YoutubeCardTarget): DOMRect | null {
@@ -89,6 +89,7 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
         if (state.phase === "waiting" && state.timerId !== null) {
             clearTimeout(state.timerId);
         }
+        if (state.phase === "loading") state.request.abort();
         state = { phase: "idle" };
         if (shouldUnmount) {
             unmountHoverStrip();
@@ -170,11 +171,15 @@ export function createThumbnailHoverController(): ThumbnailHoverController {
         }
 
         const requestId = ++nextToken;
-        state = { phase: "loading", target, requestId };
+        const request = new AbortController();
+        state = { phase: "loading", target, requestId, request };
         renderHoverStrip({ kind: "loading" }, initialAnchorRect);
 
         try {
-            const estimate = await requestMediaEstimate(target.url, { isFromPopup: false });
+            const estimate = await requestMediaEstimate(target.url, {
+                isFromPopup: false,
+                signal: request.signal,
+            });
             if (disposed || !isLoadingRequest(requestId)) return;
             const anchorRect = getAnchorRect(target);
             if (!anchorRect) {
