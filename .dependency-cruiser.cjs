@@ -18,6 +18,10 @@ module.exports = {
             from: { path: "^src/tests/verify/" },
             to: { path: "^scripts/verify/" },
         },
+        {
+            from: { path: "^src/tests/meta/" },
+            to: { path: "^scripts/checks/" },
+        },
 
         {
             from: { path: "^src/types/" },

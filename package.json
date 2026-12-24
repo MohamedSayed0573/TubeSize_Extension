@@ -5,8 +5,8 @@
     "type": "module",
     "scripts": {
         "//": "Checks run sequentially because it's faster on lower CPU cores.",
-        "all": "bun run prettier:write && bun run --sequential tsc lint:strict knip depcruise test && bun run build",
-        "all:ci": "bun run prettier:check && bun run --sequential tsc lint:strict knip depcruise test && bun run --sequential build build:firefox",
+        "all": "bun run prettier:write && bun run --sequential tsc lint:strict check:comments knip depcruise test && bun run build",
+        "all:ci": "bun run prettier:check && bun run --sequential tsc lint:strict check:comments knip depcruise test && bun run --sequential build build:firefox",
         "build": "wxt build",
         "build:dev": "WXT_DEV_TOOLS=true wxt build",
         "build:firefox": "wxt build -b firefox",
@@ -24,6 +24,7 @@
         "lint": "bun lint .",
         "lint:strict": "bun run lint --max-warnings=0",
         "tsc": "bun check -p tsconfig.app.json && bun check -p tsconfig.mainWorld.json && bun check -p tsconfig.scripts.json",
+        "check:comments": "bun scripts/checks/newComments.ts",
         "depcruise": "depcruise src scripts wxt.config.ts playwright.config.ts --config --cache",
         "knip": "KNIP_DISABLE_RAW_TRANSFER=1 knip",
         "verify": "bun scripts/verify/index.ts",
