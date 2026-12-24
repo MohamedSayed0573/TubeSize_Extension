@@ -9,17 +9,12 @@ import {
 import { attempt } from "@/entrypoints/background/media/mediaEffect";
 import { fetchBoundedText } from "@/entrypoints/background/media/mediaFetch";
 
-export type GenericDashOptions = ParseDashOptions & {
-    timeoutMs?: number;
-};
-
 export function estimateGenericDash(
     url: string,
-    options: GenericDashOptions = {},
+    options: ParseDashOptions = {},
 ): Effect.Effect<MediaEstimate, MediaEstimateError> {
     return fetchBoundedText(url, {
         init: { cache: "no-store", credentials: "include" },
-        timeoutMs: options.timeoutMs,
         fetchErrorPrefix: "Error fetching DASH manifest",
         readErrorPrefix: "Error reading DASH manifest",
     }).pipe(
