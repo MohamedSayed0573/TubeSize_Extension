@@ -147,8 +147,6 @@ async function fetchTwitchClientId(url: string): Promise<string> {
     return clientId[1];
 }
 
-// Share one in-flight page download so concurrent cold estimates do not each
-// fetch the Twitch page.
 function refreshTwitchClientId(url: string): Promise<string> {
     clientIdRefresh ??= fetchTwitchClientId(url).finally(() => {
         clientIdRefresh = undefined;
@@ -259,8 +257,6 @@ async function getTwitchTokenWithClientId(
     } catch (err) {
         if (!isClientIdRejection(err)) throw err;
 
-        // A stale client ID is the one failure a fresh ID can fix. Refetch once
-        // and retry once; every other failure surfaces unchanged.
         await twitchClientIdItem.removeValue();
         return getTwitchToken(await getTwitchClientId(pageUrl, true), variables);
     }

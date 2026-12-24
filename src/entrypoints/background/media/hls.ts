@@ -180,34 +180,30 @@ export async function estimateGenericHls(
 
     const firstVariantUrl = sortedVariants.find((variant) => variant.url !== "")?.url;
     if (firstVariantUrl) {
-        try {
-            const mediaSummary = await fetchMediaSummary(firstVariantUrl, {
-                init: { cache: "no-store", credentials: "include" },
-                timeoutMs: options.timeoutMs,
-                maxBytes: options.maxManifestBytes,
-                fetchErrorPrefix: "Error fetching media playlist M3U8",
-                readErrorPrefix: "Error reading media playlist M3U8",
-            });
-            if (!mediaSummary.isVod) {
-                return {
-                    platform: "generic",
-                    contentType: "live",
-                    ...titleMeta,
-                    formats: liveFormats,
-                };
-            }
-            const duration = explicitDuration ?? mediaSummary.durationSeconds;
-            if (duration > 0) {
-                return {
-                    platform: "generic",
-                    contentType: "vod",
-                    ...titleMeta,
-                    durationSeconds: duration,
-                    formats: toVodFormats(liveFormats, duration),
-                };
-            }
-        } catch {
-            // Fall back to explicit duration or live estimate using master playlist bandwidths.
+        const mediaSummary = await fetchMediaSummary(firstVariantUrl, {
+            init: { cache: "no-store", credentials: "include" },
+            timeoutMs: options.timeoutMs,
+            maxBytes: options.maxManifestBytes,
+            fetchErrorPrefix: "Error fetching media playlist M3U8",
+            readErrorPrefix: "Error reading media playlist M3U8",
+        }).catch(() => undefined);
+        if (mediaSummary && !mediaSummary.isVod) {
+            return {
+                platform: "generic",
+                contentType: "live",
+                ...titleMeta,
+                formats: liveFormats,
+            };
+        }
+        const duration = explicitDuration ?? mediaSummary?.durationSeconds ?? 0;
+        if (mediaSummary && duration > 0) {
+            return {
+                platform: "generic",
+                contentType: "vod",
+                ...titleMeta,
+                durationSeconds: duration,
+                formats: toVodFormats(liveFormats, duration),
+            };
         }
     }
 

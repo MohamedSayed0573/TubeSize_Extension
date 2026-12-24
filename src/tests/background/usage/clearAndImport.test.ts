@@ -33,7 +33,6 @@ async function bufferVideoRequest(tracker: UsageTracker, contentLength: string) 
     });
 }
 
-/** Leaves 5 KB buffered, and a download with 1 MB saved and 8 MB received but not yet counted. */
 async function startWithUnsavedUsage() {
     const { controller, tracker } = startDownloadTracker(cleanups);
     await tracker.whenDownloadsIdle();

@@ -93,8 +93,6 @@ function parseAudioFormats(data: ytInitialPlayerResponse): AudioItag[] {
     const entriesById = new Map<number, AudioItagEntry>();
 
     for (const format of data.streamingData.adaptiveFormats) {
-        // mimeType is optional in the schema; fall back to the known audio itags
-        // so a preferred format is not dropped when YouTube omits it.
         const isKnownAudioItag = format.itag === AUDIO_ITAG || format.itag === LIVE_AUDIO_ITAG;
         const isAudio = format.mimeType?.startsWith("audio/") ?? isKnownAudioItag;
         if (!isAudio) continue;

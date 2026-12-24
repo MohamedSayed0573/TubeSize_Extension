@@ -83,6 +83,11 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
         );
         expect(optionalPermissions).toContain("downloads");
         expect(perms.origins).toContain("<all_urls>");
+
+        const { isOnToolbar } = await firefoxSession.evalBg<{ isOnToolbar: boolean }>(
+            `browser.action.getUserSettings()`,
+        );
+        expect(isOnToolbar, "a new install puts the TubeSize icon on the toolbar").toBe(true);
     });
 
     test("usage-tracking", async ({ firefoxSession, mainPage, fixtureTarget }) => {
@@ -168,7 +173,7 @@ test.describe.serial("TubeSize Firefox MV3 smoke", () => {
         const toastHost = mainPage.locator("#TubeSize-Toast-Host");
         await expect(toastHost).toBeVisible();
         await expect(toastHost.locator(".container")).toContainText(/\b2160p\b/);
-        await expect(toastHost.locator(".container")).toContainText(/\b500\b/);
+        await expect(toastHost.locator(".container")).toContainText(/\b600\b/);
         await toastHost.getByRole("button", { name: "OK", exact: true }).click();
         await expect(toastHost).toBeHidden();
 

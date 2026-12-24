@@ -98,10 +98,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return Object.keys(origins).length > 0 || Object.keys(videos).length > 0;
     }
 
-    /**
-     * Runs one database write at a time, so a failed write has restored its bytes
-     * before the next write (which may be a clear) drains them.
-     */
     function writeDrained<T>(write: (snapshot: UsageSnapshot) => Promise<T>): Promise<T> {
         const previous = lastWrite;
         const current = (async () => {
@@ -131,10 +127,6 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return writeDrained(clearDatabaseData);
     }
 
-    /**
-     * Buffered site bytes belong to the usage being replaced, so they are dropped.
-     * Watch History is not part of an import, so its bytes stay buffered.
-     */
     function replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void> {
         return writeDrained(async ({ videos: unsavedVideos }) => {
             await setAllSiteUsage(siteUsage);

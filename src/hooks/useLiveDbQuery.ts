@@ -43,10 +43,6 @@ export function scopeDepKey(scope: UsageScope | undefined, today?: DateKey): str
     return today ? `range:${scope.range}:${today}` : `range:${scope.range}`;
 }
 
-/**
- * Reactive Dexie query wrapper with a uniform `{ data, isPending }` contract.
- * Query errors are rethrown by `useLiveQuery` to the nearest route error boundary.
- */
 export function useLiveDbQuery<T>(
     querier: () => Promise<T> | T,
     deps: readonly unknown[] = [],

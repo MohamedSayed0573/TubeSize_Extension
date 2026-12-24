@@ -188,32 +188,29 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
                     hasErrorBoundary: false,
                     textLength: 0,
                 };
-                try {
-                    await expect
-                        .poll(
-                            async () => {
-                                popupState = await session
-                                    .evalInUrlTarget<UiReadinessResult>(
-                                        "popup.html",
-                                        `(${inspectUiReadiness.toString()})()`,
-                                        6_000,
-                                    )
-                                    .catch(() => ({
-                                        ready: false,
-                                        hasErrorBoundary: false,
-                                        textLength: 0,
-                                    }));
-                                return (
-                                    popupState.ready ||
-                                    (popupState.textLength > 0 && popupState.hasErrorBoundary)
-                                );
-                            },
-                            { timeout: 6_000, intervals: [150] },
-                        )
-                        .toBe(true);
-                } catch {
-                    // Timed out; handled below using latest popupState.
-                }
+                await expect
+                    .poll(
+                        async () => {
+                            popupState = await session
+                                .evalInUrlTarget<UiReadinessResult>(
+                                    "popup.html",
+                                    `(${inspectUiReadiness.toString()})()`,
+                                    6_000,
+                                )
+                                .catch(() => ({
+                                    ready: false,
+                                    hasErrorBoundary: false,
+                                    textLength: 0,
+                                }));
+                            return (
+                                popupState.ready ||
+                                (popupState.textLength > 0 && popupState.hasErrorBoundary)
+                            );
+                        },
+                        { timeout: 6_000, intervals: [150] },
+                    )
+                    .toBe(true)
+                    .catch(() => {});
                 const hasErrorBoundary = popupState.textLength > 0 && popupState.hasErrorBoundary;
                 if (
                     session.issues.length > 0 ||
@@ -282,7 +279,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
     program
         .command("smoke")
         .description(
-            "End-to-end offline runtime smoke suite via Playwright Test (10 flows on Chrome, 5 on Firefox MV3 via RDP)",
+            "End-to-end offline runtime smoke suite via Playwright Test (11 flows on Chrome, 5 on Firefox MV3 via RDP)",
         )
         .option(
             "--browser <browser>",

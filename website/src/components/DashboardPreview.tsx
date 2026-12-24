@@ -135,7 +135,6 @@ export function DashboardPreview() {
 
     return (
         <div className="rounded-xl border border-[#d8e0ea] bg-white p-4 shadow-[0_8px_24px_-16px_rgba(20,24,31,0.12)] dark:border-slate-700 dark:bg-[#151b23]">
-            {/* 4-column StatsRow */}
             <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {stats.map((s) => (
                     <div
@@ -165,7 +164,6 @@ export function DashboardPreview() {
                 ))}
             </div>
 
-            {/* UsageChartSection */}
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2">
