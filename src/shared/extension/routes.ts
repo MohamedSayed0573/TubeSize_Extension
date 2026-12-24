@@ -28,21 +28,65 @@ export function parseScopeParam(param: string | undefined): UsageScope | undefin
     if (!param) return undefined;
     if (isUsageRange(param)) return { type: "range", range: param };
     if (isValidDateKey(param)) return { type: "date", date: param };
+
+    const [from, to, ...rest] = param.split("..");
+    if (
+        rest.length === 0 &&
+        from &&
+        to &&
+        isValidDateKey(from) &&
+        isValidDateKey(to) &&
+        from <= to
+    ) {
+        return { type: "custom", from, to };
+    }
     return undefined;
 }
 
 export function formatScopeParam(scope: UsageScope): string {
-    return scope.type === "date" ? scope.date : scope.range;
+    switch (scope.type) {
+        case "date": {
+            return scope.date;
+        }
+        case "range": {
+            return scope.range;
+        }
+        case "custom": {
+            return `${scope.from}..${scope.to}`;
+        }
+    }
 }
 
 export function parseScopeSearch(searchParams: URLSearchParams): UsageScope {
     const date = searchParams.get("date");
     if (date && isValidDateKey(date)) return { type: "date", date };
 
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    if (from && to && isValidDateKey(from) && isValidDateKey(to) && from <= to) {
+        return { type: "custom", from, to };
+    }
+
     const rangeParam = searchParams.get("range");
     if (rangeParam && isUsageRange(rangeParam)) return { type: "range", range: rangeParam };
 
     return { type: "range", range: "lifetime" };
+}
+
+const SCOPE_SEARCH_KEYS = ["date", "range", "from", "to"] as const;
+
+export function withScopeSearch(params: URLSearchParams, scope: UsageScope): URLSearchParams {
+    const next = new URLSearchParams(params);
+    for (const key of SCOPE_SEARCH_KEYS) next.delete(key);
+    if (scope.type === "date") {
+        next.set("date", scope.date);
+    } else if (scope.type === "custom") {
+        next.set("from", scope.from);
+        next.set("to", scope.to);
+    } else {
+        next.set("range", scope.range);
+    }
+    return next;
 }
 
 export function buildRangePath(range: UsageRange): DashboardPath {
@@ -63,8 +107,7 @@ export function buildSitePath(site: SiteKey): DashboardPath {
 
 export function buildPlatformPath(platform: PlatformId, scope?: UsageScope): DashboardPath {
     if (!scope) return `/platform/${platform}`;
-    const search = scope.type === "date" ? `?date=${scope.date}` : `?range=${scope.range}`;
-    return `/platform/${platform}${search}`;
+    return `/platform/${platform}?${withScopeSearch(new URLSearchParams(), scope).toString()}`;
 }
 
 export function buildExtensionPagePath(target: ExtensionPageTarget): string {

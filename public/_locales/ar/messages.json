@@ -721,13 +721,85 @@
         "message": "العنوان (أ–ي)",
         "description": "Sort option: alphabetical by video title"
     },
-    "dashboard_filter_range": {
-        "message": "النطاق الزمني",
-        "description": "Accessible label for the date range filter"
-    },
     "dashboard_filter_platform": {
         "message": "المنصة",
         "description": "Accessible label for the platform filter"
+    },
+    "dashboard_dailyAverage": {
+        "message": "متوسط $1/يوم",
+        "description": "Daily average bandwidth shown on dashboard stat cards",
+        "placeholders": {
+            "average": {
+                "content": "$1",
+                "example": "1.8 GB"
+            }
+        }
+    },
+    "dashboard_dayNavigation": {
+        "message": "التنقل بين الأيام",
+        "description": "Accessible label for previous/next day navigation controls"
+    },
+    "dashboard_previousDay": {
+        "message": "اليوم السابق",
+        "description": "Accessible label for navigating to the previous day"
+    },
+    "dashboard_nextDay": {
+        "message": "اليوم التالي",
+        "description": "Accessible label for navigating to the next day"
+    },
+    "dashboard_customRange": {
+        "message": "نطاق مخصص",
+        "description": "Trigger label for opening the custom date range picker on the dashboard overview"
+    },
+    "dashboard_changeRange": {
+        "message": "تغيير النطاق",
+        "description": "Trigger label for changing the date range from the header of a dashboard page"
+    },
+    "dashboard_quickPresets": {
+        "message": "نطاقات سريعة",
+        "description": "Section heading for quick date range preset buttons"
+    },
+    "dashboard_presetThisMonth": {
+        "message": "هذا الشهر",
+        "description": "Quick preset button for the current calendar month"
+    },
+    "dashboard_presetLastMonth": {
+        "message": "الشهر الماضي",
+        "description": "Quick preset button for the previous calendar month"
+    },
+    "dashboard_dateFrom": {
+        "message": "من",
+        "description": "Start date input label in the custom date range picker"
+    },
+    "dashboard_dateTo": {
+        "message": "إلى",
+        "description": "End date input label in the custom date range picker"
+    },
+    "dashboard_applyRange": {
+        "message": "تطبيق",
+        "description": "Submit button for applying a custom date range"
+    },
+    "dashboard_invalidDateRange": {
+        "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له",
+        "description": "Validation error shown when the selected start date is after the end date"
+    },
+    "dashboard_futureDateRange": {
+        "message": "لا يمكن اختيار تواريخ في المستقبل",
+        "description": "Validation error shown when a selected date is later than today"
+    },
+    "dashboard_titleOnPlatformCustom": {
+        "message": "إجمالي الاستهلاك ($1) على $2",
+        "description": "Platform usage title for a custom date range",
+        "placeholders": {
+            "range": {
+                "content": "$1",
+                "example": "May 1 – 14, 2026"
+            },
+            "platform": {
+                "content": "$2",
+                "example": "YouTube"
+            }
+        }
     },
     "welcome_installed": {
         "message": "تمت إضافة TubeSize",

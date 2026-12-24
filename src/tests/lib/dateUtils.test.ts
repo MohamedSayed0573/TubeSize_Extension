@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 
 import {
+    countDaysInclusive,
     getDateKey,
+    getLastCalendarMonthRange,
     getLastNDays,
     getNextLocalMidnightMs,
     isValidDateKey,
     parseDateKey,
+    shiftDateKey,
     toDateKey,
 } from "@shared/utils/dateUtils";
 
@@ -129,5 +132,37 @@ describe("getNextLocalMidnightMs", () => {
             expect(nextDate.getMinutes()).toBe(0);
             expect(nextDate.getSeconds()).toBe(1);
         }
+    });
+});
+
+describe("date range helpers", () => {
+    test.each([
+        ["2026-03-01", -1, "2026-02-28"],
+        ["2024-03-01", -1, "2024-02-29"],
+        ["2026-01-01", -1, "2025-12-31"],
+        ["2026-03-07", 2, "2026-03-09"],
+        ["2026-10-31", 2, "2026-11-02"],
+    ])("shiftDateKey(%s, %d) is %s across month, leap-day, year, and DST", (day, delta, want) => {
+        expect<string>(shiftDateKey(toDateKey(day)!, delta)).toBe(want);
+    });
+
+    test.each([
+        ["2026-05-15", "2026-05-15", 1],
+        ["2026-05-16", "2026-05-15", 0],
+        ["2026-03-07", "2026-03-09", 3],
+        ["2026-10-31", "2026-11-02", 3],
+        ["2024-02-01", "2024-02-29", 29],
+        ["2025-12-30", "2026-01-02", 4],
+    ])("countDaysInclusive(%s, %s) is %d", (from, to, want) => {
+        expect(countDaysInclusive(toDateKey(from)!, toDateKey(to)!)).toBe(want);
+    });
+
+    test.each([
+        ["2026-01-15", "2025-12-01", "2025-12-31"],
+        ["2024-03-31", "2024-02-01", "2024-02-29"],
+        ["2026-03-31", "2026-02-01", "2026-02-28"],
+        ["2026-05-31", "2026-04-01", "2026-04-30"],
+    ])("the calendar month before %s is %s..%s", (today, from, to) => {
+        expect<object>(getLastCalendarMonthRange(toDateKey(today)!)).toEqual({ from, to });
     });
 });

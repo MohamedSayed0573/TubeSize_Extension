@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 describe("getUsageNumber and summarizeRangeUsage", () => {
-    test("sums bytes across days and computes today, week, month, and lifetime totals in one pass", () => {
+    test("sums bytes across days and computes totals and averages in one pass", () => {
         setSystemTime(new Date("2026-05-31T12:00:00"));
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
@@ -73,16 +73,32 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         expect(getUsageNumber(undefined)).toBe(0);
         expect(getUsageNumber(usage)).toBe(15_500);
         expect(summarizeRangeUsage([])).toEqual({
-            today: 0,
-            week: 0,
-            month: 0,
-            lifetime: 0,
+            today: { totalBytes: 0 },
+            week: { totalBytes: 0 },
+            month: { totalBytes: 0 },
+            lifetime: { totalBytes: 0 },
         });
         expect(summarizeRangeUsage(usage)).toEqual({
-            today: 1_500,
-            week: 3_500,
-            month: 10_500,
-            lifetime: 15_500,
+            today: { totalBytes: 1_500 },
+            week: { totalBytes: 3_500, dailyAverageBytes: 3_500 / 7 },
+            month: { totalBytes: 10_500, dailyAverageBytes: 10_500 / 30 },
+            lifetime: { totalBytes: 15_500, dailyAverageBytes: 15_500 / 31 },
+        });
+    });
+
+    test("averages over the days since the first usage when history is shorter than the window", () => {
+        const yt = origin("https://www.youtube.com");
+        const shortHistory: SiteUsage[] = [
+            { day: dateKey("2026-05-29"), usage: { [yt]: 300 } },
+            { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
+            { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
+        ];
+        const threeDayAverage = { totalBytes: 1_500, dailyAverageBytes: 500 };
+        expect(summarizeRangeUsage(shortHistory, dateKey("2026-05-31"))).toEqual({
+            today: { totalBytes: 600 },
+            week: threeDayAverage,
+            month: threeDayAverage,
+            lifetime: threeDayAverage,
         });
     });
 });
@@ -155,6 +171,15 @@ describe("scoped SiteUsage queries and today summary", () => {
         expect(
             (await getScopedSiteUsage({ type: "range", range: "lifetime" })).map((u) => u.day),
         ).toHaveLength(4);
+        expect(
+            (
+                await getScopedSiteUsage({
+                    type: "custom",
+                    from: dateKey("2026-05-10"),
+                    to: dateKey("2026-05-18"),
+                })
+            ).map((u) => u.day),
+        ).toEqual([dateKey("2026-05-10"), dateKey("2026-05-18")]);
     });
 
     test("returns today's total and per-site bytes in a single summary query", async () => {
@@ -323,6 +348,17 @@ describe("watch history platform totals and indexed metadata join", () => {
         expect(
             await getPlatformWatchReport("kick", { type: "date", date: dateKey("2026-05-10") }),
         ).toEqual([]);
+
+        expect(
+            await getPlatformUsageTotals({
+                type: "custom",
+                from: dateKey("2026-05-11"),
+                to: dateKey("2026-05-12"),
+            }),
+        ).toEqual([
+            { platform: "youtube", bytes: 10_000 },
+            { platform: "kick", bytes: 3_000 },
+        ]);
     });
 });
 

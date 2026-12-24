@@ -19,7 +19,7 @@ import { SITE_TABLE_QUERY, type SiteSortKey } from "@shared/domain/usageTableQue
 import { isFirefox } from "@shared/extension/browser";
 import { formatBytes } from "@shared/utils/format";
 import { Globe } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 
 import type { SiteUsage } from "@/db";
 import { t, type MessageKey } from "@/i18n/t";
@@ -32,11 +32,9 @@ const SORT_LABELS: Record<SiteSortKey, MessageKey> = {
 
 export default function AllSitesTable({
     usage,
-    filters,
     pageResetKey = "",
 }: {
     usage: SiteUsage[];
-    filters?: ReactNode;
     pageResetKey?: string;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -61,7 +59,6 @@ export default function AllSitesTable({
                     sort={table.sort}
                     sortLabels={SORT_LABELS}
                     onSortChange={table.setSort}
-                    filters={filters}
                 />
                 {allRows.length === 0 && <NoUsageData />}
                 {allRows.length > 0 && table.rows.length === 0 && (

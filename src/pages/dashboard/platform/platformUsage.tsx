@@ -1,10 +1,15 @@
 import type { PlatformId, UsageScope } from "@app-types/types";
 import { usePlatformWatchReport } from "@hooks/useUsage";
+import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import ScopeSelect from "@pages/dashboard/shared/scopeSelect";
 import { ToolbarSelect } from "@pages/dashboard/shared/tableToolbar";
 import { getPlatformDisplayName, isPlatformId } from "@shared/domain/platformUrl";
-import { buildPlatformPath, formatScopeParam, parseScopeSearch } from "@shared/extension/routes";
+import {
+    buildPlatformPath,
+    formatScopeParam,
+    parseScopeSearch,
+    withScopeSearch,
+} from "@shared/extension/routes";
 import CONFIG from "@shared/utils/constants";
 import { formatDate } from "@shared/utils/format";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
@@ -28,13 +33,7 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
     const label = getPlatformDisplayName(platform);
 
     const changeScope = (next: UsageScope) => {
-        setSearchParams((prev) => {
-            const params = new URLSearchParams(prev);
-            params.delete("date");
-            params.delete("range");
-            params.set(next.type, formatScopeParam(next));
-            return params;
-        });
+        setSearchParams((prev) => withScopeSearch(prev, next));
     };
     const changePlatform = (next: PlatformId) => {
         void navigate({ pathname: buildPlatformPath(next), search });
@@ -42,7 +41,15 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
 
     return (
         <>
-            <DashboardHeader title={getTitle(scope, platform)} totalDataUsage={totalDataUsage} />
+            <DashboardHeader
+                titleContent={
+                    <div className="flex min-w-0 flex-wrap items-center justify-center gap-2.5">
+                        <h1 className="max-w-full truncate">{getTitle(scope, platform)}</h1>
+                        <CustomDateRangePicker scope={scope} onScopeChange={changeScope} />
+                    </div>
+                }
+                totalDataUsage={totalDataUsage}
+            />
             <div className="flex flex-1 flex-col bg-neutral-950 p-8">
                 <div className="mb-4 flex flex-wrap items-center gap-4">
                     <PlatformLogo platform={platform} />
@@ -60,18 +67,15 @@ function PlatformUsageContent({ platform, scope }: { platform: PlatformId; scope
                         platform={platform}
                         pageResetKey={`${platform}:${formatScopeParam(scope)}`}
                         filters={
-                            <>
-                                <ToolbarSelect
-                                    label={t("dashboard_filter_platform")}
-                                    value={platform}
-                                    options={CONFIG.PLATFORMS.map((id) => ({
-                                        value: id,
-                                        label: getPlatformDisplayName(id),
-                                    }))}
-                                    onValueChange={changePlatform}
-                                />
-                                <ScopeSelect scope={scope} onScopeChange={changeScope} />
-                            </>
+                            <ToolbarSelect
+                                label={t("dashboard_filter_platform")}
+                                value={platform}
+                                options={CONFIG.PLATFORMS.map((id) => ({
+                                    value: id,
+                                    label: getPlatformDisplayName(id),
+                                }))}
+                                onValueChange={changePlatform}
+                            />
                         }
                     />
                 </div>
@@ -99,6 +103,9 @@ function getTitle(scope: UsageScope, platform: PlatformId) {
         if (scope.range === "week") return t("dashboard_titleOnPlatformWeek", [label]);
         if (scope.range === "month") return t("dashboard_titleOnPlatformMonth", [label]);
         return t("dashboard_titleOnPlatformLifetime", [label]);
+    }
+    if (scope.type === "custom") {
+        return t("dashboard_titleOnPlatformCustom", [formatDate([scope.from, scope.to]), label]);
     }
 
     return t("dashboard_titleOnPlatformDate", [formatDate(scope.date), label]);
