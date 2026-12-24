@@ -1,13 +1,20 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Page } from "@playwright/test";
 
-import { type FirefoxExtensionSession, launchFirefoxExtension } from "../firefox/browser";
-import { installPlatformRoutes } from "../fixtures";
+import {
+    clearFirefoxDbAndBadge,
+    type FirefoxExtensionSession,
+    launchFirefoxExtension,
+} from "../../firefox/browser";
+import { installPlatformRoutes } from "../../fixtures";
 import {
     expect,
     expectNoNewIssues,
     readLaunchTimeoutMs,
     resolveExtDir,
     smokeTest,
+    USAGE_FLUSH_SETTLE_MS,
     useSessionWithIssueChecks,
 } from "./sharedFixtures";
 
@@ -17,6 +24,8 @@ export interface FirefoxWorkerFixtures {
 
 export interface FirefoxTestFixtures {
     mainPage: Page;
+    /** Waits out usage writes from the previous test's page, then clears the database and badge. */
+    resetUsage: () => Promise<void>;
     verifyNoRuntimeIssues: void;
 }
 
@@ -39,6 +48,14 @@ export const test = smokeTest.extend<FirefoxTestFixtures, FirefoxWorkerFixtures>
 
     mainPage: async ({ firefoxSession }, use) => {
         await use(firefoxSession.page);
+    },
+
+    resetUsage: async ({ firefoxSession, mainPage }, use) => {
+        await use(async () => {
+            await mainPage.goto("about:blank");
+            await delay(USAGE_FLUSH_SETTLE_MS);
+            await clearFirefoxDbAndBadge(firefoxSession);
+        });
     },
 
     verifyNoRuntimeIssues: [

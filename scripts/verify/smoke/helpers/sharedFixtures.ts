@@ -2,9 +2,12 @@ import { resolve } from "node:path";
 
 import { test as base, expect } from "@playwright/test";
 
-import type { RuntimeIssue } from "../browser";
-import { readFixturePort } from "../fixturePort";
-import { type FixtureTarget, resolveFixtureTarget } from "../fixtures";
+import type { RuntimeIssue } from "../../browser";
+import { readFixturePort } from "../../fixturePort";
+import { type FixtureTarget, resolveFixtureTarget } from "../../fixtures";
+
+export const USAGE_SITE_EXPECTED_BYTES = 570_000;
+export const USAGE_FLUSH_SETTLE_MS = 3_500;
 
 export const smokeTest = base.extend<
     {
@@ -28,7 +31,8 @@ export const smokeTest = base.extend<
 
 export function resolveExtDir(envVar: string, outputDir: "chrome-mv3" | "firefox-mv3"): string {
     return (
-        process.env[envVar] ?? resolve(import.meta.dirname, "..", "..", "..", ".output", outputDir)
+        process.env[envVar] ??
+        resolve(import.meta.dirname, "..", "..", "..", "..", ".output", outputDir)
     );
 }
 
