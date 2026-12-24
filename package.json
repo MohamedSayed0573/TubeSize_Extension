@@ -36,6 +36,7 @@
         "@fontsource-variable/noto-kufi-arabic": "^5.3.1",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-query": "^5.108.9",
+        "@tanstack/react-table": "^9.3.1",
         "@webext-core/messaging": "^4.0.2",
         "@wxt-dev/storage": "^1.4.0",
         "cheerio": "^1.2.0",

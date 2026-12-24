@@ -322,7 +322,7 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/",
+                path: "^node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-(?:query|table)|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/",
             },
         },
         {
@@ -551,7 +551,7 @@ module.exports = {
                 path: "^src/entrypoints/(?:content/|.*\\.content(?:\\.|/))",
             },
             to: {
-                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-query|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks|ui)/|src/(?:db|badge)\\.ts$)",
+                path: "^(?:node_modules/(?:react(?:-dom|-router)?|@base-ui/react|lucide-react|recharts|shadcn|tailwindcss|tw-animate-css|class-variance-authority|clsx|tailwind-merge|@tanstack/react-(?:query|table)|dexie(?:-react-hooks)?|cheerio|m3u8-parser|tldts-icann|zod|@fontsource-variable)/|src/(?:components|pages|layouts|hooks|ui)/|src/(?:db|badge)\\.ts$)",
                 reachable: true,
             },
         },

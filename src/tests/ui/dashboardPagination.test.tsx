@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { usePagination } from "@hooks/usePagination";
 import VideosTable from "@pages/dashboard/platform/videosTable";
 import AllSitesTable from "@pages/dashboard/scope/allSitesTable";
 import DailyUsageTable from "@pages/dashboard/scope/dailyUsageTable";
@@ -11,7 +10,7 @@ import { formatBytes } from "@shared/utils/format";
 
 import type { SiteUsage } from "@/db";
 
-import { act, renderApp, renderAppHook, screen } from "../render";
+import { renderApp, screen } from "../render";
 
 function makeVideoRows(count: number, platform: "youtube" | "twitch" | "kick" = "youtube") {
     const rows: PlatformWatchRow[] = [];
@@ -54,49 +53,6 @@ function makeDailyEntries(dayCount: number): SiteDailyUsageEntry[] {
     }
     return entries;
 }
-
-describe("usePagination", () => {
-    test("disables pagination when item count is within the minimum page size", () => {
-        const items = Array.from({ length: 25 }, (_, i) => i + 1);
-        const { result } = renderAppHook(() => usePagination(items));
-
-        expect(result.current.shouldPaginate).toBe(false);
-        expect(result.current.totalPages).toBe(1);
-        expect(result.current.page).toBe(1);
-        expect(result.current.pageItems).toHaveLength(25);
-    });
-
-    test("paginates slices, resets to page 1 on page size change, and clamps when items shrink", () => {
-        const initialItems = Array.from({ length: 60 }, (_, i) => i + 1);
-        const { result, rerender } = renderAppHook(({ items }) => usePagination(items), {
-            initialProps: { items: initialItems },
-        });
-
-        expect(result.current.shouldPaginate).toBe(true);
-        expect(result.current.totalPages).toBe(3);
-        expect(result.current.pageItems).toEqual(initialItems.slice(0, 25));
-
-        act(() => {
-            result.current.setPage(3);
-        });
-        expect(result.current.page).toBe(3);
-        expect(result.current.startIndex).toBe(50);
-        expect(result.current.endIndex).toBe(60);
-        expect(result.current.pageItems).toEqual(initialItems.slice(50, 60));
-
-        rerender({ items: initialItems.slice(0, 30) });
-        expect(result.current.totalPages).toBe(2);
-        expect(result.current.page).toBe(2);
-        expect(result.current.pageItems).toEqual(initialItems.slice(25, 30));
-
-        act(() => {
-            result.current.setPageSize(50);
-        });
-        expect(result.current.page).toBe(1);
-        expect(result.current.pageSize).toBe(50);
-        expect(result.current.pageItems).toHaveLength(30);
-    });
-});
 
 describe("VideosTable pagination", () => {
     test("hides pagination controls when there are 25 or fewer videos", () => {
@@ -193,5 +149,39 @@ describe("DailyUsageTable pagination", () => {
         expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
         expect(screen.getByText(entries[25]!.day)).toBeInTheDocument();
         expect(screen.getByText("26")).toBeInTheDocument();
+    });
+
+    test("hides pagination controls up to 25 days", () => {
+        renderApp(<DailyUsageTable usage={makeDailyEntries(25)} totalUsage={1} />);
+
+        expect(screen.getAllByRole("row")).toHaveLength(27); // header + 25 days + total
+        expect(
+            screen.queryByRole("navigation", { name: "Table pagination" }),
+        ).not.toBeInTheDocument();
+    });
+
+    test("stays on the current page when usage updates, and moves back only when that page is gone", async () => {
+        const entries = makeDailyEntries(60);
+        const { user, rerender } = renderApp(<DailyUsageTable usage={entries} totalUsage={1} />);
+        await user.click(screen.getByRole("button", { name: "Last page" }));
+        expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
+
+        const updated = entries.map(({ day, bytes }) => ({ day, bytes: bytes + 1 }));
+        rerender(<DailyUsageTable usage={updated} totalUsage={1} />);
+        expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
+
+        rerender(<DailyUsageTable usage={updated.slice(0, 30)} totalUsage={1} />);
+        expect(screen.getByText("Showing 26–30 of 30")).toBeInTheDocument();
+        expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    });
+
+    test("returns to page 1 when the page size changes", async () => {
+        const { user } = renderApp(<DailyUsageTable usage={makeDailyEntries(60)} totalUsage={1} />);
+        await user.click(screen.getByRole("button", { name: "Last page" }));
+
+        await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+        await user.click(await screen.findByRole("option", { name: "50" }));
+
+        expect(screen.getByText("Showing 1–50 of 60")).toBeInTheDocument();
     });
 });

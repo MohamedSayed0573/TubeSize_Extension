@@ -1,33 +1,32 @@
+import { type DashboardTableFeatures, useDashboardTable } from "@hooks/useDashboardTable";
+import DataTable from "@pages/dashboard/shared/dataTable";
+import { TABLE_PANEL_CLASS } from "@pages/dashboard/shared/tableStyles";
 import {
-    Table,
-    TableBody,
-    TableCell,
-    TableFooter,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@components/ui/table";
-import { usePagination } from "@hooks/usePagination";
-import TablePagination from "@pages/dashboard/shared/tablePagination";
-import {
-    ShareBar,
-    TABLE_BYTES_CELL_CLASS,
-    TABLE_FOOTER_CLASS,
-    TABLE_HEAD_ROW_CLASS,
-    TABLE_HEADER_CLASS,
-    TABLE_INDEX_CELL_CLASS,
-    TABLE_PANEL_CLASS,
-    TABLE_ROW_CLASS,
-} from "@pages/dashboard/shared/tableStyles";
+    createUsageColumns,
+    type UsageShareRow,
+    withShare,
+} from "@pages/dashboard/shared/usageColumns";
 import type { SiteDailyUsageEntry } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { parseDateKey } from "@shared/utils/dateUtils";
-import { formatBytes } from "@shared/utils/format";
+import { createColumnHelper } from "@tanstack/react-table";
 import { useRef } from "react";
 import { Link } from "react-router";
 
 import { getLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
+
+type DayRow = SiteDailyUsageEntry & UsageShareRow;
+
+const helper = createColumnHelper<DashboardTableFeatures, DayRow>();
+
+const COLUMNS = helper.columns([
+    helper.accessor("day", {
+        header: () => t("common_date"),
+        cell: ({ row }) => <DayCell day={row.original.day} />,
+    }),
+    ...createUsageColumns<DayRow>(),
+]);
 
 export default function DailyUsageTable({
     usage,
@@ -37,70 +36,33 @@ export default function DailyUsageTable({
     totalUsage: number;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const pagination = usePagination(usage);
+    const table = useDashboardTable({
+        data: withShare(usage, totalUsage),
+        columns: COLUMNS,
+        getRowId: (row) => row.day,
+    });
 
     return (
         <section>
             <div ref={containerRef} className={TABLE_PANEL_CLASS}>
-                <Table className="text-sm">
-                    <TableHeader className={TABLE_HEADER_CLASS}>
-                        <TableRow className={TABLE_HEAD_ROW_CLASS}>
-                            <TableHead className="w-12 text-center">#</TableHead>
-                            <TableHead>{t("common_date")}</TableHead>
-                            <TableHead className="w-44">{t("common_share")}</TableHead>
-                            <TableHead className="w-36 px-4 text-end">
-                                {t("common_dataUsed")}
-                            </TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {pagination.pageItems.map(({ bytes, day }, index) => {
-                            const share = totalUsage > 0 ? (bytes / totalUsage) * 100 : 0;
-                            return (
-                                <TableRow key={day} className={TABLE_ROW_CLASS}>
-                                    <TableCell className={TABLE_INDEX_CELL_CLASS}>
-                                        {pagination.startIndex + index + 1}
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-baseline gap-2">
-                                            <Link
-                                                to={buildDatePath(day)}
-                                                className="hover:text-dash-accent font-mono text-zinc-100 hover:underline"
-                                            >
-                                                {day}
-                                            </Link>
-                                            <span className="text-xs text-zinc-500">
-                                                {parseDateKey(day).toLocaleDateString(
-                                                    getLanguage(),
-                                                    { weekday: "short" },
-                                                )}
-                                            </span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <ShareBar share={share} />
-                                    </TableCell>
-                                    <TableCell className={TABLE_BYTES_CELL_CLASS}>
-                                        {formatBytes(bytes)}
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
-                    </TableBody>
-                    <TableFooter className={TABLE_FOOTER_CLASS}>
-                        <TableRow className="border-0 hover:bg-transparent">
-                            <TableHead colSpan={3} className="ps-14 text-sm text-zinc-200">
-                                {t("common_total")}
-                            </TableHead>
-                            <TableCell className={TABLE_BYTES_CELL_CLASS}>
-                                {formatBytes(totalUsage)}
-                            </TableCell>
-                        </TableRow>
-                    </TableFooter>
-                </Table>
-
-                <TablePagination pagination={pagination} scrollTargetRef={containerRef} />
+                <DataTable table={table} totalBytes={totalUsage} scrollTargetRef={containerRef} />
             </div>
         </section>
+    );
+}
+
+function DayCell({ day }: { day: DayRow["day"] }) {
+    return (
+        <div className="flex items-baseline gap-2">
+            <Link
+                to={buildDatePath(day)}
+                className="hover:text-dash-accent font-mono text-zinc-100 hover:underline"
+            >
+                {day}
+            </Link>
+            <span className="text-xs text-zinc-500">
+                {parseDateKey(day).toLocaleDateString(getLanguage(), { weekday: "short" })}
+            </span>
+        </div>
     );
 }

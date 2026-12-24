@@ -1,38 +1,36 @@
-import { parseSortKey, queryTableRows, type TableQuerySpec } from "@shared/domain/usageTableQuery";
-import { useSearchParams } from "react-router";
+import type { SortingState } from "@tanstack/react-table";
+import { useNavigate, useSearchParams } from "react-router";
 
 const QUERY_PARAM = "q";
 const SORT_PARAM = "sort";
 
-export function useTableQuery<Row, SortKey extends string>(
-    rows: readonly Row[],
-    spec: TableQuerySpec<Row, SortKey>,
+/** Search text and sort choice of one table, kept in the page address (`?q=&sort=`). */
+export function useTableQuery<SortKey extends string>(
+    sorts: Readonly<Record<SortKey, SortingState>>,
+    defaultSort: SortKey,
 ) {
-    const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const query = searchParams.get(QUERY_PARAM) ?? "";
-    const sort = parseSortKey(spec, searchParams.get(SORT_PARAM));
+    const isSortKey = (value: string | null): value is SortKey =>
+        value !== null && Object.hasOwn(sorts, value);
+    const requestedSort = searchParams.get(SORT_PARAM);
+    const sort = isSortKey(requestedSort) ? requestedSort : defaultSort;
 
-    const setParam = (name: string, value: string) => {
-        setSearchParams(
-            (prev) => {
-                const next = new URLSearchParams(prev);
-                if (value) next.set(name, value);
-                else next.delete(name);
-                return next;
-            },
-            { replace: true },
-        );
+    const setParam = async (name: string, value: string) => {
+        const next = new URLSearchParams(searchParams);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        await navigate({ search: next.toString() }, { replace: true });
     };
 
     return {
         query,
         sort,
-        rows: queryTableRows(rows, spec, { query, sort }),
-        setQuery: (nextQuery: string) => {
-            setParam(QUERY_PARAM, nextQuery);
-        },
+        sorting: sorts[sort],
+        setQuery: (nextQuery: string) => setParam(QUERY_PARAM, nextQuery),
         setSort: (nextSort: SortKey) => {
-            setParam(SORT_PARAM, nextSort === spec.defaultSort ? "" : nextSort);
+            void setParam(SORT_PARAM, nextSort === defaultSort ? "" : nextSort);
         },
     };
 }
