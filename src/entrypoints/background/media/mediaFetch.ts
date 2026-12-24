@@ -27,7 +27,6 @@ export interface FetchTextOptions {
 
 export interface FetchBoundedTextOptions extends FetchTextOptions {
     maxBytes?: number;
-    tooLargeCode?: MediaEstimateErrorCode;
 }
 
 export interface ProbeContentLengthOptions {
@@ -137,7 +136,6 @@ async function readBoundedResponseText(
     response: Response,
     maxBytes: number,
     messagePrefix: string,
-    tooLargeCode: MediaEstimateErrorCode = "no_formats",
 ): Promise<string> {
     const contentLengthHeader = response.headers.get("content-length");
     if (contentLengthHeader) {
@@ -145,7 +143,7 @@ async function readBoundedResponseText(
         if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
             await response.body?.cancel().catch(() => undefined);
             throw new MediaEstimateError(
-                tooLargeCode,
+                "no_formats",
                 `${messagePrefix}: response exceeds ${maxBytes} bytes`,
             );
         }
@@ -155,7 +153,7 @@ async function readBoundedResponseText(
         const text = await readResponseText(response, messagePrefix);
         if (new TextEncoder().encode(text).byteLength > maxBytes) {
             throw new MediaEstimateError(
-                tooLargeCode,
+                "no_formats",
                 `${messagePrefix}: response exceeds ${maxBytes} bytes`,
             );
         }
@@ -183,7 +181,7 @@ async function readBoundedResponseText(
         if (exceeded) {
             await reader.cancel().catch(() => undefined);
             throw new MediaEstimateError(
-                tooLargeCode,
+                "no_formats",
                 `${messagePrefix}: response exceeds ${maxBytes} bytes`,
             );
         }
@@ -247,7 +245,6 @@ export function fetchBoundedText(
                 response,
                 options.maxBytes ?? DEFAULT_MAX_MANIFEST_BYTES,
                 options.readErrorPrefix,
-                options.tooLargeCode,
             ),
             url: response.url || url.toString(),
         }),

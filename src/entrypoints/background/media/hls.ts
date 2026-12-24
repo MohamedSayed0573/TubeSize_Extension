@@ -30,7 +30,6 @@ export type GenericHlsOptions = {
     durationSeconds?: number;
     title?: string;
     timeoutMs?: number;
-    maxManifestBytes?: number;
 };
 
 function fetchMediaSummary(
@@ -146,7 +145,6 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
     const variants = yield* fetchMasterVariants(url, {
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
-        maxBytes: options.maxManifestBytes,
         fetchErrorPrefix: "Error fetching HLS playlist",
         readErrorPrefix: "Error reading HLS playlist",
         emptyPlaylistsMessage: "No playlists found in HLS manifest",
@@ -167,7 +165,6 @@ export const estimateGenericHls = Effect.fnUntraced(function* (
         const mediaSummary = yield* fetchMediaSummary(firstVariantUrl, {
             init: { cache: "no-store", credentials: "include" },
             timeoutMs: options.timeoutMs,
-            maxBytes: options.maxManifestBytes,
             fetchErrorPrefix: "Error fetching media playlist M3U8",
             readErrorPrefix: "Error reading media playlist M3U8",
         }).pipe(Effect.orElseSucceed(() => undefined));

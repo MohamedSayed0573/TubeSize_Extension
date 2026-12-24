@@ -11,7 +11,6 @@ import { fetchBoundedText } from "@/entrypoints/background/media/mediaFetch";
 
 export type GenericDashOptions = ParseDashOptions & {
     timeoutMs?: number;
-    maxManifestBytes?: number;
 };
 
 export function estimateGenericDash(
@@ -21,7 +20,6 @@ export function estimateGenericDash(
     return fetchBoundedText(url, {
         init: { cache: "no-store", credentials: "include" },
         timeoutMs: options.timeoutMs,
-        maxBytes: options.maxManifestBytes,
         fetchErrorPrefix: "Error fetching DASH manifest",
         readErrorPrefix: "Error reading DASH manifest",
     }).pipe(
