@@ -47,7 +47,6 @@ export function isMediaEstimateErrorCode(value: unknown): value is MediaEstimate
 }
 
 export type MediaEstimateErrorOptions = ErrorOptions & {
-    /** HTTP status for failures classified from a response, when known. */
     status?: number;
 };
 

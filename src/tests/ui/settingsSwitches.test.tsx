@@ -5,6 +5,7 @@ import FormatView from "@pages/popup/platforms/formatView";
 import DownloadTrackingSettings from "@pages/settings/downloadTrackingSettings";
 import Settings from "@pages/settings/settings";
 import ToasterSettings from "@pages/settings/toasterSettings";
+import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { getSettings, saveSettings } from "@shared/extension/settings";
 import { onlineManager } from "@tanstack/react-query";
 
@@ -85,7 +86,7 @@ describe("settings and popup switches", () => {
             name: t("settings_toaster_enable"),
         });
         expect(switchEl).toBeChecked();
-        expect(screen.getByText(t("settings_toaster_limitValue", [500]))).toBeInTheDocument();
+        expect(screen.getByText(t("settings_toaster_limitValue", [600]))).toBeInTheDocument();
 
         await saveSettings({ toasterEnabled: false, toasterThreshold: 800 });
 
@@ -201,6 +202,24 @@ describe("settings and popup switches", () => {
         });
         expect(queryClient.isMutating()).toBe(0);
         expect((await getSettings()).toasterEnabled).toBe(false);
+    });
+
+    test("DownloadTrackingSettings is disabled while Track usage is off", async () => {
+        installNoopPermissions();
+        await setTrackingEnabled(false);
+        renderApp(<DownloadTrackingSettings />, { providers: "query", retry: false });
+
+        const switchEl = await screen.findByRole("switch", {
+            name: t("settings_downloadTracking_enable"),
+        });
+        await waitFor(() => {
+            expect(switchEl).toHaveAttribute("aria-disabled", "true");
+        });
+
+        await setTrackingEnabled(true);
+        await waitFor(() => {
+            expect(switchEl).not.toHaveAttribute("aria-disabled", "true");
+        });
     });
 
     test("DownloadTrackingSettings requests/removes downloads permission synchronously on click and tracks external events", async () => {

@@ -14,9 +14,6 @@ import {
     formatRate,
 } from "@shared/utils/format";
 
-// Intl.DateTimeFormat.formatRange uses narrow no-break spaces (U+2009) around
-// the range separator in Node.js, but regular spaces in Bun. Normalize so the
-// test passes on both runtimes.
 function normalizeRange(value: string) {
     return value.replaceAll("\u2009", " ").replaceAll("\u00A0", " ").replaceAll("\u202F", " ");
 }

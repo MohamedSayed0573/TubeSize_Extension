@@ -23,12 +23,12 @@ import {
     readSession,
     ROOT,
     runStop,
+    sendSignal,
     type SetExitCode,
 } from "./shared";
 
 const PERF_SUBCOMMANDS = new Set(["bundle", "popup", "dashboard", "memory", "all"]);
 
-/** p95 is only meaningful with enough samples; below this it just repeats the max. */
 const MIN_RUNS_FOR_P95 = 20;
 
 function formatColdWarm(s: ColdWarmSummary | null): string {
@@ -136,7 +136,6 @@ function printMemoryPerf(rep: MemoryPerfReport): void {
     }
 }
 
-/** Leaf keys that are per-run detail or redundant with `median`; skipped when comparing. */
 const COMPARE_SKIP_KEYS = new Set([
     "samples",
     "fileBytes",
@@ -150,7 +149,6 @@ const COMPARE_SKIP_KEYS = new Set([
     "runs",
 ]);
 
-/** Flattens a report's numeric leaves to `a.b.c` paths for comparison. */
 export function flattenMetrics(value: unknown, prefix = "", into = new Map<string, number>()) {
     if (typeof value === "number" && Number.isFinite(value)) {
         into.set(prefix, value);
@@ -168,11 +166,9 @@ export interface MetricDelta {
     baseline: number;
     current: number;
     delta: number;
-    /** null when the baseline is 0. */
     percent: number | null;
 }
 
-/** Metrics present in both reports, largest relative change first. */
 export function compareReports(baseline: unknown, current: unknown): MetricDelta[] {
     const before = flattenMetrics(baseline);
     const rows: MetricDelta[] = [];
@@ -199,12 +195,6 @@ function printComparison(file: string, rows: MetricDelta[]): void {
     }
 }
 
-/**
- * Runs `measure` against a session: by default a temporary one started and stopped here
- * (so an agent's own session is left untouched), or the running one with `reuse`. The
- * session is pinned for every request, and only the process started here is ever stopped,
- * including on Ctrl+C or a startup timeout.
- */
 async function withPerfSession(
     reuse: boolean,
     log: (line: string) => void,
@@ -226,13 +216,8 @@ async function withPerfSession(
     }
 
     let spawnedPid: number | undefined;
-    // The server shuts its browser down and removes its profile on SIGTERM.
     const killSpawned = () => {
-        try {
-            if (spawnedPid) process.kill(spawnedPid, "SIGTERM");
-        } catch {
-            // Already stopped.
-        }
+        if (spawnedPid) sendSignal(spawnedPid, "SIGTERM");
     };
     // Bun skips "exit" listeners on signals, so Ctrl+C needs its own handlers.
     const onSignal = (signal: NodeJS.Signals) => {
@@ -241,7 +226,6 @@ async function withPerfSession(
     };
     process.once("SIGINT", onSignal);
     process.once("SIGTERM", onSignal);
-    // `call` exits the process on failure; make sure the temporary browser dies with it.
     process.once("exit", killSpawned);
     try {
         log("Starting a temporary verify session for perf…");
@@ -263,9 +247,7 @@ async function withPerfSession(
         process.off("SIGINT", onSignal);
         process.off("SIGTERM", onSignal);
         process.off("exit", killSpawned);
-        // Stops it cleanly (and removes its state file) only if the state file is still ours…
         await runStop(true, spawnedPid);
-        // …and covers a server that never published state (e.g. startup timed out).
         killSpawned();
     }
 }
@@ -320,7 +302,6 @@ Timings:
                     reuseSession: boolean;
                 },
             ) => {
-                // Diagnostics go to stderr under --json so stdout stays parseable.
                 const log = opts.json ? (line: string) => process.stderr.write(`${line}\n`) : out;
 
                 if (!PERF_SUBCOMMANDS.has(sub)) {
@@ -344,7 +325,6 @@ Timings:
                     }
                 }
 
-                /** Prints or emits the report (plus comparison) and saves it; returns the exit code. */
                 const finish = (
                     perfReport: unknown,
                     print: () => void,
@@ -386,8 +366,6 @@ Timings:
                         opts.reuseSession,
                         log,
                         opts.json,
-                        // Timing runs start on a blank page so the first dashboard load is
-                        // genuinely cold; memory alone needs an extension page to measure.
                         sub === "memory" ? "daily" : "blank",
                         async (session) => {
                             const perfCall = (endpoint: string, payload: Record<string, unknown>) =>

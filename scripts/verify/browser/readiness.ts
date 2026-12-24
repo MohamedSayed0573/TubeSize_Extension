@@ -58,7 +58,6 @@ export interface WaitForSettleOptions {
     settleDelayMs?: number;
 }
 
-/** Waits for the UI to render. Returns false if the page stayed blank or kept loading. */
 export async function waitForSettle(
     page: Page,
     timeoutOrOpts: number | WaitForSettleOptions = 6000,

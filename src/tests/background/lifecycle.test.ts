@@ -76,6 +76,36 @@ describe("setupBackgroundLifecycle", () => {
         });
     });
 
+    test("opens the welcome tab on a new install, but not on extension or browser updates", async () => {
+        const createdUrls: Array<string | undefined> = [];
+        const createSpy = spyOn(chrome.tabs, "create").mockImplementation(
+            (props: chrome.tabs.CreateProperties) => {
+                createdUrls.push(props.url);
+                return Promise.resolve({} as chrome.tabs.Tab);
+            },
+        );
+        cleanups.push(() => createSpy.mockRestore());
+        const refreshBadge = jest.fn(async () => {});
+
+        setupBackgroundLifecycle({ refreshBadge });
+
+        await fakeBrowser.runtime.onInstalled.trigger({
+            reason: "update",
+            previousVersion: "3.0.2",
+        });
+        await fakeBrowser.runtime.onInstalled.trigger({ reason: "chrome_update" });
+        await waitFor(() => {
+            expect(refreshBadge).toHaveBeenCalledTimes(2);
+        });
+        expect(createdUrls).toEqual([]);
+
+        await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+        await waitFor(() => {
+            expect(refreshBadge).toHaveBeenCalledTimes(3);
+        });
+        expect(createdUrls).toEqual([chrome.runtime.getURL("welcome.html")]);
+    });
+
     test("clears media cache on install/update and runs migrations on update before refreshing badge", async () => {
         setSystemTime(new Date(2026, 5, 10, 12, 0, 0));
         await storage.setItem("local:youtube:dQw4w9WgXcQ", { expiresAt: Date.now() + 60_000 });

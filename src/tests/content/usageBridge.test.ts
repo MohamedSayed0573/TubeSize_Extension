@@ -117,7 +117,6 @@ describe("relayUsageEvent", () => {
         await jest.advanceTimersByTimeAsync(0);
 
         window.dispatchEvent(new Event("pagehide"));
-        // No await: the bridge must already have handled the flush when pagehide returns.
         expect(relay).toHaveBeenCalledTimes(1);
 
         await jest.advanceTimersByTimeAsync(0);

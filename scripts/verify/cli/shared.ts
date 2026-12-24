@@ -70,10 +70,6 @@ export function report(data: VerifyResponse): number {
     return errs.length > 0 || data.ready === false || data.page?.hasErrorBoundary ? 1 : 0;
 }
 
-/**
- * Sends a request to the verify session server. `session` pins the request to one session
- * (e.g. the temporary one `perf` started) instead of whatever the state file names now.
- */
 export async function call(
     endpoint: string,
     payload?: Record<string, unknown>,
@@ -104,7 +100,15 @@ export async function call(
     }
 }
 
-/** Stops the active session; with `onlyPid`, only if the state file still names that pid. */
+export function sendSignal(pid: number, signal: NodeJS.Signals | 0): boolean {
+    try {
+        process.kill(pid, signal);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function runStop(quiet = false, onlyPid?: number): Promise<number> {
     const s = readSession();
     if (!s) {
@@ -118,28 +122,13 @@ export async function runStop(quiet = false, onlyPid?: number): Promise<number> 
             signal: AbortSignal.timeout(5000),
         });
     } catch {
-        try {
-            process.kill(s.pid, "SIGTERM");
-        } catch {
-            // Process already exited.
-        }
+        sendSignal(s.pid, "SIGTERM");
     }
-    const isAlive = () => {
-        try {
-            process.kill(s.pid, 0);
-            return true;
-        } catch {
-            return false;
-        }
-    };
+    const isAlive = () => sendSignal(s.pid, 0);
     const deadline = Date.now() + 10_000;
     while (isAlive() && Date.now() < deadline) await Bun.sleep(100);
     if (isAlive()) {
-        try {
-            process.kill(s.pid, "SIGKILL");
-        } catch {
-            // Process exited before SIGKILL.
-        }
+        sendSignal(s.pid, "SIGKILL");
         await Bun.sleep(200);
     }
     if (readSession()?.pid === s.pid) rmSync(STATE_FILE, { force: true });
