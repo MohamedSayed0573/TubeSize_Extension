@@ -112,13 +112,9 @@ export function definePopupCheck(spec: PopupCheckSpec): LiveCheck {
                 const contentType = res.headers()["content-type"] ?? "";
                 if (!res.ok() || !isManifestResponse(url, contentType)) return;
                 const readPromise = (async () => {
-                    try {
-                        const body = await res.text();
-                        if (body.length > 0 && body.length <= 2_000_000) {
-                            manifests.push({ url, contentType, body });
-                        }
-                    } catch {
-                        // Response body may be unavailable if request was cancelled.
+                    const body = await res.text().catch(() => "");
+                    if (body.length > 0 && body.length <= 2_000_000) {
+                        manifests.push({ url, contentType, body });
                     }
                 })();
                 pendingReads.push(readPromise);

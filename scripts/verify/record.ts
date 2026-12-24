@@ -62,7 +62,6 @@ export interface RecordReport {
     issues: RuntimeIssue[];
 }
 
-/** Longest caption that fits the strip on one line. */
 const MAX_CAPTION_LENGTH = 80;
 const ACTION_TIMEOUT_MS = 5000;
 
@@ -90,7 +89,6 @@ function rippleSvg(progress: number): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="#2dd4bf" fill-opacity="${0.35 * (1 - progress)}" stroke="#2dd4bf" stroke-width="3" stroke-opacity="${1 - progress}"/></svg>`;
 }
 
-/** Draws the caption strips, the cursor and the click ripple; the context's 2x scale keeps them sharp. */
 async function renderSprites(
     context: BrowserContext,
     cues: CaptionCue[],
@@ -139,7 +137,6 @@ async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Plays the story. Without `framesDir` this is a rehearsal: same steps, no captured frames. */
 async function runTake(
     session: ChromiumExtensionSession,
     opts: RecordOptions,
@@ -256,7 +253,6 @@ async function runTake(
     }
 }
 
-/** Rehearses the story, then films it in a fresh profile and renders an MP4. */
 export async function recordDemo(
     opts: RecordOptions,
     onProgress: (message: string) => void,

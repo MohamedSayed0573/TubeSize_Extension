@@ -61,7 +61,6 @@ describe("ImportJson", () => {
             providers: "query",
         });
 
-        // Wait for live Dexie query to hydrate so ImportJson switches to AlertDialogBasic.
         await waitFor(() => {
             const trigger = screen.getByRole("button", { name: t("dashboard_importJson") });
             expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
@@ -124,7 +123,6 @@ describe("ImportJson", () => {
         });
         const reportedError = setError.mock.calls[1]?.[0];
         expect(reportedError).toBeInstanceOf(Error);
-        // Match the logged error itself: the spy is global, so async work from other files can log too.
         expect(consoleErrorSpy).toHaveBeenCalledWith(reportedError);
         expect(await getAllSiteUsage()).toEqual(existingRows);
     });
@@ -168,7 +166,6 @@ describe("ImportJson", () => {
         });
         const reportedError = setError.mock.calls[1]?.[0];
         expect(reportedError).toBeInstanceOf(Error);
-        // Match the logged error itself: the spy is global, so async work from other files can log too.
         expect(consoleErrorSpy).toHaveBeenCalledWith(reportedError);
         expect(await getAllSiteUsage()).toEqual(existingRows);
     });

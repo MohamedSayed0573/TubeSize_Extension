@@ -138,7 +138,6 @@ describe("ExportToJsonBtn", () => {
             throw new Error("blob creation failed");
         });
         createObjectUrlSpy.mockImplementationOnce(() => {
-            // eslint-disable-next-line no-throw-literal
             throw "non-error export failure";
         });
         spies.push(createObjectUrlSpy);

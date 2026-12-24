@@ -1,5 +1,3 @@
-// Guards against silent drift when files are renamed or deleted: neither oxlint
-// nor knip flags stale file globs in .oxlintrc.json or broken paths in AGENTS.md / GLOSSARY.md.
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -35,17 +33,14 @@ function pathOrGlobExists(ref: string): boolean {
 function extractDocReferences(markdown: string): string[] {
     const refs = new Set<string>();
 
-    // Relative Markdown links: [text](./path#anchor) or [text](path/to/file)
     for (const match of markdown.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g)) {
         const raw = match[1]?.split("#")[0];
         if (!raw || /^(?:https?:|mailto:|#)/i.test(raw)) continue;
         refs.add(raw);
     }
 
-    // Backticked repo paths rooted at any top-level directory (e.g. `src/...`, `scripts/...`)
     for (const match of markdown.matchAll(/`([^`\n]+)`/g)) {
         const token = match[1]?.trim();
-        // Skip whitespace and `<placeholder>` templates such as `.scratch/<feature-slug>/`.
         if (!token || /[\s<>]/.test(token)) continue;
         const cleaned = token.replace(/^\.\//, "").split("#")[0] ?? "";
         const slash = cleaned.indexOf("/");

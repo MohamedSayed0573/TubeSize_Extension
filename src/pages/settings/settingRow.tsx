@@ -11,7 +11,6 @@ type SettingsSectionProps = {
     children: ReactNode;
 };
 
-/** Titled group of related settings rendered as one card with divided rows. */
 export function SettingsSection({ id, title, children }: SettingsSectionProps) {
     const headingId = `${id}-heading`;
     return (
@@ -35,7 +34,6 @@ type SettingRowProps = {
     children?: ReactNode;
 };
 
-/** One setting: title + optional help text on the start side, its control on the end side. */
 export function SettingRow({
     controlId,
     title,

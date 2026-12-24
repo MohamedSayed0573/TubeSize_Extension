@@ -7,7 +7,7 @@ import { assertWithinTolerance, RELATIVE_TOLERANCE, toSiBytes } from "./compare"
 import type { YoutubePlayerGroundTruth } from "./youtube";
 
 export interface PopupFormatRow {
-    resolution: number; // 0 for generic "Video"
+    resolution: number;
     label: string;
     sizeBytes: number;
     rateBytesPerMin?: number;
