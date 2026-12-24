@@ -26,6 +26,7 @@ import { onBackgroundMessage } from "@/messaging";
 
 import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
+import { waitFor } from "../../waitFor";
 
 const vod = (dur: number, tiers: Array<[number, number]>, audio?: number): VodMediaEstimate => ({
     platform: "youtube",
@@ -245,7 +246,7 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             ),
         ).rejects.toThrow(MediaEstimateError);
         await expect(
-            createEstimatePlaylist()({
+            createEstimatePlaylist().estimatePlaylist({
                 url: "https://www.youtube.com/watch?v=I82j7AzMU80&list=PLwarm000001",
                 intent: "start",
             }),
@@ -258,7 +259,7 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
             reject: (err: Error) => void;
         };
         const deferredByCall: Array<{ key: string; deferred: Deferred }> = [];
-        const estimate = createEstimatePlaylist((playlist, context) =>
+        const { estimatePlaylist: estimate } = createEstimatePlaylist((playlist, context) =>
             attemptPromise(
                 () =>
                     new Promise<PlaylistEstimate>((resolve, reject) => {
@@ -307,6 +308,45 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         expect(deferredByCall).toHaveLength(5);
         deferredByCall[4]?.deferred.resolve(estADefault);
         expect(await retried).toEqual(estADefault);
+    });
+
+    test("reports a run's progress, starting from cached and skipped videos", async () => {
+        const playlistId = "PLprog000001";
+        await savePlaylistManifestCache(playlistId, {
+            playlistId,
+            truncated: false,
+            items: [
+                { videoId: "vid00000001" },
+                { videoId: "vid00000002", isPlayable: false },
+                { videoId: "vid00000003" },
+                { videoId: "vid00000004" },
+            ],
+        });
+        await saveMediaCache("youtube", "vid00000001", vod(100, [[720, 10e6]]), 600);
+        const firstFetch = Promise.withResolvers<VodMediaEstimate>();
+        const secondFetch = Promise.withResolvers<VodMediaEstimate>();
+        const { estimatePlaylist, getPlaylistProgress } = createEstimatePlaylist(
+            createYoutubePlaylistEstimator({
+                concurrency: 1,
+                estimateVideo: (id) =>
+                    attemptPromise(() =>
+                        id === "vid00000003" ? firstFetch.promise : secondFetch.promise,
+                    ),
+            }),
+        );
+        const url = `https://www.youtube.com/playlist?list=${playlistId}`;
+        expect(getPlaylistProgress(url)).toBeNull();
+
+        const run = estimatePlaylist({ url, intent: "start" });
+        expect(getPlaylistProgress(url)).toBeNull();
+        await waitFor(() => expect(getPlaylistProgress(url)).toEqual({ completed: 2, total: 4 }));
+        expect(getPlaylistProgress("https://www.youtube.com/playlist?list=PLother0001")).toBeNull();
+
+        firstFetch.reject(new MediaEstimateError("members_only", "Members"));
+        await waitFor(() => expect(getPlaylistProgress(url)).toEqual({ completed: 3, total: 4 }));
+        secondFetch.resolve(vod(100, [[720, 20e6]]));
+        await run;
+        expect(getPlaylistProgress(url)).toBeNull();
     });
 
     test(
@@ -388,7 +428,7 @@ describe("createYoutubePlaylistEstimator + client seam", () => {
         });
 
         await expect(
-            createEstimatePlaylist()({
+            createEstimatePlaylist().estimatePlaylist({
                 url: "https://www.youtube.com/playlist?list=PLabort00001",
                 intent: "start",
             }),

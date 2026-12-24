@@ -3,7 +3,7 @@ import { defineBackground } from "wxt/utils/define-background";
 
 import { attachDevTools } from "./devTools";
 import { cancelEstimate, estimateMedia } from "./estimateMedia";
-import { estimatePlaylist } from "./estimatePlaylist";
+import { estimatePlaylist, getPlaylistProgress } from "./estimatePlaylist";
 import { setupBackgroundLifecycle } from "./lifecycle";
 import { createPageVideoDiscovery } from "./pageVideos";
 import { attachRpcRouter } from "./rpcRouter";
@@ -17,6 +17,7 @@ export default defineBackground(() => {
         estimateMedia,
         cancelEstimate,
         estimatePlaylist,
+        getPlaylistProgress,
         addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
         clearUsage: () => usageTracker.clearUsage(),
         deleteUsage: (deletion) => usageTracker.deleteUsage(deletion),

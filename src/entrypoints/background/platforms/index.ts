@@ -1,5 +1,5 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
-import type { EstimatePlaylistMessage } from "@app-types/types";
+import type { EstimatePlaylistMessage, PlaylistProgress } from "@app-types/types";
 import type { MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import type { ParsedPlatformMedia, ParsedPlatformPlaylist } from "@shared/domain/platformUrl";
 import type { PageHtmlFetcher } from "@shared/utils/utils";
@@ -22,6 +22,7 @@ export type PlatformEstimateContext = {
 export type PlatformPlaylistContext = {
     intent?: EstimatePlaylistMessage["intent"];
     av1Supported?: boolean;
+    onProgress?: (progress: PlaylistProgress) => void;
 };
 
 export function estimatePlatformMedia(

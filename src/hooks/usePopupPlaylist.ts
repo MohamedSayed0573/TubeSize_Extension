@@ -1,7 +1,12 @@
 import type { PlaylistEstimate } from "@app-types/platforms.types";
+import type { PlaylistProgress } from "@app-types/types";
 import type { PopupTarget } from "@hooks/usePopupTarget";
 import { formatPlaylistHeader, type HeaderViewData } from "@shared/domain/mediaEstimate";
-import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import {
+    PLAYLIST_PROGRESS_POLL_MS,
+    requestPlaylistEstimate,
+    requestPlaylistProgress,
+} from "@shared/domain/mediaEstimateClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { sendTabMessage } from "@/messaging";
@@ -17,6 +22,8 @@ export type PopupPlaylistState =
           header: HeaderViewData;
           /** False while only checking for a cached result. */
           isEstimating: boolean;
+          /** Missing until the playlist's videos are known. */
+          progress?: PlaylistProgress;
       }
     | {
           status: "idle";
@@ -68,6 +75,15 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
 
+    // The first check joins a run that is already going, so it can have progress to show too.
+    const { data: progress } = useQuery({
+        queryKey: ["playlistProgress", target.tabUrl],
+        queryFn: () => requestPlaylistProgress(target.tabUrl),
+        enabled: query.isPending || startMutation.isPending,
+        refetchInterval: PLAYLIST_PROGRESS_POLL_MS,
+        retry: false,
+    });
+
     const { query: settingsQuery } = useSettings();
     const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
     const advancedView = settingsQuery.data?.advancedView ?? false;
@@ -93,7 +109,8 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         return {
             status: "loading",
             header,
-            isEstimating: startMutation.isPending,
+            isEstimating: startMutation.isPending || Boolean(progress),
+            ...(progress && { progress }),
         };
     }
 

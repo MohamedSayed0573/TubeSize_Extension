@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PlaylistEstimate } from "@app-types/platforms.types";
-import type { EstimatePlaylistMessage } from "@app-types/types";
+import type { EstimatePlaylistMessage, PlaylistProgress } from "@app-types/types";
 
 import { onBackgroundMessage, sendTabMessage } from "@/messaging";
 
@@ -63,8 +63,10 @@ describe("contentSession YouTube playlist summary", () => {
     test("follows an estimate started from the popup, ignoring other playlists", async () => {
         const intents: Array<string | undefined> = [];
         const startResponse = Promise.withResolvers<void>();
+        let progress: PlaylistProgress | null = null;
         messageCleanups.push(
             deliverTabMessages(),
+            onBackgroundMessage("getPlaylistProgress", () => ({ success: true, data: progress })),
             onBackgroundMessage("estimatePlaylist", async ({ data }) => {
                 intents.push(data.intent);
                 if (data.intent === "peek") return { success: true, data: null };
@@ -81,12 +83,35 @@ describe("contentSession YouTube playlist summary", () => {
         expect(cardText()).toContain("Estimate playlist size");
 
         await sendTabMessage("playlistEstimateStarted", { playlistId: "PLcontent001" }, tab);
-        expect(cardText()).toContain("Adding up every video…");
+        expect(cardText()).toContain("Finding videos…");
         expect(cardText()).not.toContain("Estimate playlist size");
+
+        progress = { completed: 1, total: 2 };
+        await waitFor(() => expect(cardText()).toContain("Adding up every video…1 / 2"));
 
         startResponse.resolve();
         await waitFor(() => expect(cardText()).toContain("110 MB"));
         expect(intents).toEqual(["peek", "start"]);
+    });
+
+    test("shows progress of a run already going when the page opens, then its error", async () => {
+        const peekResponse = Promise.withResolvers<void>();
+        messageCleanups.push(
+            onBackgroundMessage("getPlaylistProgress", () => ({
+                success: true,
+                data: { completed: 5, total: 9 },
+            })),
+            onBackgroundMessage("estimatePlaylist", async () => {
+                await peekResponse.promise;
+                return { success: false, message: "HTTP 429", errorCode: "rate_limited" };
+            }),
+        );
+        document.body.innerHTML = `<ytd-browse page-subtype="playlist"><yt-page-header-view-model><h1>Course</h1><yt-flexible-actions-view-model></yt-flexible-actions-view-model></yt-page-header-view-model></ytd-browse>`;
+        await getSession().navigate("https://www.youtube.com/playlist?list=PLcontent001");
+        await waitFor(() => expect(cardText()).toContain("5 / 9"));
+
+        peekResponse.resolve();
+        await waitFor(() => expect(cardText()).toContain("Too many requests"));
     });
 
     test("waits for the playlist page when a channel page is still showing after the URL changes", async () => {

@@ -25,7 +25,7 @@
     line-height: 1.35;
 }
 .header,
-.loading,
+.loading-text,
 .tier,
 .banner,
 .tier-start {
@@ -90,22 +90,49 @@
     outline-offset: 2px;
 }
 .loading {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     padding: 12px;
     border-radius: 8px;
     background: var(--surface);
 }
-.spinner {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.14);
-    border-top-color: var(--accent);
-    animation: spin 0.7s linear infinite;
+.loading-text {
+    justify-content: space-between;
 }
-@keyframes spin {
+.count {
+    color: #d4d4d8;
+}
+.progress {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+}
+.fill {
+    width: 30%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width 0.3s linear;
+}
+.progress:not([aria-valuenow]) .fill {
+    animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+    from {
+        margin-inline-start: -30%;
+    }
     to {
-        transform: rotate(360deg);
+        margin-inline-start: 100%;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fill {
+        transition: none;
+    }
+    .progress:not([aria-valuenow]) .fill {
+        animation: none;
     }
 }
 .tiers {
@@ -128,6 +155,7 @@
 }
 .res,
 .size,
+.count,
 .partial {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;

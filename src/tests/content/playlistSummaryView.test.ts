@@ -70,8 +70,20 @@ describe("renderPlaylistSummary", () => {
 
         renderPlaylistSummary({ phase: "loading" }, { anchor, onStart: () => (clicks += 1) });
         shadow = document.querySelector(`#${PLAYLIST_SUMMARY_HOST_ID}`)!.shadowRoot!;
-        expect(shadow.textContent).toContain("Adding up every video");
-        expect(shadow.querySelector(".spinner")).not.toBeNull();
+        expect(shadow.textContent).toContain("Finding videos…");
+        const bar = shadow.querySelector('[role="progressbar"]')!;
+        expect(bar.hasAttribute("aria-valuenow")).toBe(false);
+
+        renderPlaylistSummary(
+            { phase: "loading", progress: { completed: 3, total: 12 } },
+            { anchor, onStart: () => {} },
+        );
+        expect(shadow.textContent).toContain("Adding up every video…3 / 12");
+        // The same element stays mounted, so its width animates.
+        expect(shadow.querySelector('[role="progressbar"]')).toBe(bar);
+        expect(bar.getAttribute("aria-valuenow")).toBe("3");
+        expect(bar.getAttribute("aria-valuemax")).toBe("12");
+        expect(bar.querySelector<HTMLElement>(".fill")!.style.width).toBe("25%");
 
         renderPlaylistSummary(
             { phase: "error", errorCode: "network_error" },

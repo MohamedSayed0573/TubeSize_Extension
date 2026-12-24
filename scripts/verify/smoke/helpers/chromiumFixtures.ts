@@ -136,7 +136,9 @@ export const test = smokeTest.extend<ChromiumTestFixtures, ChromiumWorkerFixture
         await use(async ({ popupPage, requiredPatterns, requireResolutionLabel = true }) => {
             const root = popupPage.locator("#root");
             await expect(root).toBeVisible();
-            await expect(root.locator('[data-slot="skeleton"], .animate-spin')).toHaveCount(0);
+            await expect(
+                root.locator('[data-slot="skeleton"], .animate-spin, [role="progressbar"]'),
+            ).toHaveCount(0);
             await expect(root).not.toHaveText(/^\s*$/);
             if (requireResolutionLabel) {
                 await expect(root).toContainText(/\b\d+p\b/, { useInnerText: true });

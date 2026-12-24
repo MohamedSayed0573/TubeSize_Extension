@@ -1,3 +1,5 @@
+import type { PlaylistProgress } from "@app-types/types";
+import { Progress } from "@base-ui/react/progress";
 import { PopupNoticeSlot } from "@components/popupNoticeSlot";
 import Spinner from "@components/spinner";
 import { usePopupPlaylist } from "@hooks/usePopupPlaylist";
@@ -27,6 +29,30 @@ function PlaylistPanel({ state, children }: { state?: "idle"; children: ReactNod
     );
 }
 
+function PlaylistProgressBar({ progress }: { progress?: PlaylistProgress }) {
+    return (
+        <Progress.Root
+            value={progress?.completed ?? null}
+            max={progress?.total ?? 100}
+            className="flex flex-col gap-2 px-2.5 pt-2 pb-2.5"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <Progress.Label className="text-zinc-100">
+                    {t(progress ? "playlist_estimating" : "playlist_finding")}
+                </Progress.Label>
+                {progress && (
+                    <span className="whitespace-nowrap tabular-nums" dir="ltr">
+                        {progress.completed} / {progress.total}
+                    </span>
+                )}
+            </div>
+            <Progress.Track className="h-1 overflow-hidden rounded-full bg-white/14">
+                <Progress.Indicator className="bg-dash-accent data-indeterminate:animate-progress-slide h-full rounded-full transition-[width] duration-300 ease-linear data-indeterminate:w-[30%] motion-reduce:transition-none motion-reduce:data-indeterminate:animate-none" />
+            </Progress.Track>
+        </Progress.Root>
+    );
+}
+
 export function PopupPlaylistView({
     target,
 }: {
@@ -46,13 +72,7 @@ export function PopupPlaylistView({
     } else if (state.status === "loading") {
         content = state.isEstimating ? (
             <PlaylistPanel>
-                <div className="flex items-center gap-2 px-2.5 py-2 text-zinc-100">
-                    <span
-                        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-white/15 border-t-zinc-300"
-                        aria-hidden="true"
-                    />
-                    {t("playlist_estimating")}
-                </div>
+                <PlaylistProgressBar progress={state.progress} />
             </PlaylistPanel>
         ) : (
             <Spinner />

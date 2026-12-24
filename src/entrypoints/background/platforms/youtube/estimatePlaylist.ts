@@ -1,5 +1,5 @@
 import type { MediaEstimate, PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
-import type { EstimatePlaylistMessage } from "@app-types/types";
+import type { EstimatePlaylistMessage, PlaylistProgress } from "@app-types/types";
 import type { MediaEstimateError, MediaEstimateErrorCode } from "@shared/domain/mediaEstimateError";
 import type { ParsedYoutubePlaylist } from "@shared/domain/platformUrl";
 import {
@@ -23,6 +23,7 @@ import {
 export type YoutubePlaylistEstimateContext = {
     intent?: EstimatePlaylistMessage["intent"];
     av1Supported?: boolean;
+    onProgress?: (progress: PlaylistProgress) => void;
 };
 
 type State = {
@@ -140,20 +141,27 @@ export function createYoutubePlaylistEstimator(deps?: {
 
     const runEstimation = Effect.fnUntraced(function* (
         playlistId: string,
-        av1?: boolean,
+        { av1Supported, onProgress }: YoutubePlaylistEstimateContext,
     ): Effect.fn.Return<PlaylistEstimate, MediaEstimateError> {
         const manifest = yield* discoverManifest(playlistId);
         const s = emptyState();
         const uncachedIds = yield* hydrateFromCache(manifest, s);
 
+        const total = manifest.items.length;
+        let completed = total - uncachedIds.length;
+        onProgress?.({ completed, total });
+
         yield* Effect.forEach(
             uncachedIds,
             (id) =>
-                estimateVideo(id, av1).pipe(
+                estimateVideo(id, av1Supported).pipe(
                     Effect.map((est) => recordEstimate(id, est, s)),
                     Effect.catchIf(
                         ({ code }) => code !== "rate_limited",
                         ({ code }) => Effect.sync(() => s.failed.set(id, code)),
+                    ),
+                    Effect.tap(() =>
+                        Effect.sync(() => onProgress?.({ completed: ++completed, total })),
                     ),
                 ),
             { concurrency, discard: true },
@@ -189,9 +197,7 @@ export function createYoutubePlaylistEstimator(deps?: {
     });
 
     return ({ playlistId }, context = {}) =>
-        context.intent === "peek"
-            ? peek(playlistId)
-            : runEstimation(playlistId, context.av1Supported);
+        context.intent === "peek" ? peek(playlistId) : runEstimation(playlistId, context);
 }
 
 export const estimateYoutubePlaylist = createYoutubePlaylistEstimator();

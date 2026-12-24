@@ -1,4 +1,8 @@
-import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
+import {
+    PLAYLIST_PROGRESS_POLL_MS,
+    requestPlaylistEstimate,
+    requestPlaylistProgress,
+} from "@shared/domain/mediaEstimateClient";
 import {
     getMediaEstimateErrorCode,
     isExpectedMediaEstimateError,
@@ -45,6 +49,22 @@ export function createYoutubePlaylistSummaryController() {
         unmountPlaylistSummary();
     };
 
+    /** Shows how far the estimate is until the returned function is called. */
+    const followProgress = (url: string) => {
+        let isFollowing = true;
+        const poll = async () => {
+            const progress = await requestPlaylistProgress(url).catch(() => null);
+            if (!isFollowing || !progress) return;
+            viewState = { phase: "loading", progress };
+            render();
+        };
+        const timer = setInterval(() => void poll(), PLAYLIST_PROGRESS_POLL_MS);
+        return () => {
+            isFollowing = false;
+            clearInterval(timer);
+        };
+    };
+
     const run = async (intent: "peek" | "start") => {
         if (!activeUrl) return;
         activeAbort?.abort();
@@ -53,19 +73,24 @@ export function createYoutubePlaylistSummaryController() {
             viewState = { phase: "loading" };
             render();
         }
+        // A peek joins a run that is already going, so it can have progress to show too.
+        const stopFollowing = followProgress(activeUrl);
+        ctrl.signal.addEventListener("abort", stopFollowing);
         try {
-            const result = await requestPlaylistEstimate(activeUrl, { intent });
+            const result = await requestPlaylistEstimate(activeUrl, { intent }).finally(
+                stopFollowing,
+            );
             if (ctrl.signal.aborted) return;
             if (result) {
                 viewState = { phase: "ready", estimate: result };
                 render();
-            } else if (intent === "start") {
+            } else if (viewState.phase === "loading") {
                 viewState = { phase: "idle" };
                 render();
             }
         } catch (err) {
             if (ctrl.signal.aborted) return;
-            if (intent === "start") {
+            if (viewState.phase === "loading") {
                 viewState = { phase: "error", errorCode: getMediaEstimateErrorCode(err) };
                 render();
             }
