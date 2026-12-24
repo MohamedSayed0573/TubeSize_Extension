@@ -25,6 +25,7 @@ export function setupRpcRouterHarness() {
             estimatePlaylist,
             addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
             clearUsage: () => usageTracker.clearUsage(),
+            deleteUsage: (deletion) => usageTracker.deleteUsage(deletion),
             importUsage: (jsonText) => usageTracker.importUsage(jsonText),
             scanTabVideos: (tabId) => pageVideoDiscovery.scanTab(tabId),
             backfillVideoMetadata: (videoKeys) => backfillVideoMetadata(videoKeys),

@@ -51,6 +51,10 @@
         "message": "Continue",
         "description": "Continue button"
     },
+    "common_delete": {
+        "message": "Delete",
+        "description": "Confirm button in destructive delete dialogs"
+    },
     "common_total": {
         "message": "Total",
         "description": "Total label"
@@ -566,6 +570,52 @@
     "dashboard_clearWarning": {
         "message": "This action cannot be undone. This will permanently delete your usage",
         "description": "Clear usage warning"
+    },
+    "dashboard_deleteSiteData": {
+        "message": "Delete Site Data",
+        "description": "Button that deletes all recorded usage for one site"
+    },
+    "dashboard_deleteSiteWarning": {
+        "message": "This action cannot be undone. This will permanently delete all recorded usage for $1 across every day. Watched video history is not affected.",
+        "description": "Confirmation text for deleting one site's usage",
+        "placeholders": {
+            "site": {
+                "content": "$1",
+                "example": "youtube.com"
+            }
+        }
+    },
+    "dashboard_deleteDayData": {
+        "message": "Delete This Day's Data",
+        "description": "Button that deletes all usage recorded on one day"
+    },
+    "dashboard_deleteDayWarning": {
+        "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded on $1.",
+        "description": "Confirmation text for deleting one day's usage",
+        "placeholders": {
+            "date": {
+                "content": "$1",
+                "example": "2024-01-01"
+            }
+        }
+    },
+    "dashboard_deleteVideo": {
+        "message": "Delete from history",
+        "description": "Accessible label for the button that deletes one watched video entry"
+    },
+    "dashboard_deleteVideoWarning": {
+        "message": "This action cannot be undone. This will remove “$1” watched on $2 from your history. Site usage totals are not affected.",
+        "description": "Confirmation text for deleting one watched video entry",
+        "placeholders": {
+            "title": {
+                "content": "$1",
+                "example": "Video title"
+            },
+            "date": {
+                "content": "$2",
+                "example": "2024-01-01"
+            }
+        }
     },
     "dashboard_exportJson": {
         "message": "Export To JSON",

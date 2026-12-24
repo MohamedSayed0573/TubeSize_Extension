@@ -5,6 +5,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    UsageDeletion,
 } from "@app-types/types";
 import {
     isMediaEstimateError,
@@ -47,6 +48,7 @@ interface BackgroundProtocolMap {
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
+    deleteUsage(data: UsageDeletion): BackgroundResponse<null>;
     importUsage(data: { jsonText: string }): BackgroundResponse<null>;
     scanTabVideos(data: { tabId: number }): BackgroundResponse<PageVideo[]>;
     backfillVideoMetadata(data: BackfillVideoMetadataMessage): BackgroundResponse<null>;

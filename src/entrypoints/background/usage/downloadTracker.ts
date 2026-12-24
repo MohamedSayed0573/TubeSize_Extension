@@ -42,6 +42,7 @@ export interface DownloadTrackerDeps {
 export interface DownloadTracker {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
+    saveProgress(): Promise<void>;
     dispose(): void;
 }
 
@@ -344,6 +345,10 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     return {
         isDownloadRequest,
         whenIdle() {
+            return operationQueue;
+        },
+        saveProgress() {
+            enqueue(() => syncActiveAndTracked(getActivePollIds()));
             return operationQueue;
         },
         dispose() {

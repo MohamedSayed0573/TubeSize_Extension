@@ -284,3 +284,59 @@ export async function clearDatabaseData() {
         },
     );
 }
+
+async function pruneOrphanVideoMetadataInTx(videoKeys: VideoKey[]) {
+    const orphans = new Set(videoKeys);
+    await database.watchHistory.each(({ videos }) => {
+        for (const [videoKey] of typedEntries(videos)) orphans.delete(videoKey);
+    });
+    await database.videoMetaData.bulkDelete([...orphans]);
+}
+
+function deleteModifiedRecord(ref: { value: unknown }) {
+    delete (ref as Partial<typeof ref>).value;
+}
+
+export async function deleteSiteUsageOrigins(
+    matchOrigin: (origin: Origin) => boolean,
+): Promise<void> {
+    await database.siteUsage.toCollection().modify((record, ref) => {
+        const origins = typedEntries(record.usage).map(([origin]) => origin);
+        const matched = origins.filter((origin) => matchOrigin(origin));
+        if (matched.length === 0) return false;
+        for (const origin of matched) delete record.usage[origin];
+        if (matched.length === origins.length) deleteModifiedRecord(ref);
+        return true;
+    });
+}
+
+export async function deleteUsageDay(day: DateKey): Promise<void> {
+    await database.transaction(
+        "readwrite",
+        [database.siteUsage, database.watchHistory, database.videoMetaData],
+        async () => {
+            const history = await database.watchHistory.get(day);
+            await database.siteUsage.delete(day);
+            await database.watchHistory.delete(day);
+            if (history)
+                await pruneOrphanVideoMetadataInTx(
+                    typedEntries(history.videos).map(([videoKey]) => videoKey),
+                );
+        },
+    );
+}
+
+export async function deleteWatchHistoryEntry(day: DateKey, videoKey: VideoKey): Promise<void> {
+    await database.transaction(
+        "readwrite",
+        [database.watchHistory, database.videoMetaData],
+        async () => {
+            const record = await database.watchHistory.get(day);
+            if (!record) return;
+            delete record.videos[videoKey];
+            if (Object.keys(record.videos).length > 0) await database.watchHistory.put(record);
+            else await database.watchHistory.delete(day);
+            await pruneOrphanVideoMetadataInTx([videoKey]);
+        },
+    );
+}

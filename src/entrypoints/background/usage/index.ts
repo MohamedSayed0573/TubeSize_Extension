@@ -1,3 +1,4 @@
+import type { UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
 import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
@@ -29,6 +30,7 @@ export interface UsageTracker {
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<null>;
+    deleteUsage(deletion: UsageDeletion): Promise<null>;
     importUsage(jsonText: string): Promise<null>;
     whenDownloadsIdle(): Promise<void>;
 }
@@ -131,6 +133,12 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         },
         clearUsage() {
             return replaceUsage(() => ingestion.clearUsage());
+        },
+        async deleteUsage(deletion) {
+            await downloadsHandle?.saveProgress();
+            await ingestion.deleteUsage(deletion);
+            await refreshUsageBadge();
+            return null;
         },
         async importUsage(jsonText) {
             const parsed: unknown = JSON.parse(jsonText);

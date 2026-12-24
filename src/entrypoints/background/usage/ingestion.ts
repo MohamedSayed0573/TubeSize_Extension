@@ -1,5 +1,5 @@
-import type { Origin, VideoKey } from "@app-types/types";
-import { toOrigin } from "@shared/domain/domain";
+import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
+import { getSiteKey, toOrigin } from "@shared/domain/domain";
 import {
     type ParsedPlatformMedia,
     parsePlatformMediaUrl,
@@ -15,6 +15,9 @@ import {
     addSafeBytes,
     clearDatabaseData,
     commitUsageBatch,
+    deleteSiteUsageOrigins,
+    deleteUsageDay,
+    deleteWatchHistoryEntry,
     setAllSiteUsage,
 } from "@/db";
 
@@ -40,6 +43,7 @@ export interface UsageIngestion {
     recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<void>;
+    deleteUsage(deletion: UsageDeletion): Promise<void>;
     replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void>;
     startAutoFlush(): () => void;
 }
@@ -114,10 +118,14 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         return current;
     }
 
+    function savePendingUsage(): Promise<boolean> {
+        return writeDrained(persistUsageBatch);
+    }
+
     async function flush(): Promise<void> {
         if (!hasPendingUsage()) return;
 
-        const committedSiteUsage = await writeDrained(persistUsageBatch);
+        const committedSiteUsage = await savePendingUsage();
         if (committedSiteUsage) {
             await refreshUsageBadge();
         }
@@ -125,6 +133,23 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
     function clearUsage(): Promise<void> {
         return writeDrained(clearDatabaseData);
+    }
+
+    async function deleteUsage(deletion: UsageDeletion): Promise<void> {
+        await savePendingUsage();
+        switch (deletion.type) {
+            case "site": {
+                return await deleteSiteUsageOrigins(
+                    (origin) => getSiteKey(origin) === deletion.siteKey,
+                );
+            }
+            case "day": {
+                return await deleteUsageDay(deletion.day);
+            }
+            case "video": {
+                return await deleteWatchHistoryEntry(deletion.day, deletion.videoKey);
+            }
+        }
     }
 
     function replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void> {
@@ -211,6 +236,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         recordSenderUsage,
         flush,
         clearUsage,
+        deleteUsage,
         replaceSiteUsage,
         startAutoFlush,
     };

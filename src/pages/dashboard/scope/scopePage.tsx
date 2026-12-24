@@ -20,6 +20,7 @@ import { useLocation, useNavigate, useParams } from "react-router";
 
 import { t } from "@/i18n/t";
 
+import DeleteDataButton from "../shared/deleteDataButton";
 import DashboardNotFound from "../shared/notFound";
 import AllSitesTable from "./allSitesTable";
 import PlatformCards from "./platformCards";
@@ -128,6 +129,15 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                     <ScopeTitleContent scope={scope} today={today} onScopeChange={changeScope} />
                 }
                 totalDataUsage={getUsageNumber(usage)}
+                actions={
+                    scope.type === "date" ? (
+                        <DeleteDataButton
+                            label={t("dashboard_deleteDayData")}
+                            warning={t("dashboard_deleteDayWarning", [scope.date])}
+                            deletion={{ type: "day", day: scope.date }}
+                        />
+                    ) : undefined
+                }
             />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <PlatformCards scope={scope} />

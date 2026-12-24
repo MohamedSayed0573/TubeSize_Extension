@@ -5,6 +5,9 @@ import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getSiteKey } from "@shared/domain/domain";
 import { useParams } from "react-router";
 
+import { t } from "@/i18n/t";
+
+import DeleteDataButton from "../shared/deleteDataButton";
 import DailyUsageTable from "./dailyUsageTable";
 
 function SiteDetailContent({ siteName }: { siteName: string }) {
@@ -24,7 +27,17 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
 
     return (
         <>
-            <DashboardHeader title={siteName} totalDataUsage={report.totalBytes} />
+            <DashboardHeader
+                title={siteName}
+                totalDataUsage={report.totalBytes}
+                actions={
+                    <DeleteDataButton
+                        label={t("dashboard_deleteSiteData")}
+                        warning={t("dashboard_deleteSiteWarning", [targetSite])}
+                        deletion={{ type: "site", siteKey: targetSite }}
+                    />
+                }
+            />
             <div className="flex flex-1 flex-col gap-1 bg-neutral-950/70 pt-1">
                 <DailyUsageTable
                     key={targetSite}

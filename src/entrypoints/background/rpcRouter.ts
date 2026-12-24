@@ -3,6 +3,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    UsageDeletion,
     VideoKey,
 } from "@app-types/types";
 
@@ -15,6 +16,7 @@ interface RpcHandlers {
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
     clearUsage: () => Promise<null>;
+    deleteUsage: (deletion: UsageDeletion) => Promise<null>;
     importUsage: (jsonText: string) => Promise<null>;
     scanTabVideos: (tabId: number) => Promise<PageVideo[]>;
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
@@ -44,6 +46,9 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     );
     onBackgroundMessage("clearUsage", ({ sender }) =>
         respondToExtensionPage(sender, handlers.clearUsage),
+    );
+    onBackgroundMessage("deleteUsage", ({ data, sender }) =>
+        respondToExtensionPage(sender, () => handlers.deleteUsage(data)),
     );
     onBackgroundMessage("importUsage", ({ data, sender }) =>
         respondToExtensionPage(sender, () => handlers.importUsage(data.jsonText)),

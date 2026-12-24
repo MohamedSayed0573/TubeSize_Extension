@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
+import { getSiteKey } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { getDateKey } from "@shared/utils/dateUtils";
 import { fakeBrowser } from "@webext-core/fake-browser";
@@ -111,6 +113,38 @@ describe("clearUsage", () => {
         await tracker.whenDownloadsIdle();
 
         await expectNothingStored();
+    });
+});
+
+describe("deleteUsage", () => {
+    test.each<{
+        deletion: UsageDeletion;
+        usage: Record<Origin, number>;
+        videos?: Record<VideoKey, number>;
+    }>([
+        {
+            deletion: { type: "site", siteKey: getSiteKey(DOWNLOAD_HOST) },
+            usage: { [YOUTUBE]: 5_000, [DOWNLOAD_HOST]: 250_000 },
+            videos: { [VIDEO_KEY]: 5_000 },
+        },
+        {
+            deletion: { type: "day", day: getDateKey() },
+            usage: { [DOWNLOAD_HOST]: 250_000 },
+        },
+        {
+            deletion: { type: "video", day: getDateKey(), videoKey: VIDEO_KEY },
+            usage: { [YOUTUBE]: 5_000, [DOWNLOAD_HOST]: 9_250_000 },
+        },
+    ])("deleting a $deletion.type drops its unsaved bytes and counts later ones", async (row) => {
+        const { controller, tracker, settle } = await startWithUnsavedUsage();
+
+        await tracker.deleteUsage(row.deletion);
+        controller.updateItem(1, { bytesReceived: 9_250_000, state: "complete" });
+        controller.emitChanged({ id: 1, state: { current: "complete" } });
+        await settle();
+
+        expect((await getAllSiteUsage())[0]?.usage).toEqual(row.usage);
+        expect((await getAllWatchHistory())[0]?.videos).toEqual(row.videos);
     });
 });
 

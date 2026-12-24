@@ -88,3 +88,8 @@ export type UsageScope =
     | { type: "date"; date: DateKey }
     | { type: "range"; range: UsageRange }
     | { type: "custom"; from: DateKey; to: DateKey };
+
+export type UsageDeletion =
+    | { type: "site"; siteKey: SiteKey }
+    | { type: "day"; day: DateKey }
+    | { type: "video"; day: DateKey; videoKey: VideoKey };

@@ -19,6 +19,7 @@ export interface DownloadTrackingDeps {
 export interface DownloadTrackingHandle {
     isDownloadRequest(details: DownloadWebRequestCandidate): boolean;
     whenIdle(): Promise<void>;
+    saveProgress(): Promise<void>;
     replaceUsage(replace: () => Promise<void>): Promise<void>;
     stop(): void;
 }
@@ -28,6 +29,7 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
         return {
             isDownloadRequest: () => false,
             whenIdle: async () => {},
+            saveProgress: async () => {},
             replaceUsage: (replace) => replace(),
             stop: () => {},
         };
@@ -76,6 +78,10 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
         async whenIdle() {
             await initialCheck;
             await activeTracker?.whenIdle();
+        },
+        async saveProgress() {
+            await initialCheck;
+            await activeTracker?.saveProgress();
         },
         async replaceUsage(replace) {
             await initialCheck;

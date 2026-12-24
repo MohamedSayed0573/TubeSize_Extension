@@ -69,6 +69,9 @@ export default function VideosTable({
                                 <TableHead className="text-center">#</TableHead>
                                 <TableHead className="ps-4">{t("common_video")}</TableHead>
                                 <TableHead>{t("common_dataUsed")}</TableHead>
+                                <TableHead>
+                                    <span className="sr-only">{t("dashboard_deleteVideo")}</span>
+                                </TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>

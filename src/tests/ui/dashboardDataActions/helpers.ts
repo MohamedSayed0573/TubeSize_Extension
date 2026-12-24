@@ -30,6 +30,9 @@ export function setupDashboardDataActionsHarness() {
         await clearDatabaseData();
         const tracker = createUsageTracker({ downloads: null });
         onBackgroundMessage("clearUsage", () => toBackgroundResponse(() => tracker.clearUsage()));
+        onBackgroundMessage("deleteUsage", ({ data }) =>
+            toBackgroundResponse(() => tracker.deleteUsage(data)),
+        );
         onBackgroundMessage("importUsage", ({ data }) =>
             toBackgroundResponse(() => tracker.importUsage(data.jsonText)),
         );

@@ -1,5 +1,9 @@
 import type { PlatformId } from "@app-types/types";
-import { buildPlatformVideoUrl, getPlatformDisplayName } from "@shared/domain/platformUrl";
+import {
+    buildPlatformVideoUrl,
+    getPlatformDisplayName,
+    toVideoKey,
+} from "@shared/domain/platformUrl";
 import type { PlatformWatchRow } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
@@ -9,6 +13,7 @@ import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { t } from "@/i18n/t";
 
+import DeleteDataButton from "../shared/deleteDataButton";
 import { PLATFORM_THEME } from "./platformTheme";
 
 export default function VideoTableRow({
@@ -35,7 +40,7 @@ export default function VideoTableRow({
     const videoTitle = videoDetails.title || getPlatformDisplayName(platform);
 
     return (
-        <TableRow className="text-stone-200 hover:cursor-pointer hover:bg-neutral-800">
+        <TableRow className="group/row text-stone-200 hover:cursor-pointer hover:bg-neutral-800">
             <TableCell className="p-3 text-center text-neutral-500">{index}</TableCell>
 
             <TableCell className="flex items-center gap-5 p-3">
@@ -88,6 +93,19 @@ export default function VideoTableRow({
             </TableCell>
 
             <TableCell className="text-center text-base">{formatBytes(usage)}</TableCell>
+
+            <TableCell className="p-3 text-center">
+                <DeleteDataButton
+                    iconOnly
+                    label={t("dashboard_deleteVideo")}
+                    warning={t("dashboard_deleteVideoWarning", [videoTitle, date])}
+                    deletion={{
+                        type: "video",
+                        day: date,
+                        videoKey: toVideoKey(platform, mediaId),
+                    }}
+                />
+            </TableCell>
         </TableRow>
     );
 }
