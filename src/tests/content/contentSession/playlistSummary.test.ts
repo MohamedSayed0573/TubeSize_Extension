@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import type { PlaylistEstimate } from "@app-types/platforms.types";
 import type { EstimatePlaylistMessage } from "@app-types/types";
 
-import { onBackgroundMessage } from "@/messaging";
+import { onBackgroundMessage, sendTabMessage } from "@/messaging";
 
+import { deliverTabMessages } from "../../tabMessages";
 import { waitFor } from "../../waitFor";
 import { setupContentSessionHarness } from "./helpers";
 
@@ -13,6 +14,7 @@ const ESTIMATE: PlaylistEstimate = JSON.parse(
 ) as PlaylistEstimate;
 
 const getHost = () => document.querySelector("#TubeSize-Playlist-Host");
+const cardText = () => getHost()?.shadowRoot?.textContent;
 
 describe("contentSession YouTube playlist summary", () => {
     const { messageCleanups, getSession } = setupContentSessionHarness();
@@ -56,6 +58,35 @@ describe("contentSession YouTube playlist summary", () => {
 
         await getSession().navigate("https://www.youtube.com/");
         expect(getHost()).toBeNull();
+    });
+
+    test("follows an estimate started from the popup, ignoring other playlists", async () => {
+        const intents: Array<string | undefined> = [];
+        const startResponse = Promise.withResolvers<void>();
+        messageCleanups.push(
+            deliverTabMessages(),
+            onBackgroundMessage("estimatePlaylist", async ({ data }) => {
+                intents.push(data.intent);
+                if (data.intent === "peek") return { success: true, data: null };
+                await startResponse.promise;
+                return { success: true, data: ESTIMATE };
+            }),
+        );
+        document.body.innerHTML = `<ytd-browse page-subtype="playlist"><yt-page-header-view-model><h1>Course</h1><yt-flexible-actions-view-model></yt-flexible-actions-view-model></yt-page-header-view-model></ytd-browse>`;
+        await getSession().navigate("https://www.youtube.com/playlist?list=PLcontent001");
+        await waitFor(() => expect(intents).toEqual(["peek"]));
+
+        const tab = { tabId: 1, frameId: 0 };
+        await sendTabMessage("playlistEstimateStarted", { playlistId: "PLother0001" }, tab);
+        expect(cardText()).toContain("Estimate playlist size");
+
+        await sendTabMessage("playlistEstimateStarted", { playlistId: "PLcontent001" }, tab);
+        expect(cardText()).toContain("Adding up every video…");
+        expect(cardText()).not.toContain("Estimate playlist size");
+
+        startResponse.resolve();
+        await waitFor(() => expect(cardText()).toContain("110 MB"));
+        expect(intents).toEqual(["peek", "start"]);
     });
 
     test("waits for the playlist page when a channel page is still showing after the URL changes", async () => {

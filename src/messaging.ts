@@ -57,6 +57,8 @@ interface BackgroundProtocolMap {
 
 interface TabProtocolMap {
     getCurrentResolution(data: undefined): number | undefined;
+    /** The popup started this playlist's estimate; the in-page card joins the same run. */
+    playlistEstimateStarted(data: { playlistId: string }): void;
 }
 
 type ProtocolMap = BackgroundProtocolMap & TabProtocolMap;
