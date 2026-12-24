@@ -99,6 +99,10 @@ module.exports = {
                 path: "^src/(?:entrypoints/dashboard|pages|layouts|components|ui|shared|styles|i18n)/",
             },
         },
+        {
+            from: { path: "^src/entrypoints/welcome/" },
+            to: { path: "^src/(?:entrypoints/welcome|pages|layouts|ui|styles|i18n)/" },
+        },
     ],
     forbidden: [
         {

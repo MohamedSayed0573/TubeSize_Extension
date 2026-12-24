@@ -1,3 +1,4 @@
+import { chromeNavigate, isFirefox } from "@shared/extension/browser";
 import { clearMediaCache } from "@shared/extension/mediaCache";
 import { ensureReviewFirstSeenAt } from "@shared/extension/reviewPrompt";
 import { getNextLocalMidnightMs } from "@shared/utils/dateUtils";
@@ -36,6 +37,8 @@ export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): vo
     }
 
     async function handleInstalled(details: chrome.runtime.InstalledDetails) {
+        if (details.reason === "install" && !isFirefox()) chromeNavigate({ page: "welcome" });
+
         if (details.reason === "install" || details.reason === "update") {
             try {
                 await clearMediaCache();

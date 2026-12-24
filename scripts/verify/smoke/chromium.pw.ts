@@ -30,6 +30,16 @@ const USAGE_FLUSH_SETTLE_MS = 3_500;
 let lastTrackedSiteLeftAt = 0;
 
 test.describe.serial("TubeSize Chromium MV3 smoke", () => {
+    test("welcome", async ({ mainPage, extId, navigateMainPage }) => {
+        await navigateMainPage(resolveTargetUrl(extId, "welcome.html"));
+        await expect(
+            mainPage.getByRole("heading", { name: "Pin TubeSize to your toolbar" }),
+        ).toBeVisible();
+
+        await mainPage.getByRole("button", { name: "Skip for now" }).click();
+        await expect(mainPage.getByRole("heading", { name: "You're all set" })).toBeVisible();
+    });
+
     test("usage-tracking", async ({
         mainPage,
         serviceWorker,
@@ -729,7 +739,7 @@ test.describe.serial("TubeSize Chromium MV3 smoke", () => {
 
         await mainPage.getByRole("button", { name: "Clear All Usage Data" }).click();
         await mainPage.getByRole("button", { name: "Continue" }).click();
-        await expect(mainPage.getByText("No usage data available.")).toBeVisible();
+        await expect(mainPage.getByText("Your data will show up here as you browse")).toBeVisible();
 
         await expect
             .poll(async () => (await inspectDb(serviceWorker)).siteUsageDays, {

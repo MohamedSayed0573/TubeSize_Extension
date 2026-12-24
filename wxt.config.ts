@@ -42,7 +42,7 @@ function perEntryVisualizer(): Plugin {
 }
 
 const LOCALE_MESSAGES_RE = /[/\\]public[/\\]_locales[/\\][^/\\]+[/\\]messages\.json$/;
-const PAGE_ONLY_LOCALE_KEY_RE = /^(?:dashboard_|settings_|extName$|extDescription$)/;
+const PAGE_ONLY_LOCALE_KEY_RE = /^(?:dashboard_|settings_|welcome_|extName$|extDescription$)/;
 
 function stripLocaleMetadata(): Plugin {
     let omitPageOnlyKeys = false;
