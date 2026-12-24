@@ -48,12 +48,9 @@ interface PngExportDay {
 }
 
 export interface PngExportReport {
-    /** Exactly 30 days, oldest first; the last entry is today. Days without usage are 0. */
     days: PngExportDay[];
-    /** The Month card's own total (`summarizeRangeUsage(usage).month`). */
     totalBytes: number;
     dailyAverageBytes: number;
-    /** Ties go to the most recent day. */
     busiestDay: PngExportDay;
 }
 
@@ -74,7 +71,6 @@ export interface PlatformWatchRow {
     date: DateKey;
 }
 
-/** Placeholder older builds stored when a Twitch VOD page named no channel login. */
 const LEGACY_TWITCH_CHANNEL_SENTINEL = "Twitch Channel";
 
 export function isMetadataMissingOrInvalid(
@@ -156,7 +152,6 @@ export function summarizeRangeUsage(
 
 const PNG_EXPORT_DAY_COUNT = 30;
 
-/** Daily all-sites totals for the `"month"` Usage Range, or `undefined` when it has no usage. */
 export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportReport | undefined {
     const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage).month;
     if (dailyAverageBytes === undefined) return undefined;

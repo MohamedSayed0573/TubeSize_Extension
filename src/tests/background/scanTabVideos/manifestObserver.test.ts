@@ -81,7 +81,6 @@ describe("createPageVideoDiscovery", () => {
                 }),
             );
         }
-        // Re-observing s0 refreshes its recency so s1 becomes the oldest entry evicted by s20.
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({ tabId: 1, url: "https://cdn.example.com/s0/master.m3u8" }),
         );

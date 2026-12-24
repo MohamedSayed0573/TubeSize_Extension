@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { type BrowserContext, expect, firefox, type Page } from "@playwright/test";
@@ -10,6 +10,7 @@ import {
     isManagedSessionContext,
     type ManagedLifecycle,
     type RuntimeIssue,
+    shortTmpDir,
 } from "../browser";
 import {
     type FirefoxAddonDescriptor,
@@ -99,12 +100,7 @@ async function launchFirefoxExtensionImpl(
         );
     }
 
-    const safeTmp =
-        // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
-        process.platform !== "win32" && tmpdir().length > 40 && existsSync("/tmp")
-            ? // eslint-disable-next-line bun/no-literal-temp-dir -- short /tmp fallback avoids 108-byte Unix socket path limit
-              "/tmp"
-            : tmpdir();
+    const safeTmp = shortTmpDir();
     const profileDir = mkdtempSync(join(safeTmp, "ts-verify-ff-"));
     let context: BrowserContext | null = null;
     let rdp: FirefoxRdpClient | null = null;
@@ -113,18 +109,8 @@ async function launchFirefoxExtensionImpl(
         if (closed) return;
         closed = true;
         rdp?.close();
-        if (context) {
-            try {
-                await context.close();
-            } catch {
-                // Context already closed.
-            }
-        }
-        try {
-            rmSync(profileDir, { recursive: true, force: true });
-        } catch {
-            // Best-effort profile cleanup.
-        }
+        await context?.close().catch(() => {});
+        await rm(profileDir, { recursive: true, force: true }).catch(() => {});
     };
 
     try {

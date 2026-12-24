@@ -43,7 +43,6 @@ async function openDialog(user: ReturnType<typeof renderExportPngBtn>["user"]) {
     };
 }
 
-/** Like a real clipboard, `write` settles only once the PNG promised to `ClipboardItem` does. */
 function stubClipboardWrite() {
     const copied: Blob[] = [];
     // `userEvent.setup()` installs its own `navigator.clipboard`, so call this after rendering.

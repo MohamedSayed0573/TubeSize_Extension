@@ -43,9 +43,6 @@ export function usePopupEstimate(target: EstimablePopupTarget): PopupEstimateSta
             ? { kind: "platform-video" as const, url: target.tabUrl }
             : { kind: "page-videos" as const, video: activeVideo! };
 
-    // Background fetchAndRetry already retries transient 5xx/network failures;
-    // fail fast in the popup so deterministic errors and rate-limits/timeouts
-    // surface immediately with the manual Retry action.
     // createAppQueryClient sets networkMode: "always" (which defaults refetchOnReconnect
     // to false), so opt back in for remote-backed media estimates.
     const estimateQuery = useQuery({

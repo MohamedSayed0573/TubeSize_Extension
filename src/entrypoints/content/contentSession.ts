@@ -91,8 +91,6 @@ export function createContentSession(): ContentSession {
             const formats = projectEstimateFormats(estimate);
             hooks?.onFormatsLoaded?.(formats, signal);
 
-            // The toaster reads toasterEnabled/toasterThreshold on every resolution
-            // change, so settings changed mid-session apply without a reload.
             const toaster = createToaster(signal);
             await trackResolutionChanges((resolution) => {
                 if (signal.aborted) return;

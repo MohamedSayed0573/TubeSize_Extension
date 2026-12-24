@@ -11,7 +11,6 @@ export interface PreflightOptions {
     build: boolean;
     checkStale: boolean;
     json?: boolean;
-    /** Checkout whose build is used; defaults to this one. */
     root?: string;
 }
 

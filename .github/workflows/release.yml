@@ -92,7 +92,6 @@ jobs:
                   if [ "${{ inputs.dryRun }}" = "true" ]; then
                       ARGS="--dry-run"
                   fi
-                  # Edge reuses the Chrome zip (same MV3 package)
                   bunx wxt submit $ARGS \
                       --chrome-zip .output/*-chrome.zip \
                       --firefox-zip .output/*-firefox.zip \

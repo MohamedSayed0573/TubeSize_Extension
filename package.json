@@ -44,6 +44,7 @@
         "dexie": "^4.4.7",
         "dexie-react-hooks": "^4.4.0",
         "filesize": "^11.0.35",
+        "iso8601-duration": "^2.2.0",
         "lucide": "^1.89.0",
         "lucide-react": "^1.88.0",
         "m3u8-parser": "^7.2.1",
