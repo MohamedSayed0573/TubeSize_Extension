@@ -174,6 +174,22 @@ test("a deletion fails when unsaved download bytes cannot be saved first", async
     expect((await getAllSiteUsage())[0]?.usage[DOWNLOAD_HOST]).toBe(1_000_000);
 });
 
+test("a failed badge update does not make a clear look failed", async () => {
+    const { tracker } = await startWithUnsavedUsage();
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText").mockImplementation(() =>
+        Promise.reject(new Error("badge unavailable")),
+    );
+    cleanups.push(
+        () => consoleErrorSpy.mockRestore(),
+        () => badgeSpy.mockRestore(),
+    );
+
+    await tracker.clearUsage();
+
+    expect(await getAllSiteUsage()).toEqual([]);
+});
+
 describe("video titles after usage is removed", () => {
     const KICK_LIVE_URL = "https://kick.com/xqc";
     const KICK_VIDEO_KEY = toVideoKey("kick", "xqc");

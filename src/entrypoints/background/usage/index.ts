@@ -43,7 +43,9 @@ async function changeStoredUsage(change: () => Promise<void>): Promise<null> {
     } finally {
         noteUsageRemoval();
     }
-    await refreshUsageBadge();
+    await refreshUsageBadge().catch((err: unknown) => {
+        console.error("Failed to refresh usage badge:", err);
+    });
     return null;
 }
 

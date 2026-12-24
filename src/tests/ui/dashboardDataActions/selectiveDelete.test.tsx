@@ -175,7 +175,7 @@ describe("selective deletion", () => {
         });
     });
 
-    test("a failed delete keeps the data and re-enables the trigger", async () => {
+    test("a failed delete keeps the data and says so in the dialog", async () => {
         await seed();
         spies.push(
             spyOn(console, "error").mockImplementation(() => {}),
@@ -189,10 +189,8 @@ describe("selective deletion", () => {
         await user.click(trigger);
         await user.click(await screen.findByRole("button", { name: t("common_delete") }));
 
-        await waitFor(() => {
-            expect(trigger).toBeEnabled();
-        });
-        expect(trigger).toBeInTheDocument();
+        expect(await screen.findByRole("alert")).toHaveTextContent(t("common_somethingWentWrong"));
+        expect(trigger).toBeEnabled();
         expect(await getAllSiteUsage()).toHaveLength(2);
     });
 });
