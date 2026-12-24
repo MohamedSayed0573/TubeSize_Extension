@@ -105,7 +105,7 @@ export function PopupPlaylistView({
             <PlaylistPanel>
                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
                     <span>{t("playlist_summaryTitle")}</span>
-                    <span>{tPlural("dashboard_videosCount", videoCount, [videoCount])}</span>
+                    <span>{tPlural("common_videosCount", videoCount, [videoCount])}</span>
                 </div>
                 {state.showAudioToggle && (
                     <div>
