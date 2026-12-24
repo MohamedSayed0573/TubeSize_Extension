@@ -1063,6 +1063,10 @@
         "message": "Estimate playlist size",
         "description": "Button that starts estimating a YouTube playlist's total size, in the popup and in the card on YouTube playlist pages"
     },
+    "playlist_finding": {
+        "message": "Finding videos…",
+        "description": "Shown when a YouTube playlist estimate starts, before the number of videos is known, in the popup and in the card on YouTube playlist pages"
+    },
     "playlist_estimating": {
         "message": "Adding up every video…",
         "description": "Shown while a YouTube playlist's sizes are being estimated, in the popup and in the card on YouTube playlist pages"

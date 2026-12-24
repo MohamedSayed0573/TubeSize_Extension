@@ -1,5 +1,5 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
-import type { PageVideo } from "@app-types/types";
+import type { PageVideo, PlaylistProgress } from "@app-types/types";
 import { isMediaEstimateErrorCode, MediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { extractYoutubePlaylistId, parsePlatformMediaUrl } from "@shared/domain/platformUrl";
 import { getAv1Support } from "@shared/extension/codecSupport";
@@ -86,4 +86,11 @@ export async function requestPlaylistEstimate(
     });
 
     return unwrapEstimateResponse(response);
+}
+
+export const PLAYLIST_PROGRESS_POLL_MS = 300;
+
+/** Resolves to `null` when no estimate of this playlist is running or its size is unknown. */
+export async function requestPlaylistProgress(url: string): Promise<PlaylistProgress | null> {
+    return unwrapEstimateResponse(await sendBackgroundMessage("getPlaylistProgress", { url }));
 }

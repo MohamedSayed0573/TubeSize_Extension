@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import type { PlaylistEstimate, VodMediaEstimate } from "@app-types/platforms.types";
+import type { PlaylistProgress } from "@app-types/types";
 import Popup from "@pages/popup/popup";
 import { saveSettings } from "@shared/extension/settings";
 import userEvent from "@testing-library/user-event";
@@ -66,8 +67,10 @@ describe("popup playlist estimation UI", () => {
         const intents: Array<string | undefined> = [];
         const notifiedPlaylists: string[] = [];
         const startResponse = Promise.withResolvers<void>();
+        let progress: PlaylistProgress | null = null;
         cleanups.push(
             deliverTabMessages(),
+            onBackgroundMessage("getPlaylistProgress", () => ({ success: true, data: progress })),
             onTabMessage("playlistEstimateStarted", ({ data }) => {
                 notifiedPlaylists.push(data.playlistId);
             }),
@@ -86,7 +89,14 @@ describe("popup playlist estimation UI", () => {
         });
         expect(notifiedPlaylists).toEqual([]);
         await user.click(estimateButton);
-        expect(await screen.findByText("Adding up every video…")).toBeInTheDocument();
+        expect(await screen.findByText("Finding videos…")).toBeInTheDocument();
+        expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
+
+        progress = { completed: 1, total: 3 };
+        expect(await screen.findByText("1 / 3")).toBeInTheDocument();
+        expect(screen.getByText("Adding up every video…")).toBeInTheDocument();
+        expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+        expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "3");
         await waitFor(() => expect(notifiedPlaylists).toEqual(["PLcourse00001"]));
         startResponse.resolve();
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();

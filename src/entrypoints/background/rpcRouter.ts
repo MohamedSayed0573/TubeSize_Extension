@@ -3,6 +3,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    PlaylistProgress,
     UsageDeletion,
     VideoKey,
 } from "@app-types/types";
@@ -14,6 +15,7 @@ import { isExtensionUrl } from "./usage";
 interface RpcHandlers {
     estimateMedia: (data: EstimateMediaMessage) => Promise<MediaEstimate>;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
+    getPlaylistProgress: (url: string) => PlaylistProgress | null;
     addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
@@ -40,6 +42,9 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
         toBackgroundResponse(() => handlers.estimatePlaylist(data), {
             defaultErrorCode: "unknown",
         }),
+    );
+    onBackgroundMessage("getPlaylistProgress", ({ data }) =>
+        toBackgroundResponse(async () => handlers.getPlaylistProgress(data.url)),
     );
     onBackgroundMessage("addUsage", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),

@@ -42,6 +42,12 @@ export type EstimatePlaylistMessage = {
     intent?: "peek" | "start";
 };
 
+/** How many of a playlist's videos are done, counting cached and skipped ones. */
+export type PlaylistProgress = {
+    completed: number;
+    total: number;
+};
+
 export type BackfillVideoMetadataMessage = {
     videoKeys: VideoKey[];
 };

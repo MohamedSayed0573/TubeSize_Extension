@@ -26,7 +26,9 @@ export function inspectUiReadiness(): UiReadinessResult {
     const root = document.getElementById("root") ?? document.body;
     const text = (root?.innerText || "").trim();
     const hasErrorBoundary = root?.querySelector("[data-error-boundary]") !== null;
-    const ready = text.length > 0 && !root?.querySelector('[data-slot="skeleton"], .animate-spin');
+    const ready =
+        text.length > 0 &&
+        !root?.querySelector('[data-slot="skeleton"], .animate-spin, [role="progressbar"]');
     const errorEl = root?.querySelector<HTMLElement>("[data-error-code]");
     const errorCode = errorEl?.getAttribute("data-error-code") ?? null;
     let popupState: PopupUiState = null;
@@ -74,7 +76,12 @@ export async function waitForSettle(
             (needFormats: boolean) => {
                 const root = document.getElementById("root") ?? document.body;
                 if (!root) return false;
-                if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
+                if (
+                    root.querySelector(
+                        '[data-slot="skeleton"], .animate-spin, [role="progressbar"]',
+                    )
+                )
+                    return false;
                 const txt = root.innerText.trim();
                 if (txt.length === 0) return false;
                 if (needFormats) {

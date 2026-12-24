@@ -9,6 +9,19 @@
 @source "../pages/settings";
 @source "../entrypoints/popup";
 
+@theme {
+    --animate-progress-slide: progress-slide 1.2s ease-in-out infinite;
+
+    @keyframes progress-slide {
+        from {
+            margin-inline-start: -30%;
+        }
+        to {
+            margin-inline-start: 100%;
+        }
+    }
+}
+
 html,
 body {
     overflow-x: hidden;

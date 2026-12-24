@@ -1105,6 +1105,10 @@
         "message": "تقدير حجم قائمة التشغيل",
         "description": "Button that starts estimating a YouTube playlist's total size, in the popup and in the card on YouTube playlist pages"
     },
+    "playlist_finding": {
+        "message": "جارٍ البحث عن الفيديوهات…",
+        "description": "Shown when a YouTube playlist estimate starts, before the number of videos is known, in the popup and in the card on YouTube playlist pages"
+    },
     "playlist_estimating": {
         "message": "جارٍ جمع أحجام الفيديوهات…",
         "description": "Shown while a YouTube playlist's sizes are being estimated, in the popup and in the card on YouTube playlist pages"

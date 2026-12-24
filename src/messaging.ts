@@ -5,6 +5,7 @@ import type {
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
+    PlaylistProgress,
     UsageDeletion,
 } from "@app-types/types";
 import {
@@ -46,6 +47,8 @@ export async function toBackgroundResponse<T>(
 interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
+    /** `null` when no run is going, or while its videos are still being listed. */
+    getPlaylistProgress(data: { url: string }): BackgroundResponse<PlaylistProgress | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
     deleteUsage(data: UsageDeletion): BackgroundResponse<null>;

@@ -676,7 +676,12 @@ export async function measureDashboardPerf(opts: {
                     const root = document.getElementById("root");
                     if (!root) return false;
                     if (root.innerText.trim().length === 0) return false;
-                    if (root.querySelector('[data-slot="skeleton"], .animate-spin')) return false;
+                    if (
+                        root.querySelector(
+                            '[data-slot="skeleton"], .animate-spin, [role="progressbar"]',
+                        )
+                    )
+                        return false;
                     if (needChart && !root.querySelector(".recharts-bar-rectangle")) return false;
                     return true;
                 },
