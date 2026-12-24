@@ -27,9 +27,11 @@ import type { SiteUsageTotal } from "@shared/domain/domain";
 import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
 import { SITE_TABLE_QUERY, type SiteSortKey } from "@shared/domain/usageTableQuery";
 import { isFirefox } from "@shared/extension/browser";
+import { buildSitePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { Globe } from "lucide-react";
 import { useRef } from "react";
+import { Link } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { t, type MessageKey } from "@/i18n/t";
@@ -132,7 +134,12 @@ function SiteRow({ index, row, share }: { index: number; row: SiteUsageTotal; sh
                             />
                         )}
                     </span>
-                    <span className="block truncate text-zinc-100">{row.site}</span>
+                    <Link
+                        to={buildSitePath(row.site)}
+                        className="hover:text-dash-accent truncate text-zinc-100 hover:underline"
+                    >
+                        {row.site}
+                    </Link>
                 </div>
             </TableCell>
             <TableCell>
