@@ -1,6 +1,6 @@
 import type { UsageScope } from "@app-types/types";
-import { usePlatformTotals } from "@hooks/useUsage";
 import { getPlatformDisplayName } from "@shared/domain/platformUrl";
+import type { PlatformUsageTotal } from "@shared/domain/usageAggregation";
 import { buildPlatformPath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { cn } from "@shared/utils/utils";
@@ -10,9 +10,14 @@ import { Link } from "react-router";
 import { PlatformLogo } from "../platform/platformLogos";
 import { PLATFORM_THEME } from "../platform/platformTheme";
 
-export default function PlatformCards({ scope }: { scope: UsageScope }) {
-    const { data: totals, isPending } = usePlatformTotals(scope);
-    if (isPending || totals.length === 0) return null;
+export default function PlatformCards({
+    scope,
+    totals,
+}: {
+    scope: UsageScope;
+    totals: PlatformUsageTotal[];
+}) {
+    if (totals.length === 0) return null;
 
     return (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

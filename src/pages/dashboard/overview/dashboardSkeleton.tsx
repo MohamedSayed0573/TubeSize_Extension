@@ -1,42 +1,9 @@
 import { Skeleton } from "@components/ui/skeleton";
-import { buildRangePath } from "@shared/extension/routes";
-import { Link } from "react-router";
 
 import { t, tPlural } from "@/i18n/t";
 
-import ClearUsageButton from "./clearUsageButton";
 import DashboardBanner from "./dashboardBanner";
-
-function StatsCard({ title }: { title: string }) {
-    return (
-        <div className="flex flex-col justify-center gap-2.5 rounded-lg border border-neutral-800 bg-neutral-900 py-4 pr-2.5 pl-5.5 hover:cursor-pointer hover:bg-neutral-800">
-            <div className="font-mono text-sm font-semibold text-teal-400 uppercase">{title}</div>
-            <div className="flex flex-col justify-between gap-1 font-mono">
-                <Skeleton className="h-4 w-[60%]" />
-                <Skeleton className="h-4 w-full" />
-            </div>
-        </div>
-    );
-}
-
-function StatsRow() {
-    return (
-        <div className="grid grid-cols-4 gap-2 py-2.5">
-            <Link to={buildRangePath("today")}>
-                <StatsCard title={t("dashboard_today")} />
-            </Link>
-            <Link to={buildRangePath("week")}>
-                <StatsCard title={t("dashboard_week")} />
-            </Link>
-            <Link to={buildRangePath("month")}>
-                <StatsCard title={t("dashboard_month")} />
-            </Link>
-            <Link to={buildRangePath("lifetime")}>
-                <StatsCard title={t("dashboard_lifetime")} />
-            </Link>
-        </div>
-    );
-}
+import { StatsRow } from "./statsRow";
 
 const BAR_HEIGHTS = [45, 70, 30, 85, 55, 95, 40, 65, 75, 35, 90, 50];
 
@@ -78,9 +45,9 @@ export function DashboardSkeleton() {
         <>
             <DashboardBanner />
             <div className="flex flex-1 flex-col bg-neutral-950/70 px-6 pt-1 pb-3.5">
-                <StatsRow />
+                <StatsRow usage={undefined} />
                 <ChartSkeleton />
-                <ClearUsageButton />
+                <Skeleton className="mt-2.5 h-8 w-full" />
             </div>
         </>
     );

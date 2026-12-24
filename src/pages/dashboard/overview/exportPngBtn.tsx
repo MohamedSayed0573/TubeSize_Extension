@@ -7,13 +7,13 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@components/ui/dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@components/ui/tooltip";
 import { buildPngExportReport, type PngExportReport } from "@shared/domain/usageAggregation";
 import { useRef, useState } from "react";
 
 import type { SiteUsage } from "@/db";
 import { t } from "@/i18n/t";
 
+import DisabledReason from "../shared/disabledReason";
 import { downloadBlob } from "./downloadBlob";
 import {
     PNG_EXPORT_HEIGHT,
@@ -54,14 +54,11 @@ export function ExportPngBtn({
 
     if (!report) {
         return (
-            <Tooltip>
-                <TooltipTrigger delay={200} render={<span className="block w-full" />}>
-                    <Button variant="outline" className="w-full" disabled>
-                        {t("dashboard_exportPng")}
-                    </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("dashboard_exportPngEmpty")}</TooltipContent>
-            </Tooltip>
+            <DisabledReason reason={t("dashboard_exportPngEmpty")}>
+                <Button variant="outline" className="w-full" disabled>
+                    {t("dashboard_exportPng")}
+                </Button>
+            </DisabledReason>
         );
     }
 

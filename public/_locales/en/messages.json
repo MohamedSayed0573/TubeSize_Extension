@@ -404,7 +404,7 @@
         }
     },
     "dashboard_title": {
-        "message": "All Sites Usage Dashboard",
+        "message": "TubeSize Dashboard",
         "description": "Dashboard title"
     },
     "dashboard_today": {
@@ -422,10 +422,6 @@
     "dashboard_lifetime": {
         "message": "Lifetime",
         "description": "Lifetime range label"
-    },
-    "dashboard_viewDetails": {
-        "message": "View Details →",
-        "description": "View details link"
     },
     "dashboard_dataUsagePerDay": {
         "message": "Data Usage per Day",
@@ -635,7 +631,7 @@
     },
     "dashboard_noUsageToExport": {
         "message": "Nothing to export — start browsing to collect usage",
-        "description": "Empty export error"
+        "description": "Tooltip on the disabled Export To JSON button"
     },
     "dashboard_exportPng": {
         "message": "Export PNG",
@@ -764,16 +760,6 @@
     "dashboard_filter_platform": {
         "message": "Platform",
         "description": "Accessible label for the platform filter"
-    },
-    "dashboard_dailyAverage": {
-        "message": "avg $1/day",
-        "description": "Daily average bandwidth shown on dashboard stat cards",
-        "placeholders": {
-            "average": {
-                "content": "$1",
-                "example": "1.8 GB"
-            }
-        }
     },
     "dashboard_dayNavigation": {
         "message": "Day navigation",

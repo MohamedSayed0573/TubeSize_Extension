@@ -404,7 +404,7 @@
         }
     },
     "dashboard_title": {
-        "message": "لوحة استهلاك بيانات جميع المواقع",
+        "message": "لوحة تحكم TubeSize",
         "description": "Dashboard title"
     },
     "dashboard_today": {
@@ -422,10 +422,6 @@
     "dashboard_lifetime": {
         "message": "كل الوقت",
         "description": "Lifetime range label"
-    },
-    "dashboard_viewDetails": {
-        "message": "عرض التفاصيل ←",
-        "description": "View details link"
     },
     "dashboard_dataUsagePerDay": {
         "message": "الاستهلاك اليومي",
@@ -677,7 +673,7 @@
     },
     "dashboard_noUsageToExport": {
         "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
-        "description": "Empty export error"
+        "description": "Tooltip on the disabled Export To JSON button"
     },
     "dashboard_exportPng": {
         "message": "تصدير PNG",
@@ -806,16 +802,6 @@
     "dashboard_filter_platform": {
         "message": "المنصة",
         "description": "Accessible label for the platform filter"
-    },
-    "dashboard_dailyAverage": {
-        "message": "متوسط $1/يوم",
-        "description": "Daily average bandwidth shown on dashboard stat cards",
-        "placeholders": {
-            "average": {
-                "content": "$1",
-                "example": "1.8 GB"
-            }
-        }
     },
     "dashboard_dayNavigation": {
         "message": "التنقل بين الأيام",

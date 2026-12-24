@@ -26,39 +26,19 @@ import { dateKey, origin, setupDashboardDataActionsHarness } from "./helpers";
 
 const { interceptFileInputClick, spies } = setupDashboardDataActionsHarness();
 
-function FooterBtnsHarness() {
+function FooterBtnsHarness({ usage }: { usage: SiteUsage[] }) {
     const [error, setError] = useState<Error>();
     return (
         <>
             {error && (
                 <AlertDestructive title={error.message} onClose={() => setError(undefined)} />
             )}
-            <FooterBtns usage={[]} setError={setError} />
+            <FooterBtns usage={usage} setError={setError} />
         </>
     );
 }
 
 describe("ExportToJsonBtn", () => {
-    test("reports dashboard_noUsageToExport error when database is empty", async () => {
-        const createObjectUrlSpy = spyOn(URL, "createObjectURL");
-        spies.push(createObjectUrlSpy);
-        const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
-
-        const { user } = renderApp(<ExportToJsonBtn setError={setError} />, {
-            providers: "query",
-        });
-
-        await user.click(screen.getByRole("button", { name: t("dashboard_exportJson") }));
-
-        await waitFor(() => {
-            expect(setError).toHaveBeenCalledTimes(1);
-        });
-        const reportedError = setError.mock.calls[0]?.[0];
-        expect(reportedError).toBeInstanceOf(Error);
-        expect((reportedError as Error).message).toBe(t("dashboard_noUsageToExport"));
-        expect(createObjectUrlSpy).not.toHaveBeenCalled();
-    });
-
     test("creates a JSON blob download with dated filename and revokes the object URL", async () => {
         setSystemTime(new Date("2026-05-20T12:00:00Z"));
         const yt = origin("https://www.youtube.com");
@@ -103,7 +83,7 @@ describe("ExportToJsonBtn", () => {
 
         try {
             const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
-            const { user } = renderApp(<ExportToJsonBtn setError={setError} />, {
+            const { user } = renderApp(<ExportToJsonBtn isEmpty={false} setError={setError} />, {
                 providers: "query",
             });
 
@@ -143,7 +123,7 @@ describe("ExportToJsonBtn", () => {
         spies.push(createObjectUrlSpy);
 
         const setError = mock<(value: React.SetStateAction<Error | undefined>) => void>();
-        const { user } = renderApp(<ExportToJsonBtn setError={setError} />, {
+        const { user } = renderApp(<ExportToJsonBtn isEmpty={false} setError={setError} />, {
             providers: "query",
         });
 
@@ -185,7 +165,7 @@ describe("ClearUsageButton", () => {
         await refreshUsageBadge();
         expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
 
-        const { user } = renderApp(<ClearUsageButton />, { providers: "query" });
+        const { user } = renderApp(<ClearUsageButton isEmpty={false} />, { providers: "query" });
 
         const trigger = screen.getByRole("button", { name: t("dashboard_clearAllUsage") });
         await user.click(trigger);
@@ -232,7 +212,7 @@ describe("ClearUsageButton", () => {
         );
         spies.push(consoleErrorSpy, badgeSpy);
 
-        const { user } = renderApp(<ClearUsageButton />, { providers: "query" });
+        const { user } = renderApp(<ClearUsageButton isEmpty={false} />, { providers: "query" });
 
         const trigger = screen.getByRole("button", { name: t("dashboard_clearAllUsage") });
         await user.click(trigger);
@@ -245,18 +225,54 @@ describe("ClearUsageButton", () => {
     });
 });
 
-describe("FooterBtns error banner integration", () => {
-    test("displays and dismisses errors from Export and clears stale errors when starting Import", async () => {
-        const clickedInputs = interceptFileInputClick();
-        const { user } = renderApp(<FooterBtnsHarness />, { providers: "query" });
+function button(name: string) {
+    return screen.getByRole("button", { name });
+}
 
-        await user.click(screen.getByRole("button", { name: t("dashboard_exportJson") }));
+describe("FooterBtns", () => {
+    const day = dateKey("2026-05-20");
+    const usage: SiteUsage[] = [{ day, usage: { [origin("https://www.youtube.com")]: 1_000 } }];
+
+    test("disables Clear, Export PNG and Export JSON without usage, and explains why on hover", async () => {
+        const { user } = renderApp(<FooterBtnsHarness usage={[]} />, { providers: "query" });
+
+        expect(button(t("dashboard_clearAllUsage"))).toBeDisabled();
+        expect(button(t("dashboard_exportPng"))).toBeDisabled();
+        expect(button(t("dashboard_exportJson"))).toBeDisabled();
+        expect(button(t("dashboard_importJson"))).toBeEnabled();
+
+        await user.hover(button(t("dashboard_exportJson")));
         expect(await screen.findByText(t("dashboard_noUsageToExport"))).toBeInTheDocument();
+    });
 
-        await user.click(screen.getByRole("button", { name: t("dashboard_importJson") }));
+    test("keeps Clear enabled while watched videos remain without site usage", async () => {
+        await addWatchHistory({ [toVideoKey("youtube", "dQw4w9WgXcQ")]: 2_500_000 });
+        renderApp(<FooterBtnsHarness usage={[]} />, { providers: "query" });
+
+        await waitFor(() => {
+            expect(button(t("dashboard_clearAllUsage"))).toBeEnabled();
+        });
+        expect(button(t("dashboard_exportJson"))).toBeDisabled();
+    });
+
+    test("displays errors from Export and clears stale errors when starting Import", async () => {
+        const clickedInputs = interceptFileInputClick();
+        await setAllSiteUsage(usage);
+        spies.push(
+            spyOn(URL, "createObjectURL").mockImplementation(() => {
+                throw new Error("blob creation failed");
+            }),
+        );
+        const { user } = renderApp(<FooterBtnsHarness usage={usage} />, { providers: "query" });
+
+        await user.click(button(t("dashboard_exportJson")));
+        expect(await screen.findByText("blob creation failed")).toBeInTheDocument();
+
+        await user.click(button(t("dashboard_importJson")));
+        await user.click(await screen.findByRole("button", { name: t("common_continue") }));
         expect(clickedInputs).toHaveLength(1);
         await waitFor(() => {
-            expect(screen.queryByText(t("dashboard_noUsageToExport"))).not.toBeInTheDocument();
+            expect(screen.queryByText("blob creation failed")).not.toBeInTheDocument();
         });
     });
 });
