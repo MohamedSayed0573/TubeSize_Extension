@@ -1,14 +1,17 @@
-import { expect, type Page, type Response as PlaywrightResponse } from "@playwright/test";
+import type { Page, Response as PlaywrightResponse } from "@playwright/test";
 
 import { readMediaCacheKeys } from "../../browser";
 import {
+    BotGateError,
     InconclusiveError,
     type LiveCheck,
     type LiveCheckContext,
     type LiveCheckKind,
     NETWORK_INCONCLUSIVE_RE,
 } from "../types";
-import { waitForRealPopupReady } from "./popup";
+import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
+
+const POPUP_SETTLE_TIMEOUT_MS = 45_000;
 
 export interface ObservedManifest {
     url: string;
@@ -19,13 +22,14 @@ export interface ObservedManifest {
 export interface LivePrepareResult {
     videoDurationSeconds?: number;
     directVideoUrl?: string;
-    embedVideoId?: string;
+    playableEvidence?: string;
 }
 
 export interface EstimationCheckSpec {
     name: string;
     kind: LiveCheckKind;
     url: string | (() => Promise<string>);
+    gatedPopupCode?: string;
     prepare: (page: Page, timeoutMs: number) => Promise<LivePrepareResult>;
     assertPopup: (ctx: {
         popupText: string;
@@ -73,31 +77,11 @@ export async function waitForBlobVideoLoaded(
     });
 }
 
-export async function waitForEmbedFrame(
-    page: Page,
-    pattern: RegExp,
-    timeoutMs: number,
-): Promise<string> {
-    let matchedUrl: string | undefined;
-    try {
-        await expect
-            .poll(
-                () => {
-                    matchedUrl = page
-                        .frames()
-                        .find((frame) => pattern.test(frame.url()))
-                        ?.url();
-                    return matchedUrl;
-                },
-                { timeout: timeoutMs },
-            )
-            .toBeDefined();
-        return matchedUrl!;
-    } catch {
-        throw new InconclusiveError(
-            `Timed out waiting for embedded player frame matching ${pattern} on ${page.url()}`,
-        );
+export function contradictUpstreamError(err: unknown, playableEvidence?: string): unknown {
+    if (!(err instanceof PopupUpstreamError) || !err.claimsUnavailable || !playableEvidence) {
+        return err;
     }
+    return new Error(`${err.message}; but ${playableEvidence}, so the extractor is broken`);
 }
 
 export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
@@ -125,7 +109,13 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
 
             try {
                 const targetUrl = typeof spec.url === "string" ? spec.url : await spec.url();
-                await ctx.navigate(targetUrl);
+                let gate: BotGateError | undefined;
+                try {
+                    await ctx.navigate(targetUrl);
+                } catch (err) {
+                    if (!(err instanceof BotGateError) || !spec.gatedPopupCode) throw err;
+                    gate = err;
+                }
                 let prepared: LivePrepareResult;
                 try {
                     prepared = await spec.prepare(ctx.page, ctx.timeoutMs);
@@ -141,9 +131,23 @@ export function defineEstimationCheck(spec: EstimationCheckSpec): LiveCheck {
 
                 await Promise.race([Promise.allSettled(pendingReads), Bun.sleep(5_000)]);
 
-                const popupText = await ctx.withToolbarPopup(
-                    async (popupPage) => await waitForRealPopupReady(popupPage, 15_000),
-                );
+                const popupText = await ctx
+                    .withToolbarPopup(
+                        async (popupPage) =>
+                            await waitForRealPopupReady(popupPage, POPUP_SETTLE_TIMEOUT_MS),
+                    )
+                    .catch((err: unknown) => {
+                        if (
+                            gate &&
+                            err instanceof PopupUpstreamError &&
+                            err.code === spec.gatedPopupCode
+                        ) {
+                            throw new InconclusiveError(
+                                `${gate.message}. The extractor still parsed the page (${err.code}), but sizes could not be checked`,
+                            );
+                        }
+                        throw contradictUpstreamError(err, prepared.playableEvidence);
+                    });
                 const mediaCacheKeys = await readMediaCacheKeys(ctx.serviceWorker);
                 const result = await spec.assertPopup({
                     popupText,

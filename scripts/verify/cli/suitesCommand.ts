@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -16,6 +16,7 @@ import {
 import { launchFirefoxExtension } from "../firefox/browser";
 import { FIXTURE_PORT_ENV } from "../fixturePort";
 import {
+    formatLiveReportMarkdown,
     isLiveCheckName,
     LIVE_CHECK_NAMES,
     type LiveCheckName,
@@ -126,6 +127,7 @@ async function runLiveCommand(opts: {
     json: boolean;
     checkNames?: readonly LiveCheckName[];
     customUrl?: string;
+    summaryFile?: string;
 }): Promise<number> {
     if (opts.customUrl && !/^https?:\/\//.test(opts.customUrl)) {
         out(`FAIL: --url must be an http:// or https:// URL (got "${opts.customUrl}").`);
@@ -148,6 +150,7 @@ async function runLiveCommand(opts: {
     });
     if (opts.json) out(JSON.stringify(liveReport, null, 2));
     else printLiveReport(liveReport);
+    if (opts.summaryFile) appendFileSync(opts.summaryFile, formatLiveReportMarkdown(liveReport));
     return liveReport.status === "passed" ? 0 : liveReport.status === "inconclusive" ? 2 : 1;
 }
 
@@ -323,10 +326,20 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
         .option("--build", "Rebuild extension before running", false)
         .option("--timeout <ms>", "Launch timeout in ms", parsePositiveIntOption, 30_000)
         .option("--json", "Emit JSON report", false)
+        .option(
+            "--summary-file <path>",
+            "Append a Markdown report to this file (CI passes $GITHUB_STEP_SUMMARY)",
+        )
         .action(
             async (
                 checks: string[],
-                opts: { url?: string; build: boolean; timeout: number; json: boolean },
+                opts: {
+                    url?: string;
+                    build: boolean;
+                    timeout: number;
+                    json: boolean;
+                    summaryFile?: string;
+                },
             ) => {
                 if (opts.url && checks.length > 0) {
                     out("FAIL: Pass either --url <https://...> or named live checks, not both.");
@@ -352,6 +365,7 @@ export function registerSuitesCommands(program: Command, setExitCode: SetExitCod
                         json: opts.json,
                         checkNames,
                         customUrl: opts.url,
+                        summaryFile: opts.summaryFile,
                     }),
                 );
             },

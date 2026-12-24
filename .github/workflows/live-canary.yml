@@ -1,0 +1,78 @@
+name: Live Canary
+permissions:
+    contents: read
+on:
+    schedule:
+        - cron: "17 6 * * *"
+    workflow_dispatch:
+        inputs:
+            checks:
+                description: "Space-separated live checks (`bun run verify live --help`); empty runs every platform check"
+                required: false
+                default: ""
+    pull_request:
+        paths:
+            - .github/workflows/live-canary.yml
+            - scripts/verify/live/**
+            - src/entrypoints/background/platforms/youtube/**
+concurrency:
+    group: live-canary-${{ github.event_name }}-${{ github.ref }}
+    cancel-in-progress: true
+jobs:
+    canary:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        env:
+            PLATFORM_CHECKS: youtube-vod youtube-live
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v6.0.2
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v6.4.0
+              with:
+                  node-version: 24
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Build extension
+              run: bun run build
+
+            - name: Get Playwright version
+              id: playwright-version
+              run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+            - name: Cache Playwright browsers
+              id: playwright-cache
+              uses: actions/cache@v4
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+            - name: Install Playwright Chromium
+              if: steps.playwright-cache.outputs.cache-hit != 'true'
+              run: bunx playwright install chromium --no-shell --with-deps
+
+            - name: Install Playwright Chromium system deps
+              if: steps.playwright-cache.outputs.cache-hit == 'true'
+              run: bunx playwright install-deps chromium
+
+            - name: Run live platform checks
+              env:
+                  TMPDIR: /tmp
+                  CHECKS: ${{ inputs.checks || env.PLATFORM_CHECKS }}
+              run: |
+                  set -f
+                  set +e
+                  bun run verify live $CHECKS --summary-file "$GITHUB_STEP_SUMMARY"
+                  code=$?
+                  set -e
+                  if [ "$code" -eq 2 ] && [ -s "$GITHUB_STEP_SUMMARY" ]; then
+                      echo "::warning title=Live canary inconclusive::An upstream site was unreachable or bot gated; see the job summary."
+                      exit 0
+                  fi
+                  exit "$code"

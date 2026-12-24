@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { PROBE_TIMEOUT_MS } from "../shared";
 
 function parseIsoDurationSeconds(raw: string | undefined): number | undefined {
@@ -81,95 +83,87 @@ export function parseDashManifestGroundTruth(xml: string): {
     return { durationSeconds, videoBandwidthByRes, maxAudioBandwidth };
 }
 
-const TWITCH_GQL_URL = "https://gql.twitch.tv/gql";
-const TWITCH_PUBLIC_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
-const TWITCH_ACCESS_TOKEN_HASH = "0828119ded1c13477966434e15800ff57ddacf13ba1911c129dc2200705b0712";
+const youtubePlayerResponseSchema = z.object({
+    playabilityStatus: z.object({ status: z.string() }).optional(),
+    videoDetails: z
+        .object({
+            videoId: z.string(),
+            isLive: z.boolean().optional(),
+            lengthSeconds: z.coerce.number().optional(),
+        })
+        .optional(),
+    streamingData: z
+        .object({
+            adaptiveFormats: z
+                .array(
+                    z.object({
+                        itag: z.number(),
+                        mimeType: z.string().optional(),
+                        qualityLabel: z.string().optional(),
+                        height: z.number().optional(),
+                        contentLength: z.coerce.number().optional(),
+                        bitrate: z.number().optional(),
+                    }),
+                )
+                .default([]),
+        })
+        .optional(),
+});
 
-export interface TwitchLiveGroundTruth {
-    channel: string;
-    bandwidthByResolution: Map<number, number>;
+export interface YoutubePlayerGroundTruth {
+    videoId: string;
+    isLive: boolean;
+    playabilityStatus: string;
+    durationSeconds?: number;
+    videoBytesByHeight: Map<number, number[]>;
+    audioBytes: number[];
 }
 
-async function fetchTwitchMasterManifest(channel: string): Promise<string | null> {
-    const tokenRes = await fetch(TWITCH_GQL_URL, {
-        method: "POST",
-        headers: {
-            "client-id": TWITCH_PUBLIC_CLIENT_ID,
-            "content-type": "application/json",
-        },
-        body: JSON.stringify({
-            operationName: "PlaybackAccessToken",
-            variables: {
-                isLive: true,
-                login: channel,
-                isVod: false,
-                vodID: "",
-                playerType: "embed",
-            },
-            extensions: {
-                persistedQuery: {
-                    version: 1,
-                    sha256Hash: TWITCH_ACCESS_TOKEN_HASH,
-                },
-            },
-        }),
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    if (!tokenRes.ok) return null;
-    const tokenJson = (await tokenRes.json()) as {
-        data?: {
-            streamPlaybackAccessToken?: { value?: string; signature?: string };
-        };
+export function parseYoutubePlayerGroundTruth(raw: unknown): YoutubePlayerGroundTruth | null {
+    const parsed = youtubePlayerResponseSchema.safeParse(raw);
+    if (!parsed.success || !parsed.data.videoDetails) return null;
+    const { playabilityStatus, videoDetails, streamingData } = parsed.data;
+    const isLive = videoDetails.isLive ?? false;
+
+    const videoBytesByHeight = new Map<number, number[]>();
+    const audioBytes: number[] = [];
+    for (const format of streamingData?.adaptiveFormats ?? []) {
+        const bytes = isLive ? ((format.bitrate ?? 0) * 3600) / 8 : (format.contentLength ?? 0);
+        if (!(bytes > 0)) continue;
+        if (format.mimeType?.startsWith("audio/")) {
+            audioBytes.push(bytes);
+            continue;
+        }
+        if (!format.mimeType?.startsWith("video/")) continue;
+        const labelHeight = Number.parseInt(format.qualityLabel ?? "", 10);
+        const height = Number.isNaN(labelHeight) ? (format.height ?? 0) : labelHeight;
+        if (height <= 0) continue;
+        videoBytesByHeight.set(height, [...(videoBytesByHeight.get(height) ?? []), bytes]);
+    }
+
+    return {
+        videoId: videoDetails.videoId,
+        isLive,
+        playabilityStatus: playabilityStatus?.status ?? "UNKNOWN",
+        ...(videoDetails.lengthSeconds ? { durationSeconds: videoDetails.lengthSeconds } : {}),
+        videoBytesByHeight,
+        audioBytes,
     };
-    const token = tokenJson.data?.streamPlaybackAccessToken;
-    if (!token?.value || !token.signature) return null;
-
-    const usherUrl = new URL(
-        `https://usher.ttvnw.net/api/channel/hls/${encodeURIComponent(channel)}.m3u8`,
-    );
-    usherUrl.searchParams.set("sig", token.signature);
-    usherUrl.searchParams.set("token", token.value);
-    usherUrl.searchParams.set("allow_source", "true");
-    usherUrl.searchParams.set("allow_audio_only", "true");
-
-    const m3u8Res = await fetch(usherUrl, {
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    if (!m3u8Res.ok) return null;
-    return await m3u8Res.text();
 }
 
-export async function discoverLiveTwitchGroundTruth(): Promise<TwitchLiveGroundTruth | null> {
-    const res = await fetch(TWITCH_GQL_URL, {
-        method: "POST",
-        headers: {
-            "client-id": TWITCH_PUBLIC_CLIENT_ID,
-            "content-type": "application/json",
-        },
-        body: JSON.stringify({
-            query: "{ streams(first: 10) { edges { node { broadcaster { login } } } } }",
-        }),
+export async function resolveYoutubeChannelLiveUrl(channelLiveUrl: string): Promise<string | null> {
+    const res = await fetch(channelLiveUrl, {
+        headers: { "accept-language": "en-US,en;q=0.9" },
         signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!res.ok) return null;
-    const json = (await res.json()) as {
-        data?: {
-            streams?: {
-                edges?: Array<{ node?: { broadcaster?: { login?: string } } }>;
-            };
-        };
-    };
-    const logins = (json.data?.streams?.edges ?? [])
-        .map((edge) => edge.node?.broadcaster?.login?.trim().toLowerCase())
-        .filter((login): login is string => Boolean(login && /^[a-z0-9_]+$/.test(login)));
+    return parseYoutubeCanonicalWatchUrl(await res.text());
+}
 
-    for (const channel of logins) {
-        const manifest = await fetchTwitchMasterManifest(channel);
-        if (!manifest) continue;
-        const bandwidthByResolution = parseHlsMasterBandwidths(manifest);
-        if (bandwidthByResolution.size >= 2) {
-            return { channel, bandwidthByResolution };
-        }
-    }
-    return null;
+export function parseYoutubeCanonicalWatchUrl(html: string): string | null {
+    const href = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+    const videoId = href
+        ? /^https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})$/.exec(href)?.[1]
+        : undefined;
+    return videoId ? `https://www.youtube.com/watch?v=${videoId}` : null;
 }

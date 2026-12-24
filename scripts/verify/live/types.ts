@@ -5,13 +5,21 @@ import type { RuntimeIssue } from "../browser";
 export type LiveCheckStatus = "passed" | "failed" | "inconclusive";
 
 export type LiveCheckName =
-    | "embed-twitch"
+    | "youtube-vod"
+    | "youtube-live"
     | "generic-hls"
     | "generic-dash"
     | "generic-direct"
     | "usage-webrtc";
 
-export type LiveCheckKind = "platform-embed" | "hls" | "dash" | "direct" | "webrtc" | "custom";
+export type LiveCheckKind =
+    | "platform-vod"
+    | "platform-live"
+    | "hls"
+    | "dash"
+    | "direct"
+    | "webrtc"
+    | "custom";
 
 export interface LiveCheckResult {
     name: string;
@@ -54,6 +62,13 @@ export class InconclusiveError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "InconclusiveError";
+    }
+}
+
+export class BotGateError extends InconclusiveError {
+    constructor(message: string) {
+        super(message);
+        this.name = "BotGateError";
     }
 }
 
