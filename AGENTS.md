@@ -67,6 +67,8 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 If you need to learn more about particular Effect apis and concepts that the
 guide doesn't cover, search through the source code in `node_modules/effect/src`.
 
+In tests, use `bun test` with `effect/testing`. Do not add `@effect/vitest`, which the guide recommends but which needs Vitest.
+
 ## Runtime Verification
 
 For UI, settings, dashboard, routing, i18n/RTL, storage, or IndexedDB changes, follow [`.agents/skills/verify-tubesize/SKILL.md`](./.agents/skills/verify-tubesize/SKILL.md).
