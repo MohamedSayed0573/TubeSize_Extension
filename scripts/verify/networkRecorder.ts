@@ -206,7 +206,6 @@ export function createNetworkRecorder(context: BrowserContext): NetworkRecorder 
                 entry.encodedHeadersSize = Math.max(0, sizes.responseHeadersSize);
             }
 
-            // Only read text for small HLS/DASH manifests; never call resp.body() on binary/large responses.
             if (
                 !isBlobOrData &&
                 status >= 200 &&

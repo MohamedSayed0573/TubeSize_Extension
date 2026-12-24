@@ -18,10 +18,6 @@ import { fetchPlatformMetadata } from "../platforms";
 const BACKFILL_CONCURRENCY = 3;
 const FAILURE_COOLDOWN_MS = 10 * 60 * 1000;
 
-/**
- * Per-VideoKey outcome remembered for the service worker's lifetime so counted
- * requests on a platform page don't re-read IndexedDB or refetch the page.
- */
 type SettledMetadata = { state: "stored" } | { state: "failed"; retryAt: number };
 
 type RecordOptions = { timeoutMs?: number; force?: boolean };
@@ -76,7 +72,6 @@ export function createVideoMetadataRecorder({
         return entry?.state === "stored" || (entry?.state === "failed" && now() < entry.retryAt);
     }
 
-    /** `force` (backfill) re-reads IndexedDB and bypasses the failure cooldown. */
     function record(
         media: ParsedPlatformMedia,
         url: string,
@@ -155,8 +150,6 @@ function resolveBackfillTarget(
     existing: VideoMetadata | undefined,
 ): { media: ParsedPlatformMedia; url: string } | undefined {
     const { platform, mediaId } = parseVideoKey(videoKey);
-    // Keep the requested mediaId so a legacy key (e.g. `twitch:Shroud`, from
-    // before Twitch channels were lowercased) is repaired under that same key.
     if (existing?.url) {
         const matched = parsePlatformMediaUrl(existing.url);
         if (matched) return { media: { ...matched.parsed, mediaId }, url: existing.url };
@@ -183,10 +176,6 @@ export const recordVideoMetadata: VideoMetadataRecorder["record"] = (...args) =>
 export const backfillVideoMetadata: VideoMetadataRecorder["backfill"] = (...args) =>
     defaultRecorder.backfill(...args);
 
-/**
- * Test isolation hook called from `src/tests/setup.ts`. Swaps the recorder instead of
- * clearing it so a fetch still in flight can't write its outcome into the next test.
- */
 export function resetVideoMetadataRecorder(): void {
     defaultRecorder = createVideoMetadataRecorder();
 }

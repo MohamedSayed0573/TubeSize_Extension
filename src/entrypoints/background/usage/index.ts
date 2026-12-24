@@ -69,12 +69,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         });
 
         void (async () => {
-            try {
-                const enabled = await getTrackingEnabled();
-                if (!isStopped) trackingEnabled ??= enabled;
-            } catch {
-                // Keep falling back to getTrackingEnabled() on demand.
-            }
+            const enabled = await getTrackingEnabled().catch(() => undefined);
+            if (enabled !== undefined && !isStopped) trackingEnabled ??= enabled;
         })();
 
         const onTabRemoved = () => {
