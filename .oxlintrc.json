@@ -582,6 +582,10 @@
                     {
                         "selector": "NewExpression[callee.name='QueryClient']",
                         "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @/ui/queryClient (or renderApp / renderAppHook from ./render) so tests match production offline networkMode behavior."
+                    },
+                    {
+                        "selector": "CallExpression[callee.property.name=/^toHaveBeenCalled(Times|Once)?$/]:has(CallExpression[callee.name='expect'] > Identifier[name=/console/i])",
+                        "message": "Do not count console calls: work left over from other test files logs here too, so the test fails at random. Assert the outcome, or the exact message with toHaveBeenCalledWith."
                     }
                 ]
             }

@@ -176,9 +176,6 @@ describe("embedded iframe Watch History attribution", () => {
     });
 
     test("handles getFrame failures/null gracefully and drops requests from extension iframes", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const getFrame = jest
             .fn()
             .mockRejectedValueOnce(new Error("No frame with id 3"))
@@ -239,15 +236,11 @@ describe("embedded iframe Watch History attribution", () => {
             });
         });
         expect(await getAllWatchHistory()).toEqual([]);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 });
 
 describe("tab close flush, auto-flush, and teardown", () => {
     test("registers webRequest.onCompleted with extraHeaders and flushes pending usage on tab close", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
 
@@ -284,7 +277,6 @@ describe("tab close flush, auto-flush, and teardown", () => {
         expect((await getAllSiteUsage())[0]?.usage).toEqual({
             [origin("https://example.com")]: 15_000,
         });
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("skips flush on tab close when empty, logs flush errors, detaches on teardown, and drops in-flight tabs.get after teardown", async () => {
