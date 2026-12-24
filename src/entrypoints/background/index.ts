@@ -2,7 +2,7 @@ import { DEV_TOOLS_ENABLED } from "@shared/extension/devTools";
 import { defineBackground } from "wxt/utils/define-background";
 
 import { attachDevTools } from "./devTools";
-import { estimateMedia } from "./estimateMedia";
+import { cancelEstimate, estimateMedia } from "./estimateMedia";
 import { estimatePlaylist } from "./estimatePlaylist";
 import { setupBackgroundLifecycle } from "./lifecycle";
 import { createPageVideoDiscovery } from "./pageVideos";
@@ -15,6 +15,7 @@ export default defineBackground(() => {
 
     attachRpcRouter({
         estimateMedia,
+        cancelEstimate,
         estimatePlaylist,
         addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
         clearUsage: () => usageTracker.clearUsage(),

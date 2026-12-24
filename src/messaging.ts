@@ -45,6 +45,7 @@ export async function toBackgroundResponse<T>(
 
 interface BackgroundProtocolMap {
     estimateMedia(data: EstimateMediaMessage): BackgroundResponse<MediaEstimate>;
+    cancelEstimate(data: { requestId: string }): BackgroundResponse<null>;
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     addUsage(data: AddUsageMessage): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;

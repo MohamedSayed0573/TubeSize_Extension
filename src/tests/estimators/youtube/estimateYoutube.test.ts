@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AudioStreamInfo } from "@app-types/platforms.types";
+import { Effect, Fiber } from "effect";
 
 import { estimateYoutube } from "@/entrypoints/background/platforms/youtube";
 import { extractYtInitialResponse } from "@/entrypoints/background/platforms/youtube/innertube";
@@ -140,6 +141,48 @@ describe("estimateYoutube", () => {
                 channelName: "Think Planes",
                 audio: liveAudio,
             });
+        }),
+    );
+
+    test(
+        "shares one page download between simultaneous estimates, then downloads again",
+        effectTest(function* () {
+            const fetchSpy = stubFetch(() => new Response(WATCH_HTML));
+
+            const estimates = yield* Effect.all(
+                [estimateYoutube(VIDEO), estimateYoutube({ ...VIDEO, isShorts: true })],
+                { concurrency: "unbounded" },
+            );
+            expect(estimates.map(({ title }) => title)).toEqual([
+                "How does Claude Code *actually* work?",
+                "How does Claude Code *actually* work?",
+            ]);
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+            yield* estimateYoutube(VIDEO);
+            expect(fetchSpy).toHaveBeenCalledTimes(2);
+        }),
+    );
+
+    test(
+        "stops a shared download only once every estimate waiting for it is cancelled",
+        effectTest(function* () {
+            const requested = Promise.withResolvers<AbortSignal>();
+            stubFetch((_url, init) => {
+                requested.resolve(init!.signal!);
+                return new Promise<Response>(() => {});
+            });
+            const [first, second] = yield* Effect.all([
+                Effect.forkChild(estimateYoutube(VIDEO)),
+                Effect.forkChild(estimateYoutube(VIDEO)),
+            ]);
+            const signal = yield* Effect.promise(() => requested.promise);
+
+            yield* Fiber.interrupt(first);
+            expect(signal.aborted).toBe(false);
+
+            yield* Fiber.interrupt(second);
+            expect(signal.aborted).toBe(true);
         }),
     );
 });
