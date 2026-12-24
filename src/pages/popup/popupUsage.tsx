@@ -5,10 +5,7 @@ import { formatBytes } from "@shared/utils/format";
 import { Calendar, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-function splitSize(formatted: string): { value: string; unit: string } {
-    const [value, unit] = formatted.split(" ");
-    return { value: value ?? "", unit: unit ?? "" };
-}
+import { SizeValue } from "./sizeValue";
 
 interface PopupUsageProps {
     text: string;
@@ -20,8 +17,6 @@ interface PopupUsageProps {
 
 export default function PopupUsage({ text, usage, navigateTo, variant, origin }: PopupUsageProps) {
     if (!usage) return;
-
-    const { value, unit } = splitSize(formatBytes(usage));
 
     return (
         <button
@@ -40,9 +35,8 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
                 <span className="truncate text-[11px] text-zinc-400" title={text}>
                     {text}
                 </span>
-                <span className="self-start whitespace-nowrap tabular-nums" dir="ltr">
-                    <span className="text-[13px] font-semibold text-white">{value}</span>
-                    <span className="ms-0.5 text-[10.5px] text-zinc-500">{unit}</span>
+                <span className="self-start">
+                    <SizeValue size={formatBytes(usage)} />
                 </span>
             </span>
             <ChevronRight
