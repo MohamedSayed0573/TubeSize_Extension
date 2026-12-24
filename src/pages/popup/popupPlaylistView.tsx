@@ -12,29 +12,16 @@ import Header from "./header";
 import { IncludeAudioToggle } from "./platforms/includeAudioToggle";
 import MediaEstimateErrorCard from "./platforms/mediaEstimateErrorCard";
 import { PopupViewContainer } from "./popupViewContainer";
+import { SizeValue } from "./sizeValue";
 
-function PlaylistPanel({
-    state,
-    detail,
-    children,
-}: {
-    state?: "idle";
-    detail?: string;
-    children: ReactNode;
-}) {
+function PlaylistPanel({ state, children }: { state?: "idle"; children: ReactNode }) {
     return (
         <section
             data-popup-playlist=""
             data-popup-playlist-state={state}
             aria-label={t("playlist_summaryTitle")}
-            className="flex flex-col gap-2 rounded-xl border border-white/8 bg-stone-900 p-2"
+            className="flex flex-col divide-y divide-white/6 overflow-hidden rounded-lg border border-white/8 bg-white/3"
         >
-            <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className="text-[13px] font-semibold text-white">
-                    {t("playlist_summaryTitle")}
-                </span>
-                {detail && <span className="text-[11px]">{detail}</span>}
-            </div>
             {children}
         </section>
     );
@@ -59,9 +46,9 @@ export function PopupPlaylistView({
     } else if (state.status === "loading") {
         content = state.isEstimating ? (
             <PlaylistPanel>
-                <div className="flex items-center gap-2 rounded-lg border border-teal-950 bg-stone-800 p-2 text-zinc-100">
+                <div className="flex items-center gap-2 px-2.5 py-2 text-zinc-100">
                     <span
-                        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-white/15 border-t-teal-400"
+                        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-white/15 border-t-zinc-300"
                         aria-hidden="true"
                     />
                     {t("playlist_estimating")}
@@ -73,14 +60,19 @@ export function PopupPlaylistView({
     } else if (state.status === "idle") {
         content = (
             <PlaylistPanel state="idle">
-                <button
-                    type="button"
-                    onClick={state.start}
-                    className="w-full cursor-pointer rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-600"
-                >
-                    {t("playlist_estimateButton")}
-                </button>
-                <p className="text-center text-[11px]">{t("playlist_estimateHint")}</p>
+                <div className="flex items-center justify-between gap-2 py-1.5 ps-2.5 pe-1.5">
+                    <span className="text-[13px] font-semibold text-white">
+                        {t("playlist_summaryTitle")}
+                    </span>
+                    <button
+                        type="button"
+                        aria-label={t("playlist_estimateButton")}
+                        onClick={state.start}
+                        className="h-6.5 cursor-pointer rounded-md bg-white/12 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white/40"
+                    >
+                        {t("playlist_estimateButtonShort")}
+                    </button>
+                </div>
             </PlaylistPanel>
         );
     } else {
@@ -90,44 +82,40 @@ export function PopupPlaylistView({
         const videoCount = state.estimate.counts.estimated;
 
         content = (
-            <>
+            <PlaylistPanel>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                    <span>{t("playlist_summaryTitle")}</span>
+                    <span>{tPlural("dashboard_videosCount", videoCount, [videoCount])}</span>
+                </div>
                 {state.showAudioToggle && (
-                    <IncludeAudioToggle
-                        checked={state.includeAudio}
-                        disabled={state.isUpdatingAudio}
-                        onCheckedChange={state.setIncludeAudio}
-                    />
-                )}
-                <PlaylistPanel detail={tPlural("dashboard_videosCount", videoCount, [videoCount])}>
-                    <div className="flex flex-col gap-1.5">
-                        {formats.map((f) => (
-                            <div
-                                key={f.key}
-                                className="flex items-center justify-between gap-1.5 rounded-lg border border-teal-950 bg-stone-800 px-2 py-1.5 font-semibold tabular-nums"
-                                dir="ltr"
-                            >
-                                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                                    <span className="text-[13px] text-white">
-                                        {f.resolutionLabel}
-                                    </span>
-                                    {f.partialLabel && (
-                                        <span
-                                            dir="auto"
-                                            className="text-[11px] font-normal whitespace-nowrap"
-                                        >
-                                            {f.partialLabel}
-                                        </span>
-                                    )}
-                                </div>
-                                <span className="text-[13px] whitespace-nowrap text-teal-300">
-                                    {formatDisplaySizes(f).primary}
-                                </span>
-                            </div>
-                        ))}
+                    <div>
+                        <IncludeAudioToggle
+                            className="rounded-none border-0 bg-transparent px-2.5"
+                            checked={state.includeAudio}
+                            disabled={state.isUpdatingAudio}
+                            onCheckedChange={state.setIncludeAudio}
+                        />
                     </div>
-                    {noteText && <p className="px-0.5 text-[11px]">{noteText}</p>}
-                </PlaylistPanel>
-            </>
+                )}
+                {formats.map((f) => (
+                    <div
+                        key={f.key}
+                        className="flex items-center justify-between gap-1.5 px-2.5 py-1.5"
+                        dir="ltr"
+                    >
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums">
+                            <span className="text-[13px] text-white">{f.resolutionLabel}</span>
+                            {f.partialLabel && (
+                                <span dir="auto" className="text-[11px] whitespace-nowrap">
+                                    {f.partialLabel}
+                                </span>
+                            )}
+                        </div>
+                        <SizeValue size={formatDisplaySizes(f).primary} />
+                    </div>
+                ))}
+                {noteText && <p className="px-2.5 py-1.5 text-[11px]">{noteText}</p>}
+            </PlaylistPanel>
         );
     }
 

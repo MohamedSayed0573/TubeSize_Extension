@@ -34,6 +34,11 @@ const SAMPLE_ESTIMATE: PlaylistEstimate = JSON.parse(
     `{"playlistId":"PLcourse00001","title":"Architecture Course","durationSeconds":1800,"hasAudio":true,"counts":{"discovered":3,"estimated":2,"skipped":1,"truncated":false},"formats":[{"resolution":1080,"videoCount":1,"videoSizeBytes":100000000,"audioSizeBytes":10000000,"durationSeconds":600},{"resolution":720,"videoCount":2,"videoSizeBytes":150000000,"audioSizeBytes":30000000,"durationSeconds":1800}]}`,
 ) as PlaylistEstimate;
 
+const expectSizes = (...rows: string[]) => {
+    const panel = screen.getByRole("region", { name: "Playlist size" });
+    for (const row of rows) expect(panel).toHaveTextContent(row);
+};
+
 const resetPopupState = async () => {
     await setLanguage("en");
     await saveSettings({ advancedView: false });
@@ -85,9 +90,8 @@ describe("popup playlist estimation UI", () => {
         await waitFor(() => expect(notifiedPlaylists).toEqual(["PLcourse00001"]));
         startResponse.resolve();
         expect(await screen.findByText("Architecture Course")).toBeInTheDocument();
-        for (const text of ["2 videos", "1/2 videos", "110 MB", "180 MB"]) {
-            expect(screen.getByText(text)).toBeInTheDocument();
-        }
+        expect(screen.getByText("2 videos")).toBeInTheDocument();
+        expectSizes("1080p1/2 videos110MB", "720p180MB");
         expect(screen.queryByText(/\/min/)).not.toBeInTheDocument();
         expect(screen.queryByText("2/2 videos")).not.toBeInTheDocument();
         expect(screen.getByText(/1 unavailable skipped/)).toBeInTheDocument();
@@ -106,15 +110,13 @@ describe("popup playlist estimation UI", () => {
         await saveSettings({ advancedView: true });
         const { user, unmount } = renderApp(<Popup />);
         await user.click(await screen.findByRole("switch", { name: "Include audio in sizes" }));
-        expect(await screen.findByText("100 MB")).toBeInTheDocument();
-        expect(screen.getByText("150 MB")).toBeInTheDocument();
+        await waitFor(() => expectSizes("1080p1/2 videos100MB", "720p150MB"));
         expect((await getPopupPrefs()).includeAudio).toBe(false);
         unmount();
 
         await saveSettings({ advancedView: false });
         renderApp(<Popup />);
-        expect(await screen.findByText("110 MB")).toBeInTheDocument();
-        expect(screen.getByText("180 MB")).toBeInTheDocument();
+        await waitFor(() => expectSizes("1080p1/2 videos110MB", "720p180MB"));
         expect(
             screen.queryByRole("switch", { name: "Include audio in sizes" }),
         ).not.toBeInTheDocument();

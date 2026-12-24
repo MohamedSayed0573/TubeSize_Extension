@@ -1055,9 +1055,9 @@
         "message": "Playlist size",
         "description": "Compact section title shown inside the inline YouTube playlist sidebar card"
     },
-    "playlist_estimateHint": {
-        "message": "This may take a moment",
-        "description": "Brief helper note shown beneath the estimate button in the popup"
+    "playlist_estimateButtonShort": {
+        "message": "Estimate",
+        "description": "Visible text of the popup button that starts estimating a playlist's size, next to the label 'Playlist size'"
     },
     "playlist_estimateButton": {
         "message": "Estimate playlist size",

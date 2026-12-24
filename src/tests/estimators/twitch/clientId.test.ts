@@ -2,14 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import type { ParsedTwitchMedia } from "@shared/domain/platformUrl";
 import { storage } from "@wxt-dev/storage";
+import { Effect } from "effect";
 
-import { estimateTwitch as estimateTwitchEffect } from "@/entrypoints/background/platforms/twitch";
+import { estimateTwitch } from "@/entrypoints/background/platforms/twitch";
 
-import { asPromise } from "../../asPromise";
+import { effectTest } from "../../effectTest";
 import { stubFetch } from "../../fetchStub";
 import { MASTER_M3U8 } from "./helpers";
 
-const estimateTwitch = asPromise(estimateTwitchEffect);
+const STALE_ID = "stale-id";
+
+const storedClientId = Effect.promise(() => storage.getItem<string>("local:twitchClientId"));
+const storeClientId = (id: string) =>
+    Effect.promise(() => storage.setItem("local:twitchClientId", id));
 
 function liveMedia(channelName: string): ParsedTwitchMedia {
     return {
@@ -21,125 +26,86 @@ function liveMedia(channelName: string): ParsedTwitchMedia {
     };
 }
 
-function isClientIdPageRequest(url: string): boolean {
-    const parsed = new URL(url);
-    return (
-        parsed.origin === "https://www.twitch.tv" &&
-        parsed.pathname !== "/gql" &&
-        !parsed.pathname.startsWith("/videos")
-    );
+/** Serves pages carrying `fresh-id`; GQL rejects `STALE_ID`. */
+function stubTwitch() {
+    const pageFetches: string[] = [];
+    const gqlIds: Array<string | null> = [];
+    stubFetch((input, init) => {
+        const url = input.toString();
+        if (url.startsWith("https://www.twitch.tv/")) {
+            pageFetches.push(url);
+            return new Response('clientId = "fresh-id"');
+        }
+        if (url === "https://gql.twitch.tv/gql") {
+            const clientId = new Headers(init?.headers).get("Client-Id");
+            gqlIds.push(clientId);
+            if (clientId === STALE_ID) {
+                return new Response('The "Client-ID" header is invalid.', { status: 400 });
+            }
+            return Response.json({
+                data: { streamPlaybackAccessToken: { value: "tok", signature: "sig" } },
+            });
+        }
+        return new Response(MASTER_M3U8);
+    });
+    return { pageFetches, gqlIds };
 }
 
 describe("estimateTwitch client ID cache", () => {
-    test("fetches the page once and reuses the stored id for later lookups", async () => {
-        const pageFetches: string[] = [];
-        const gqlIds: Array<string | null> = [];
+    test(
+        "fetches the page once and reuses the stored id for later lookups",
+        effectTest(function* () {
+            const { pageFetches, gqlIds } = stubTwitch();
 
-        stubFetch(async (input, init) => {
-            const url = input.toString();
-            if (isClientIdPageRequest(url)) {
-                pageFetches.push(url);
-                return new Response('clientId = "cached-id"', { status: 200 });
-            }
-            if (url === "https://gql.twitch.tv/gql") {
-                gqlIds.push(new Headers(init?.headers).get("Client-Id"));
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: { value: "tok", signature: "sig" },
-                    },
-                });
-            }
-            return new Response(MASTER_M3U8, { status: 200 });
-        });
+            yield* estimateTwitch(liveMedia("hivise"));
+            yield* estimateTwitch(liveMedia("shroud"));
 
-        await estimateTwitch(liveMedia("hivise"), { isFromPopup: false });
-        await estimateTwitch(liveMedia("shroud"), { isFromPopup: false });
+            expect(pageFetches).toEqual(["https://www.twitch.tv/hivise"]);
+            expect(gqlIds).toEqual(["fresh-id", "fresh-id"]);
+            expect(yield* storedClientId).toBe("fresh-id");
+        }),
+    );
 
-        expect(pageFetches).toEqual(["https://www.twitch.tv/hivise"]);
-        expect(gqlIds).toEqual(["cached-id", "cached-id"]);
-        expect(await storage.getItem<string>("local:twitchClientId")).toBe("cached-id");
-    });
+    test(
+        "refreshes a rejected cached id once and retries the GQL call",
+        effectTest(function* () {
+            yield* storeClientId(STALE_ID);
+            const { pageFetches, gqlIds } = stubTwitch();
 
-    test("refreshes a rejected cached id once and retries the GQL call", async () => {
-        await storage.setItem("local:twitchClientId", "stale-id");
-        const pageFetches: string[] = [];
-        const gqlIds: Array<string | null> = [];
+            yield* estimateTwitch(liveMedia("hivise"));
 
-        stubFetch(async (input, init) => {
-            const url = input.toString();
-            if (isClientIdPageRequest(url)) {
-                pageFetches.push(url);
-                return new Response('clientId = "fresh-id"', { status: 200 });
-            }
-            if (url === "https://gql.twitch.tv/gql") {
-                const clientId = new Headers(init?.headers).get("Client-Id");
-                gqlIds.push(clientId);
-                if (clientId === "stale-id") {
-                    return new Response('The "Client-ID" header is invalid.', { status: 400 });
-                }
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: { value: "tok", signature: "sig" },
-                    },
-                });
-            }
-            return new Response(MASTER_M3U8, { status: 200 });
-        });
+            expect(pageFetches).toEqual(["https://www.twitch.tv/hivise"]);
+            expect(gqlIds).toEqual([STALE_ID, "fresh-id"]);
+            expect(yield* storedClientId).toBe("fresh-id");
+        }),
+    );
 
-        await estimateTwitch(liveMedia("hivise"), { isFromPopup: false });
+    test(
+        "does not refetch the page for a non-auth failure",
+        effectTest(function* () {
+            yield* storeClientId("cached-id");
+            const fetchSpy = stubFetch(() => new Response("Forbidden", { status: 403 }));
 
-        expect(pageFetches).toEqual(["https://www.twitch.tv/hivise"]);
-        expect(gqlIds).toEqual(["stale-id", "fresh-id"]);
-        expect(await storage.getItem<string>("local:twitchClientId")).toBe("fresh-id");
-    });
+            expect(yield* Effect.flip(estimateTwitch(liveMedia("hivise")))).toMatchObject({
+                code: "restricted_content",
+            });
 
-    test("does not refetch the page for a non-auth failure", async () => {
-        await storage.setItem("local:twitchClientId", "cached-id");
-        const pageFetches: string[] = [];
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+            expect(yield* storedClientId).toBe("cached-id");
+        }),
+    );
 
-        stubFetch(async (input) => {
-            const url = input.toString();
-            if (isClientIdPageRequest(url)) {
-                pageFetches.push(url);
-                return new Response('clientId = "fresh-id"', { status: 200 });
-            }
-            return new Response("Forbidden", { status: 403 });
-        });
+    test(
+        "shares one page download across concurrent cold lookups",
+        effectTest(function* () {
+            const { pageFetches } = stubTwitch();
 
-        await expect(
-            estimateTwitch(liveMedia("hivise"), { isFromPopup: false }),
-        ).rejects.toMatchObject({ code: "restricted_content" });
+            yield* Effect.all(
+                [estimateTwitch(liveMedia("hivise")), estimateTwitch(liveMedia("shroud"))],
+                { concurrency: "unbounded" },
+            );
 
-        expect(pageFetches).toEqual([]);
-        expect(await storage.getItem<string>("local:twitchClientId")).toBe("cached-id");
-    });
-
-    test("shares one page download across concurrent cold lookups", async () => {
-        const pageFetches: string[] = [];
-
-        stubFetch(async (input) => {
-            const url = input.toString();
-            if (isClientIdPageRequest(url)) {
-                pageFetches.push(url);
-                await new Promise((resolve) => setTimeout(resolve, 10));
-                return new Response('clientId = "shared-id"', { status: 200 });
-            }
-            if (url === "https://gql.twitch.tv/gql") {
-                return Response.json({
-                    data: {
-                        streamPlaybackAccessToken: { value: "tok", signature: "sig" },
-                    },
-                });
-            }
-            return new Response(MASTER_M3U8, { status: 200 });
-        });
-
-        await Promise.all([
-            estimateTwitch(liveMedia("hivise"), { isFromPopup: false }),
-            estimateTwitch(liveMedia("shroud"), { isFromPopup: false }),
-        ]);
-
-        expect(pageFetches).toHaveLength(1);
-        expect(await storage.getItem<string>("local:twitchClientId")).toBe("shared-id");
-    });
+            expect(pageFetches).toHaveLength(1);
+        }),
+    );
 });
