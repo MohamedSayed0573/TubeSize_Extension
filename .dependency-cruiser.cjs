@@ -654,6 +654,20 @@ module.exports = {
             },
         },
         {
+            name: "effect-in-size-estimation-only",
+            severity: "error",
+            comment:
+                "Effect is used only for size estimation; estimateMedia and estimatePlaylist return Promises, so the rest of the extension never imports it.",
+            from: {
+                path: "^src/",
+                pathNot:
+                    "^src/(?:tests/|entrypoints/background/(?:media/|platforms/|estimateMedia\\.ts$|estimatePlaylist\\.ts$))",
+            },
+            to: {
+                path: "^node_modules/effect/",
+            },
+        },
+        {
             name: "badge-background-only",
             severity: "error",
             comment:
