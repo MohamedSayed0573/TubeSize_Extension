@@ -58,7 +58,7 @@ export function PopupPlaylistView({
 
         content = (
             <div data-popup-playlist="" className="flex flex-col gap-1.5">
-                {state.estimate.hasAudio && (
+                {state.showAudioToggle && (
                     <IncludeAudioToggle
                         checked={state.includeAudio}
                         disabled={state.isUpdatingAudio}

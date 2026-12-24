@@ -5,6 +5,7 @@ import { requestPlaylistEstimate } from "@shared/domain/mediaEstimateClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import usePopupPrefs from "./usePopupPrefs";
+import useSettings from "./useSettings";
 
 type PlaylistPopupTarget = Extract<PopupTarget, { kind: "youtube-playlist" }>;
 
@@ -29,6 +30,7 @@ export type PopupPlaylistState =
           status: "ready";
           header: HeaderViewData;
           estimate: PlaylistEstimate;
+          showAudioToggle: boolean;
           includeAudio: boolean;
           isUpdatingAudio: boolean;
           setIncludeAudio: (includeAudio: boolean) => void;
@@ -51,7 +53,11 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),
     });
 
+    const { query: settingsQuery } = useSettings();
     const { query: popupPrefsQuery, updateMutation } = usePopupPrefs();
+    const advancedView = settingsQuery.data?.advancedView ?? false;
+    const arePreferencesPending =
+        settingsQuery.isPending || (advancedView && popupPrefsQuery.isPending);
 
     const retryingError = startMutation.isPending ? startMutation.variables.retryingError : null;
     const activeError = startMutation.error ?? retryingError ?? query.error;
@@ -68,7 +74,7 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         };
     }
 
-    if (query.isPending || startMutation.isPending || (estimate && popupPrefsQuery.isPending)) {
+    if (query.isPending || startMutation.isPending || (estimate && arePreferencesPending)) {
         return {
             status: "loading",
             header,
@@ -83,13 +89,15 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         };
     }
 
-    if (popupPrefsQuery.isError) throw popupPrefsQuery.error;
+    if (settingsQuery.isError) throw settingsQuery.error;
+    if (advancedView && popupPrefsQuery.isError) throw popupPrefsQuery.error;
 
     return {
         status: "ready",
         header,
         estimate,
-        includeAudio: popupPrefsQuery.data?.includeAudio ?? true,
+        showAudioToggle: advancedView && estimate.hasAudio,
+        includeAudio: advancedView ? (popupPrefsQuery.data?.includeAudio ?? true) : true,
         isUpdatingAudio: updateMutation.isPending,
         setIncludeAudio: (includeAudio) => updateMutation.mutate({ includeAudio }),
     };

@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { clearDatabaseData } from "@/db";
 import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage } from "@/messaging";
-import { savePopupPrefs } from "@/ui/popupPrefs";
+import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
 
 import { renderApp, screen, waitFor } from "../render";
 
@@ -55,7 +55,7 @@ describe("popup playlist estimation UI", () => {
         await resetPopupState();
     });
 
-    test("starts idle, displays exact per-tier totals, N/M labels, MB/min, and Include audio toggle", async () => {
+    test("starts idle, displays exact per-tier totals, N/M labels, and MB/min", async () => {
         stubTab(PLAYLIST_URL);
         const intents: Array<string | undefined> = [];
         cleanups.push(
@@ -75,12 +75,32 @@ describe("popup playlist estimation UI", () => {
         expect(screen.queryByText("2/2 videos")).not.toBeInTheDocument();
         expect(screen.getByText(/1 unavailable skipped/)).toBeInTheDocument();
         expect(intents).toEqual(["peek", "start"]);
+    });
 
-        await user.click(screen.getByRole("switch", { name: "Include audio in sizes" }));
-        await waitFor(() => {
-            expect(screen.getByText("100 MB")).toBeInTheDocument();
-            expect(screen.getByText("150 MB")).toBeInTheDocument();
-        });
+    test("offers the audio switch only in Advanced view and always includes audio otherwise", async () => {
+        stubTab(PLAYLIST_URL);
+        cleanups.push(
+            onBackgroundMessage("estimatePlaylist", () => ({
+                success: true,
+                data: SAMPLE_ESTIMATE,
+            })),
+        );
+
+        await saveSettings({ advancedView: true });
+        const { user, unmount } = renderApp(<Popup />);
+        await user.click(await screen.findByRole("switch", { name: "Include audio in sizes" }));
+        expect(await screen.findByText("100 MB")).toBeInTheDocument();
+        expect(screen.getByText("150 MB")).toBeInTheDocument();
+        expect((await getPopupPrefs()).includeAudio).toBe(false);
+        unmount();
+
+        await saveSettings({ advancedView: false });
+        renderApp(<Popup />);
+        expect(await screen.findByText("110 MB")).toBeInTheDocument();
+        expect(screen.getByText("180 MB")).toBeInTheDocument();
+        expect(
+            screen.queryByRole("switch", { name: "Include audio in sizes" }),
+        ).not.toBeInTheDocument();
     });
 
     test("keeps the error card with a Retrying button while a retry is in flight", async () => {
