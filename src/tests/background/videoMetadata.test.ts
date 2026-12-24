@@ -452,28 +452,26 @@ describe("recordVideoMetadata", () => {
         expect(fetchSpy).toHaveBeenCalledTimes(3);
     });
 
-    test("skips IndexedDB and fetch once a VideoKey is stored", async () => {
+    test("fetches a stored video again only after its row is removed", async () => {
         const twitchLdJson = JSON.stringify({
             "@graph": [{ "@type": "VideoObject", description: "Stored stream" }],
         });
-        const fetchSpy = stubFetchSequence([
-            new Response(`<script type="application/ld+json">${twitchLdJson}</script>`, {
-                status: 200,
-            }),
-        ]);
+        const fetchSpy = stubFetch(
+            () => new Response(`<script type="application/ld+json">${twitchLdJson}</script>`),
+        );
 
         const liveUrl = "https://www.twitch.tv/shroud";
         const media = requireMedia(liveUrl);
         await recordVideoMetadata(media, liveUrl);
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        await clearDatabaseData();
+        await recordVideoMetadata(media, liveUrl);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
         expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toMatchObject({
             title: "Stored stream",
         });
-
-        await clearDatabaseData();
-        clock = COOLDOWN_MS * 10;
-        await recordVideoMetadata(media, liveUrl);
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(await getVideoMetadataByVideoKey(toVideoKey("twitch", "shroud"))).toBeUndefined();
     });
 });
 

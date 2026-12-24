@@ -11,16 +11,29 @@ import {
 import { isMetadataMissingOrInvalid } from "@shared/domain/usageAggregation";
 import CONFIG from "@shared/utils/constants";
 
-import { addVideoMetadata, getVideoMetadataByVideoKey, type VideoMetadata } from "@/db";
+import {
+    addVideoMetadata,
+    getAllWatchHistory,
+    getVideoMetadataByVideoKey,
+    type VideoMetadata,
+} from "@/db";
 
 import { fetchPlatformMetadata } from "../platforms";
 
 const BACKFILL_CONCURRENCY = 3;
 const FAILURE_COOLDOWN_MS = 10 * 60 * 1000;
 
-type SettledMetadata = { state: "stored" } | { state: "failed"; retryAt: number };
-
 type RecordOptions = { timeoutMs?: number; force?: boolean };
+
+let usageRemovals = 0;
+
+export function noteUsageRemoval(): void {
+    usageRemovals += 1;
+}
+
+async function isWatched(videoKey: VideoKey): Promise<boolean> {
+    return (await getAllWatchHistory()).some(({ videos }) => videoKey in videos);
+}
 
 async function fetchPageHtml(url: string, timeoutMs: number): Promise<string | undefined> {
     const res = await fetch(url, {
@@ -37,26 +50,28 @@ async function recordOnce(
     url: string,
     timeoutMs: number,
     force = false,
-): Promise<SettledMetadata["state"]> {
+): Promise<"settled" | "failed"> {
+    const removalsAtStart = usageRemovals;
     let hasRow = false;
     try {
         const existing = await getVideoMetadataByVideoKey(videoKey);
         hasRow = existing !== undefined;
-        if (existing && (!force || !isMetadataMissingOrInvalid(existing))) return "stored";
+        if (existing && (!force || !isMetadataMissingOrInvalid(existing))) return "settled";
 
         const metadata = await fetchPlatformMetadata(media, url, (targetUrl) =>
             fetchPageHtml(targetUrl, timeoutMs),
         );
-        if (!metadata) return hasRow ? "stored" : "failed";
-        if (existing && isMetadataMissingOrInvalid(metadata)) return "stored";
+        if (!metadata) return hasRow ? "settled" : "failed";
+        if (existing && isMetadataMissingOrInvalid(metadata)) return "settled";
+        if (usageRemovals !== removalsAtStart && !(await isWatched(videoKey))) return "settled";
 
         await addVideoMetadata(metadata);
-        return "stored";
+        return "settled";
     } catch (err) {
         if (!isExpectedMediaEstimateError(err)) {
             console.error(`Failed to record ${media.platform} metadata:`, err);
         }
-        return hasRow ? "stored" : "failed";
+        return hasRow ? "settled" : "failed";
     }
 }
 
@@ -65,12 +80,7 @@ export function createVideoMetadataRecorder({
     cooldownMs = FAILURE_COOLDOWN_MS,
 }: { now?: () => number; cooldownMs?: number } = {}) {
     const inFlight = new Map<VideoKey, Promise<void>>();
-    const settled = new Map<VideoKey, SettledMetadata>();
-
-    function isSettled(videoKey: VideoKey): boolean {
-        const entry = settled.get(videoKey);
-        return entry?.state === "stored" || (entry?.state === "failed" && now() < entry.retryAt);
-    }
+    const retryAt = new Map<VideoKey, number>();
 
     function record(
         media: ParsedPlatformMedia,
@@ -80,18 +90,13 @@ export function createVideoMetadataRecorder({
         const videoKey = toVideoKey(media.platform, media.mediaId);
         const pending = inFlight.get(videoKey);
         if (pending) return pending;
-        if (!options?.force && isSettled(videoKey)) return Promise.resolve();
+        if (!options?.force && now() < (retryAt.get(videoKey) ?? 0)) return Promise.resolve();
 
         const timeoutMs = options?.timeoutMs ?? CONFIG.FETCH_HTML_TIMEOUT;
         const task = (async () => {
             try {
                 const outcome = await recordOnce(videoKey, media, url, timeoutMs, options?.force);
-                settled.set(
-                    videoKey,
-                    outcome === "stored"
-                        ? { state: "stored" }
-                        : { state: "failed", retryAt: now() + cooldownMs },
-                );
+                if (outcome === "failed") retryAt.set(videoKey, now() + cooldownMs);
             } finally {
                 inFlight.delete(videoKey);
             }

@@ -10,6 +10,7 @@ import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
+import { noteUsageRemoval } from "./videoMetadata";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
 export { isExtensionUrl } from "./ingestion";
@@ -33,6 +34,17 @@ export interface UsageTracker {
     deleteUsage(deletion: UsageDeletion): Promise<null>;
     importUsage(jsonText: string): Promise<null>;
     whenDownloadsIdle(): Promise<void>;
+}
+
+async function changeStoredUsage(change: () => Promise<void>): Promise<null> {
+    noteUsageRemoval();
+    try {
+        await change();
+    } finally {
+        noteUsageRemoval();
+    }
+    await refreshUsageBadge();
+    return null;
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
@@ -114,10 +126,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         return stopTracking;
     }
 
-    async function replaceUsage(replace: () => Promise<void>): Promise<null> {
+    async function replaceUsage(replace: () => Promise<void>): Promise<void> {
         await (downloadsHandle ? downloadsHandle.replaceUsage(replace) : replace());
-        await refreshUsageBadge();
-        return null;
     }
 
     return {
@@ -132,13 +142,13 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.flush();
         },
         clearUsage() {
-            return replaceUsage(() => ingestion.clearUsage());
+            return changeStoredUsage(() => replaceUsage(() => ingestion.clearUsage()));
         },
-        async deleteUsage(deletion) {
-            await downloadsHandle?.saveProgress();
-            await ingestion.deleteUsage(deletion);
-            await refreshUsageBadge();
-            return null;
+        deleteUsage(deletion) {
+            return changeStoredUsage(async () => {
+                if (deletion.type !== "video") await downloadsHandle?.saveProgress();
+                await ingestion.deleteUsage(deletion);
+            });
         },
         async importUsage(jsonText) {
             const parsed: unknown = JSON.parse(jsonText);
@@ -146,7 +156,9 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             if (!result.success) {
                 throw new Error(result.error.message);
             }
-            return await replaceUsage(() => ingestion.replaceSiteUsage(result.data));
+            return await changeStoredUsage(() =>
+                replaceUsage(() => ingestion.replaceSiteUsage(result.data)),
+            );
         },
         async whenDownloadsIdle() {
             await downloadsHandle?.whenIdle();
