@@ -593,6 +593,10 @@
         "message": "ابدأ بزيارة المواقع لرؤية الاستهلاك",
         "description": "Empty usage hint"
     },
+    "dashboard_overviewEmpty": {
+        "message": "ستظهر بياناتك هنا أثناء التصفح",
+        "description": "Shown on the dashboard overview before any usage is recorded"
+    },
     "dashboard_pageNotFound": {
         "message": "الصفحة غير موجودة",
         "description": "404 title"
@@ -864,6 +868,148 @@
                 "example": "YouTube"
             }
         }
+    },
+    "welcome_installed": {
+        "message": "تمت إضافة TubeSize",
+        "description": "Status line on the welcome page before the extension is pinned"
+    },
+    "welcome_pinned": {
+        "message": "تم التثبيت في شريط الأدوات",
+        "description": "Status line on the welcome page once the extension is pinned to the toolbar"
+    },
+    "welcome_puzzlePiece": {
+        "message": "قطعة الأحجية",
+        "description": "Accessible name of the browser's extensions button icon, read inside sentences"
+    },
+    "welcome_tubeSizeIcon": {
+        "message": "أيقونة TubeSize",
+        "description": "Name of the extension's toolbar icon"
+    },
+    "welcome_moreMenu": {
+        "message": "قائمة النقاط الثلاث",
+        "description": "Accessible name of the three-dot icon next to an extension in the browser's extensions menu"
+    },
+    "welcome_extensionsMenu": {
+        "message": "الإضافات",
+        "description": "Title of the browser's extensions menu, in the demo picture. Use the browser's own wording"
+    },
+    "welcome_skip": {
+        "message": "التخطي الآن",
+        "description": "Link that skips the rest of the welcome steps"
+    },
+    "welcome_pin_title": {
+        "message": "ثبّت TubeSize في شريط الأدوات",
+        "description": "Heading of the welcome page's pin step"
+    },
+    "welcome_pin_why": {
+        "message": "تعرض الأيقونة مقدار البيانات التي استهلكتها اليوم، لكن المتصفح يخفيها حتى تثبّتها.",
+        "description": "Why to pin the extension"
+    },
+    "welcome_pin_arrow": {
+        "message": "ابحث عن $1 هنا في الأعلى",
+        "description": "Label under the arrow pointing at the browser's extensions button",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "puzzle piece icon"
+            }
+        }
+    },
+    "welcome_pin_step1": {
+        "message": "انقر على قطعة الأحجية $1 في أعلى المتصفح",
+        "description": "First pin instruction",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "puzzle piece icon"
+            }
+        }
+    },
+    "welcome_pin_step2": {
+        "message": "انقر على الدبوس $1 بجانب TubeSize",
+        "description": "Second pin instruction",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "pin icon"
+            }
+        }
+    },
+    "welcome_pin_noPin": {
+        "message": "لا ترى الدبوس؟ انقر على $1 واختر «تثبيت في شريط الأدوات».",
+        "description": "Fallback for browsers without a pin button. Quote the browser's own menu item",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "three-dot icon"
+            }
+        }
+    },
+    "welcome_pin_waiting": {
+        "message": "في انتظار أن تثبّتها",
+        "description": "Shown with a spinner until the extension is pinned"
+    },
+    "welcome_open_title": {
+        "message": "والآن افتح لوحة الاستخدام",
+        "description": "Heading of the welcome page's open-dashboard step"
+    },
+    "welcome_open_why": {
+        "message": "تعرض مقدار البيانات التي يستهلكها كل موقع، وتُفتح من أيقونة TubeSize.",
+        "description": "What the dashboard is and where it opens from"
+    },
+    "welcome_open_arrow": {
+        "message": "انقر على $1 هنا في الأعلى",
+        "description": "Label under the arrow pointing at the pinned toolbar icon",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "TubeSize icon"
+            }
+        }
+    },
+    "welcome_open_step1": {
+        "message": "انقر على أيقونة TubeSize $1 في أعلى المتصفح",
+        "description": "First open-dashboard instruction",
+        "placeholders": {
+            "icon": {
+                "content": "$1",
+                "example": "TubeSize icon"
+            }
+        }
+    },
+    "welcome_open_step2": {
+        "message": "انقر على «$1»",
+        "description": "Second open-dashboard instruction",
+        "placeholders": {
+            "button": {
+                "content": "$1",
+                "example": "Dashboard"
+            }
+        }
+    },
+    "welcome_open_waiting": {
+        "message": "في انتظار أن تفتحها",
+        "description": "Shown with a spinner until the dashboard is opened"
+    },
+    "welcome_done_title": {
+        "message": "كل شيء جاهز",
+        "description": "Heading of the last welcome screen"
+    },
+    "welcome_done_body": {
+        "message": "يمكنك إغلاق علامة التبويب هذه.",
+        "description": "Text under the heading of the last welcome screen"
+    },
+    "welcome_done_reminder": {
+        "message": "لرؤية استهلاك بياناتك في أي وقت",
+        "description": "Introduces the icons that show how to reach the dashboard later"
+    },
+    "welcome_then": {
+        "message": "ثم",
+        "description": "Accessible name of the arrow between two things to click"
+    },
+    "welcome_closeTab": {
+        "message": "إغلاق علامة التبويب",
+        "description": "Button that closes the welcome tab"
     },
     "toast_title": {
         "message": "TubeSize | تحذير: استهلاك بيانات مرتفع",

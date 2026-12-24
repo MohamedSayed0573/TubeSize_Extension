@@ -46,7 +46,6 @@ export function usePopupPlaylist(target: PlaylistPopupTarget): PopupPlaylistStat
         refetchOnReconnect: true,
     });
 
-    // A retry passes the error it is retrying, so the error card stays up while pending.
     const startMutation = useMutation<PlaylistEstimate | null, Error, { retryingError: unknown }>({
         mutationFn: () => requestPlaylistEstimate(target.tabUrl, { intent: "start" }),
         onSuccess: (est) => queryClient.setQueryData(queryKey, est),

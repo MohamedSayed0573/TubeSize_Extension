@@ -1,6 +1,5 @@
 import type { Command } from "commander";
 
-/** Help-only grouping for `bun run verify --help`; command names stay flat. */
 export const VERIFY_HELP_GROUPS = {
     "Suites:": ["doctor", "smoke", "live", "perf", "record"],
     "Session:": ["start", "stop", "status"],
@@ -10,7 +9,6 @@ export const VERIFY_HELP_GROUPS = {
     "Data:": ["seed"],
 } as const satisfies Record<string, readonly string[]>;
 
-/** Assigns each registered command its help group; throws if a command is unmapped. */
 export function applyVerifyHelpGroups(program: Command): void {
     const groupOf = new Map<string, string>();
     for (const [heading, names] of Object.entries(VERIFY_HELP_GROUPS)) {

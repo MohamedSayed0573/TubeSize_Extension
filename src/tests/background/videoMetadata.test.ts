@@ -469,8 +469,6 @@ describe("recordVideoMetadata", () => {
             title: "Stored stream",
         });
 
-        // A stored VideoKey resolves without awaiting IndexedDB, so a cleared
-        // table is not re-read or refetched within this recorder's lifetime.
         await clearDatabaseData();
         clock = COOLDOWN_MS * 10;
         await recordVideoMetadata(media, liveUrl);
