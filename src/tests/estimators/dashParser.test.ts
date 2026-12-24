@@ -84,18 +84,17 @@ describe("parseDashManifest", () => {
       <Representation height="480" bandwidth="1200000" />
     </AdaptationSet>
   </Period>
+  <Period>
+    <AdaptationSet mimeType="video/mp4">
+      <Representation height="720" bandwidth="3200000" />
+    </AdaptationSet>
+  </Period>
 </MPD>`;
 
-        expect(parseDashManifest(liveMpd)).toEqual({
+        expect(parseDashManifest(liveMpd, { durationSeconds: 180 })).toEqual({
             platform: "generic",
             contentType: "live",
-            formats: [
-                {
-                    kind: "live",
-                    resolution: 480,
-                    sizePerSecondBytes: 150_000,
-                },
-            ],
+            formats: [{ kind: "live", resolution: 720, sizePerSecondBytes: 400_000 }],
         });
     });
 

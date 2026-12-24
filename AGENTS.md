@@ -67,7 +67,7 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 If you need to learn more about particular Effect apis and concepts that the
 guide doesn't cover, search through the source code in `node_modules/effect/src`.
 
-In tests, use `bun test` with `effect/testing`. Do not add `@effect/vitest`, which the guide recommends but which needs Vitest.
+In tests, use `bun test` with `effect/testing`: wrap the test body in `effectTest` (`src/tests/effectTest.ts`), which gives it a `TestClock`. Do not add `@effect/vitest`, which the guide recommends but which needs Vitest.
 
 ## Runtime Verification
 
