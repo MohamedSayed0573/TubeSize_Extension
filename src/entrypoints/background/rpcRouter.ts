@@ -22,7 +22,7 @@ interface RpcHandlers {
     backfillVideoMetadata: (videoKeys: VideoKey[]) => Promise<null>;
 }
 
-function respondToExtensionPage(
+export function respondToExtensionPage(
     sender: chrome.runtime.MessageSender,
     resolve: () => Promise<null>,
 ) {

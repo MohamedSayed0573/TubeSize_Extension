@@ -28,6 +28,12 @@ export type VideoMetadataInput = Omit<VideoMetadata, "videoKey"> & {
     mediaId: string;
 };
 
+export interface UsageRecords {
+    siteUsage: SiteUsage[];
+    watchHistory: WatchHistory[];
+    videoMetadata: VideoMetadata[];
+}
+
 export interface DownloadCheckpoint {
     id: number;
     startTime: string;
@@ -172,6 +178,18 @@ export async function setAllSiteUsage(data: SiteUsage[]) {
             await database.siteUsage.clear();
             await database.siteUsage.bulkAdd(data);
             await database.downloadCheckpoints.clear();
+        },
+    );
+}
+
+export async function putUsageRecords(records: UsageRecords): Promise<void> {
+    await database.transaction(
+        "readwrite",
+        [database.siteUsage, database.watchHistory, database.videoMetaData],
+        async () => {
+            await database.siteUsage.bulkPut(records.siteUsage);
+            await database.watchHistory.bulkPut(records.watchHistory);
+            await database.videoMetaData.bulkPut(records.videoMetadata);
         },
     );
 }

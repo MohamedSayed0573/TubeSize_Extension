@@ -17,3 +17,7 @@ export async function requestDeleteUsage(deletion: UsageDeletion): Promise<void>
 export async function requestImportUsage(jsonText: string): Promise<void> {
     assertSuccess(await sendBackgroundMessage("importUsage", { jsonText }));
 }
+
+export async function requestFillSampleUsage(): Promise<void> {
+    assertSuccess(await sendBackgroundMessage("fillSampleUsage", undefined));
+}
