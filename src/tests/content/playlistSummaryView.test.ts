@@ -34,6 +34,29 @@ describe("youtubePlaylistAnchor", () => {
         expect(findPlaylistAnchor()?.id).toBe("main-anchor");
     });
 
+    test.each([
+        ["no playlist page exists yet", ""],
+        [
+            "an earlier playlist page is still hidden",
+            `<ytd-browse page-subtype="playlist" hidden>
+                <yt-page-header-view-model>
+                    <yt-flexible-actions-view-model></yt-flexible-actions-view-model>
+                </yt-page-header-view-model>
+            </ytd-browse>`,
+        ],
+    ])("ignores the outgoing channel header while %s", (_state, playlistPage) => {
+        document.body.innerHTML = `
+            <ytd-browse page-subtype="channels">
+                <yt-page-header-view-model>
+                    <yt-flexible-actions-view-model></yt-flexible-actions-view-model>
+                </yt-page-header-view-model>
+            </ytd-browse>
+            ${playlistPage}
+        `;
+
+        expect(findPlaylistAnchor()).toBeNull();
+    });
+
     test("detects light vs dark theme from header text luminance", () => {
         document.body.innerHTML = `
             <yt-page-header-view-model id="light-hdr">

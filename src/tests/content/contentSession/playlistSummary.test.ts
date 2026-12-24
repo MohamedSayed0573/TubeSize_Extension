@@ -12,6 +12,8 @@ const ESTIMATE: PlaylistEstimate = JSON.parse(
     `{"playlistId":"PLcontent001","title":"In-Page Course","durationSeconds":1200,"hasAudio":true,"counts":{"discovered":100,"estimated":2,"skipped":0,"truncated":true},"formats":[{"resolution":1080,"videoCount":1,"videoSizeBytes":100000000,"audioSizeBytes":10000000,"durationSeconds":600},{"resolution":720,"videoCount":2,"videoSizeBytes":120000000,"audioSizeBytes":20000000,"durationSeconds":1200}]}`,
 ) as PlaylistEstimate;
 
+const getHost = () => document.querySelector("#TubeSize-Playlist-Host");
+
 describe("contentSession YouTube playlist summary", () => {
     const { messageCleanups, getSession } = setupContentSessionHarness();
 
@@ -29,7 +31,7 @@ describe("contentSession YouTube playlist summary", () => {
         await getSession().navigate("https://www.youtube.com/playlist?list=PLcontent001");
         await waitFor(() => expect(requests).toHaveLength(1));
 
-        const host = document.querySelector("#TubeSize-Playlist-Host")!;
+        const host = getHost()!;
         expect(host.previousElementSibling).toBe(
             document.querySelector("yt-flexible-actions-view-model"),
         );
@@ -53,6 +55,27 @@ describe("contentSession YouTube playlist summary", () => {
         expect(shadow.textContent).not.toContain("/min");
 
         await getSession().navigate("https://www.youtube.com/");
-        expect(document.querySelector("#TubeSize-Playlist-Host")).toBeNull();
+        expect(getHost()).toBeNull();
+    });
+
+    test("waits for the playlist page when a channel page is still showing after the URL changes", async () => {
+        let peeks = 0;
+        messageCleanups.push(
+            onBackgroundMessage("estimatePlaylist", () => {
+                peeks += 1;
+                return { success: true, data: null };
+            }),
+        );
+        const header = `<yt-page-header-view-model><h1>Title</h1><yt-flexible-actions-view-model></yt-flexible-actions-view-model></yt-page-header-view-model>`;
+        document.body.innerHTML = `<ytd-browse id="channel" page-subtype="channels">${header}</ytd-browse><ytd-browse id="playlist">${header}</ytd-browse>`;
+
+        await getSession().navigate("https://www.youtube.com/playlist?list=PLcontent001");
+        await waitFor(() => expect(peeks).toBe(1));
+        expect(getHost()).toBeNull();
+
+        document.querySelector("#channel")!.toggleAttribute("hidden", true);
+        document.querySelector("#playlist")!.setAttribute("page-subtype", "playlist");
+
+        await waitFor(() => expect(getHost()?.closest("ytd-browse")?.id).toBe("playlist"));
     });
 });

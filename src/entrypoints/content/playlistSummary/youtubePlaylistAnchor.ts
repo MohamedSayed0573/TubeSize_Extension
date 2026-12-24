@@ -7,11 +7,15 @@ const isVisible = (e: Element) =>
     e.getBoundingClientRect().width > 0 &&
     getComputedStyle(e).visibility !== "hidden";
 
+/**
+ * YouTube changes the URL before it swaps pages, and channel pages use the same
+ * header elements, so only a playlist page that is showing can hold the anchor.
+ */
 export function findPlaylistAnchor(doc: Document = document): Element | null {
     const browses = [...doc.querySelectorAll("ytd-browse[page-subtype='playlist']")];
-    const scope: ParentNode =
-        browses.find(isVisible) ?? browses.find((b) => !b.closest("[hidden]")) ?? doc;
-    const all = [...scope.querySelectorAll(ANCHOR_SEL)];
+    const browse = browses.find(isVisible) ?? browses.find((b) => !b.closest("[hidden]"));
+    if (!browse) return null;
+    const all = [...browse.querySelectorAll(ANCHOR_SEL)];
     const shown = all.filter((c) => !c.closest("[hidden]"));
     return (
         all.find(isVisible) ??
