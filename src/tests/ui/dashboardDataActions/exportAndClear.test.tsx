@@ -204,13 +204,15 @@ describe("ClearUsageButton", () => {
         expect(await fakeBrowser.action.getBadgeText({})).toBe("");
     });
 
-    test("logs errors and re-enables the clear button if clearing fails", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        const badgeError = new Error("badge update failed");
-        const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText").mockImplementation(() =>
-            Promise.reject(badgeError),
+    test("says so in the dialog when clearing fails, and works on the next try", async () => {
+        await addSiteUsage({ [origin("https://www.youtube.com")]: 2_500_000 });
+        const clearSpy = spyOn(IDBObjectStore.prototype, "clear").mockImplementation(() => {
+            throw new Error("clear failed");
+        });
+        spies.push(
+            spyOn(console, "error").mockImplementation(() => {}),
+            clearSpy,
         );
-        spies.push(consoleErrorSpy, badgeSpy);
 
         const { user } = renderApp(<ClearUsageButton isEmpty={false} />, { providers: "query" });
 
@@ -218,10 +220,15 @@ describe("ClearUsageButton", () => {
         await user.click(trigger);
         await user.click(await screen.findByRole("button", { name: t("common_continue") }));
 
+        expect(await screen.findByRole("alert")).toHaveTextContent(t("common_somethingWentWrong"));
+        expect(await getAllSiteUsage()).toHaveLength(1);
+
+        clearSpy.mockRestore();
+        await user.click(screen.getByRole("button", { name: t("common_continue") }));
         await waitFor(() => {
-            expect(consoleErrorSpy).toHaveBeenCalledWith("Failed to clear usage data:", badgeError);
+            expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
         });
-        expect(trigger).not.toBeDisabled();
+        expect(await getAllSiteUsage()).toEqual([]);
     });
 });
 

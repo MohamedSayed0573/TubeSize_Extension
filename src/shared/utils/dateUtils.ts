@@ -1,13 +1,7 @@
 import type { DateKey, UsageScope } from "@app-types/types";
 
-export function getLastNDays(n: number): DateKey[] {
-    const lastNDays: DateKey[] = [];
-    for (let i = 0; i < n; i++) {
-        const date = new Date();
-        date.setDate(date.getDate() - i);
-        lastNDays.push(getDateKey(date));
-    }
-    return lastNDays;
+export function getLastNDays(n: number, today: DateKey): DateKey[] {
+    return Array.from({ length: n }, (_, daysAgo) => shiftDateKey(today, -daysAgo));
 }
 
 export function getDateKey(date?: Date): DateKey {

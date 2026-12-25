@@ -437,8 +437,36 @@
                                 "name": "react",
                                 "importNames": ["useMemo", "useCallback", "memo"],
                                 "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
+                            },
+                            {
+                                "name": "@shared/utils/dateUtils",
+                                "importNames": ["getDateKey"],
+                                "message": "Use useCurrentDateKey() from @hooks/useLiveDbQuery for the current day; it updates at midnight and every view then shows the same day."
                             }
                         ]
+                    }
+                ],
+                "no-restricted-syntax": [
+                    "error",
+                    {
+                        "selector": "MemberExpression[object.property.name=/^(chrome|browser)$/][property.name='storage']",
+                        "message": "Direct chrome.storage / browser.storage access is forbidden; use @wxt-dev/storage inside dedicated storage-owning modules."
+                    },
+                    {
+                        "selector": "MemberExpression[object.property.name='runtime'][property.name=/^(sendMessage|onMessage|connect|onConnect)$/]",
+                        "message": "Direct runtime messaging APIs are forbidden; use typed context-scoped helpers from @/messaging."
+                    },
+                    {
+                        "selector": "MemberExpression[object.property.name='tabs'][property.name=/^(sendMessage|connect)$/]",
+                        "message": "Direct tabs messaging APIs are forbidden; use sendTabMessage from @/messaging."
+                    },
+                    {
+                        "selector": "NewExpression[callee.name='QueryClient']",
+                        "message": "Do not construct new QueryClient() directly; use createAppQueryClient() from @/ui/queryClient so local extension queries and mutations run with networkMode: 'always' while offline."
+                    },
+                    {
+                        "selector": "NewExpression[callee.name='Date'][arguments.length=0]",
+                        "message": "Use useCurrentDateKey() from @hooks/useLiveDbQuery for the current day; it updates at midnight and every view then shows the same day."
                     }
                 ]
             }

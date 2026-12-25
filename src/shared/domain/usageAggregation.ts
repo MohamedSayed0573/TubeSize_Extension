@@ -7,12 +7,7 @@ import type {
     VideoContentType,
     VideoKey,
 } from "@app-types/types";
-import {
-    countDaysInclusive,
-    getDateKey,
-    getLastNDays,
-    shiftDateKey,
-} from "@shared/utils/dateUtils";
+import { countDaysInclusive, getLastNDays, shiftDateKey } from "@shared/utils/dateUtils";
 import type { SiteUsage } from "@shared/utils/schema";
 import { typedEntries } from "@shared/utils/utils";
 
@@ -104,7 +99,7 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
 
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
-    today: DateKey = getDateKey(),
+    today: DateKey,
 ): Record<UsageRange, RangeUsageSummary> {
     if (usage.length === 0) {
         return {
@@ -152,8 +147,11 @@ export function summarizeRangeUsage(
 
 const PNG_EXPORT_DAY_COUNT = 30;
 
-export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportReport | undefined {
-    const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage).month;
+export function buildPngExportReport(
+    usage: readonly SiteUsage[],
+    today: DateKey,
+): PngExportReport | undefined {
+    const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage, today).month;
     if (dailyAverageBytes === undefined) return undefined;
 
     const bytesByDay = new Map<DateKey, number>();
@@ -161,7 +159,7 @@ export function buildPngExportReport(usage: readonly SiteUsage[]): PngExportRepo
         bytesByDay.set(entry.day, (bytesByDay.get(entry.day) ?? 0) + sumOriginBytes(entry.usage));
     }
 
-    const days = getLastNDays(PNG_EXPORT_DAY_COUNT)
+    const days = getLastNDays(PNG_EXPORT_DAY_COUNT, today)
         .toReversed()
         .map((date) => ({ date, bytes: bytesByDay.get(date) ?? 0 }));
 

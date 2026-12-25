@@ -1,15 +1,13 @@
 import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from "@app-types/types";
-import { getLastNDays, isValidDateKey } from "@shared/utils/dateUtils";
+import { getScopeDates, isValidDateKey } from "@shared/utils/dateUtils";
 import { typedEntries } from "@shared/utils/utils";
 
 import {
     getAllSiteUsage,
     getAllWatchHistory,
     getSiteUsage,
-    getSiteUsageByDate,
     getSiteUsageByDateRange,
     getVideoMetadataByVideoKey,
-    getWatchHistoryByDate,
     getWatchHistoryByDateRange,
     type SiteUsage,
     type VideoMetadata,
@@ -28,52 +26,29 @@ import {
     type SiteDailyUsageReport,
 } from "./usageAggregation";
 
-type DayKeyQuery =
-    | { kind: "all" }
-    | { kind: "days"; days: DateKey[] }
-    | { kind: "between"; from: DateKey; to: DateKey };
-
 export interface TodayUsageSummary {
     totalBytes: number;
     siteBytes: number;
 }
 
-function scopeToDateKey(scope: UsageScope): DayKeyQuery {
-    if (scope.type === "date") return { kind: "days", days: [scope.date] };
-    if (scope.type === "custom") return { kind: "between", from: scope.from, to: scope.to };
-    if (scope.range === "lifetime") return { kind: "all" };
-    if (scope.range === "today") return { kind: "days", days: getLastNDays(1) };
-    if (scope.range === "week") return { kind: "days", days: getLastNDays(7) };
-    return { kind: "days", days: getLastNDays(30) };
+export async function getScopedSiteUsage(
+    scope: UsageScope | undefined,
+    today: DateKey,
+): Promise<SiteUsage[]> {
+    const dates = scope && getScopeDates(scope, today);
+    return await (dates ? getSiteUsageByDateRange(dates.from, dates.to) : getAllSiteUsage());
 }
 
-export async function getScopedSiteUsage(scope?: UsageScope): Promise<SiteUsage[]> {
-    if (!scope) return await getAllSiteUsage();
-
-    const dateKey = scopeToDateKey(scope);
-    if (dateKey.kind === "all") return await getAllSiteUsage();
-    if (dateKey.kind === "between") return await getSiteUsageByDateRange(dateKey.from, dateKey.to);
-
-    return await getSiteUsageByDate(dateKey.days);
-}
-
-async function getScopedWatchHistory(scope?: UsageScope): Promise<WatchHistory[]> {
-    if (!scope) return await getAllWatchHistory();
-
-    const dateKey = scopeToDateKey(scope);
-    if (dateKey.kind === "all") return await getAllWatchHistory();
-    if (dateKey.kind === "between") {
-        return await getWatchHistoryByDateRange(dateKey.from, dateKey.to);
-    }
-
-    return await getWatchHistoryByDate(dateKey.days);
+async function getScopedWatchHistory(scope: UsageScope, today: DateKey): Promise<WatchHistory[]> {
+    const dates = getScopeDates(scope, today);
+    return await (dates ? getWatchHistoryByDateRange(dates.from, dates.to) : getAllWatchHistory());
 }
 
 export async function getTodayUsageSummary(
-    siteKey?: SiteKey,
-    day?: DateKey,
+    siteKey: SiteKey | undefined,
+    today: DateKey,
 ): Promise<TodayUsageSummary> {
-    const siteUsage = await getSiteUsage(day);
+    const siteUsage = await getSiteUsage(today);
     if (!siteUsage) return { totalBytes: 0, siteBytes: 0 };
 
     return {
@@ -87,16 +62,20 @@ export async function getSiteDailyUsage(siteKey: SiteKey): Promise<SiteDailyUsag
     return aggregateSiteDailyUsage(allUsage, siteKey);
 }
 
-export async function getPlatformUsageTotals(scope: UsageScope): Promise<PlatformUsageTotal[]> {
-    const history = await getScopedWatchHistory(scope);
+export async function getPlatformUsageTotals(
+    scope: UsageScope,
+    today: DateKey,
+): Promise<PlatformUsageTotal[]> {
+    const history = await getScopedWatchHistory(scope, today);
     return aggregatePlatformTotals(history);
 }
 
 export async function getPlatformWatchReport(
     platform: PlatformId,
     scope: UsageScope,
+    today: DateKey,
 ): Promise<PlatformWatchRow[]> {
-    const history = await getScopedWatchHistory(scope);
+    const history = await getScopedWatchHistory(scope, today);
     const matchedEntries: Array<{
         day: DateKey;
         videoKey: VideoKey;
