@@ -650,7 +650,8 @@ function realtimeCallHtml(): string {
 let uploadedBytes = 0;
 
 async function receiveUpload(req: Request, response: Response): Promise<Response> {
-    uploadedBytes += (await req.arrayBuffer()).byteLength;
+    const { byteLength } = await req.arrayBuffer();
+    uploadedBytes += byteLength;
     return response;
 }
 

@@ -27,9 +27,9 @@ export function patchFetch(
         const uploadBytes = requests?.sizeOf(input, init) ?? 0;
         const pending = Reflect.apply(baseFetch, scope, args);
         // A keepalive request may outlive the page, so do not wait for a response to count it.
-        const isKeepalive = [init, input].some(
-            (value) => value && typeof value === "object" && Reflect.get(value, "keepalive"),
-        );
+        const isKeepalive =
+            init?.keepalive ??
+            (typeof input === "object" && "keepalive" in input && input.keepalive);
         if (isKeepalive && matchUrl(undefined, input, m.base(), httpRe)) m.add(uploadBytes);
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;

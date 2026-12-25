@@ -42,6 +42,7 @@ export function createPageUsageObserver({
 }: PageUsageObserverOptions): PageUsageObserver {
     let activeSession: symbol | undefined;
     let total = 0;
+    let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
     let commitFormUploads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
@@ -66,6 +67,7 @@ export function createPageUsageObserver({
     function onPageHide() {
         if (!activeSession) return;
         commitFormUploads?.();
+        isLeaving = true;
         flush();
     }
 
@@ -82,7 +84,10 @@ export function createPageUsageObserver({
         const meter: UsageMeter = {
             live,
             add: (bytes) => {
-                if (live()) total += bytes;
+                if (!live()) return;
+                total += bytes;
+                // The page's own pagehide handlers run later, and often send a last beacon.
+                if (isLeaving) flush();
             },
             base: () => document.baseURI,
         };
@@ -116,7 +121,10 @@ export function createPageUsageObserver({
         }
         restorers.push(patchWorkers(scope, nativeSend, meter, countUploads));
 
-        const intervalId = setInterval(flushWithRtc, DEFAULT_FLUSH_INTERVAL_MS);
+        const intervalId = setInterval(() => {
+            isLeaving = false;
+            flushWithRtc();
+        }, DEFAULT_FLUSH_INTERVAL_MS);
         restorers.push(() => clearInterval(intervalId));
         window.addEventListener("pagehide", onPageHide);
         // On `window`, so page handlers on `document` that send a last beacon run first.
@@ -127,6 +135,7 @@ export function createPageUsageObserver({
         if (!activeSession) return;
         activeSession = undefined;
         total = 0;
+        isLeaving = false;
         sampleRtc = undefined;
         commitFormUploads = undefined;
 
