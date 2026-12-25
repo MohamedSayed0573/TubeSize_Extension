@@ -74,7 +74,7 @@ export function createFakeWebRequestEvent<
 export const fakeWebRequest = {
     onBeforeRequest: createFakeWebRequestEvent<chrome.webRequest.OnBeforeRequestDetails>(),
     onSendHeaders: createFakeWebRequestEvent<chrome.webRequest.OnSendHeadersDetails>(),
-    onBeforeRedirect: createFakeWebRequestEvent<chrome.webRequest.OnBeforeRedirectDetails>(),
+    onHeadersReceived: createFakeWebRequestEvent<chrome.webRequest.OnHeadersReceivedDetails>(),
     onCompleted: createFakeWebRequestEvent<chrome.webRequest.OnCompletedDetails>(),
     onErrorOccurred: createFakeWebRequestEvent<chrome.webRequest.OnErrorOccurredDetails>(),
 };

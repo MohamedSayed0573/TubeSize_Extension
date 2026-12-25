@@ -55,9 +55,7 @@ function upload(tabId: number, overrides: Partial<WebRequestDetails> = {}) {
                         : [{ name: "Content-Length", value: contentLength }],
             });
         },
-        complete: () => fakeWebRequest.onCompleted.trigger(details),
-        redirect: () =>
-            fakeWebRequest.onBeforeRedirect.trigger({ ...details, redirectUrl: details.url }),
+        answer: () => fakeWebRequest.onHeadersReceived.trigger(details),
         fail: () =>
             fakeWebRequest.onErrorOccurred.trigger({ ...details, error: "NS_BINDING_ABORTED" }),
     };
@@ -82,10 +80,11 @@ describe("Firefox upload tracking", () => {
         await tracker.flush();
         expect(await getAllSiteUsage()).toEqual([]);
 
-        request.complete();
+        request.answer();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 50_000 });
 
-        request.complete();
+        // The page stops reading the response.
+        request.fail();
         await tracker.flush();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 50_000 });
     });
@@ -95,6 +94,7 @@ describe("Firefox upload tracking", () => {
         const tabId = await openTab();
         const request = upload(tabId);
         request.send("300");
+        request.answer();
         fakeWebRequest.onCompleted.trigger(
             makeCompletedDetails({
                 tabId,
@@ -110,9 +110,9 @@ describe("Firefox upload tracking", () => {
         const { tracker } = startTracker();
         const request = upload(await openTab());
         request.send("1000");
-        request.redirect();
+        request.answer();
         request.send("1000");
-        request.complete();
+        request.answer();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 2_000 });
     });
 
@@ -123,12 +123,12 @@ describe("Firefox upload tracking", () => {
         const failed = upload(tabId, { requestId: "failed" });
         failed.send("1000");
         failed.fail();
-        failed.complete();
+        failed.answer();
 
         for (const [index, contentLength] of [undefined, "0", "-5", "abc"].entries()) {
             const request = upload(tabId, { requestId: `invalid-${index}` });
             request.send(contentLength);
-            request.complete();
+            request.answer();
         }
         for (const [index, overrides] of [
             { tabId: -1 },
@@ -136,12 +136,12 @@ describe("Firefox upload tracking", () => {
         ].entries()) {
             const request = upload(tabId, { requestId: `outside-${index}`, ...overrides });
             request.send("1000");
-            request.complete();
+            request.answer();
         }
 
         const counted = upload(tabId, { requestId: "counted" });
         counted.send("7");
-        counted.complete();
+        counted.answer();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 7 });
     });
 
@@ -155,14 +155,14 @@ describe("Firefox upload tracking", () => {
         stop();
 
         const { tracker } = startTracker();
-        request.complete();
+        request.answer();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 4_000_000 });
         await waitFor(async () => {
             expect(await fakeBrowser.storage.session.get()).toEqual({});
         });
     });
 
-    test("credits a page's last beacon to that page after its tab closed or moved to another site", async () => {
+    test("credits the last beacons of a page and its iframes to that page after its tab closed or moved to another site", async () => {
         const { tracker } = startTracker();
         const movedTabId = await openTab("https://elsewhere.example/");
         for (const [requestId, tabId] of [
@@ -171,9 +171,18 @@ describe("Firefox upload tracking", () => {
         ] as const) {
             const beacon = upload(tabId, { requestId, type: "ping" });
             beacon.send("100");
-            beacon.complete();
+            beacon.answer();
         }
-        await expectUsage(tracker, { [origin(PAGE_URL)]: 200 });
+        const fromIframe = upload(movedTabId, {
+            requestId: "iframe",
+            type: "ping",
+            frameId: 5,
+            documentUrl: "https://ads.example.net/frame",
+            frameAncestors: [{ url: "https://widgets.example.net/" }, { url: PAGE_URL }],
+        });
+        fromIframe.send("30");
+        fromIframe.answer();
+        await expectUsage(tracker, { [origin(PAGE_URL)]: 230 });
     });
 
     test("credits a submitted form to the site that receives it", async () => {
@@ -184,7 +193,7 @@ describe("Firefox upload tracking", () => {
             documentUrl: undefined,
         });
         form.send("9000");
-        form.complete();
+        form.answer();
         await expectUsage(tracker, { [origin("https://uploads.example.org")]: 9_000 });
     });
 
@@ -196,14 +205,14 @@ describe("Firefox upload tracking", () => {
             documentUrl: watchUrl,
         });
         watch.send("100");
-        watch.complete();
+        watch.answer();
         const embed = upload(await openTab(), {
             requestId: "embed",
             frameId: 3,
             documentUrl: "https://www.youtube.com/embed/bHQqvYy5KYo",
         });
         embed.send("30");
-        embed.complete();
+        embed.answer();
 
         await expectUsage(tracker, {
             [origin(watchUrl)]: 100,
@@ -221,7 +230,7 @@ describe("Firefox upload tracking", () => {
         const tabId = await openTab();
         const paused = upload(tabId);
         paused.send("1000");
-        paused.complete();
+        paused.answer();
         await waitFor(async () => {
             expect(await fakeBrowser.storage.session.get()).toEqual({});
         });
@@ -229,7 +238,7 @@ describe("Firefox upload tracking", () => {
         await setTrackingEnabled(true);
         const resumed = upload(tabId, { requestId: "resumed" });
         resumed.send("7");
-        resumed.complete();
+        resumed.answer();
         await expectUsage(tracker, { [origin(PAGE_URL)]: 7 });
     });
 });

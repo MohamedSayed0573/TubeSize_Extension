@@ -14,6 +14,8 @@ const NO_TAB_ID = -1;
 interface FirefoxRequestUrls {
     originUrl?: string;
     documentUrl?: string;
+    /** From the parent frame up to the top frame. Empty for a request of the top frame. */
+    frameAncestors?: Array<{ url: string }>;
 }
 
 export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & FirefoxRequestUrls;
