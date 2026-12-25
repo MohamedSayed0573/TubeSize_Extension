@@ -249,6 +249,16 @@ describe("video titles after usage is removed", () => {
         expect(await getVideoMetadataByVideoKey(KICK_VIDEO_KEY)).toBeUndefined();
     });
 
+    test("a title that arrives after an import is saved, because imports keep watched videos", async () => {
+        const page = Promise.withResolvers<Response>();
+        const tracker = await watchKick(() => page.promise);
+
+        await tracker.importUsage("[]");
+        page.resolve(new Response("<html></html>"));
+
+        await expectTitleStored();
+    });
+
     test("a title requested while a deletion is still waiting is not saved", async () => {
         const page = Promise.withResolvers<Response>();
         const fetchStub = stubFetch(() => page.promise);

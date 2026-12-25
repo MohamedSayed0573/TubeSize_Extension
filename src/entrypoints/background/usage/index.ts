@@ -37,16 +37,22 @@ export interface UsageTracker {
 }
 
 async function changeStoredUsage(change: () => Promise<void>): Promise<null> {
-    noteUsageRemoval();
-    try {
-        await change();
-    } finally {
-        noteUsageRemoval();
-    }
+    await change();
     await refreshUsageBadge().catch((err: unknown) => {
         console.error("Failed to refresh usage badge:", err);
     });
     return null;
+}
+
+function removeStoredUsage(remove: () => Promise<void>): Promise<null> {
+    return changeStoredUsage(async () => {
+        noteUsageRemoval();
+        try {
+            await remove();
+        } finally {
+            noteUsageRemoval();
+        }
+    });
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
@@ -144,10 +150,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.flush();
         },
         clearUsage() {
-            return changeStoredUsage(() => replaceUsage(() => ingestion.clearUsage()));
+            return removeStoredUsage(() => replaceUsage(() => ingestion.clearUsage()));
         },
         deleteUsage(deletion) {
-            return changeStoredUsage(async () => {
+            return removeStoredUsage(async () => {
                 if (deletion.type !== "video") await downloadsHandle?.saveProgress();
                 await ingestion.deleteUsage(deletion);
             });
