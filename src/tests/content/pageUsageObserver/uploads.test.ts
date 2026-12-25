@@ -172,12 +172,26 @@ describe("fetch uploads", () => {
     });
 
     test("never shows the page an error of its own", async () => {
-        const harness = setupHarness(async () => new Response(null, { status: 204 }));
+        const harness = setupHarness(async (_input, init) => {
+            if (init && "readOnce" in init) void init.body;
+            return new Response(null, { status: 204 });
+        });
         harness.observer.install();
+        let reads = 0;
+        const readOnce = {
+            method: "POST",
+            readOnce: true,
+            get body() {
+                reads += 1;
+                if (reads > 1) throw new Error("from the page");
+                return "12345";
+            },
+        };
         const calls = [
             [null],
             [UPLOAD_URL, postInitThrowingOn("body")],
             [UPLOAD_URL, postInitThrowingOn("keepalive")],
+            [UPLOAD_URL, readOnce],
         ];
         for (const args of calls) {
             const response = await globalThis.fetch(...(args as Parameters<typeof fetch>));
@@ -290,6 +304,8 @@ describe("XMLHttpRequest uploads", () => {
         const { takeBytes } = setupUploadHarness();
         sendXhr("GET", "dropped by the browser");
         sendXhr("head", "dropped by the browser");
+        // eslint-disable-next-line unicorn/new-for-builtins, no-new-wrappers -- browsers convert it to "GET"
+        sendXhr(new String("GET") as string, "dropped by the browser");
         sendXhr("POST", "failed or aborted", { responseURL: "" });
         sendXhr("POST", "local", { url: "blob:https://example.com/1" });
         expect(takeBytes()).toBe(0);
