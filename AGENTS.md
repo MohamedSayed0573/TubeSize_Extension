@@ -80,7 +80,7 @@ Do not run `bun run verify live` automatically unless the user asks (~150 MB of 
 A PR that changes what the user sees (popup, dashboard, settings, or anything added to a web page) has **before and after screenshots** under `## Evidence` from the moment it opens. A new screen needs only the after.
 
 - Take both from the built extension with `bun run verify screenshot`: the before from the PR's base, with the same page, size and data as the after.
-- Write `![Before](./before.png)` and `![After](./after.png)` in the body, then pass `--attach ./before.png --attach ./after.png` to `gh pr create` or `gh pr edit` with `--body-file`. It uploads the files and fixes the links.
+- Reference the files in the body as Markdown images with the paths `./before.png` and `./after.png`, then add `--attach ./before.png --attach ./after.png` to `gh pr create`, or to `gh pr edit --body-file`. It uploads them and fixes the links.
 - When a later commit changes the same UI, replace the after.
 
 ## PR Videos
