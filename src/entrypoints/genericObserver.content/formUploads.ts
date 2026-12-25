@@ -1,5 +1,5 @@
 import { matchUrlProtocol, type UsageMeter } from "./helpers";
-import type { UploadBodyReader } from "./uploadBody";
+import type { UploadSizer } from "./uploadBody";
 
 interface NavigationScope {
     navigation?: EventTarget;
@@ -12,6 +12,16 @@ function getSubmittedForm(event: Event): FormData | undefined {
     return matchUrlProtocol(undefined, destination, undefined, /^https?:$/) ? formData : undefined;
 }
 
+function isMultipart(event: Event, form: FormData): boolean {
+    const source: unknown = "sourceElement" in event ? event.sourceElement : undefined;
+    if (source instanceof HTMLFormElement) return source.enctype === "multipart/form-data";
+    if (source instanceof HTMLButtonElement || source instanceof HTMLInputElement) {
+        return (source.formEnctype || source.form?.enctype) === "multipart/form-data";
+    }
+    // Chromium before 134 does not say which element submitted the form.
+    return [...form.values()].some((value) => typeof value !== "string");
+}
+
 /**
  * Counts POST form submissions that navigate this frame. The page is replaced only once the
  * server has answered, so call `commit` as the page goes away.
@@ -19,7 +29,7 @@ function getSubmittedForm(event: Event): FormData | undefined {
 export function trackFormUploads(
     scope: NavigationScope,
     m: UsageMeter,
-    bodyReader: UploadBodyReader,
+    sizeOfBody: UploadSizer,
 ): [commit: () => void, stop: () => void] {
     const { navigation } = scope;
     if (!navigation) return [() => undefined, () => undefined];
@@ -31,13 +41,16 @@ export function trackFormUploads(
             pending = 0;
             return;
         }
-        // The event does not say how the form is encoded, but only multipart forms send files.
-        const entries = [...form];
-        const texts = entries.flatMap(([name, value]) =>
-            typeof value === "string" ? [[name, value.replaceAll(/\r\n|\r|\n/g, "\r\n")]] : [],
-        );
-        const hasFiles = texts.length < entries.length;
-        pending = bodyReader.sizeOf(hasFiles ? form : new URLSearchParams(texts));
+        if (isMultipart(event, form)) {
+            pending = sizeOfBody(form);
+            return;
+        }
+        const texts = [...form].map(([name, value]) => [
+            name,
+            // Only multipart forms send files. Others send the file's name.
+            (typeof value === "string" ? value : value.name).replaceAll(/\r\n|\r|\n/g, "\r\n"),
+        ]);
+        pending = sizeOfBody(new URLSearchParams(texts));
     };
     // Either the page handled the submission itself, or it was cancelled.
     const onSettled = () => {

@@ -9,7 +9,7 @@ import {
     type UsageMeter,
 } from "./helpers";
 import { patchRequest } from "./requestPatch";
-import { createUploadBodyReader } from "./uploadBody";
+import { createUploadSizer } from "./uploadBody";
 import { patchWebRtc, type WebRtcScope } from "./webRtcPatch";
 import { patchWebSocket } from "./webSocketPatch";
 import { patchWorkers } from "./workerPatch";
@@ -27,8 +27,8 @@ export const SITE_USAGE_EVENT = "TUBESIZE_SITE_USAGE";
 export { hasPositiveContentLength, isCountableRequestUrl };
 
 export interface PageUsageObserverOptions {
-    /** Count uploads that declare a Content-Length too, not just streamed ones. */
-    countSizedUploads: boolean;
+    /** False where background webRequest counts uploads instead. */
+    countUploads: boolean;
 }
 
 export interface PageUsageObserver {
@@ -38,7 +38,7 @@ export interface PageUsageObserver {
 }
 
 export function createPageUsageObserver({
-    countSizedUploads,
+    countUploads,
 }: PageUsageObserverOptions): PageUsageObserver {
     let activeSession: symbol | undefined;
     let total = 0;
@@ -78,9 +78,8 @@ export function createPageUsageObserver({
         const session = Symbol();
         activeSession = session;
         const live = () => activeSession === session;
-        const bodyReader = createUploadBodyReader(countSizedUploads, readBinaryBytes);
+        const sizeOfBody = countUploads ? createUploadSizer(readBinaryBytes) : undefined;
         const meter: UsageMeter = {
-            countSizedUploads,
             live,
             add: (bytes) => {
                 if (live()) total += bytes;
@@ -100,22 +99,22 @@ export function createPageUsageObserver({
                 matchUrlProtocol,
                 hasPositiveContentLength,
                 patchRequest,
-                bodyReader,
+                sizeOfBody,
             ),
-            patchXhr(XMLHttpRequest, meter, matchUrlProtocol, hasPositiveContentLength, bodyReader),
+            patchXhr(XMLHttpRequest, meter, matchUrlProtocol, hasPositiveContentLength, sizeOfBody),
             patchWebSocket(scope, meter, matchUrlProtocol, readBinaryBytes),
         );
-        if (countSizedUploads) {
-            const [commit, stop] = trackFormUploads(scope, meter, bodyReader);
+        if (sizeOfBody) {
+            const [commit, stop] = trackFormUploads(scope, meter, sizeOfBody);
             commitFormUploads = commit;
-            restorers.push(patchBeacon(meter, bodyReader), stop);
+            restorers.push(patchBeacon(meter, sizeOfBody), stop);
         }
         if (typeof scope.RTCPeerConnection === "function") {
             const [sampleAll, restore] = patchWebRtc(scope, scope.RTCPeerConnection, meter);
             sampleRtc = sampleAll;
             restorers.push(restore);
         }
-        restorers.push(patchWorkers(scope, nativeSend, meter));
+        restorers.push(patchWorkers(scope, nativeSend, meter, countUploads));
 
         const intervalId = setInterval(flushWithRtc, DEFAULT_FLUSH_INTERVAL_MS);
         restorers.push(() => clearInterval(intervalId));

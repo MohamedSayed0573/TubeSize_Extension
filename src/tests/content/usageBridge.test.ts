@@ -109,7 +109,7 @@ describe("relayUsageEvent", () => {
         });
 
         jest.useFakeTimers();
-        const observer = createPageUsageObserver({ countSizedUploads: true });
+        const observer = createPageUsageObserver({ countUploads: true });
         observer.install();
         cleanups.push(() => observer.dispose());
 
