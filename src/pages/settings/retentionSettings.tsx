@@ -35,9 +35,11 @@ export default function RetentionSettings() {
     const currentDays = query.data;
     if (currentDays === undefined) return null;
 
-    const { mutate: updateRetention, isError } = updateMutation;
+    const { mutate: updateRetention, isPending, isError } = updateMutation;
 
     const choose = (days: RetentionDays | null) => {
+        // Until the save ends, `currentDays` is stale and could skip the confirmation. Disabling the select instead would drop keyboard focus.
+        if (isPending) return;
         const deletesMore = days !== null && (currentDays === null || days < currentDays);
         if (!deletesMore) {
             updateRetention(days);

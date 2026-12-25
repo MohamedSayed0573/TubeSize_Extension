@@ -1,6 +1,7 @@
 import { describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 
 import { ImportJson } from "@pages/dashboard/overview/importJson";
+import { setRetentionDays } from "@shared/domain/retentionPolicy";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { getAllSiteUsage, setAllSiteUsage, type SiteUsage } from "@/db";
@@ -89,6 +90,32 @@ describe("ImportJson", () => {
         await waitFor(async () => {
             expect(await fakeBrowser.action.getBadgeText({})).toBe("3M");
         });
+    });
+
+    test.each<{ stored: string; rows: SiteUsage[]; warnings: string[] }>([
+        { stored: "no usage", rows: [], warnings: [] },
+        {
+            stored: "existing usage",
+            rows: [{ day: dateKey("2026-05-19"), usage: { [origin("https://github.com")]: 1 } }],
+            warnings: [t("dashboard_importWarning")],
+        },
+    ])("warns that old days are dropped when a period is set, with $stored", async (row) => {
+        await setAllSiteUsage(row.rows);
+        await setRetentionDays(90);
+        const clickedInputs = interceptFileInputClick();
+        const { user } = renderApp(<ImportJson setError={() => {}} />, { providers: "query" });
+
+        const expected = [t("dashboard_importRetentionWarning", [90]), ...row.warnings].join(" ");
+        await waitFor(() => {
+            expect(screen.getByRole("button", { name: t("dashboard_importJson") })).toHaveAttribute(
+                "aria-haspopup",
+                "dialog",
+            );
+        });
+        await user.click(screen.getByRole("button", { name: t("dashboard_importJson") }));
+
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+        expect(clickedInputs).toHaveLength(0);
     });
 
     test("reports corrupt JSON via setError without modifying existing usage data", async () => {

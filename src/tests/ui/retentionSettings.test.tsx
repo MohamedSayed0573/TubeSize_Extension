@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import RetentionSettings from "@pages/settings/retentionSettings";
 import { getRetentionDays, setRetentionDays } from "@shared/domain/retentionPolicy";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { setLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
@@ -71,5 +72,21 @@ describe("retention setting", () => {
         });
         expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
         expect(await getRetentionDays()).toBe(saved);
+    });
+
+    test("shows an error when the choice cannot be saved", async () => {
+        await setRetentionDays(90);
+        const { select, choose } = await renderSettings();
+        const save = spyOn(fakeBrowser.storage.local, "set").mockImplementation(() =>
+            Promise.reject(new Error("full")),
+        );
+
+        await choose(afterDays(180));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            t("settings_retention_saveError"),
+        );
+        expect(select).toHaveTextContent(afterDays(90));
+        save.mockRestore();
     });
 });

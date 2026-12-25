@@ -717,6 +717,16 @@
         "message": "سيؤدي الاستيراد إلى استبدال جميع بياناتك بالكامل. هل تريد المتابعة؟",
         "description": "Import warning"
     },
+    "dashboard_importRetentionWarning": {
+        "message": "لن يتم الاحتفاظ بأيام الملف الأقدم من $1 يومًا، حسب اختيارك في الإعدادات.",
+        "description": "Import warning while a retention period is set",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
     "dashboard_noUsageToExport": {
         "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
         "description": "Tooltip on the disabled Export To JSON button"

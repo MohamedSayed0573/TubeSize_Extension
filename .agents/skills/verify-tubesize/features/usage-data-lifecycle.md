@@ -10,6 +10,7 @@ Usage data lifecycle lets a user start from an empty database, accumulate and vi
 - `data-export-json` filters valid usage entries and downloads `tubesize-YYYY-MM-DD.json` (or displays `Nothing to export — start browsing to collect usage` when empty).
 - `data-import-json` validates uploaded JSON against `ImportSchema` (`src/shared/utils/schema.ts`) in the background, loads `siteUsage` directly into IndexedDB when the DB is empty, and refreshes the toolbar badge immediately.
 - `data-import-replace-nonempty` requires confirming `Are you absolutely sure?` (`Continue`) before replacing existing `siteUsage` data on non-empty DB imports (leaving `watchHistory` and `videoMetaData` intact, and resetting `downloadCheckpoints`).
+- `data-import-retention` always opens the confirmation while a retention period is set, warning that older days are dropped, and the background deletes them right after the import.
 - `data-import-invalid-json` surfaces a destructive alert on malformed JSON or schema violations without wiping existing data.
 
 ## How to get to it (user POV)

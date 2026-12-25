@@ -1,5 +1,6 @@
 import { AlertDialogBasic } from "@components/alertDialogBasic";
 import { Button } from "@components/ui/button";
+import useRetentionPolicy from "@hooks/useRetentionPolicy";
 import { useSiteUsage } from "@hooks/useUsage";
 import { requestImportUsage } from "@shared/domain/usageClient";
 
@@ -47,7 +48,13 @@ export function ImportJson({
 
     const { data: siteUsage } = useSiteUsage();
 
-    if (!siteUsage || siteUsage.length === 0)
+    const retentionDays = useRetentionPolicy().query.data;
+
+    const warnings: string[] = [];
+    if (retentionDays) warnings.push(t("dashboard_importRetentionWarning", [retentionDays]));
+    if (siteUsage && siteUsage.length > 0) warnings.push(t("dashboard_importWarning"));
+
+    if (warnings.length === 0)
         return (
             <Button variant="outline" onClick={handleImport} className="w-full">
                 {t("dashboard_importJson")}
@@ -56,7 +63,7 @@ export function ImportJson({
 
     return (
         <AlertDialogBasic
-            descriptionText={t("dashboard_importWarning")}
+            descriptionText={warnings.join(" ")}
             buttonText={t("dashboard_importJson")}
             className="w-full"
             onConfirm={handleImport}

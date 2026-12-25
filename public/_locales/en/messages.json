@@ -675,6 +675,16 @@
         "message": "Importing usage will COMPLETELY REPLACE your usage. Are you sure you want to continue?",
         "description": "Import warning"
     },
+    "dashboard_importRetentionWarning": {
+        "message": "Days in the file older than $1 days will not be kept, as chosen in Settings.",
+        "description": "Import warning while a retention period is set",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
     "dashboard_noUsageToExport": {
         "message": "Nothing to export — start browsing to collect usage",
         "description": "Tooltip on the disabled Export To JSON button"

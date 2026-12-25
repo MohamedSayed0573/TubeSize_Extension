@@ -137,6 +137,13 @@ describe("retention policy", () => {
         await expectStoredAges([0, 90]);
     });
 
+    test("the period stays on this device, because a synced one would delete history on others", async () => {
+        await setRetentionDays(90);
+
+        expect(await storage.getItem<number>("local:usageRetentionDays")).toBe(90);
+        expect(await storage.snapshot("sync")).toEqual({});
+    });
+
     test("logs a failed run instead of rejecting", async () => {
         const consoleError = spyOn(console, "error").mockImplementation(() => {});
         await setRetentionDays(90);
@@ -144,7 +151,10 @@ describe("retention policy", () => {
 
         await applyRetentionPolicy(() => Promise.reject(failure));
 
-        expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure);
+        expect(consoleError).toHaveBeenCalledWith(
+            "Failed to delete usage past the retention period:",
+            failure,
+        );
         consoleError.mockRestore();
     });
 });
