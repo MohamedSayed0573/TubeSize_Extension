@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { sendBackgroundMessage } from "@/messaging";
 
-export type NoVideoReason = "no-video" | "offscreen-video";
+export type NoVideoReason = "no-video" | "offscreen-video" | "protected-video";
 
 export type PopupTarget =
     | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
@@ -96,9 +96,11 @@ export function usePopupTarget(): PopupTargetState {
         };
     }
 
-    const reason: NoVideoReason = scanQuery.data?.hasOffscreenVideo
-        ? "offscreen-video"
-        : "no-video";
+    const reason: NoVideoReason = scanQuery.data?.hasProtectedVideo
+        ? "protected-video"
+        : scanQuery.data?.hasOffscreenVideo
+          ? "offscreen-video"
+          : "no-video";
 
     return {
         status: "ready",

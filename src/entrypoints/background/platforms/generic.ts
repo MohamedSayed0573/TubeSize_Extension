@@ -14,30 +14,23 @@ export type DirectVideoOptions = {
     title?: string;
 };
 
+function isPositiveFinite(value: number | undefined): value is number {
+    return value !== undefined && Number.isFinite(value) && value > 0;
+}
+
 export const estimateDirectVideo = Effect.fnUntraced(function* (
     source: Extract<GenericVideoSource, { kind: "direct" }>,
     options: DirectVideoOptions = {},
 ): Effect.fn.Return<VodMediaEstimate, MediaEstimateError> {
-    const sizeBytes = yield* probeContentLength(source.url, {
-        credentials: "include",
-        tryHead: true,
-    });
+    const sizeBytes = isPositiveFinite(source.sizeBytes)
+        ? source.sizeBytes
+        : yield* probeContentLength(source.url, { credentials: "include" });
     if (sizeBytes === undefined) {
         return yield* failWith("no_formats", "Could not determine direct video file size");
     }
 
-    const durationSeconds =
-        source.durationSeconds !== undefined &&
-        Number.isFinite(source.durationSeconds) &&
-        source.durationSeconds > 0
-            ? source.durationSeconds
-            : 0;
-    const resolution =
-        source.videoHeight !== undefined &&
-        Number.isFinite(source.videoHeight) &&
-        source.videoHeight > 0
-            ? Math.round(source.videoHeight)
-            : 0;
+    const durationSeconds = isPositiveFinite(source.durationSeconds) ? source.durationSeconds : 0;
+    const resolution = isPositiveFinite(source.videoHeight) ? Math.round(source.videoHeight) : 0;
 
     return {
         platform: "generic",

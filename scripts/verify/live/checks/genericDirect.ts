@@ -52,13 +52,12 @@ export const genericDirect = definePopupCheck({
 
         const httpBytes = await Effect.runPromise(
             probeContentLength(prepared.directVideoUrl, {
-                tryHead: true,
                 timeoutMs: PROBE_TIMEOUT_MS,
             }),
         );
         if (httpBytes === undefined) {
             throw new InconclusiveError(
-                `Independent HTTP HEAD/Range probe returned no Content-Length for ${prepared.directVideoUrl}`,
+                `Independent HTTP Range probe returned no Content-Length for ${prepared.directVideoUrl}`,
             );
         }
 

@@ -152,9 +152,10 @@ export function selectHoverPreviewFormats(estimate: MediaEstimate): DisplayForma
 function formatFallbackTitle(
     platform: EstimateSource,
     contentType: MediaEstimate["contentType"],
+    siteLabel: string | undefined,
 ): string {
     if (platform === "generic") {
-        return t("popup_genericVideo");
+        return siteLabel ? t("popup_platformVideo", [siteLabel]) : t("popup_genericVideo");
     }
     const platformName = getPlatformDisplayName(platform);
     return contentType === "live"
@@ -162,9 +163,9 @@ function formatFallbackTitle(
         : t("popup_platformVideo", [platformName]);
 }
 
-export function formatEstimateHeader(estimate: MediaEstimate): HeaderViewData {
+export function formatEstimateHeader(estimate: MediaEstimate, siteLabel?: string): HeaderViewData {
     const language = getLanguage();
-    const fallbackTitle = formatFallbackTitle(estimate.platform, estimate.contentType);
+    const fallbackTitle = formatFallbackTitle(estimate.platform, estimate.contentType, siteLabel);
 
     if (estimate.contentType === "live") {
         return {

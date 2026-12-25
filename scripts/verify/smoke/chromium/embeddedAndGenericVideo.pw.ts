@@ -131,4 +131,45 @@ test("embedded-and-generic-video", async ({
             ],
         });
     });
+
+    await navigateMainPage(fixtureTarget("fixture:generic-progressive-mse"));
+    await expect(mainPage.locator("#mse-status")).toContainText("Progressive MSE tracks loaded");
+    await withToolbarPopup(async (popupPage) => {
+        await assertPopupSettles({
+            popupPage,
+            requireResolutionLabel: false,
+            requiredPatterns: [
+                { label: "progressive MSE title", pattern: /Progressive MSE Reel/ },
+                { label: "combined 32 MB size (28 MB video + 4 MB audio)", pattern: /32 MB/ },
+            ],
+        });
+        await expect(popupPage.getByRole("navigation", { name: "Detected videos" })).toHaveCount(0);
+    });
+
+    await mainPage.evaluate(() => window.scrollTo(0, 1100));
+    await withToolbarPopup(async (popupPage) => {
+        await expect(popupPage.locator("[data-popup-state='offscreen-video']")).toBeVisible();
+        await expect(popupPage.getByText("Scroll to a video")).toBeVisible();
+    });
+
+    await mainPage.evaluate(async () => {
+        document.body.replaceChildren();
+        window.scrollTo(0, 0);
+        const video = document.createElement("video");
+        video.style.width = "480px";
+        video.style.height = "270px";
+        document.body.append(video);
+        const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [
+            {
+                initDataTypes: ["cenc"],
+                videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }],
+            },
+        ]);
+        const keys = await access.createMediaKeys();
+        await video.setMediaKeys(keys);
+    });
+    await withToolbarPopup(async (popupPage) => {
+        await expect(popupPage.locator("[data-popup-state='protected-video']")).toBeVisible();
+        await expect(popupPage.getByText("DRM-protected video")).toBeVisible();
+    });
 });

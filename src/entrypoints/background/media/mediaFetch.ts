@@ -3,6 +3,7 @@ import CONFIG from "@shared/utils/constants";
 import { Data, Effect, Schedule } from "effect";
 
 import { attempt, attemptPromise } from "@/entrypoints/background/media/mediaEffect";
+import { type Mp4HeaderInfo, parseMp4Header } from "@/entrypoints/background/media/mp4Header";
 
 class FetchFailure extends Data.TaggedError("FetchFailure")<{
     message: string;
@@ -32,12 +33,16 @@ export interface FetchBoundedTextOptions extends FetchTextOptions {
 export interface ProbeContentLengthOptions {
     timeoutMs?: number;
     credentials?: RequestCredentials;
-    tryHead?: boolean;
 }
+
+export type MediaHeaderProbe = Mp4HeaderInfo & {
+    totalBytes?: number;
+};
 
 const DEFAULT_MANIFEST_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 const DEFAULT_PROBE_TIMEOUT_MS = 5000;
+const HEADER_PROBE_BYTES = 4096;
 
 function toRequestFailure(cause: unknown, deadline: AbortSignal): FetchFailure {
     if (deadline.aborted) {
@@ -265,49 +270,97 @@ function readRangeOrContentLength(res: Response): number | undefined {
     return res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined;
 }
 
-function executeSizeProbe(
-    url: string | URL,
-    init: RequestInit,
-    timeoutMs: number,
-    read: (res: Response) => number | undefined,
-): Effect.Effect<number | undefined> {
-    return Effect.tryPromise(async (cancelled) => {
-        const res = await fetch(url, {
-            ...init,
-            signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
-        });
-        await res.body?.cancel().catch(() => undefined);
-        return read(res);
-    }).pipe(Effect.orElseSucceed(() => undefined));
+async function readPrefixBytes(res: Response, maxBytes: number): Promise<Uint8Array> {
+    if (!res.body) {
+        const buffer = await res.arrayBuffer();
+        return new Uint8Array(buffer, 0, Math.min(buffer.byteLength, maxBytes));
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let collected = 0;
+    try {
+        while (collected < maxBytes) {
+            // eslint-disable-next-line no-await-in-loop -- stream prefix chunks sequentially
+            const { done, value } = await reader.read();
+            if (done) break;
+            const remaining = maxBytes - collected;
+            chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
+            collected += Math.min(value.byteLength, remaining);
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
+    const prefix = new Uint8Array(collected);
+    let offset = 0;
+    for (const chunk of chunks) {
+        prefix.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return prefix;
 }
 
-export const probeContentLength = Effect.fnUntraced(function* (
+type RangeProbe = {
+    totalBytes?: number;
+    prefix: Uint8Array;
+};
+
+type RangeProbeOptions = ProbeContentLengthOptions & {
+    readPrefix?: boolean;
+};
+
+function probeRange(
     url: string | URL,
-    options: ProbeContentLengthOptions = {},
-): Effect.fn.Return<number | undefined> {
+    byteCount: number,
+    options: RangeProbeOptions = {},
+): Effect.Effect<RangeProbe | undefined> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
     const baseInit: RequestInit =
         options.credentials !== undefined ? { credentials: options.credentials } : {};
 
-    if (options.tryHead) {
-        const headLength = yield* executeSizeProbe(
-            url,
-            { ...baseInit, method: "HEAD" },
-            timeoutMs,
-            (res) =>
-                res.ok ? parsePositiveByteLength(res.headers.get("content-length")) : undefined,
-        );
-        if (headLength !== undefined) return headLength;
-    }
-
-    return yield* executeSizeProbe(
-        url,
-        {
+    return Effect.tryPromise(async (cancelled) => {
+        const res = await fetch(url, {
             ...baseInit,
             method: "GET",
-            headers: { Range: "bytes=0-0" },
-        },
-        timeoutMs,
-        readRangeOrContentLength,
+            headers: { Range: `bytes=0-${byteCount - 1}` },
+            signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
+        });
+        try {
+            if (!res.ok) return undefined;
+            const totalBytes = readRangeOrContentLength(res);
+            const prefix =
+                options.readPrefix === false
+                    ? new Uint8Array()
+                    : await readPrefixBytes(res, byteCount);
+            return {
+                ...(totalBytes !== undefined ? { totalBytes } : undefined),
+                prefix,
+            };
+        } finally {
+            await res.body?.cancel().catch(() => undefined);
+        }
+    }).pipe(Effect.orElseSucceed(() => undefined));
+}
+
+export function probeContentLength(
+    url: string | URL,
+    options: ProbeContentLengthOptions = {},
+): Effect.Effect<number | undefined> {
+    return probeRange(url, 1, { ...options, readPrefix: false }).pipe(
+        Effect.map((probe) => probe?.totalBytes),
     );
-});
+}
+
+/** Returns a Promise because page video discovery runs outside Effect. */
+export async function probeMediaHeader(
+    url: string | URL,
+    options: ProbeContentLengthOptions = {},
+): Promise<MediaHeaderProbe | undefined> {
+    const probe = await Effect.runPromise(probeRange(url, HEADER_PROBE_BYTES, options));
+    if (!probe) return undefined;
+    const header = parseMp4Header(probe.prefix);
+    return {
+        ...header,
+        ...(probe.totalBytes !== undefined ? { totalBytes: probe.totalBytes } : undefined),
+    };
+}

@@ -136,7 +136,7 @@ describe("scanTabVideos and scanFrameDom", () => {
         }
     });
 
-    test("scanFrameDom reports viewport intersection ratio for videos and iframes", () => {
+    test("scanFrameDom reports viewport intersection ratio and hasLoadedMedia for source-less MSE videos", () => {
         Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
         Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
 
@@ -151,6 +151,7 @@ describe("scanTabVideos and scanFrameDom", () => {
                 height: 200,
             }) as DOMRect;
         Object.defineProperty(visibleVideo, "readyState", { configurable: true, value: 2 });
+        Object.defineProperty(visibleVideo, "mediaKeys", { configurable: true, value: {} });
 
         const offscreenVideo = document.createElement("video");
         offscreenVideo.getBoundingClientRect = () =>
@@ -178,7 +179,10 @@ describe("scanTabVideos and scanFrameDom", () => {
         document.body.append(visibleVideo, offscreenVideo, partialIframe);
 
         const scan = scanFrameDom();
-        expect(scan.videos).toMatchObject([{ viewportRatio: 1 }, { viewportRatio: 0 }]);
+        expect(scan.videos).toMatchObject([
+            { hasLoadedMedia: true, hasMediaKeys: true, viewportRatio: 1 },
+            { hasLoadedMedia: false, hasMediaKeys: false, viewportRatio: 0 },
+        ]);
         expect(scan.iframes).toMatchObject([
             { url: "https://www.youtube.com/embed/yaodD79Q4iE", viewportRatio: 0.5 },
         ]);
