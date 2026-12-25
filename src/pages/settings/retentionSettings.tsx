@@ -38,7 +38,7 @@ export default function RetentionSettings() {
     const { mutate: updateRetention, isPending, isError } = updateMutation;
 
     const choose = (days: RetentionDays | null) => {
-        // Until the save ends, `currentDays` is stale and could skip the confirmation. Disabling the select instead would drop keyboard focus.
+        // Until the save ends, `currentDays` is stale, so choosing Never and then a period could turn deletion on without asking. Disabling the select instead would drop keyboard focus.
         if (isPending) return;
         const deletesMore = days !== null && (currentDays === null || days < currentDays);
         if (!deletesMore) {

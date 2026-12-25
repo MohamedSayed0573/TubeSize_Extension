@@ -74,6 +74,30 @@ describe("retention setting", () => {
         expect(await getRetentionDays()).toBe(saved);
     });
 
+    test("a period chosen while Never is still saving is not saved without a warning", async () => {
+        await setRetentionDays(90);
+        const { select, choose } = await renderSettings();
+        const { promise: released, resolve: release } = Promise.withResolvers<void>();
+        const removeNow = fakeBrowser.storage.local.remove.bind(fakeBrowser.storage.local);
+        const remove = spyOn(fakeBrowser.storage.local, "remove").mockImplementation(
+            async (keys) => {
+                await released;
+                await removeNow(keys);
+            },
+        );
+
+        await choose(NEVER);
+        await choose(afterDays(180));
+        expect(await getRetentionDays()).toBe(90);
+
+        release();
+        await waitFor(() => {
+            expect(select).toHaveTextContent(NEVER);
+        });
+        expect(await getRetentionDays()).toBeNull();
+        remove.mockRestore();
+    });
+
     test("shows an error when the choice cannot be saved", async () => {
         await setRetentionDays(90);
         const { select, choose } = await renderSettings();
