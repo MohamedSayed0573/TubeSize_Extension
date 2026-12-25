@@ -33,7 +33,8 @@ export function patchXhr(
             const wasBodyless = bodyless.has(this);
             const [method] = args;
             // Before opening, because that fires `readystatechange`, where a page may already send.
-            if (typeof method === "string" && /^(?:get|head)$/i.test(method)) bodyless.add(this);
+            // Converting any other object to a string may run page code, so its body is not counted.
+            if (typeof method !== "string" || /^(?:get|head)$/i.test(method)) bodyless.add(this);
             else bodyless.delete(this);
             try {
                 Reflect.apply(baseOpen, this, args);
