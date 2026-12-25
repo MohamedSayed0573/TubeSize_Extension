@@ -1,6 +1,7 @@
 import type { UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { isFirefox } from "@shared/extension/browser";
 import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
 import { ImportSchema } from "@shared/utils/schema";
 
@@ -10,6 +11,7 @@ import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
+import { startUploadTracking } from "./uploads";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
 export { isExtensionUrl } from "./ingestion";
@@ -87,14 +89,18 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             commitProgress: deps.commitDownloadProgress,
         });
 
+        const onUsage = (tabUrl: string, bytes: number, frameUrl?: string) => {
+            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
+        };
         const stopWebRequest = startWebRequestTracking({
             getFrame: deps.getFrame,
             isTrackingEnabled,
             isDownloadRequest: (details) => downloadsHandle?.isDownloadRequest(details) ?? false,
-            onUsage: (tabUrl, bytes, frameUrl) => {
-                ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
-            },
+            onUsage,
         });
+        const stopUploads = isFirefox()
+            ? startUploadTracking({ isTrackingEnabled, onUsage })
+            : undefined;
         chrome.tabs.onRemoved.addListener(onTabRemoved);
 
         const stopAutoFlush = ingestion.startAutoFlush();
@@ -104,6 +110,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             trackingEnabled = undefined;
             stopTracking = undefined;
             stopWebRequest();
+            stopUploads?.();
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
             downloadsHandle?.stop();

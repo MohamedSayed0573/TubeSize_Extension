@@ -73,17 +73,13 @@ export function createFakeWebRequestEvent<
 
 export const fakeWebRequest = {
     onBeforeRequest: createFakeWebRequestEvent<chrome.webRequest.OnBeforeRequestDetails>(),
+    onSendHeaders: createFakeWebRequestEvent<chrome.webRequest.OnSendHeadersDetails>(),
+    onBeforeRedirect: createFakeWebRequestEvent<chrome.webRequest.OnBeforeRedirectDetails>(),
     onCompleted: createFakeWebRequestEvent<chrome.webRequest.OnCompletedDetails>(),
+    onErrorOccurred: createFakeWebRequestEvent<chrome.webRequest.OnErrorOccurredDetails>(),
 };
 
 export function installFakeWebRequest(): void {
-    fakeWebRequest.onBeforeRequest.removeAllListeners();
-    fakeWebRequest.onCompleted.removeAllListeners();
-
-    const webRequest = fakeBrowser.webRequest as unknown as {
-        onBeforeRequest: FakeWebRequestEvent<chrome.webRequest.OnBeforeRequestDetails>;
-        onCompleted: FakeWebRequestEvent<chrome.webRequest.OnCompletedDetails>;
-    };
-    webRequest.onBeforeRequest = fakeWebRequest.onBeforeRequest;
-    webRequest.onCompleted = fakeWebRequest.onCompleted;
+    for (const event of Object.values(fakeWebRequest)) event.removeAllListeners();
+    Object.assign(fakeBrowser.webRequest, fakeWebRequest);
 }
