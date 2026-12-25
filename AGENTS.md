@@ -75,6 +75,14 @@ For UI, settings, dashboard, routing, i18n/RTL, storage, or IndexedDB changes, f
 
 Do not run `bun run verify live` automatically unless the user asks (~150 MB of live internet traffic); ask the user first if live-internet verification would help.
 
+## PR Screenshots
+
+A PR that changes what the user sees (popup, dashboard, settings, or anything added to a web page) has **before and after screenshots** under `## Evidence` from the moment it opens. A new screen needs only the after.
+
+- Take both from the built extension with `bun run verify screenshot`: the before from the PR's base, with the same page, size and data as the after.
+- Write `![Before](./before.png)` and `![After](./after.png)` in the body, then pass `--attach ./before.png --attach ./after.png` to `gh pr create` or `gh pr edit` with `--body-file`. It uploads the files and fixes the links.
+- When a later commit changes the same UI, replace the after.
+
 ## PR Videos
 
 Make every video or demo with the CLI: write a story file for the change and run `bun run verify record <story>`. Follow [`.agents/skills/pr-video/SKILL.md`](./.agents/skills/pr-video/SKILL.md) when asked for a video, or when a commit changes UI that a PR's video already shows.
