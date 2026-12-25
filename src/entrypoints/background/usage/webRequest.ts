@@ -11,10 +11,16 @@ const NO_TAB_ID = -1;
 
 // Chrome reports `initiator` (already an origin); Firefox has no `initiator`
 // and reports `originUrl`/`documentUrl` (full URLs) instead.
-export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & {
+interface FirefoxRequestUrls {
     originUrl?: string;
     documentUrl?: string;
-};
+    /** From the parent frame up to the top frame. Empty for a request of the top frame. */
+    frameAncestors?: Array<{ url: string }>;
+}
+
+export type CompletedRequestDetails = chrome.webRequest.OnCompletedDetails & FirefoxRequestUrls;
+
+export type WebRequestDetails = chrome.webRequest.WebRequestDetails & FirefoxRequestUrls;
 
 export type GetFrameFn = (
     details: chrome.webNavigation.GetFrameDetails,
@@ -27,13 +33,19 @@ export interface WebRequestTrackerDeps {
     onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
 }
 
-function isCountableRequest(details: CompletedRequestDetails): boolean {
+export function isTabWebRequest(details: WebRequestDetails): boolean {
     return !(
         details.tabId === NO_TAB_ID ||
         isExtensionUrl(details.url) ||
         isExtensionUrl(details.initiator) ||
         isExtensionUrl(details.originUrl) ||
-        isExtensionUrl(details.documentUrl) ||
+        isExtensionUrl(details.documentUrl)
+    );
+}
+
+function isCountableRequest(details: CompletedRequestDetails): boolean {
+    return !(
+        !isTabWebRequest(details) ||
         details.fromCache ||
         details.method === "HEAD" ||
         isAttachmentNavigation(details)
@@ -47,14 +59,18 @@ function toWireBytes(value: string | undefined): number | undefined {
     return Number.isFinite(bytes) && bytes > 0 && bytes <= MAX_SAFE_BYTES ? bytes : undefined;
 }
 
-function getContentLength(details: chrome.webRequest.OnCompletedDetails): number | undefined {
-    const header = details.responseHeaders?.find(
+export function getContentLength(
+    headers: chrome.webRequest.HttpHeader[] | undefined,
+): number | undefined {
+    const header = headers?.find(
         (candidate) => candidate.name.toLowerCase() === CONTENT_LENGTH_HEADER,
     );
     return toWireBytes(header?.value);
 }
 
-async function resolveRequestTabUrl(details: CompletedRequestDetails): Promise<string | undefined> {
+export async function resolveRequestTabUrl(
+    details: WebRequestDetails,
+): Promise<string | undefined> {
     if (details.type === "main_frame") {
         return isExtensionUrl(details.url) ? undefined : details.url;
     }
@@ -105,7 +121,7 @@ export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void
     async function trackRequest(details: CompletedRequestDetails) {
         try {
             if (!isCountableRequest(details)) return;
-            const bytes = getContentLength(details);
+            const bytes = getContentLength(details.responseHeaders);
             if (bytes === undefined) return;
 
             if (!(await isTrackingEnabled())) return;
