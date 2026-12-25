@@ -6,6 +6,8 @@ import {
     readBinaryBytes,
     type UsageMeter,
 } from "./helpers";
+import { patchRequest } from "./requestPatch";
+import { createUploadBodyReader } from "./uploadBody";
 import { patchWebSocket, type WebSocketScope } from "./webSocketPatch";
 import { patchXhr } from "./xhrPatch";
 
@@ -18,26 +20,31 @@ interface WorkerScope extends FetchScope, WebSocketScope {
 
 function workerBootstrap(
     scope: WorkerScope,
+    countSizedUploads: boolean,
     pFetch: typeof patchFetch,
     pXhr: typeof patchXhr,
     pWs: typeof patchWebSocket,
     matchUrl: typeof matchUrlProtocol,
     hasLength: typeof hasPositiveContentLength,
     readBin: typeof readBinaryBytes,
+    pRequest: typeof patchRequest,
+    createBodyReader: typeof createUploadBodyReader,
 ) {
     if (scope.tsPatched) return;
     scope.tsPatched = true;
     const post = (message: object) => scope.postMessage(message, []);
     post({ type: "WORKER_READY" });
     const meter: UsageMeter = {
+        countSizedUploads,
         live: () => true,
         add: (bytes) => {
             if (bytes > 0) post({ type: "WORKER_USAGE", bytes });
         },
         base: () => scope.location?.href,
     };
-    pFetch(scope, meter, matchUrl, hasLength);
-    pXhr(scope.XMLHttpRequest, meter, matchUrl, hasLength);
+    const bodyReader = createBodyReader(countSizedUploads, readBin);
+    pFetch(scope, meter, matchUrl, hasLength, pRequest, bodyReader);
+    pXhr(scope.XMLHttpRequest, meter, matchUrl, hasLength, bodyReader);
     pWs(scope, meter, matchUrl, readBin);
 }
 
@@ -45,7 +52,11 @@ function isWorkerMsg(data: unknown, type: string): data is { type: string; bytes
     return typeof data === "object" && data !== null && "type" in data && data.type === type;
 }
 
-function wrapBlobWorkerUrl(scriptURL: unknown, nativeSend: unknown): string | undefined {
+function wrapBlobWorkerUrl(
+    scriptURL: unknown,
+    nativeSend: unknown,
+    countSizedUploads: boolean,
+): string | undefined {
     try {
         if (typeof scriptURL !== "string" && !(scriptURL instanceof URL)) return undefined;
         const url = new URL(scriptURL, document.baseURI);
@@ -59,7 +70,7 @@ function wrapBlobWorkerUrl(scriptURL: unknown, nativeSend: unknown): string | un
         if (typeof nativeSend === "function") Reflect.apply(nativeSend, xhr, []);
         const payload = xhr.status === 200 ? xhr.responseText : "";
         if (!payload) return undefined;
-        const bootstrap = `(${String(workerBootstrap)})(self,${[patchFetch, patchXhr, patchWebSocket, matchUrlProtocol, hasPositiveContentLength, readBinaryBytes].join()})`;
+        const bootstrap = `(${String(workerBootstrap)})(self,${[countSizedUploads, patchFetch, patchXhr, patchWebSocket, matchUrlProtocol, hasPositiveContentLength, readBinaryBytes, patchRequest, createUploadBodyReader].join()})`;
         // Inline into one blob for both classic and module workers: a wrapper
         // `import "blob:..."` fails under CSPs that allow `worker-src blob:` without `script-src blob:`.
         return URL.createObjectURL(
@@ -90,7 +101,7 @@ export function patchWorkers(
     scope.Worker = new Proxy(baseWorker, {
         construct(target, args: [string | URL, WorkerOptions?], newTarget) {
             const [scriptURL, options] = args;
-            const wrappedUrl = wrapBlobWorkerUrl(scriptURL, nativeSend);
+            const wrappedUrl = wrapBlobWorkerUrl(scriptURL, nativeSend, m.countSizedUploads);
             if (wrappedUrl) {
                 try {
                     const worker: Worker = Reflect.construct(

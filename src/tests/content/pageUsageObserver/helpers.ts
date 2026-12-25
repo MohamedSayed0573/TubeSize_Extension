@@ -1,4 +1,5 @@
 import { afterEach, expect, jest } from "bun:test";
+import { TransformStream as NativeTransformStream } from "node:stream/web";
 
 import {
     createPageUsageObserver,
@@ -50,8 +51,10 @@ export class FakeXMLHttpRequest extends EventTarget {
     responseText = "";
     private headers = new Map<string, string>();
     private requestedUrl = "";
+    method = "";
 
-    open(_method: string, url: string | URL) {
+    open(method: string, url: string | URL) {
+        this.method = method;
         this.requestedUrl = String(url);
         this.responseURL = this.requestedUrl;
     }
@@ -64,7 +67,7 @@ export class FakeXMLHttpRequest extends EventTarget {
         return this.headers.get(name.toLowerCase()) ?? null;
     }
 
-    send() {
+    send(_body?: unknown) {
         const entry = FakeXMLHttpRequest.sources.get(this.requestedUrl);
         if (!entry) return;
         this.status = entry.status;
@@ -157,7 +160,19 @@ export class FakeRTCPeerConnection extends EventTarget {
     }
 }
 
-type RtcGlobals = typeof globalThis & {
+// Happy DOM inherits `clone` and leaves out FormData's tag; browsers define both on the class itself.
+export class BrowserRequest extends Request {
+    override clone(): Request {
+        return super.clone();
+    }
+}
+
+class BrowserFormData extends FormData {
+    readonly [Symbol.toStringTag] = "FormData";
+}
+
+type FakedGlobals = typeof globalThis & {
+    navigation?: EventTarget;
     RTCPeerConnection?: typeof RTCPeerConnection;
     webkitRTCPeerConnection?: typeof RTCPeerConnection;
 };
@@ -171,15 +186,19 @@ export function setupPageUsageObserverHarness() {
 
     function setupHarness(
         baseFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
-        options?: { includeWebkitRtc?: boolean },
+        options?: { includeWebkitRtc?: boolean; countSizedUploads?: boolean },
     ) {
         FakeXMLHttpRequest.sources.clear();
         FakeWorker.constructed = [];
         FakeWorker.throwOnUrl = undefined;
 
-        const scope = globalThis as RtcGlobals;
+        const scope = globalThis as FakedGlobals;
         const saved = {
             fetch: scope.fetch,
+            Request: scope.Request,
+            FormData: scope.FormData,
+            TransformStream: scope.TransformStream,
+            navigation: scope.navigation,
             XMLHttpRequest: scope.XMLHttpRequest,
             Worker: scope.Worker,
             WebSocket: scope.WebSocket,
@@ -197,6 +216,25 @@ export function setupPageUsageObserverHarness() {
         scope.webkitRTCPeerConnection = options?.includeWebkitRtc
             ? (FakeRTCPeerConnection as unknown as typeof RTCPeerConnection)
             : undefined;
+
+        scope.Request = BrowserRequest;
+        scope.FormData = BrowserFormData;
+        // Happy DOM's TransformStream cannot be piped into the runtime's own ReadableStream.
+        scope.TransformStream = NativeTransformStream as unknown as typeof TransformStream;
+
+        const navigation = new EventTarget();
+        Object.defineProperty(scope, "navigation", {
+            value: navigation,
+            configurable: true,
+            writable: true,
+        });
+        const baseSendBeacon = jest.fn((_url: string | URL, _data?: BodyInit | null) => true);
+        const beaconDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, "sendBeacon");
+        Object.defineProperty(Navigator.prototype, "sendBeacon", {
+            value: baseSendBeacon,
+            configurable: true,
+            writable: true,
+        });
 
         const createdBlobs = new Map<string, Blob>();
         const revokedUrls: string[] = [];
@@ -226,7 +264,9 @@ export function setupPageUsageObserverHarness() {
         };
         window.addEventListener(SITE_USAGE_EVENT, onUsage);
 
-        const observer = createPageUsageObserver();
+        const observer = createPageUsageObserver({
+            countSizedUploads: options?.countSizedUploads ?? true,
+        });
 
         cleanups.push(() => {
             observer.dispose();
@@ -236,12 +276,16 @@ export function setupPageUsageObserverHarness() {
             revokeUrlSpy.mockRestore();
             errorSpy.mockRestore();
             Object.assign(scope, saved);
+            if (beaconDesc) Object.defineProperty(Navigator.prototype, "sendBeacon", beaconDesc);
+            else Reflect.deleteProperty(Navigator.prototype, "sendBeacon");
         });
 
         return {
             observer,
             scope,
             defaultFetch,
+            navigation,
+            baseSendBeacon,
             posted,
             errors,
             createdBlobs,
@@ -255,7 +299,7 @@ export function setupPageUsageObserverHarness() {
                     value: state,
                     configurable: true,
                 });
-                document.dispatchEvent(new Event("visibilitychange"));
+                document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
             },
         };
     }
