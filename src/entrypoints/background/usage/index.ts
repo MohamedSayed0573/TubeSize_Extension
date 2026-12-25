@@ -1,5 +1,6 @@
 import type { UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
+import { watchRetentionDays } from "@shared/domain/retentionPolicy";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
 import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
 import { ImportSchema } from "@shared/utils/schema";
@@ -10,6 +11,7 @@ import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
+import { applyRetentionPolicy } from "./retention";
 import { trackHistoryRemoval } from "./videoMetadata";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
@@ -33,6 +35,7 @@ export interface UsageTracker {
     clearUsage(): Promise<null>;
     deleteUsage(deletion: UsageDeletion): Promise<null>;
     importUsage(jsonText: string): Promise<null>;
+    applyRetention(): Promise<void>;
     whenDownloadsIdle(): Promise<void>;
 }
 
@@ -82,6 +85,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             if (enabled !== undefined && !isStopped) trackingEnabled ??= enabled;
         })();
 
+        const stopRetentionWatch = watchRetentionDays(() => {
+            void applyRetention();
+        });
+
         const onTabRemoved = () => {
             if (!ingestion.hasPendingUsage) return;
             void ingestion.flush().catch((err: unknown) => {
@@ -118,6 +125,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             downloadsHandle?.stop();
             downloadsHandle = undefined;
             stopTrackingWatch();
+            stopRetentionWatch();
         };
 
         return stopTracking;
@@ -125,6 +133,22 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
 
     async function replaceUsage(replace: () => Promise<void>): Promise<void> {
         await (downloadsHandle ? downloadsHandle.replaceUsage(replace) : replace());
+    }
+
+    function deleteUsage(deletion: UsageDeletion): Promise<null> {
+        // Download bytes only ever count toward today's site usage.
+        const canIncludeDownloads = deletion.type === "site" || deletion.type === "dates";
+        const remove = async () => {
+            if (canIncludeDownloads) await downloadsHandle?.saveProgress();
+            await ingestion.deleteUsage(deletion);
+        };
+        return changeStoredUsage(
+            deletion.type === "site" ? remove : () => trackHistoryRemoval(remove),
+        );
+    }
+
+    function applyRetention(): Promise<void> {
+        return applyRetentionPolicy(deleteUsage);
     }
 
     return {
@@ -143,24 +167,19 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                 trackHistoryRemoval(() => replaceUsage(() => ingestion.clearUsage())),
             );
         },
-        deleteUsage(deletion) {
-            const remove = async () => {
-                if (deletion.type !== "video") await downloadsHandle?.saveProgress();
-                await ingestion.deleteUsage(deletion);
-            };
-            return changeStoredUsage(
-                deletion.type === "site" ? remove : () => trackHistoryRemoval(remove),
-            );
-        },
+        deleteUsage,
+        applyRetention,
         async importUsage(jsonText) {
             const parsed: unknown = JSON.parse(jsonText);
             const result = ImportSchema.safeParse(parsed);
             if (!result.success) {
                 throw new Error(result.error.message);
             }
-            return await changeStoredUsage(() =>
+            await changeStoredUsage(() =>
                 replaceUsage(() => ingestion.replaceSiteUsage(result.data)),
             );
+            await applyRetention();
+            return null;
         },
         async whenDownloadsIdle() {
             await downloadsHandle?.whenIdle();

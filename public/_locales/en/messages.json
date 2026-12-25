@@ -165,6 +165,42 @@
         "message": "Track website data usage",
         "description": "Global usage tracking switch label"
     },
+    "settings_retention_description": {
+        "message": "Site usage and watched videos",
+        "description": "Retention setting help text"
+    },
+    "settings_retention_label": {
+        "message": "Delete old data",
+        "description": "Retention select label"
+    },
+    "settings_retention_never": {
+        "message": "Never",
+        "description": "Retention option that keeps everything"
+    },
+    "settings_retention_days": {
+        "message": "After $1 days",
+        "description": "Retention option: delete data older than this many days",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
+    "settings_retention_warning": {
+        "message": "This action cannot be undone. Site usage and watched videos older than $1 days will be permanently deleted now, and then every day.",
+        "description": "Confirmation before turning on or shortening retention",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
+    "settings_retention_saveError": {
+        "message": "Could not save this setting. Please try again.",
+        "description": "Error shown when the retention setting fails to save"
+    },
     "settings_errorFailed": {
         "message": "Failed to load your settings.",
         "description": "Settings load error"
@@ -638,6 +674,16 @@
     "dashboard_importWarning": {
         "message": "Importing usage will COMPLETELY REPLACE your usage. Are you sure you want to continue?",
         "description": "Import warning"
+    },
+    "dashboard_importRetentionWarning": {
+        "message": "Days in the file older than $1 days will not be kept, as chosen in Settings.",
+        "description": "Import warning while a retention period is set",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
     },
     "dashboard_noUsageToExport": {
         "message": "Nothing to export — start browsing to collect usage",

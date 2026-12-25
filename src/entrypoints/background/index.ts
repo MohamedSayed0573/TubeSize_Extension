@@ -31,5 +31,5 @@ export default defineBackground(() => {
     usageTracker.start();
     pageVideoDiscovery.start();
 
-    setupBackgroundLifecycle();
+    setupBackgroundLifecycle({ applyRetention: () => usageTracker.applyRetention() });
 });

@@ -1,13 +1,14 @@
 # Settings & persistence
 
-Settings lets a user configure TubeSize's UI language (English or Arabic RTL, defaulting to `chrome.i18n.getUILanguage()` when unset), pause website usage tracking, opt in to browser download tracking, turn YouTube thumbnail sizes on or off, enable or disable the hourly video data usage alert, adjust the 200–3000 MB/hour threshold slider, and toggle Advanced View for codec/itag details in the popup, with all preferences saved in `chrome.storage.sync`.
+Settings lets a user configure TubeSize's UI language (English or Arabic RTL, defaulting to `chrome.i18n.getUILanguage()` when unset), pause website usage tracking, opt in to browser download tracking, turn YouTube thumbnail sizes on or off, enable or disable the hourly video data usage alert, adjust the 200–3000 MB/hour threshold slider, and toggle Advanced View for codec/itag details in the popup, and choose a retention period for old usage. Preferences are saved in `chrome.storage.sync`, except the retention period (`chrome.storage.local`).
 
 ## Sub-features
 
 - `settings-open-back` opens Settings from the popup header button and returns cleanly via the icon-only `Back` link (`link "Back"`, at the start of the header next to `heading "Settings" [level=1]`).
-- `settings-layout` groups rows into three titled cards (`region "Data usage"`: website + download tracking; `region "Videos"`: usage alert + slider, YouTube thumbnail sizes; `region "General"`: language, Advanced View), each switch named by its row title and described by its help text.
+- `settings-layout` groups rows into three titled cards (`region "Data usage"`: website + download tracking, retention; `region "Videos"`: usage alert + slider, YouTube thumbnail sizes; `region "General"`: language, Advanced View), each switch named by its row title and described by its help text.
 - `settings-website-tracking` toggles `switch "Track website data usage"` (`sync:trackingEnabled`). Off pauses all counting, and the badge shows `OFF`.
 - `settings-download-tracking` toggles `switch "Track browser file downloads"`. It is checked only while the optional `downloads` permission is granted and is `[disabled]` (dimmed) while website tracking is off. Turning it on opens Chromium's permission prompt (can't be driven headless; see [usage tracking](./usage-tracking.md) gotchas).
+- `settings-retention` picks `combobox "Delete old data"` (`#retention-select`, options `Never` / `After 90 days` / `After 180 days` / `After 365 days`; `local:usageRetentionDays`, unset by default). Turning it on or shortening it opens an `alertdialog` (`Cancel` / `Delete`), and `Delete` makes the background delete older `siteUsage`, `watchHistory` and unreferenced `videoMetaData` at once. Lengthening it or choosing `Never` saves without a dialog.
 - `settings-hover-preview` toggles `switch "Sizes on YouTube thumbnails"` (`sync:hoverPreviewEnabled`, on by default); see [YouTube thumbnail hover preview](./youtube-hover-preview.md).
 - `settings-advanced-view` toggles `Advanced view` and persists `advancedView` across reloads.
 - `settings-toaster-alert` enables or disables `High data usage alert` and adjusts the 200–3000 MB/hour slider (`#toasterThreshold`).

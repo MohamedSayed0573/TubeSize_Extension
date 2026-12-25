@@ -165,6 +165,42 @@
         "message": "تتبّع استهلاك بيانات المواقع",
         "description": "Global usage tracking switch label"
     },
+    "settings_retention_description": {
+        "message": "استهلاك المواقع وسجل الفيديوهات",
+        "description": "Retention setting help text"
+    },
+    "settings_retention_label": {
+        "message": "حذف البيانات القديمة",
+        "description": "Retention select label"
+    },
+    "settings_retention_never": {
+        "message": "أبدًا",
+        "description": "Retention option that keeps everything"
+    },
+    "settings_retention_days": {
+        "message": "بعد $1 يومًا",
+        "description": "Retention option: delete data older than this many days",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
+    "settings_retention_warning": {
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم الآن حذف استهلاك المواقع والفيديوهات التي تمت مشاهدتها والأقدم من $1 يومًا نهائيًا، ثم يتكرر ذلك يوميًا.",
+        "description": "Confirmation before turning on or shortening retention",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
+    },
+    "settings_retention_saveError": {
+        "message": "تعذّر حفظ هذا الإعداد. يُرجى المحاولة مرة أخرى.",
+        "description": "Error shown when the retention setting fails to save"
+    },
     "settings_errorFailed": {
         "message": "فشل تحميل الإعدادات.",
         "description": "Settings load error"
@@ -680,6 +716,16 @@
     "dashboard_importWarning": {
         "message": "سيؤدي الاستيراد إلى استبدال جميع بياناتك بالكامل. هل تريد المتابعة؟",
         "description": "Import warning"
+    },
+    "dashboard_importRetentionWarning": {
+        "message": "لن يتم الاحتفاظ بأيام الملف الأقدم من $1 يومًا، حسب اختيارك في الإعدادات.",
+        "description": "Import warning while a retention period is set",
+        "placeholders": {
+            "days": {
+                "content": "$1",
+                "example": "90"
+            }
+        }
     },
     "dashboard_noUsageToExport": {
         "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
