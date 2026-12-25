@@ -112,6 +112,16 @@ describe("retention policy", () => {
         await expectStoredAges([0, 90, 91, 180, 181, 365]);
     });
 
+    test("a stopped tracker deletes nothing when a period is chosen", async () => {
+        const { stop } = startDownloadTracker(cleanups);
+        stop();
+
+        await setRetentionDays(90);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        await expectStoredAges(AGES);
+    });
+
     test("an imported backup keeps only the days inside the period", async () => {
         await setRetentionDays(90);
         const { tracker } = startDownloadTracker(cleanups);
