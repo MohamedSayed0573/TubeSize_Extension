@@ -61,6 +61,16 @@ function postInitThrowingOn(key: string) {
     });
 }
 
+/** Browsers only convert it to a string, and never read `url`. */
+function urlWithThrowingGetter() {
+    return {
+        toString: () => UPLOAD_URL,
+        get url() {
+            throw new Error("from the page");
+        },
+    } as unknown as string;
+}
+
 function sendXhr(
     method: string,
     body: unknown,
@@ -192,6 +202,8 @@ describe("fetch uploads", () => {
             [UPLOAD_URL, postInitThrowingOn("body")],
             [UPLOAD_URL, postInitThrowingOn("keepalive")],
             [UPLOAD_URL, readOnce],
+            [urlWithThrowingGetter(), { method: "POST", body: "12345" }],
+            [urlWithThrowingGetter(), { method: "POST", body: "12345", keepalive: true }],
         ];
         for (const args of calls) {
             const response = await globalThis.fetch(...(args as Parameters<typeof fetch>));
@@ -380,13 +392,7 @@ describe("beacons", () => {
             throw new Error("from the page");
         };
         expect(navigator.sendBeacon("/collect", form)).toBe(true);
-        const target = {
-            toString: () => "/collect",
-            get url() {
-                throw new Error("from the page");
-            },
-        };
-        expect(navigator.sendBeacon(target as unknown as string, "12345")).toBe(true);
+        expect(navigator.sendBeacon(urlWithThrowingGetter(), "12345")).toBe(true);
         expect(takeBytes()).toBe(0);
     });
 
