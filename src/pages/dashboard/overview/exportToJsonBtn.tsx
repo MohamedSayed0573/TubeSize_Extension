@@ -1,4 +1,6 @@
+import type { DateKey } from "@app-types/types";
 import { Button } from "@components/ui/button";
+import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { exportSiteUsageJson } from "@shared/domain/usage";
 
 import { t } from "@/i18n/t";
@@ -6,14 +8,11 @@ import { t } from "@/i18n/t";
 import DisabledReason from "../shared/disabledReason";
 import { downloadBlob } from "./downloadBlob";
 
-async function exportData() {
+async function exportData(today: DateKey) {
     const json = await exportSiteUsageJson();
     if (!json) return;
 
-    downloadBlob(
-        new Blob([json], { type: "application/json" }),
-        `tubesize-${new Date().toISOString().split("T")[0]}.json`,
-    );
+    downloadBlob(new Blob([json], { type: "application/json" }), `tubesize-${today}.json`);
 }
 
 export function ExportToJsonBtn({
@@ -23,6 +22,8 @@ export function ExportToJsonBtn({
     isEmpty: boolean;
     setError: React.Dispatch<React.SetStateAction<Error | undefined>>;
 }) {
+    const today = useCurrentDateKey();
+
     return (
         <DisabledReason reason={isEmpty ? t("dashboard_noUsageToExport") : undefined}>
             <Button
@@ -30,7 +31,7 @@ export function ExportToJsonBtn({
                 className="w-full"
                 disabled={isEmpty}
                 onClick={() => {
-                    exportData().catch((err: unknown) =>
+                    exportData(today).catch((err: unknown) =>
                         setError(err instanceof Error ? err : new Error(String(err))),
                     );
                 }}

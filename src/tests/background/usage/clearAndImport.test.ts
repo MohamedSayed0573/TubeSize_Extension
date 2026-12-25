@@ -1,14 +1,20 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
-import { getDateKey } from "@shared/utils/dateUtils";
+import { getDateKey, shiftDateKey } from "@shared/utils/dateUtils";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { commitDownloadProgress, getAllSiteUsage, getAllWatchHistory } from "@/db";
+import {
+    commitDownloadProgress,
+    getAllSiteUsage,
+    getAllWatchHistory,
+    getVideoMetadataByVideoKey,
+} from "@/db";
 import type { UsageTracker } from "@/entrypoints/background/usage";
 
+import { stubFetch } from "../../fetchStub";
 import { waitFor } from "../../waitFor";
 import {
     makeDownloadItem,
@@ -25,10 +31,12 @@ const YOUTUBE = origin("https://www.youtube.com");
 const GITHUB = origin("https://github.com");
 const DOWNLOAD_HOST = origin("https://cdn.example.com");
 
-async function bufferVideoRequest(tracker: UsageTracker, contentLength: string) {
-    const tab = await fakeBrowser.tabs.create({
-        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    });
+async function bufferVideoRequest(
+    tracker: UsageTracker,
+    contentLength: string,
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+) {
+    const tab = await fakeBrowser.tabs.create({ url });
     triggerCompletedRequest(contentLength, { tabId: tab.id });
     await waitFor(() => {
         expect(tracker.hasPendingUsage).toBe(true);
@@ -145,6 +153,164 @@ describe("deleteUsage", () => {
 
         expect((await getAllSiteUsage())[0]?.usage).toEqual(row.usage);
         expect((await getAllWatchHistory())[0]?.videos).toEqual(row.videos);
+    });
+});
+
+test("a deletion fails when unsaved download bytes cannot be saved first", async () => {
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+    cleanups.push(() => consoleErrorSpy.mockRestore());
+    const { controller, tracker } = await startWithUnsavedUsage();
+    const search = controller.api.search;
+    controller.api.search = () => Promise.reject(new Error("downloads unavailable"));
+
+    await expect(
+        tracker.deleteUsage({ type: "site", siteKey: getSiteKey(DOWNLOAD_HOST) }),
+    ).rejects.toThrow();
+
+    await tracker.deleteUsage({ type: "video", day: getDateKey(), videoKey: VIDEO_KEY });
+    expect(await getAllWatchHistory()).toEqual([]);
+
+    controller.api.search = search;
+    expect((await getAllSiteUsage())[0]?.usage[DOWNLOAD_HOST]).toBe(1_000_000);
+});
+
+test("a failed badge update does not make a clear look failed", async () => {
+    const { tracker } = await startWithUnsavedUsage();
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText").mockImplementation(() =>
+        Promise.reject(new Error("badge unavailable")),
+    );
+    cleanups.push(
+        () => consoleErrorSpy.mockRestore(),
+        () => badgeSpy.mockRestore(),
+    );
+
+    await tracker.clearUsage();
+
+    expect(await getAllSiteUsage()).toEqual([]);
+});
+
+describe("video titles after usage is removed", () => {
+    const KICK_LIVE_URL = "https://kick.com/xqc";
+    const KICK_VIDEO_KEY = toVideoKey("kick", "xqc");
+    const YESTERDAY = shiftDateKey(getDateKey(), -1);
+
+    async function watchKick(respond: () => Response | Promise<Response>) {
+        const fetchStub = stubFetch(respond);
+        const { tracker } = startDownloadTracker(cleanups, { deps: { recordMetadata: undefined } });
+        await tracker.whenDownloadsIdle();
+        await bufferVideoRequest(tracker, "5000", KICK_LIVE_URL);
+        await waitFor(() => {
+            expect(fetchStub).toHaveBeenCalled();
+        });
+        return tracker;
+    }
+
+    async function expectTitleStored() {
+        await waitFor(async () => {
+            expect(await getVideoMetadataByVideoKey(KICK_VIDEO_KEY)).toBeDefined();
+        });
+    }
+
+    test.each<[string, (tracker: UsageTracker) => Promise<null>]>([
+        ["clearing", (tracker) => tracker.clearUsage()],
+        [
+            "deleting the day",
+            (tracker) =>
+                tracker.deleteUsage({ type: "dates", from: getDateKey(), to: getDateKey() }),
+        ],
+        [
+            "deleting the video",
+            (tracker) =>
+                tracker.deleteUsage({
+                    type: "video",
+                    day: getDateKey(),
+                    videoKey: KICK_VIDEO_KEY,
+                }),
+        ],
+    ])("%s fetches the title again if the video keeps playing", async (_, remove) => {
+        const tracker = await watchKick(() => new Response("<html></html>"));
+        await expectTitleStored();
+
+        await remove(tracker);
+        expect(await getVideoMetadataByVideoKey(KICK_VIDEO_KEY)).toBeUndefined();
+
+        await bufferVideoRequest(tracker, "5000", KICK_LIVE_URL);
+        await expectTitleStored();
+    });
+
+    test("a title that arrives after clearing is not saved", async () => {
+        const page = Promise.withResolvers<Response>();
+        const tracker = await watchKick(() => page.promise);
+
+        await tracker.clearUsage();
+        page.resolve(new Response("<html></html>"));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(await getVideoMetadataByVideoKey(KICK_VIDEO_KEY)).toBeUndefined();
+    });
+
+    test("a title that arrives after an import is saved, because imports keep watched videos", async () => {
+        const page = Promise.withResolvers<Response>();
+        const tracker = await watchKick(() => page.promise);
+
+        await tracker.importUsage("[]");
+        page.resolve(new Response("<html></html>"));
+
+        await expectTitleStored();
+    });
+
+    test.each<{ deletion: UsageDeletion }>([
+        { deletion: { type: "site", siteKey: getSiteKey(GITHUB) } },
+        { deletion: { type: "dates", from: YESTERDAY, to: YESTERDAY } },
+    ])("deleting other $deletion.type keeps a title that arrives meanwhile", async (row) => {
+        const page = Promise.withResolvers<Response>();
+        const fetchStub = stubFetch(() => page.promise);
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: { recordMetadata: undefined },
+        });
+        await tracker.whenDownloadsIdle();
+        await bufferVideoRequest(tracker, "5000", KICK_LIVE_URL);
+        await waitFor(() => {
+            expect(fetchStub).toHaveBeenCalled();
+        });
+        const downloads = Promise.withResolvers<chrome.downloads.DownloadItem[]>();
+        controller.api.search = () => downloads.promise;
+
+        const deleted = tracker.deleteUsage(row.deletion);
+        page.resolve(new Response("<html></html>"));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        downloads.resolve([]);
+        await deleted;
+
+        await expectTitleStored();
+    });
+
+    test("a title requested while a deletion is still waiting is not saved", async () => {
+        const page = Promise.withResolvers<Response>();
+        const fetchStub = stubFetch(() => page.promise);
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: { recordMetadata: undefined },
+        });
+        await tracker.whenDownloadsIdle();
+        const downloads = Promise.withResolvers<chrome.downloads.DownloadItem[]>();
+        controller.api.search = () => downloads.promise;
+
+        const deletion = tracker.deleteUsage({
+            type: "dates",
+            from: getDateKey(),
+            to: getDateKey(),
+        });
+        await bufferVideoRequest(tracker, "5000", KICK_LIVE_URL);
+        await waitFor(() => {
+            expect(fetchStub).toHaveBeenCalled();
+        });
+        downloads.resolve([]);
+        await deletion;
+        page.resolve(new Response("<html></html>"));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(await getVideoMetadataByVideoKey(KICK_VIDEO_KEY)).toBeUndefined();
     });
 });
 

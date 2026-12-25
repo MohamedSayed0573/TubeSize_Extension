@@ -1,6 +1,5 @@
 import {
     AlertDialog,
-    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -12,7 +11,7 @@ import {
 } from "@components/ui/alertDialog";
 import { Button } from "@components/ui/button";
 import { Trash2 } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { t } from "@/i18n/t";
 
@@ -43,10 +42,31 @@ export function AlertDialogBasic({
         | "destructive"
         | null
         | undefined;
-    onConfirm: () => void;
+    onConfirm: () => Promise<void> | void;
 }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const [status, setStatus] = useState<"idle" | "pending" | "failed">("idle");
+
+    const handleOpenChange = (open: boolean) => {
+        if (status === "pending") return;
+        setStatus("idle");
+        setIsOpen(open);
+    };
+
+    const handleConfirm = async () => {
+        setStatus("pending");
+        try {
+            await onConfirm();
+            setStatus("idle");
+            setIsOpen(false);
+        } catch (err) {
+            console.error("Confirmed action failed:", err);
+            setStatus("failed");
+        }
+    };
+
     return (
-        <AlertDialog>
+        <AlertDialog open={isOpen} onOpenChange={handleOpenChange}>
             <AlertDialogTrigger
                 render={
                     <Button
@@ -54,7 +74,7 @@ export function AlertDialogBasic({
                         size={size}
                         title={title}
                         className={className}
-                        disabled={disabled}
+                        disabled={disabled || status === "pending"}
                     >
                         {buttonText}
                     </Button>
@@ -70,14 +90,23 @@ export function AlertDialogBasic({
                     <AlertDialogTitle>{t("common_areYouSure")}</AlertDialogTitle>
                     <AlertDialogDescription>{descriptionText}</AlertDialogDescription>
                 </AlertDialogHeader>
+                {status === "failed" && (
+                    <p role="alert" className="text-destructive text-sm">
+                        {t("common_somethingWentWrong")}
+                    </p>
+                )}
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common_cancel")}</AlertDialogCancel>
-                    <AlertDialogAction
+                    <AlertDialogCancel disabled={status === "pending"}>
+                        {t("common_cancel")}
+                    </AlertDialogCancel>
+                    <Button
                         variant={destructive ? "destructive" : "default"}
-                        onClick={onConfirm}
+                        disabled={status === "pending"}
+                        focusableWhenDisabled
+                        onClick={() => void handleConfirm()}
                     >
                         {t(destructive ? "common_delete" : "common_continue")}
-                    </AlertDialogAction>
+                    </Button>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

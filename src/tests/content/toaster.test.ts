@@ -307,7 +307,10 @@ describe("createToaster", () => {
             expect(getToastHost()).not.toBeInTheDocument();
 
             await waitFor(() => {
-                expect(consoleErrorSpy).toHaveBeenCalled();
+                expect(consoleErrorSpy).toHaveBeenCalledWith(
+                    "Failed to disable usage alerts:",
+                    expect.any(Error),
+                );
             });
 
             await toaster.show({ formats: vodFormats, currentQuality: 2160 });
@@ -330,7 +333,10 @@ describe("createToaster", () => {
                 toaster.show({ formats: vodFormats, currentQuality: 2160 }),
             ).resolves.toBeUndefined();
             expect(getToastHost()).not.toBeInTheDocument();
-            expect(consoleErrorSpy).toHaveBeenCalled();
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                "Failed to show usage alert toast:",
+                expect.any(Error),
+            );
         } finally {
             getSpy.mockRestore();
             consoleErrorSpy.mockRestore();

@@ -1,6 +1,6 @@
 import type { Origin, VideoKey } from "@app-types/types";
 import { toVideoKey } from "@shared/domain/platformUrl";
-import { getLastNDays } from "@shared/utils/dateUtils";
+import { getDateKey, getLastNDays } from "@shared/utils/dateUtils";
 
 import type { SiteUsage, UsageRecords, VideoMetadata, WatchHistory } from "@/db";
 
@@ -76,7 +76,7 @@ export function buildSampleUsage(dayCount: number): UsageRecords {
     const siteUsage: SiteUsage[] = [];
     const watchHistory: WatchHistory[] = [];
 
-    for (const [daysAgo, day] of [...getLastNDays(dayCount).entries()].toReversed()) {
+    for (const [daysAgo, day] of [...getLastNDays(dayCount, getDateKey()).entries()].toReversed()) {
         const youtube = randomInt(250 * MB, 1400 * MB);
         const twitch = randomInt(120 * MB, 650 * MB);
         const kick = randomInt(60 * MB, 300 * MB);

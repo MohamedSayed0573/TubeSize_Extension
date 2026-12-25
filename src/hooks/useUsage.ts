@@ -16,7 +16,7 @@ import { scopeDepKey, useCurrentDateKey, useLiveDbQuery } from "./useLiveDbQuery
 
 export function useSiteUsage(scope?: UsageScope) {
     const today = useCurrentDateKey();
-    return useLiveDbQuery(() => getScopedSiteUsage(scope), [scopeDepKey(scope, today)]);
+    return useLiveDbQuery(() => getScopedSiteUsage(scope, today), [scopeDepKey(scope, today)]);
 }
 
 export function useTodayUsageSummary(siteKey?: SiteKey) {
@@ -30,13 +30,13 @@ export function useSiteDailyUsage(siteKey: SiteKey) {
 
 export function usePlatformTotals(scope: UsageScope) {
     const today = useCurrentDateKey();
-    return useLiveDbQuery(() => getPlatformUsageTotals(scope), [scopeDepKey(scope, today)]);
+    return useLiveDbQuery(() => getPlatformUsageTotals(scope, today), [scopeDepKey(scope, today)]);
 }
 
 export function usePlatformWatchReport(platform: PlatformId, scope: UsageScope) {
     const today = useCurrentDateKey();
     return useLiveDbQuery(
-        () => getPlatformWatchReport(platform, scope),
+        () => getPlatformWatchReport(platform, scope, today),
         [platform, scopeDepKey(scope, today)],
     );
 }
