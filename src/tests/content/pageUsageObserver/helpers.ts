@@ -51,11 +51,13 @@ export class FakeXMLHttpRequest extends EventTarget {
     private headers = new Map<string, string>();
     private requestedUrl = "";
     method = "";
+    sendError?: Error;
 
     open(method: string, url: string | URL) {
+        this.requestedUrl = new URL(url, "https://example.com").href;
         this.method = method;
-        this.requestedUrl = String(url);
         this.responseURL = "";
+        this.dispatchEvent(new Event("readystatechange"));
     }
 
     /** Fires the events a finished request does. A failed one never gets a `responseURL`. */
@@ -77,6 +79,7 @@ export class FakeXMLHttpRequest extends EventTarget {
     }
 
     send(_body?: unknown) {
+        if (this.sendError) throw this.sendError;
         const entry = FakeXMLHttpRequest.sources.get(this.requestedUrl);
         if (!entry) return;
         this.status = entry.status;

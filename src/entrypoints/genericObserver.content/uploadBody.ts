@@ -10,8 +10,12 @@ export function createUploadSizer(readBin: typeof readBinaryBytes): UploadSizer 
     const hasTag = (value: unknown, tag: string) =>
         Object.prototype.toString.call(value) === `[object ${tag}]`;
     const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
-    const escapeName = (name: string) =>
-        name.replaceAll(/\r\n|\r|\n/g, "%0D%0A").replaceAll('"', "%22");
+    const toCrlf = (text: string) => text.replaceAll(/\r\n|\r|\n/g, "\r\n");
+    // Every escaped character takes three bytes: %0D, %0A or %22.
+    const quotedBytes = (text: string) => utf8Bytes(text.replaceAll(/[\r\n"]/g, "%00"));
+    // A file from a chosen folder is sent with its path, unless the page gave it another name.
+    const fileName = ({ name, webkitRelativePath: path }: File) =>
+        path?.endsWith(`/${name}`) ? path : name;
     /* eslint-enable unicorn/consistent-function-scoping */
 
     // Follows Chromium's multipart encoding: a 40-character boundary line, and CRLF line breaks.
@@ -19,16 +23,17 @@ export function createUploadSizer(readBin: typeof readBinaryBytes): UploadSizer 
         const boundary = "-".repeat(40);
         let bytes = utf8Bytes(`${boundary}--\r\n`);
         form.forEach((value, name) => {
-            let head = `${boundary}\r\nContent-Disposition: form-data; name="${escapeName(name)}"`;
-            if (typeof value !== "string") {
-                const type = value.type || "application/octet-stream";
-                head += `; filename="${escapeName(value.name)}"\r\nContent-Type: ${type}`;
+            bytes += quotedBytes(toCrlf(name));
+            bytes += utf8Bytes(
+                `${boundary}\r\nContent-Disposition: form-data; name=""\r\n\r\n\r\n`,
+            );
+            if (typeof value === "string") {
+                bytes += utf8Bytes(toCrlf(value));
+                return;
             }
-            bytes += utf8Bytes(`${head}\r\n\r\n\r\n`);
-            bytes +=
-                typeof value === "string"
-                    ? utf8Bytes(value.replaceAll(/\r\n|\r|\n/g, "\r\n"))
-                    : value.size;
+            const type = value.type || "application/octet-stream";
+            bytes += quotedBytes(fileName(value)) + value.size;
+            bytes += utf8Bytes(`; filename=""\r\nContent-Type: ${type}`);
         });
         return bytes;
     };

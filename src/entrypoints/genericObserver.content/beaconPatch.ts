@@ -9,8 +9,12 @@ export function patchBeacon(m: UsageMeter, sizeOfBody: UploadSizer): () => void 
 
     proto.sendBeacon = function (...args: Parameters<Navigator["sendBeacon"]>) {
         const isQueued = Reflect.apply(baseSend, this, args);
-        if (isQueued && matchUrlProtocol(undefined, args[0], m.base(), /^https?:$/)) {
-            m.add(sizeOfBody(args[1]));
+        try {
+            if (isQueued && matchUrlProtocol(undefined, args[0], m.base(), /^https?:$/)) {
+                m.add(sizeOfBody(args[1]));
+            }
+        } catch {
+            // The page passed an object with a throwing `url`. The beacon itself was sent.
         }
         return isQueued;
     };
