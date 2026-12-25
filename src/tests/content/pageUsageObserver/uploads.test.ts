@@ -7,6 +7,7 @@ import {
     FakeXMLHttpRequest,
     emitMessage,
     flushAsync,
+    readProp,
     setupPageUsageObserverHarness,
     toRequestUrl,
 } from "./helpers";
@@ -162,6 +163,10 @@ describe("fetch uploads", () => {
         const fromRequest = globalThis.fetch(keepaliveRequest("123"));
         expect(takeBytes()).toBe(3);
         await fromRequest;
+        expect(takeBytes()).toBe(0);
+
+        const tooLarge = { method: "POST", body: "x".repeat(65_537), keepalive: true };
+        await expect(globalThis.fetch("https://example.com/fail", tooLarge)).rejects.toThrow();
         expect(takeBytes()).toBe(0);
 
         const overridden = globalThis.fetch(keepaliveRequest("123"), { keepalive: false });
@@ -379,6 +384,12 @@ describe("form uploads", () => {
 });
 
 test("counts uploads made inside blob: workers", async () => {
+    // A worker has its own XMLHttpRequest, which the page's patches do not reach.
+    class WorkerXMLHttpRequest extends FakeXMLHttpRequest {}
+    Object.assign(WorkerXMLHttpRequest.prototype, {
+        open: readProp(FakeXMLHttpRequest.prototype, "open"),
+        send: readProp(FakeXMLHttpRequest.prototype, "send"),
+    });
     const harness = setupUploadHarness();
     const blobUrl = "blob:https://example.com/upload-worker";
     FakeXMLHttpRequest.sources.set(blobUrl, { status: 200, responseText: "1;" });
@@ -390,6 +401,7 @@ test("counts uploads made inside blob: workers", async () => {
         postMessage: (message: unknown) => emitMessage(worker, message),
         fetch: acceptUpload as unknown as typeof fetch,
         Request: BrowserRequest,
+        XMLHttpRequest: WorkerXMLHttpRequest,
     };
     vm.runInNewContext(await harness.createdBlobs.get(wrappedUrl)!.text(), {
         self: fakeSelf,
@@ -402,6 +414,11 @@ test("counts uploads made inside blob: workers", async () => {
     expect(harness.takeBytes()).toBe(5);
     await fakeSelf.fetch(new fakeSelf.Request(UPLOAD_URL, { method: "POST", body: "123" }));
     expect(harness.takeBytes()).toBe(3);
+    const xhr = new fakeSelf.XMLHttpRequest();
+    xhr.open("POST", UPLOAD_URL);
+    xhr.send("1234567");
+    xhr.finish();
+    expect(harness.takeBytes()).toBe(7);
 });
 
 test("leaves uploads alone when the background counts them", async () => {

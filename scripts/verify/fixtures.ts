@@ -220,9 +220,14 @@ function usageSiteHtml(): string {
       const aborted = new AbortController();
       aborted.abort();
       await post("aborted before sending", { signal: aborted.signal }).catch(() => {});
+      await post(new Uint8Array(70000), { keepalive: true }).catch(() => {});
       const source = \`
-        fetch("\${location.origin}\${upload}", { method: "POST", body: new Uint8Array(10000) })
-          .then(() => self.postMessage("done"));
+        const url = "\${location.origin}\${upload}";
+        const request = new XMLHttpRequest();
+        request.open("POST", url);
+        request.addEventListener("loadend", () => self.postMessage("done"));
+        fetch(url, { method: "POST", body: new Uint8Array(10000) })
+          .then(() => request.send(new Uint8Array(5000)));
       \`;
       const workerUrl = URL.createObjectURL(new Blob([source], { type: "application/javascript" }));
       const worker = new Worker(workerUrl);

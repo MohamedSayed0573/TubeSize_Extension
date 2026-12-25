@@ -61,7 +61,10 @@ export class FakeXMLHttpRequest extends EventTarget {
     /** Fires the events a finished request does. A failed one never gets a `responseURL`. */
     finish(responseURL = this.requestedUrl) {
         this.responseURL = responseURL;
-        for (const type of ["readystatechange", "load"]) this.dispatchEvent(new Event(type));
+        // Once for the headers, once when done.
+        for (const type of ["readystatechange", "readystatechange", "load"]) {
+            this.dispatchEvent(new Event(type));
+        }
         this.dispatchEvent(new ProgressEvent("loadend"));
     }
 
