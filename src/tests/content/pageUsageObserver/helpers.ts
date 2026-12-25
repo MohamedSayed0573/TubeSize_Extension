@@ -1,5 +1,4 @@
 import { afterEach, expect, jest } from "bun:test";
-import { TransformStream as NativeTransformStream } from "node:stream/web";
 
 import {
     createPageUsageObserver,
@@ -56,7 +55,14 @@ export class FakeXMLHttpRequest extends EventTarget {
     open(method: string, url: string | URL) {
         this.method = method;
         this.requestedUrl = String(url);
-        this.responseURL = this.requestedUrl;
+        this.responseURL = "";
+    }
+
+    /** Fires the events a finished request does. A failed one never gets a `responseURL`. */
+    finish(responseURL = this.requestedUrl) {
+        this.responseURL = responseURL;
+        for (const type of ["readystatechange", "load"]) this.dispatchEvent(new Event(type));
+        this.dispatchEvent(new ProgressEvent("loadend"));
     }
 
     setResponseHeader(name: string, value: string) {
@@ -75,6 +81,7 @@ export class FakeXMLHttpRequest extends EventTarget {
     }
 
     emitProgress(loaded: number, type: "progress" | "loadend" = "progress") {
+        this.responseURL ||= this.requestedUrl;
         this.dispatchEvent(new ProgressEvent(type, { loaded }));
     }
 }
@@ -186,7 +193,7 @@ export function setupPageUsageObserverHarness() {
 
     function setupHarness(
         baseFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
-        options?: { includeWebkitRtc?: boolean; countSizedUploads?: boolean },
+        options?: { includeWebkitRtc?: boolean; countUploads?: boolean },
     ) {
         FakeXMLHttpRequest.sources.clear();
         FakeWorker.constructed = [];
@@ -197,7 +204,6 @@ export function setupPageUsageObserverHarness() {
             fetch: scope.fetch,
             Request: scope.Request,
             FormData: scope.FormData,
-            TransformStream: scope.TransformStream,
             navigation: scope.navigation,
             XMLHttpRequest: scope.XMLHttpRequest,
             Worker: scope.Worker,
@@ -219,8 +225,6 @@ export function setupPageUsageObserverHarness() {
 
         scope.Request = BrowserRequest;
         scope.FormData = BrowserFormData;
-        // Happy DOM's TransformStream cannot be piped into the runtime's own ReadableStream.
-        scope.TransformStream = NativeTransformStream as unknown as typeof TransformStream;
 
         const navigation = new EventTarget();
         Object.defineProperty(scope, "navigation", {
@@ -265,7 +269,7 @@ export function setupPageUsageObserverHarness() {
         window.addEventListener(SITE_USAGE_EVENT, onUsage);
 
         const observer = createPageUsageObserver({
-            countSizedUploads: options?.countSizedUploads ?? true,
+            countUploads: options?.countUploads ?? true,
         });
 
         cleanups.push(() => {

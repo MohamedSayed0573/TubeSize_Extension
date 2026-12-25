@@ -215,17 +215,22 @@ describe("Firefox upload tracking", () => {
         });
     });
 
-    test("counts nothing while tracking is paused", async () => {
+    test("counts nothing while tracking is paused, and counts again once it resumes", async () => {
         await setTrackingEnabled(false);
         const { tracker } = startTracker();
-        const request = upload(await openTab());
-        request.send("1000");
-        request.complete();
+        const tabId = await openTab();
+        const paused = upload(tabId);
+        paused.send("1000");
+        paused.complete();
         await waitFor(async () => {
             expect(await fakeBrowser.storage.session.get()).toEqual({});
         });
-        await tracker.flush();
-        expect(await getAllSiteUsage()).toEqual([]);
+
+        await setTrackingEnabled(true);
+        const resumed = upload(tabId, { requestId: "resumed" });
+        resumed.send("7");
+        resumed.complete();
+        await expectUsage(tracker, { [origin(PAGE_URL)]: 7 });
     });
 });
 

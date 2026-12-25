@@ -22,7 +22,7 @@ async function acceptUpload(input: RequestInfo | URL, init?: RequestInit): Promi
     return new Response(null, { status: 204 });
 }
 
-function setupUploadHarness(options?: { countSizedUploads?: boolean }) {
+function setupUploadHarness(options?: { countUploads?: boolean }) {
     const harness = setupHarness(async (input, init) => {
         if (toRequestUrl(input).endsWith("/fail")) throw new TypeError("Failed to fetch");
         return await acceptUpload(input, init);
@@ -44,10 +44,6 @@ function streamOf(...sizes: number[]) {
     });
 }
 
-function streamInit(...sizes: number[]) {
-    return { method: "POST", body: streamOf(...sizes), duplex: "half" };
-}
-
 function postRequest(body: BodyInit) {
     return new Request(UPLOAD_URL, { method: "POST", body });
 }
@@ -59,15 +55,14 @@ function sendXhr(
 ) {
     const xhr = new FakeXMLHttpRequest();
     xhr.open(method, options.url ?? UPLOAD_URL);
-    if (options.responseURL !== undefined) xhr.responseURL = options.responseURL;
     xhr.send(body);
-    xhr.emitProgress(0, "loadend");
+    xhr.finish(options.responseURL);
 }
 
 function submitForm(
     navigation: EventTarget,
     entries: Array<[string, string | File]> | null,
-    url = "https://example.com/submit",
+    { url = "https://example.com/submit", source }: { url?: string; source?: HTMLElement } = {},
 ) {
     let formData: FormData | null = null;
     if (entries) {
@@ -75,7 +70,11 @@ function submitForm(
         for (const [name, value] of entries) formData.append(name, value);
     }
     navigation.dispatchEvent(
-        Object.assign(new Event("navigate"), { formData, destination: { url } }),
+        Object.assign(new Event("navigate"), {
+            formData,
+            destination: { url },
+            sourceElement: source,
+        }),
     );
 }
 
@@ -182,61 +181,50 @@ describe("fetch uploads", () => {
         expect(takeBytes()).toBe(7);
     });
 
-    test("counts streamed bodies as they are read, and keeps them intact", async () => {
-        const received: number[] = [];
-        const harness = setupHarness(async (input, init) => {
-            const source = input instanceof Request ? input : new Response(init?.body);
-            received.push((await source.arrayBuffer()).byteLength);
-            return new Response(null, { status: 204 });
-        });
-        harness.observer.install();
-
-        await globalThis.fetch(UPLOAD_URL, streamInit(1_000, 500));
-        await globalThis.fetch(new Request(UPLOAD_URL, streamInit(700)));
-        harness.observer.flush();
-
-        expect(received).toEqual([1_500, 700]);
-        expect(harness.posted).toEqual([2_200]);
-    });
-
-    test("leaves a stream that is already in use for the browser to reject", async () => {
+    test("takes the size from a Request passed as init, as when its URL is changed", async () => {
         const { takeBytes } = setupUploadHarness();
-        const init = streamInit(100);
-        (init.body as ReadableStream).getReader();
-        await expect(globalThis.fetch(UPLOAD_URL, init)).rejects.toThrow();
-        await flushAsync();
-        expect(takeBytes()).toBe(0);
+        await globalThis.fetch("https://example.com/other", postRequest("1234"));
+        expect(takeBytes()).toBe(4);
+        await globalThis.fetch(new Request("https://example.com/other", postRequest("12345")));
+        expect(takeBytes()).toBe(5);
     });
 
-    test("passes the page's own init through, and reads a `duplex` getter only if the browser does", async () => {
-        const inits: Array<RequestInit | undefined> = [];
-        const harness = setupHarness(async (_input, init) => {
-            inits.push(init);
+    test("hands the browser exactly what the page passed, and leaves streams uncounted", async () => {
+        const calls: unknown[][] = [];
+        const harness = setupHarness(async (...args) => {
+            calls.push(args);
             return new Response(null, { status: 204 });
         });
         harness.observer.install();
 
-        const sized: RequestInit = { method: "POST", body: "12345" };
-        await globalThis.fetch(UPLOAD_URL, sized);
-        expect(inits[0]).toBe(sized);
-
+        const body = streamOf(1_000);
         let duplexReads = 0;
-        await globalThis.fetch(UPLOAD_URL, {
+        const streamed = {
             method: "POST",
-            body: streamOf(1),
+            body,
+            // Libraries detect streaming support by checking whether the browser reads this.
             get duplex() {
                 duplexReads += 1;
                 return "half";
             },
-        } as RequestInit);
+        };
+        const request = postRequest("12345");
+        for (const args of [[UPLOAD_URL, streamed], [UPLOAD_URL, request], [request]]) {
+            await globalThis.fetch(...(args as Parameters<typeof fetch>));
+            const received = calls.pop() ?? [];
+            expect(received).toHaveLength(args.length);
+            for (const [index, arg] of args.entries()) expect(received[index]).toBe(arg);
+        }
+        expect(body.locked).toBe(false);
         expect(duplexReads).toBe(0);
-        expect(inits[1]?.method).toBe("POST");
-        expect((inits[1] as { duplex?: string }).duplex).toBe("half");
+        expect(request.constructor).toBe(Request);
+        harness.observer.flush();
+        expect(harness.posted).toEqual([10]);
     });
 });
 
 describe("XMLHttpRequest uploads", () => {
-    test("counts the sent body when the request finishes", () => {
+    test("counts the sent body once the server has answered", () => {
         const { takeBytes } = setupUploadHarness();
         sendXhr("POST", "café");
         expect(takeBytes()).toBe(5);
@@ -254,6 +242,27 @@ describe("XMLHttpRequest uploads", () => {
         sendXhr("POST", "failed or aborted", { responseURL: "" });
         sendXhr("POST", "local", { url: "blob:https://example.com/1" });
         expect(takeBytes()).toBe(0);
+    });
+
+    test("counts every upload when one request object is reused, and drops a failed one", () => {
+        const { takeBytes } = setupUploadHarness();
+        const xhr = new FakeXMLHttpRequest();
+        const send = (body: string) => {
+            xhr.open("POST", UPLOAD_URL);
+            xhr.send(body);
+        };
+        xhr.addEventListener("load", () => send("1234567"), { once: true });
+        send("12345");
+        xhr.finish();
+        expect(takeBytes()).toBe(5);
+        xhr.finish();
+        expect(takeBytes()).toBe(7);
+
+        send("failed");
+        xhr.finish("");
+        send("123");
+        xhr.finish();
+        expect(takeBytes()).toBe(3);
     });
 });
 
@@ -300,6 +309,26 @@ describe("form uploads", () => {
         expect(harness.posted[0]).toBeLessThan(5_300);
     });
 
+    test("counts only the name of a chosen file when the form is not multipart", () => {
+        const harness = setupUploadHarness();
+        const form = document.createElement("form");
+        const button = document.createElement("button");
+        form.append(button);
+        const entries: Array<[string, File]> = [
+            ["file", new File([new Uint8Array(5_000)], "a.bin")],
+        ];
+        for (const source of [form, button]) {
+            submitForm(harness.navigation, entries, { source });
+            harness.triggerPageHide();
+            expect(harness.posted.splice(0)).toEqual(["file=a.bin".length]);
+        }
+
+        button.setAttribute("formenctype", "multipart/form-data");
+        submitForm(harness.navigation, entries, { source: button });
+        harness.triggerPageHide();
+        expect(harness.posted[0]).toBeGreaterThan(5_000);
+    });
+
     test("ignores forms the page handled itself, cancelled forms, and other navigations", () => {
         const harness = setupUploadHarness();
         const entries: Array<[string, string]> = [["note", "hello"]];
@@ -316,7 +345,7 @@ describe("form uploads", () => {
         submitForm(harness.navigation, null);
         harness.triggerPageHide();
 
-        submitForm(harness.navigation, entries, "mailto:someone@example.com");
+        submitForm(harness.navigation, entries, { url: "mailto:someone@example.com" });
         harness.triggerPageHide();
 
         expect(harness.posted).toEqual([]);
@@ -340,7 +369,6 @@ test("counts uploads made inside blob: workers", async () => {
         self: fakeSelf,
         URL,
         TextEncoder,
-        TransformStream,
         Blob,
     });
 
@@ -348,12 +376,11 @@ test("counts uploads made inside blob: workers", async () => {
     expect(harness.takeBytes()).toBe(5);
     await fakeSelf.fetch(new fakeSelf.Request(UPLOAD_URL, { method: "POST", body: "123" }));
     expect(harness.takeBytes()).toBe(3);
-    await fakeSelf.fetch(UPLOAD_URL, streamInit(1_000));
-    expect(harness.takeBytes()).toBe(1_000);
 });
 
-test("leaves uploads with a Content-Length to the background when told to, but still counts streams", async () => {
-    const harness = setupUploadHarness({ countSizedUploads: false });
+test("leaves uploads alone when the background counts them", async () => {
+    const harness = setupUploadHarness({ countUploads: false });
+    expect(Request).toBe(BrowserRequest);
     await globalThis.fetch(UPLOAD_URL, { method: "POST", body: "12345" });
     await globalThis.fetch(new Request(UPLOAD_URL, { method: "POST", body: "12345" }));
     sendXhr("POST", "12345");
@@ -361,7 +388,4 @@ test("leaves uploads with a Content-Length to the background when told to, but s
     submitForm(harness.navigation, [["note", "hello"]]);
     harness.triggerPageHide();
     expect(harness.posted).toEqual([]);
-
-    await globalThis.fetch(UPLOAD_URL, streamInit(1_000, 500));
-    expect(harness.takeBytes()).toBe(1_500);
 });

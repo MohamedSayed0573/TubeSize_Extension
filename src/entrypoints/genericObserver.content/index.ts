@@ -10,6 +10,6 @@ export default defineContentScript({
 
     main() {
         // Firefox reports request Content-Length to background webRequest; Chromium never does.
-        createPageUsageObserver({ countSizedUploads: !import.meta.env.FIREFOX }).install();
+        createPageUsageObserver({ countUploads: !import.meta.env.FIREFOX }).install();
     },
 });

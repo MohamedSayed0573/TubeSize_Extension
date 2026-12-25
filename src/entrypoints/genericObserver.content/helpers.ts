@@ -1,6 +1,4 @@
 export interface UsageMeter {
-    /** False where background webRequest already counts uploads that declare a Content-Length. */
-    countSizedUploads: boolean;
     live(): boolean;
     add(bytes: number): void;
     base(): string | undefined;

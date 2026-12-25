@@ -1,5 +1,5 @@
 import type { hasPositiveContentLength, matchUrlProtocol, UsageMeter } from "./helpers";
-import type { UploadBodyReader } from "./uploadBody";
+import type { UploadSizer } from "./uploadBody";
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
 // stay self-contained and reference only its parameters and JS/DOM globals.
@@ -8,7 +8,7 @@ export function patchXhr(
     m: UsageMeter,
     matchUrl: typeof matchUrlProtocol,
     hasLength: typeof hasPositiveContentLength,
-    bodyReader: UploadBodyReader,
+    sizeOfBody: UploadSizer | undefined,
 ): () => void {
     if (typeof XhrCtor !== "function") return () => undefined;
     const proto = XhrCtor.prototype;
@@ -18,9 +18,17 @@ export function patchXhr(
 
     const httpRe = /^https?:$/;
     const bodyless = new WeakSet<XMLHttpRequest>();
+    const pendingUploads = new WeakMap<XMLHttpRequest, number>();
+    // `responseURL` stays empty when the request fails or is aborted. Upload progress would tell how
+    // much was sent, but listening for it forces a CORS preflight on the page's request.
+    function onStateChange(this: XMLHttpRequest) {
+        if (!matchUrl(this.responseURL, undefined, m.base(), httpRe)) return;
+        m.add(pendingUploads.get(this) ?? 0);
+        pendingUploads.delete(this);
+    }
     const openDesc = Object.getOwnPropertyDescriptor(proto, "open");
     const baseOpen: unknown = openDesc?.value;
-    if (typeof baseOpen === "function") {
+    if (sizeOfBody && typeof baseOpen === "function") {
         proto.open = function (...args: unknown[]) {
             if (/^(?:get|head)$/i.test(String(args[0]))) bodyless.add(this);
             else bodyless.delete(this);
@@ -28,7 +36,10 @@ export function patchXhr(
         };
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {
-        const uploadBytes = bodyless.has(this) ? 0 : bodyReader.sizeOf(args[0]);
+        if (sizeOfBody) {
+            pendingUploads.set(this, bodyless.has(this) ? 0 : sizeOfBody(args[0]));
+            this.addEventListener("readystatechange", onStateChange);
+        }
         let loaded = 0;
         const onProgress = (e: ProgressEvent) => {
             if (
@@ -47,11 +58,6 @@ export function patchXhr(
             this.removeEventListener("loadend", onEnd);
         };
         const onEnd = (e: ProgressEvent) => {
-            // Empty when the request failed or was aborted. Upload progress would tell how much
-            // was sent, but listening for it forces a CORS preflight on the page's request.
-            if (this.responseURL && matchUrl(this.responseURL, undefined, m.base(), httpRe)) {
-                m.add(uploadBytes);
-            }
             onProgress(e);
             detach();
         };

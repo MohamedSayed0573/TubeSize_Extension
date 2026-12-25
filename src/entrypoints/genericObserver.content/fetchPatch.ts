@@ -1,6 +1,6 @@
 import type { hasPositiveContentLength, matchUrlProtocol, UsageMeter } from "./helpers";
 import type { patchRequest, RequestScope } from "./requestPatch";
-import type { UploadBodyReader } from "./uploadBody";
+import type { UploadSizer } from "./uploadBody";
 
 export interface FetchScope extends RequestScope {
     fetch?: typeof fetch;
@@ -14,26 +14,26 @@ export function patchFetch(
     matchUrl: typeof matchUrlProtocol,
     hasLength: typeof hasPositiveContentLength,
     pRequest: typeof patchRequest,
-    bodyReader: UploadBodyReader,
+    sizeOfBody: UploadSizer | undefined,
 ): () => void {
     const baseFetch = scope.fetch;
     if (typeof baseFetch !== "function") return () => undefined;
 
     const httpRe = /^https?:$/;
-    const requests = pRequest(scope, bodyReader);
+    const requests = sizeOfBody && pRequest(scope, sizeOfBody);
     const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
     scope.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
-        const [input, pageInit] = args;
-        const [init, uploadedBytes] = requests.measure(input, pageInit);
-        const pending = Reflect.apply(baseFetch, scope, init === pageInit ? args : [input, init]);
+        const [input, init] = args;
+        const uploadBytes = requests?.sizeOf(input, init) ?? 0;
+        const pending = Reflect.apply(baseFetch, scope, args);
         // A keepalive request may outlive the page, so do not wait for a response to count it.
-        const isKeepalive = [pageInit, input].some(
+        const isKeepalive = [init, input].some(
             (value) => value && typeof value === "object" && Reflect.get(value, "keepalive"),
         );
-        if (isKeepalive && matchUrl(undefined, input, m.base(), httpRe)) m.add(uploadedBytes());
+        if (isKeepalive && matchUrl(undefined, input, m.base(), httpRe)) m.add(uploadBytes);
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;
-        if (!isKeepalive) m.add(uploadedBytes());
+        if (!isKeepalive) m.add(uploadBytes);
         if (hasLength(response.headers.get("content-length"))) return response;
         const reader = response.clone().body?.getReader();
         if (reader) {
@@ -58,7 +58,7 @@ export function patchFetch(
 
     return () => {
         scope.fetch = baseFetch;
-        requests.restore();
+        requests?.restore();
         for (const r of readers) void r.cancel().catch(() => undefined);
         readers.clear();
     };

@@ -1,18 +1,11 @@
 import type { readBinaryBytes } from "./helpers";
 
-export interface UploadBodyReader {
-    /** Bytes the browser sends for a body whose size is known up front. */
-    sizeOf(body: unknown): number;
-    /** The body to send in place of `body`, and how much of it has been read so far. */
-    measure(body: unknown): [body: unknown, uploadedBytes: () => number];
-}
+/** Bytes the browser sends for a request body, or 0 for a stream, whose size is not known up front. */
+export type UploadSizer = (body: unknown) => number;
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
 // stay self-contained and reference only its parameters and JS/DOM globals.
-export function createUploadBodyReader(
-    countSizedUploads: boolean,
-    readBin: typeof readBinaryBytes,
-): UploadBodyReader {
+export function createUploadSizer(readBin: typeof readBinaryBytes): UploadSizer {
     /* eslint-disable unicorn/consistent-function-scoping -- must stay self-contained, see above */
     const hasTag = (value: unknown, tag: string) =>
         Object.prototype.toString.call(value) === `[object ${tag}]`;
@@ -39,38 +32,12 @@ export function createUploadBodyReader(
     };
 
     const isFormData = (body: unknown): body is FormData => hasTag(body, "FormData");
-    const isStream = (body: unknown): body is ReadableStream<unknown> =>
-        hasTag(body, "ReadableStream");
 
-    const sizeOf = (body: unknown) => {
-        if (!countSizedUploads || body === null || body === undefined) return 0;
+    return (body) => {
+        // Counting a stream means handing the browser a different one, and Firefox then drops data.
+        if (body === null || body === undefined || hasTag(body, "ReadableStream")) return 0;
         if (isFormData(body)) return multipartBytes(body);
         // eslint-disable-next-line typescript/no-base-to-string -- browsers send any other body as its string form
         return readBin(body) ?? utf8Bytes(String(body));
-    };
-
-    return {
-        sizeOf,
-        measure(body) {
-            if (!isStream(body)) {
-                const bytes = sizeOf(body);
-                return [body, () => bytes];
-            }
-            let uploaded = 0;
-            try {
-                const counted = body.pipeThrough(
-                    new TransformStream<unknown, unknown>({
-                        transform(chunk, controller) {
-                            uploaded += readBin(chunk) ?? 0;
-                            controller.enqueue(chunk);
-                        },
-                    }),
-                );
-                return [counted, () => uploaded];
-            } catch {
-                // Already in use, or from a page's own streams polyfill: leave it to the browser.
-                return [body, () => 0];
-            }
-        },
     };
 }
