@@ -277,6 +277,14 @@
         "message": "Open a video or stream to see estimated data usage.",
         "description": "Popup guidance shown when the active tab has no video or stream to estimate"
     },
+    "popup_offscreenVideo_title": {
+        "message": "Scroll to a video",
+        "description": "Popup heading shown when the active tab has videos, but none are visible or playing"
+    },
+    "popup_offscreenVideo_body": {
+        "message": "Videos on this page are off-screen. Scroll one into view to see its estimated data usage.",
+        "description": "Popup guidance shown when the active tab's videos are all scrolled out of view"
+    },
     "popup_videoSwitcher_label": {
         "message": "Detected videos",
         "description": "Accessible group label for the multi-video switcher bar in the popup"

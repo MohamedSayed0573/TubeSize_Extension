@@ -1,4 +1,4 @@
-import type { ObservedMedia } from "@/entrypoints/background/pageVideos/manifestObserver";
+import type { ObservedMedia } from "@/entrypoints/background/pageVideos/mediaObserver";
 import type { FrameScanResult } from "@/entrypoints/background/pageVideos/scanTabFrames";
 
 type ScannedVideo = FrameScanResult["videos"][number];

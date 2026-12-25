@@ -5,7 +5,7 @@ import { selectPageVideos } from "@/entrypoints/background/pageVideos/selectPage
 import { makeFrame, makeObserved, makeVideo } from "./helpers";
 
 describe("selectPageVideos", () => {
-    test("orders page videos by page position instead of playback state or visible area", () => {
+    test("orders playing videos first, then main-frame, subframe, and document order", () => {
         const firstVideo = makeVideo({
             currentSrc: "https://cdn.example.com/first.mp4",
             durationSeconds: 30,
@@ -42,10 +42,12 @@ describe("selectPageVideos", () => {
             videos: [embedVideo],
         });
 
-        expect(selectPageVideos([mainFrame, embedFrame], []).map((video) => video.id)).toEqual([
+        expect(
+            selectPageVideos([mainFrame, embedFrame], []).videos.map((video) => video.id),
+        ).toEqual([
+            "direct:https://cdn.example.com/playing.mp4",
             "direct:https://cdn.example.com/first.mp4",
             "embed:https://youtube.com/watch?v=yaodD79Q4iE",
-            "direct:https://cdn.example.com/playing.mp4",
         ]);
 
         const mainFrameClip = makeFrame({
@@ -60,14 +62,19 @@ describe("selectPageVideos", () => {
                     currentSrc: "https://cdn.example.com/subframe.mp4",
                     isPlaying: true,
                 }),
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/subframe-idle.mp4",
+                    isPlaying: false,
+                }),
             ],
         });
 
         expect(
-            selectPageVideos([mainFrameClip, subframePlayer], []).map((video) => video.id),
+            selectPageVideos([mainFrameClip, subframePlayer], []).videos.map((video) => video.id),
         ).toEqual([
-            "direct:https://cdn.example.com/first.mp4",
             "direct:https://cdn.example.com/subframe.mp4",
+            "direct:https://cdn.example.com/first.mp4",
+            "direct:https://cdn.example.com/subframe-idle.mp4",
         ]);
     });
 
@@ -87,7 +94,7 @@ describe("selectPageVideos", () => {
                     }),
                 ],
                 [],
-            ),
+            ).videos,
         ).toEqual([
             {
                 id: "direct:https://cdn.example.com/clip.mp4",
@@ -126,7 +133,7 @@ describe("selectPageVideos", () => {
                     }),
                 ],
                 [],
-            ),
+            ).videos,
         ).toEqual([
             {
                 id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
@@ -157,7 +164,7 @@ describe("selectPageVideos", () => {
             makeObserved("https://cdn.example.com/main/1080p.m3u8", { observedAt: 2 }),
         ];
 
-        expect(selectPageVideos(mseFrames, hlsObserved)).toEqual([
+        expect(selectPageVideos(mseFrames, hlsObserved).videos).toEqual([
             {
                 id: "hls:https://cdn.example.com/main/master.m3u8",
                 source: {
@@ -193,7 +200,7 @@ describe("selectPageVideos", () => {
         expect(
             selectPageVideos(singleManifestFrames, [
                 makeObserved("https://cdn.example.com/b/manifest.mpd", { observedAt: 2 }),
-            ]),
+            ]).videos,
         ).toMatchObject([
             {
                 id: "dash:https://cdn.example.com/b/manifest.mpd",
@@ -221,7 +228,7 @@ describe("selectPageVideos", () => {
             makeObserved("https://cdn.example.com/lesson-2/master.m3u8", { observedAt: 50 }),
             makeObserved("https://cdn.example.com/lesson-2/720p.m3u8", { observedAt: 51 }),
         ];
-        expect(selectPageVideos(switchedFrames, switchedObserved)).toMatchObject([
+        expect(selectPageVideos(switchedFrames, switchedObserved).videos).toMatchObject([
             {
                 id: "hls:https://cdn.example.com/lesson-2/master.m3u8",
                 title: "Lesson 2",
@@ -245,7 +252,7 @@ describe("selectPageVideos", () => {
                 observedAt: 11,
             }),
         ];
-        expect(selectPageVideos(muxFrames, muxObserved)).toMatchObject([
+        expect(selectPageVideos(muxFrames, muxObserved).videos).toMatchObject([
             { id: "hls:https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
         ]);
     });
@@ -277,7 +284,7 @@ describe("selectPageVideos", () => {
             [],
         );
 
-        expect(result).toEqual([
+        expect(result.videos).toEqual([
             {
                 id: "embed:https://youtube.com/watch?v=yaodD79Q4iE",
                 source: {
@@ -325,7 +332,7 @@ describe("selectPageVideos", () => {
             ],
         );
 
-        expect(result).toEqual([
+        expect(result.videos).toEqual([
             {
                 id: "hls:https://cdn.example.com/live/master.m3u8",
                 source: {
@@ -363,7 +370,141 @@ describe("selectPageVideos", () => {
             ],
         });
 
-        const [video] = selectPageVideos([mainFrame, embedFrame], []);
+        const [video] = selectPageVideos([mainFrame, embedFrame], []).videos;
         expect(video?.currentResolution).toBe(1080);
+    });
+
+    test("filters off-screen videos and embeds, keeps playing off-screen videos, and falls back to partially touching videos", () => {
+        const frame = makeFrame({
+            iframes: [
+                {
+                    url: "https://www.youtube.com/embed/offscreen01",
+                    title: "Off-screen Embed",
+                    order: 0,
+                    viewportRatio: 0,
+                },
+                {
+                    url: "https://www.youtube.com/embed/visible0001",
+                    title: "Visible Embed",
+                    order: 1,
+                    viewportRatio: 0.4,
+                },
+            ],
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/offscreen-preload.mp4",
+                    isPlaying: false,
+                    viewportRatio: 0,
+                    order: 2,
+                }),
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/offscreen-playing.mp4",
+                    isPlaying: true,
+                    viewportRatio: 0,
+                    order: 3,
+                }),
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/barely-touching.mp4",
+                    isPlaying: false,
+                    viewportRatio: 0.1,
+                    order: 4,
+                }),
+            ],
+        });
+
+        expect(selectPageVideos([frame], [])).toMatchObject({
+            hasOffscreenVideo: false,
+            videos: [
+                { id: "direct:https://cdn.example.com/offscreen-playing.mp4", isPlaying: true },
+                { id: "embed:https://youtube.com/watch?v=visible0001", isPlaying: false },
+            ],
+        });
+
+        const touchingOnly = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/offscreen.mp4",
+                    viewportRatio: 0,
+                }),
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/peeking.mp4",
+                    viewportRatio: 0.1,
+                }),
+            ],
+        });
+        expect(selectPageVideos([touchingOnly], [])).toMatchObject({
+            hasOffscreenVideo: false,
+            videos: [{ id: "direct:https://cdn.example.com/peeking.mp4" }],
+        });
+
+        const allOffscreen = makeFrame({
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/offscreen.mp4",
+                    viewportRatio: 0,
+                }),
+            ],
+        });
+        expect(selectPageVideos([allOffscreen], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: true,
+        });
+    });
+
+    test("scales subframe video visibility by each ancestor iframe's visible area", () => {
+        const mainFrame = makeFrame({
+            frameUrl: "https://blog.example.com/post",
+            iframes: [
+                {
+                    url: "https://player.example.com/embed/offscreen",
+                    order: 0,
+                    viewportRatio: 0,
+                },
+                {
+                    url: "https://player.example.com/embed/visible",
+                    order: 1,
+                    viewportRatio: 0.5,
+                },
+            ],
+        });
+        const offscreenFrame = makeFrame({
+            frameId: 7,
+            frameUrl: "https://player.example.com/embed/offscreen",
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/inside-offscreen.mp4",
+                    viewportRatio: 1,
+                }),
+            ],
+        });
+        const visibleFrame = makeFrame({
+            frameId: 8,
+            frameUrl: "https://player.example.com/embed/visible",
+            videos: [
+                makeVideo({
+                    currentSrc: "https://cdn.example.com/inside-visible.mp4",
+                    viewportRatio: 0.8,
+                }),
+            ],
+        });
+
+        expect(selectPageVideos([mainFrame, offscreenFrame, visibleFrame], [])).toEqual({
+            hasOffscreenVideo: false,
+            videos: [
+                {
+                    id: "direct:https://cdn.example.com/inside-visible.mp4",
+                    isPlaying: false,
+                    source: {
+                        kind: "direct",
+                        url: "https://cdn.example.com/inside-visible.mp4",
+                    },
+                },
+            ],
+        });
+
+        expect(selectPageVideos([mainFrame, offscreenFrame], [])).toEqual({
+            videos: [],
+            hasOffscreenVideo: true,
+        });
     });
 });
