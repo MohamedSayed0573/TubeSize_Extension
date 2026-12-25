@@ -50,10 +50,24 @@ export class FakeXMLHttpRequest extends EventTarget {
     responseText = "";
     private headers = new Map<string, string>();
     private requestedUrl = "";
+    method = "";
+    sendError?: Error;
 
-    open(_method: string, url: string | URL) {
-        this.requestedUrl = String(url);
-        this.responseURL = this.requestedUrl;
+    open(method: string, url: string | URL) {
+        this.requestedUrl = new URL(url, "https://example.com").href;
+        this.method = method;
+        this.responseURL = "";
+        this.dispatchEvent(new Event("readystatechange"));
+    }
+
+    /** Fires the events a finished request does. A failed one never gets a `responseURL`. */
+    finish(responseURL = this.requestedUrl) {
+        this.responseURL = responseURL;
+        // Once for the headers, once when done.
+        for (const type of ["readystatechange", "readystatechange", "load"]) {
+            this.dispatchEvent(new Event(type));
+        }
+        this.dispatchEvent(new ProgressEvent("loadend"));
     }
 
     setResponseHeader(name: string, value: string) {
@@ -64,7 +78,8 @@ export class FakeXMLHttpRequest extends EventTarget {
         return this.headers.get(name.toLowerCase()) ?? null;
     }
 
-    send() {
+    send(_body?: unknown) {
+        if (this.sendError) throw this.sendError;
         const entry = FakeXMLHttpRequest.sources.get(this.requestedUrl);
         if (!entry) return;
         this.status = entry.status;
@@ -72,6 +87,7 @@ export class FakeXMLHttpRequest extends EventTarget {
     }
 
     emitProgress(loaded: number, type: "progress" | "loadend" = "progress") {
+        this.responseURL ||= this.requestedUrl;
         this.dispatchEvent(new ProgressEvent(type, { loaded }));
     }
 }
@@ -157,7 +173,19 @@ export class FakeRTCPeerConnection extends EventTarget {
     }
 }
 
-type RtcGlobals = typeof globalThis & {
+// Happy DOM inherits `clone` and leaves out FormData's tag; browsers define both on the class itself.
+export class BrowserRequest extends Request {
+    override clone(): Request {
+        return super.clone();
+    }
+}
+
+class BrowserFormData extends FormData {
+    readonly [Symbol.toStringTag] = "FormData";
+}
+
+type FakedGlobals = typeof globalThis & {
+    navigation?: EventTarget;
     RTCPeerConnection?: typeof RTCPeerConnection;
     webkitRTCPeerConnection?: typeof RTCPeerConnection;
 };
@@ -171,15 +199,18 @@ export function setupPageUsageObserverHarness() {
 
     function setupHarness(
         baseFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
-        options?: { includeWebkitRtc?: boolean },
+        options?: { includeWebkitRtc?: boolean; countUploads?: boolean },
     ) {
         FakeXMLHttpRequest.sources.clear();
         FakeWorker.constructed = [];
         FakeWorker.throwOnUrl = undefined;
 
-        const scope = globalThis as RtcGlobals;
+        const scope = globalThis as FakedGlobals;
         const saved = {
             fetch: scope.fetch,
+            Request: scope.Request,
+            FormData: scope.FormData,
+            navigation: scope.navigation,
             XMLHttpRequest: scope.XMLHttpRequest,
             Worker: scope.Worker,
             WebSocket: scope.WebSocket,
@@ -197,6 +228,23 @@ export function setupPageUsageObserverHarness() {
         scope.webkitRTCPeerConnection = options?.includeWebkitRtc
             ? (FakeRTCPeerConnection as unknown as typeof RTCPeerConnection)
             : undefined;
+
+        scope.Request = BrowserRequest;
+        scope.FormData = BrowserFormData;
+
+        const navigation = new EventTarget();
+        Object.defineProperty(scope, "navigation", {
+            value: navigation,
+            configurable: true,
+            writable: true,
+        });
+        const baseSendBeacon = jest.fn((_url: string | URL, _data?: BodyInit | null) => true);
+        const beaconDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, "sendBeacon");
+        Object.defineProperty(Navigator.prototype, "sendBeacon", {
+            value: baseSendBeacon,
+            configurable: true,
+            writable: true,
+        });
 
         const createdBlobs = new Map<string, Blob>();
         const revokedUrls: string[] = [];
@@ -226,7 +274,9 @@ export function setupPageUsageObserverHarness() {
         };
         window.addEventListener(SITE_USAGE_EVENT, onUsage);
 
-        const observer = createPageUsageObserver();
+        const observer = createPageUsageObserver({
+            countUploads: options?.countUploads ?? true,
+        });
 
         cleanups.push(() => {
             observer.dispose();
@@ -236,12 +286,16 @@ export function setupPageUsageObserverHarness() {
             revokeUrlSpy.mockRestore();
             errorSpy.mockRestore();
             Object.assign(scope, saved);
+            if (beaconDesc) Object.defineProperty(Navigator.prototype, "sendBeacon", beaconDesc);
+            else Reflect.deleteProperty(Navigator.prototype, "sendBeacon");
         });
 
         return {
             observer,
             scope,
             defaultFetch,
+            navigation,
+            baseSendBeacon,
             posted,
             errors,
             createdBlobs,
@@ -255,7 +309,7 @@ export function setupPageUsageObserverHarness() {
                     value: state,
                     configurable: true,
                 });
-                document.dispatchEvent(new Event("visibilitychange"));
+                document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
             },
         };
     }
