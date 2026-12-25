@@ -84,15 +84,15 @@ describe("parseDateKey", () => {
 
 describe("getLastNDays", () => {
     test("returns n consecutive local date keys going backwards across month boundaries", () => {
-        setSystemTime(new Date(2026, 2, 2, 12, 0, 0));
+        const today = getDateKey(new Date(2026, 2, 2, 12));
 
-        expect<string[]>(getLastNDays(4)).toEqual([
+        expect<string[]>(getLastNDays(4, today)).toEqual([
             "2026-03-02",
             "2026-03-01",
             "2026-02-28",
             "2026-02-27",
         ]);
-        expect(getLastNDays(0)).toEqual([]);
+        expect(getLastNDays(0, today)).toEqual([]);
     });
 });
 

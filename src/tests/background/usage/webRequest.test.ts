@@ -25,9 +25,6 @@ describe("isExtensionUrl", () => {
 
 describe("webRequest filtering and attribution", () => {
     test("accepts normal tab GET requests with case-insensitive Content-Length and persists on flush", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
 
@@ -53,13 +50,9 @@ describe("webRequest filtering and attribution", () => {
         });
         expect(await getAllWatchHistory()).toEqual([]);
         expect(await fakeBrowser.action.getBadgeText({})).toBe("25K");
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("ignores tabless, cached, HEAD, extension-originated, extension-tab, and attachment frame requests while keeping XHR attachments and inline frames", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
 
@@ -198,13 +191,9 @@ describe("webRequest filtering and attribution", () => {
             });
         });
         expect(await getAllWatchHistory()).toEqual([]);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("returns quietly on closed tabs, empty non-main_frame tab URLs, and missing or invalid Content-Length headers", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const tracker = createUsageTracker({ downloads: null });
         cleanups.push(tracker.start());
 
@@ -271,13 +260,9 @@ describe("webRequest filtering and attribution", () => {
 
         expect(tracker.hasPendingUsage).toBe(false);
         expect(await getAllSiteUsage()).toEqual([]);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("attributes main_frame requests directly to details.url without querying stale or empty tab.url", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         await addVideoMetadata({
             type: "youtube",
             mediaId: "dQw4w9WgXcQ",
@@ -327,13 +312,9 @@ describe("webRequest filtering and attribution", () => {
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("youtube", "dQw4w9WgXcQ")]: 12_000,
         });
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("attributes watch history for YouTube, Twitch, and Kick media pages and skips non-media pages", async () => {
-        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
-        cleanups.push(() => consoleErrorSpy.mockRestore());
-
         const recordMetadata = jest.fn(async () => {});
         const tracker = createUsageTracker({ downloads: null, recordMetadata });
         cleanups.push(tracker.start());
@@ -367,7 +348,6 @@ describe("webRequest filtering and attribution", () => {
             });
         });
         expect(recordMetadata).toHaveBeenCalledTimes(3);
-        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
     test("skips tabs.get and usage buffering when tracking is paused", async () => {

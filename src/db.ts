@@ -194,14 +194,6 @@ export async function putUsageRecords(records: UsageRecords): Promise<void> {
     );
 }
 
-export async function getSiteUsageByDate(day: DateKey): Promise<SiteUsage | undefined>;
-export async function getSiteUsageByDate(day: DateKey[]): Promise<SiteUsage[]>;
-export async function getSiteUsageByDate(day: DateKey | DateKey[]) {
-    return Array.isArray(day)
-        ? database.siteUsage.where("day").anyOf(day).toArray()
-        : database.siteUsage.get(day);
-}
-
 export async function getSiteUsageByDateRange(from: DateKey, to: DateKey): Promise<SiteUsage[]> {
     if (from > to) return [];
     return await database.siteUsage.where("day").between(from, to, true, true).toArray();
@@ -213,15 +205,6 @@ export async function addWatchHistory(watchHistory: Record<VideoKey, number>) {
 
 export async function getAllWatchHistory(): Promise<WatchHistory[]> {
     return await database.watchHistory.toArray();
-}
-
-export async function getWatchHistoryByDate(day: DateKey): Promise<WatchHistory | undefined>;
-export async function getWatchHistoryByDate(day: DateKey[]): Promise<WatchHistory[]>;
-export async function getWatchHistoryByDate(day: DateKey | DateKey[]) {
-    return Array.isArray(day)
-        ? // eslint-disable-next-line unicorn/no-array-reverse -- Dexie Collection.reverse() sets query order, not Array#reverse
-          database.watchHistory.where("day").anyOf(day).reverse().toArray()
-        : database.watchHistory.get(day);
 }
 
 export async function getWatchHistoryByDateRange(

@@ -2,7 +2,6 @@ import type { UsageDeletion } from "@app-types/types";
 import { AlertDialogBasic } from "@components/alertDialogBasic";
 import { requestDeleteUsage } from "@shared/domain/usageClient";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
 
 import { t } from "@/i18n/t";
 
@@ -27,19 +26,6 @@ export default function DeleteDataButton({
     iconOnly?: boolean;
     isEmpty?: boolean;
 }) {
-    const [isPending, setIsPending] = useState(false);
-
-    const handleConfirm = () => {
-        setIsPending(true);
-        void requestDeleteUsage(deletion)
-            .catch((err: unknown) => {
-                console.error("Failed to delete usage data:", err);
-            })
-            .finally(() => {
-                setIsPending(false);
-            });
-    };
-
     return (
         <DisabledReason reason={isEmpty ? t("dashboard_noUsage") : undefined}>
             <AlertDialogBasic
@@ -54,9 +40,9 @@ export default function DeleteDataButton({
                 size={iconOnly ? "icon-sm" : "sm"}
                 variant={iconOnly ? "ghost" : "outline"}
                 className={iconOnly ? ROW_TRIGGER_CLASS : HEADER_TRIGGER_CLASS}
-                disabled={isEmpty || isPending}
+                disabled={isEmpty}
                 destructive
-                onConfirm={handleConfirm}
+                onConfirm={() => requestDeleteUsage(deletion)}
             />
         </DisabledReason>
     );

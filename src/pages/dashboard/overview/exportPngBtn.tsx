@@ -7,6 +7,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@components/ui/dialog";
+import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { buildPngExportReport, type PngExportReport } from "@shared/domain/usageAggregation";
 import { useRef, useState } from "react";
 
@@ -46,7 +47,7 @@ export function ExportPngBtn({
     usage: SiteUsage[];
     setError: React.Dispatch<React.SetStateAction<Error | undefined>>;
 }) {
-    const report = buildPngExportReport(usage);
+    const report = buildPngExportReport(usage, useCurrentDateKey());
     const cardRef = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);

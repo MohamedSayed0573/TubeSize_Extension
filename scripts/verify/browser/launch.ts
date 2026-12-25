@@ -61,16 +61,34 @@ function computeExtensionId(extDir: string): string {
         .join("");
 }
 
+export function findOlderDownload(expectedPath: string): string | undefined {
+    const [, cacheDir, pathInBuild] = /^(.*)[\\/]chromium-\d+[\\/](.*)$/.exec(expectedPath) ?? [];
+    if (!cacheDir || !pathInBuild || !existsSync(cacheDir)) return undefined;
+    return readdirSync(cacheDir)
+        .filter((name) => /^chromium-\d+$/.test(name))
+        .toSorted((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+        .map((name) => join(cacheDir, name, pathInBuild))
+        .find((path) => existsSync(path));
+}
+
 export function findChromiumExecutable(): string | null {
     if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
         return process.env.CHROME_PATH;
     }
     const playwrightDefault = chromium.executablePath();
-    if (playwrightDefault && existsSync(playwrightDefault)) {
-        return playwrightDefault;
+    if (existsSync(playwrightDefault)) return playwrightDefault;
+
+    const olderDownload = findOlderDownload(playwrightDefault);
+    if (olderDownload) {
+        console.error(
+            `Using ${olderDownload}: this Playwright version expects another build. Update it with "bunx playwright install chromium".`,
+        );
+        return olderDownload;
     }
+
+    // External: Google Chrome ignores --load-extension since version 137, so only Chromium builds can load TubeSize.
     const lookupCmd = process.platform === "win32" ? "where" : "which";
-    for (const bin of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"]) {
+    for (const bin of ["chromium", "chromium-browser"]) {
         const res = spawnSync(lookupCmd, [bin], { encoding: "utf8" });
         const found = res.status === 0 ? res.stdout.trim().split(/\r?\n/)[0] : "";
         if (found && existsSync(found)) return found;

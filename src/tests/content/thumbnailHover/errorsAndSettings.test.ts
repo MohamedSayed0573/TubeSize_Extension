@@ -193,7 +193,10 @@ describe("createThumbnailHoverController errors and settings", () => {
             dispatchPointer("pointerover", img, { clientX: 200, clientY: 250 });
             await jest.advanceTimersByTimeAsync(HOVER_DELAY_MS);
             await waitFor(() => {
-                expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+                expect(consoleErrorSpy).toHaveBeenCalledWith(
+                    "[content] Failed to load hover preview settings",
+                    expect.any(Error),
+                );
             });
             expect(getStripShadow()).toBeNull();
             expect(fetchCount).toBe(0);

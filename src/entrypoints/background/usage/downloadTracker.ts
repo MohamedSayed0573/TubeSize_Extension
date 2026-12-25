@@ -19,6 +19,7 @@ import {
 } from "./downloadReconciler";
 
 export const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
+export const MAX_HYDRATE_ATTEMPTS = 5;
 
 interface TrackedDownload {
     checkpoint?: DownloadCheckpoint;
@@ -57,6 +58,8 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     let pollTimerId: ReturnType<typeof setInterval> | undefined;
     let pollQueued = false;
     let isDisposed = false;
+    let isHydrated = false;
+    let hydrateAttempts = 0;
     let operationQueue: Promise<void> = Promise.resolve();
 
     function getOrCreateTracked(id: number): TrackedDownload {
@@ -136,7 +139,8 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     }
 
     function syncPolling() {
-        if (isDisposed || getActivePollIds().length === 0) {
+        const shouldRetryHydrate = !isHydrated && hydrateAttempts < MAX_HYDRATE_ATTEMPTS;
+        if (isDisposed || (!shouldRetryHydrate && getActivePollIds().length === 0)) {
             stopPolling();
             return;
         }
@@ -146,7 +150,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             pollQueued = true;
             enqueue(async () => {
                 try {
-                    await syncActiveAndTracked(getActivePollIds());
+                    await syncAll();
                 } finally {
                     pollQueued = false;
                 }
@@ -193,9 +197,9 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         items: ReadonlyArray<chrome.downloads.DownloadItem>,
         removedIds: ReadonlyArray<number>,
         baselineIfNew: "zero" | "received",
-    ) {
+    ): Promise<boolean> {
         const trackingEnabled = await isTrackingEnabled();
-        if (isDisposed) return;
+        if (isDisposed) return false;
 
         const checkpoints = new Map<number, DownloadCheckpoint>();
         const pendingCreateIds = new Set<number>();
@@ -213,19 +217,15 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             baselineIfNew,
         });
 
-        if (isDisposed || !(await commitBatch(batch))) {
-            syncPolling();
-            return;
-        }
-
-        if (isDisposed) return;
-        applyUpdates(updates);
+        const isSaved = await commitBatch(batch);
+        if (isSaved) applyUpdates(updates);
         syncPolling();
+        return isSaved;
     }
 
-    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>) {
+    async function syncActiveAndTracked(trackedIds: ReadonlyArray<number>): Promise<boolean> {
         const inProgress = await safeSearch({ state: "in_progress" });
-        if (!inProgress) return;
+        if (!inProgress) return false;
 
         const itemsToReconcile: chrome.downloads.DownloadItem[] = [];
         const removedIds: number[] = [];
@@ -256,22 +256,34 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
             itemsToReconcile.push(item);
         }
 
-        await reconcile(itemsToReconcile, removedIds, "received");
+        const isSaved = await reconcile(itemsToReconcile, removedIds, "received");
+        return isSaved && searchResults.every(({ found }) => found !== undefined);
     }
 
-    async function hydrate() {
+    async function hydrate(): Promise<boolean> {
         let stored: DownloadCheckpoint[];
         try {
             stored = await getDownloadCheckpoints();
         } catch (err) {
             console.error("Failed to load download checkpoints:", err);
-            return;
+            return false;
         }
         for (const checkpoint of stored) {
             const entry = getOrCreateTracked(checkpoint.id);
             entry.checkpoint ??= checkpoint;
         }
-        await syncActiveAndTracked(Array.from(tracked.keys()));
+        return await syncActiveAndTracked(Array.from(tracked.keys()));
+    }
+
+    async function syncAll(): Promise<boolean> {
+        if (isHydrated) return await syncActiveAndTracked(getActivePollIds());
+        hydrateAttempts += 1;
+        try {
+            isHydrated = await hydrate();
+            return isHydrated;
+        } finally {
+            syncPolling();
+        }
     }
 
     async function handleChanged(delta: chrome.downloads.DownloadDelta) {
@@ -340,16 +352,22 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
     downloads.onCreated.addListener(onCreated);
     downloads.onChanged.addListener(onChanged);
     downloads.onErased?.addListener(onErased);
-    enqueue(hydrate);
+    enqueue(async () => {
+        await syncAll();
+    });
 
     return {
         isDownloadRequest,
         whenIdle() {
             return operationQueue;
         },
-        saveProgress() {
-            enqueue(() => syncActiveAndTracked(getActivePollIds()));
-            return operationQueue;
+        async saveProgress() {
+            let isSaved = false;
+            enqueue(async () => {
+                isSaved = await syncAll();
+            });
+            await operationQueue;
+            if (!isSaved && !isDisposed) throw new Error("Failed to save download progress");
         },
         dispose() {
             if (isDisposed) return;

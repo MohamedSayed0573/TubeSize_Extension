@@ -25,7 +25,7 @@ bun run verify start [--target daily|popup|settings|fixture:*|...] [--seed full|
 
 What `start` does:
 
-- Discovers Chromium via `CHROME_PATH`, Playwright's built-in `chromium.executablePath()`, or system `google-chrome` / `chromium`.
+- Discovers Chromium via `CHROME_PATH`, Playwright's built-in `chromium.executablePath()`, an older Playwright Chromium already on disk, or system `chromium`. Google Chrome is not used, because it ignores `--load-extension`.
 - Launches `chromium.launchPersistentContext` (`channel: "chromium"`, `headless: true` for Playwright Chromium, or `--headless=new` for custom `CHROME_PATH`) with an ephemeral profile (`ts-verify-*` under a short safe `TMPDIR`), `--remote-debugging-port` on an ephemeral port (for real toolbar popup attachment via `chrome.action.openPopup()`), `acceptDownloads: true`, and `--disable-extensions-except=.output/chrome-mv3 --load-extension=.output/chrome-mv3`.
 - **Readiness criteria:** waits for the MV3 background service worker (`chrome-extension://<extId>/background.js`) to come online, seeds IndexedDB via the service worker (`full` = 14 deterministic days + 6 video metadata records, or `empty`), sets `chrome.storage.sync.language` (and optional `lastSeenVersion` when `--prev-version` is passed), opens the initial target, and waits until content renders with no `[data-slot="skeleton"]`, `.animate-spin`, or `[role="progressbar"]` elements and `document.fonts.ready` settles.
 - **Welcome tab:** every session is a fresh install, which opens `welcome.html` in front. The launcher waits for that tab and closes it, so sessions start on their own page. Use `goto welcome.html` to reach it.

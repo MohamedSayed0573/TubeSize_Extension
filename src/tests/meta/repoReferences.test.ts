@@ -83,7 +83,7 @@ function extractDepcruiseLiteralPaths(config: {
     }>;
 }): Array<{ rule: string; filePath: string }> {
     const refs: Array<{ rule: string; filePath: string }> = [];
-    const literalFileRe = /^\^((?:src|scripts)\/[A-Za-z0-9_./-]+\\.[A-Za-z0-9]+)\$$/;
+    const literalFileRe = /^\^((?:src|scripts)\/(?:[\w/-]|\\\.)+\\\.\w+)\$$/;
     const collect = (rule: string, value: string | string[] | undefined) => {
         if (!value) return;
         const list = Array.isArray(value) ? value : [value];
@@ -147,6 +147,19 @@ describe("repo file references", () => {
         }
 
         expect(missing).toEqual([]);
+    });
+
+    test("tables in AGENTS.md and GLOSSARY.md are not aligned, so editing one row changes one line", () => {
+        const aligned = ["AGENTS.md", "GLOSSARY.md"].flatMap((doc) =>
+            readFileSync(path.join(REPO_ROOT, doc), "utf8")
+                .split("\n")
+                .flatMap((row, index) => (/^\|.* {2}\|/.test(row) ? [`${doc}:${index + 1}`] : [])),
+        );
+
+        expect(
+            aligned,
+            "Put the table between <!-- prettier-ignore-start --> and <!-- prettier-ignore-end -->, with one space around each cell.",
+        ).toEqual([]);
     });
 
     test("every literal file path in .dependency-cruiser.cjs exists", () => {

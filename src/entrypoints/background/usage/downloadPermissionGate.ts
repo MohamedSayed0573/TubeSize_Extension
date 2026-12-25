@@ -61,6 +61,8 @@ export function startDownloadTracking(deps: DownloadTrackingDeps = {}): Download
         });
     };
 
+    // External: Chrome only delivers the event that woke the service worker to listeners added synchronously.
+    activeTracker = createTracker();
     const unwatchPermission = watchOptionalPermission("downloads", syncDownloads, deps.permissions);
 
     const initialCheck = (async () => {

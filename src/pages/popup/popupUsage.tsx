@@ -1,9 +1,10 @@
 import SiteIcon from "@components/siteIcon";
+import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { chromeNavigate } from "@shared/extension/browser";
 import type { ExtensionPageTarget } from "@shared/extension/routes";
+import { parseDateKey } from "@shared/utils/dateUtils";
 import { formatBytes } from "@shared/utils/format";
 import { Calendar, ChevronRight } from "lucide-react";
-import { useState } from "react";
 
 import { SizeValue } from "./sizeValue";
 
@@ -48,13 +49,13 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
 }
 
 function TodayIcon() {
-    const [date] = useState(() => new Date());
+    const today = useCurrentDateKey();
 
     return (
         <span className="relative flex size-6 text-zinc-300" aria-hidden="true">
             <Calendar className="size-6" strokeWidth={2} />
             <span className="absolute inset-0 flex items-center justify-center pt-1.5 text-[10px] font-semibold tabular-nums">
-                {date.getDate()}
+                {parseDateKey(today).getDate()}
             </span>
         </span>
     );

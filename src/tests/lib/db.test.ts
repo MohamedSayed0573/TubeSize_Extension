@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
+import type { DateKey } from "@app-types/types";
 import { toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { getDateKey, toDateKey } from "@shared/utils/dateUtils";
@@ -18,9 +19,8 @@ import {
     getAllWatchHistory,
     getDownloadCheckpoints,
     getSiteUsage,
-    getSiteUsageByDate,
     getVideoMetadataByVideoKey,
-    getWatchHistoryByDate,
+    getWatchHistoryByDateRange,
     setAllSiteUsage,
 } from "@/db";
 
@@ -45,12 +45,16 @@ afterEach(async () => {
     await clearDatabaseData();
 });
 
+async function getWatchHistoryOn(day: DateKey) {
+    const [history] = await getWatchHistoryByDateRange(day, day);
+    return history;
+}
+
 describe("siteUsage table", () => {
     test("returns empty results when no site usage is stored", async () => {
         expect(await getSiteUsage()).toBeUndefined();
         expect(await getAllSiteUsage()).toEqual([]);
-        expect(await getSiteUsageByDate(dateKey("2026-05-01"))).toBeUndefined();
-        expect(await getSiteUsageByDate([dateKey("2026-05-01")])).toEqual([]);
+        expect(await getSiteUsage(dateKey("2026-05-01"))).toBeUndefined();
     });
 
     test("ignores empty usage objects without creating a day record", async () => {
@@ -104,8 +108,7 @@ describe("siteUsage table", () => {
         await setAllSiteUsage(imported);
 
         expect(await getAllSiteUsage()).toEqual(imported);
-        expect(await getSiteUsageByDate(day2)).toEqual(imported[1]);
-        expect(await getSiteUsageByDate([day1, day3])).toEqual([imported[0]!, imported[2]!]);
+        expect(await getSiteUsage(day2)).toEqual(imported[1]);
     });
 
     test("clamps oversized site usage values and saturates totals at MAX_SAFE_INTEGER", async () => {
@@ -127,8 +130,7 @@ describe("siteUsage table", () => {
 describe("watchHistory table", () => {
     test("returns empty results when no watch history is stored", async () => {
         expect(await getAllWatchHistory()).toEqual([]);
-        expect(await getWatchHistoryByDate(dateKey("2026-05-01"))).toBeUndefined();
-        expect(await getWatchHistoryByDate([dateKey("2026-05-01")])).toEqual([]);
+        expect(await getWatchHistoryOn(dateKey("2026-05-01"))).toBeUndefined();
     });
 
     test("ignores empty watch history updates", async () => {
@@ -151,15 +153,15 @@ describe("watchHistory table", () => {
         const day2 = getDateKey();
         await addWatchHistory({ [kickVod]: 4_000 });
 
-        expect(await getWatchHistoryByDate(day1)).toEqual({
+        expect(await getWatchHistoryOn(day1)).toEqual({
             day: day1,
             videos: { [ytVideo]: 1_500, [twitchStream]: 2_000 },
         });
-        expect(await getWatchHistoryByDate(day2)).toEqual({
+        expect(await getWatchHistoryOn(day2)).toEqual({
             day: day2,
             videos: { [kickVod]: 4_000 },
         });
-        expect(await getWatchHistoryByDate([day1, day2])).toEqual([
+        expect(await getWatchHistoryByDateRange(day1, day2)).toEqual([
             { day: day2, videos: { [kickVod]: 4_000 } },
             { day: day1, videos: { [ytVideo]: 1_500, [twitchStream]: 2_000 } },
         ]);
@@ -348,24 +350,24 @@ describe("commitUsageBatch", () => {
             },
         );
 
-        expect(await getSiteUsageByDate(dayBeforeMidnight)).toEqual({
+        expect(await getSiteUsage(dayBeforeMidnight)).toEqual({
             day: dayBeforeMidnight,
             usage: { [yt]: 1_200 },
         });
-        expect(await getWatchHistoryByDate(dayBeforeMidnight)).toEqual({
+        expect(await getWatchHistoryOn(dayBeforeMidnight)).toEqual({
             day: dayBeforeMidnight,
             videos: { [ytVideo]: 1_200 },
         });
-        expect(await getSiteUsageByDate(dayAfterMidnight)).toBeUndefined();
-        expect(await getWatchHistoryByDate(dayAfterMidnight)).toBeUndefined();
+        expect(await getSiteUsage(dayAfterMidnight)).toBeUndefined();
+        expect(await getWatchHistoryOn(dayAfterMidnight)).toBeUndefined();
 
         const committedVideosOnly = await commitUsageBatch({
             origins: { [yt]: Number.NaN },
             videos: { [ytVideo]: 800 },
         });
         expect(committedVideosOnly).toBe(false);
-        expect(await getSiteUsageByDate(dayAfterMidnight)).toBeUndefined();
-        expect(await getWatchHistoryByDate(dayAfterMidnight)).toEqual({
+        expect(await getSiteUsage(dayAfterMidnight)).toBeUndefined();
+        expect(await getWatchHistoryOn(dayAfterMidnight)).toEqual({
             day: dayAfterMidnight,
             videos: { [ytVideo]: 800 },
         });
@@ -401,11 +403,11 @@ describe("commitUsageBatch", () => {
             },
         );
 
-        expect(await getSiteUsageByDate(day)).toEqual({
+        expect(await getSiteUsage(day)).toEqual({
             day,
             usage: { [yt]: 1_000 },
         });
-        expect(await getWatchHistoryByDate(day)).toEqual({
+        expect(await getWatchHistoryOn(day)).toEqual({
             day,
             videos: { [ytVideo]: 1_000 },
         });
@@ -529,14 +531,14 @@ describe("selective deletion", () => {
         await seedTwoDays();
 
         await deleteWatchHistoryEntry(dateKey("2026-05-01"), videoA);
-        expect(await getWatchHistoryByDate(dateKey("2026-05-01"))).toEqual({
+        expect(await getWatchHistoryOn(dateKey("2026-05-01"))).toEqual({
             day: dateKey("2026-05-01"),
             videos: { [videoB]: 50 },
         });
         expect(await getVideoMetadataByVideoKey(videoA)).toBeDefined();
 
         await deleteWatchHistoryEntry(dateKey("2026-05-02"), videoA);
-        expect(await getWatchHistoryByDate(dateKey("2026-05-02"))).toBeUndefined();
+        expect(await getWatchHistoryOn(dateKey("2026-05-02"))).toBeUndefined();
         expect(await getVideoMetadataByVideoKey(videoA)).toBeUndefined();
         expect(await getVideoMetadataByVideoKey(videoB)).toBeDefined();
     });
