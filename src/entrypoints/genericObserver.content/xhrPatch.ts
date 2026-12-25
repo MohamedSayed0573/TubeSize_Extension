@@ -30,12 +30,22 @@ export function patchXhr(
     const baseOpen: unknown = openDesc?.value;
     if (sizeOfBody && typeof baseOpen === "function") {
         proto.open = function (...args: unknown[]) {
-            Reflect.apply(baseOpen, this, args);
-            if (/^(?:get|head)$/i.test(String(args[0]))) bodyless.add(this);
+            const wasBodyless = bodyless.has(this);
+            const [method] = args;
+            // Before opening, because that fires `readystatechange`, where a page may already send.
+            if (typeof method === "string" && /^(?:get|head)$/i.test(method)) bodyless.add(this);
             else bodyless.delete(this);
+            try {
+                Reflect.apply(baseOpen, this, args);
+            } catch (err) {
+                if (wasBodyless) bodyless.add(this);
+                else bodyless.delete(this);
+                throw err;
+            }
         };
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {
+        const inFlight = pendingUploads.get(this);
         if (sizeOfBody) {
             pendingUploads.set(this, bodyless.has(this) ? 0 : sizeOfBody(args[0]));
             this.addEventListener("readystatechange", onStateChange);
@@ -67,6 +77,9 @@ export function patchXhr(
             Reflect.apply(baseSend, this, args);
         } catch (err) {
             detach();
+            // A second `send` is refused while the first is still on its way.
+            if (inFlight === undefined) pendingUploads.delete(this);
+            else pendingUploads.set(this, inFlight);
             throw err;
         }
     };

@@ -53,6 +53,14 @@ function keepaliveRequest(body: BodyInit) {
     return Object.defineProperty(postRequest(body), "keepalive", { value: true });
 }
 
+function postInitThrowingOn(key: string) {
+    return Object.defineProperty({ method: "POST" }, key, {
+        get() {
+            throw new Error("from the page");
+        },
+    });
+}
+
 function sendXhr(
     method: string,
     body: unknown,
@@ -110,7 +118,12 @@ describe("fetch uploads", () => {
         const form = new FormData();
         form.append("note", "line one\nline two");
         form.append("file", new File([new Uint8Array(400)], "photo.png", { type: "image/png" }));
-        form.append('a "b"\nc', new File(["x"], "blob"));
+        form.append('a "b"\nc', new File(["x"], "d\ne"));
+        for (const name of ["a.txt", "renamed.txt"]) {
+            const chosen = new File(["x"], name);
+            Object.defineProperty(chosen, "webkitRelativePath", { value: "folder/a.txt" });
+            form.append("dir", chosen);
+        }
         const framing = [
             `--${boundary}`,
             'Content-Disposition: form-data; name="note"',
@@ -123,7 +136,17 @@ describe("fetch uploads", () => {
             "",
             "",
             `--${boundary}`,
-            'Content-Disposition: form-data; name="a %22b%22%0D%0Ac"; filename="blob"',
+            'Content-Disposition: form-data; name="a %22b%22%0D%0Ac"; filename="d%0Ae"',
+            "Content-Type: application/octet-stream",
+            "",
+            "x",
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="dir"; filename="folder/a.txt"',
+            "Content-Type: application/octet-stream",
+            "",
+            "x",
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="dir"; filename="renamed.txt"',
             "Content-Type: application/octet-stream",
             "",
             "x",
@@ -146,6 +169,22 @@ describe("fetch uploads", () => {
         await globalThis.fetch("chrome-extension://abcdef/api", init);
         await flushAsync();
         expect(takeBytes()).toBe(0);
+    });
+
+    test("never shows the page an error of its own", async () => {
+        const harness = setupHarness(async () => new Response(null, { status: 204 }));
+        harness.observer.install();
+        const calls = [
+            [null],
+            [UPLOAD_URL, postInitThrowingOn("body")],
+            [UPLOAD_URL, postInitThrowingOn("keepalive")],
+        ];
+        for (const args of calls) {
+            const response = await globalThis.fetch(...(args as Parameters<typeof fetch>));
+            expect(response.status).toBe(204);
+        }
+        harness.observer.flush();
+        expect(harness.posted).toEqual([]);
     });
 
     test("counts keepalive uploads right away, because the page may be gone before the response", async () => {
@@ -276,6 +315,33 @@ describe("XMLHttpRequest uploads", () => {
         xhr.finish();
         expect(takeBytes()).toBe(3);
     });
+
+    test("keeps the size of an upload on its way when the browser refuses a second send", () => {
+        const { takeBytes } = setupUploadHarness();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("POST", UPLOAD_URL);
+        xhr.send("12345");
+        xhr.sendError = new Error("InvalidStateError");
+        expect(() => xhr.send("1234567")).toThrow("InvalidStateError");
+        xhr.finish();
+        expect(takeBytes()).toBe(5);
+    });
+
+    test("counts a body sent as soon as a reused request opens, and drops one if opening fails", () => {
+        const { takeBytes } = setupUploadHarness();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", UPLOAD_URL);
+        xhr.addEventListener("readystatechange", () => xhr.send("12345"), { once: true });
+        xhr.open("POST", UPLOAD_URL);
+        xhr.finish();
+        expect(takeBytes()).toBe(5);
+
+        xhr.open("GET", UPLOAD_URL);
+        expect(() => xhr.open("POST", "https://")).toThrow();
+        xhr.send("dropped by the browser");
+        xhr.finish();
+        expect(takeBytes()).toBe(0);
+    });
 });
 
 describe("beacons", () => {
@@ -298,6 +364,13 @@ describe("beacons", () => {
             throw new Error("from the page");
         };
         expect(navigator.sendBeacon("/collect", form)).toBe(true);
+        const target = {
+            toString: () => "/collect",
+            get url() {
+                throw new Error("from the page");
+            },
+        };
+        expect(navigator.sendBeacon(target as unknown as string, "12345")).toBe(true);
         expect(takeBytes()).toBe(0);
     });
 

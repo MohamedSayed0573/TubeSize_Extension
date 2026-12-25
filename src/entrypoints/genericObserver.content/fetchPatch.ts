@@ -24,18 +24,15 @@ export function patchFetch(
     const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
     scope.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
         const [input, init] = args;
-        const uploadBytes = requests?.sizeOf(input, init) ?? 0;
+        const upload = requests?.measure(input, init);
         const pending = Reflect.apply(baseFetch, scope, args);
         // A keepalive request may outlive the page, so do not wait for a response to count it.
         // Browsers refuse to send one with a body over 64 KiB.
-        const countsNow =
-            uploadBytes <= 65_536 &&
-            (init?.keepalive ??
-                (typeof input === "object" && "keepalive" in input && input.keepalive));
-        if (countsNow && matchUrl(undefined, input, m.base(), httpRe)) m.add(uploadBytes);
+        const countsNow = upload?.isKeepalive && upload.bytes > 0 && upload.bytes <= 65_536;
+        if (countsNow && matchUrl(undefined, input, m.base(), httpRe)) m.add(upload.bytes);
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;
-        if (!countsNow) m.add(uploadBytes);
+        if (upload && !countsNow) m.add(upload.bytes);
         if (hasLength(response.headers.get("content-length"))) return response;
         const reader = response.clone().body?.getReader();
         if (reader) {

@@ -36,11 +36,9 @@ export function trackFormUploads(
 
     let pending = 0;
     const onNavigate = (event: Event) => {
+        pending = 0;
         const form = getSubmittedForm(event);
-        if (!form) {
-            pending = 0;
-            return;
-        }
+        if (!form) return;
         if (isMultipart(event, form)) {
             pending = sizeOfBody(form);
             return;
