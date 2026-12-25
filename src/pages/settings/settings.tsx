@@ -7,6 +7,7 @@ import { t } from "@/i18n/t";
 
 import DownloadTrackingSettings from "./downloadTrackingSettings";
 import { LanguageSettings } from "./langSettings";
+import RetentionSettings from "./retentionSettings";
 import { SettingSwitchRow, SettingsSection } from "./settingRow";
 import TrackingSettings from "./trackingSettings";
 
@@ -25,6 +26,7 @@ export default function Settings() {
                 <SettingsSection id="settings-usage" title={t("settings_group_usage")}>
                     <TrackingSettings />
                     <DownloadTrackingSettings />
+                    <RetentionSettings />
                 </SettingsSection>
 
                 <SettingsSection id="settings-video" title={t("settings_group_video")}>

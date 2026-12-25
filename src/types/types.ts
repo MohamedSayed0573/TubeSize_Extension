@@ -92,6 +92,8 @@ export type VideoContentType = "live" | "vod";
 
 export type UsageRange = (typeof CONFIG.RANGES)[number];
 
+export type RetentionDays = (typeof CONFIG.RETENTION_DAYS)[number];
+
 export type UsageScope =
     | { type: "date"; date: DateKey }
     | { type: "range"; range: UsageRange }
@@ -100,4 +102,5 @@ export type UsageScope =
 export type UsageDeletion =
     | { type: "site"; siteKey: SiteKey }
     | { type: "dates"; from: DateKey; to: DateKey }
+    | { type: "before"; day: DateKey }
     | { type: "video"; day: DateKey; videoKey: VideoKey };

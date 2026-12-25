@@ -24,6 +24,7 @@ const CONFIG = {
     DEFAULT_TRACKING_ENABLED: true,
     NUMBER_OF_SEGMENTS_TO_CHECK: 10,
     MIN_CHARTED_SITE_BYTES: 1_000_000,
+    RETENTION_DAYS: [90, 180, 365],
     RANGES: ["today", "week", "month", "lifetime"],
     PLATFORMS,
 } as const;

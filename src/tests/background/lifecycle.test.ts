@@ -48,7 +48,7 @@ describe("setupBackgroundLifecycle", () => {
         setSystemTime(new Date(2026, 5, 10, 9, 0, 0));
         await addSiteUsage({ [origin("https://example.com")]: 250_000 });
 
-        setupBackgroundLifecycle();
+        setupBackgroundLifecycle({ applyRetention: async () => {} });
 
         await fakeBrowser.runtime.onStartup.trigger();
         await waitFor(async () => {
@@ -87,7 +87,7 @@ describe("setupBackgroundLifecycle", () => {
         cleanups.push(() => createSpy.mockRestore());
         const refreshBadge = jest.fn(async () => {});
 
-        setupBackgroundLifecycle({ refreshBadge });
+        setupBackgroundLifecycle({ refreshBadge, applyRetention: async () => {} });
 
         await fakeBrowser.runtime.onInstalled.trigger({
             reason: "update",
@@ -119,7 +119,7 @@ describe("setupBackgroundLifecycle", () => {
             });
         });
 
-        setupBackgroundLifecycle({ refreshBadge });
+        setupBackgroundLifecycle({ refreshBadge, applyRetention: async () => {} });
 
         await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
         await waitFor(() => {
@@ -145,7 +145,7 @@ describe("setupBackgroundLifecycle", () => {
         setSystemTime(new Date(2026, 5, 10, 23, 55, 0));
         await addSiteUsage({ [origin("https://example.com")]: 500_000 });
 
-        setupBackgroundLifecycle();
+        setupBackgroundLifecycle({ applyRetention: async () => {} });
 
         await fakeBrowser.runtime.onStartup.trigger();
         await waitFor(async () => {
@@ -189,6 +189,7 @@ describe("setupBackgroundLifecycle", () => {
 
         setupBackgroundLifecycle({
             refreshBadge,
+            applyRetention: async () => {},
         });
 
         await fakeBrowser.alarms.onAlarm.trigger({
@@ -207,5 +208,35 @@ describe("setupBackgroundLifecycle", () => {
             "Failed to refresh usage badge:",
             expect.any(Error),
         );
+    });
+
+    test("applies retention on browser start, update and at midnight, even when the badge fails", async () => {
+        const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
+        cleanups.push(() => consoleErrorSpy.mockRestore());
+        const applyRetention = jest.fn(async () => {});
+        setupBackgroundLifecycle({
+            applyRetention,
+            refreshBadge: () => Promise.reject(new Error("action API unavailable")),
+        });
+
+        await fakeBrowser.runtime.onStartup.trigger();
+        await waitFor(() => {
+            expect(applyRetention).toHaveBeenCalledTimes(1);
+        });
+        await fakeBrowser.runtime.onInstalled.trigger({
+            reason: "update",
+            previousVersion: "3.0.4",
+        });
+        await waitFor(() => {
+            expect(applyRetention).toHaveBeenCalledTimes(2);
+        });
+        await fakeBrowser.alarms.onAlarm.trigger({
+            name: MIDNIGHT_BADGE_ALARM,
+            scheduledTime: Date.now(),
+            persistAcrossSessions: true,
+        });
+        await waitFor(() => {
+            expect(applyRetention).toHaveBeenCalledTimes(3);
+        });
     });
 });
