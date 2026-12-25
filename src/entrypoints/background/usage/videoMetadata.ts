@@ -25,10 +25,16 @@ const FAILURE_COOLDOWN_MS = 10 * 60 * 1000;
 
 type RecordOptions = { timeoutMs?: number; force?: boolean };
 
-let usageRemovals = 0;
+let historyRemovals = 0;
+let runningRemovals: Promise<unknown> = Promise.resolve();
 
-export function noteUsageRemoval(): void {
-    usageRemovals += 1;
+export function trackHistoryRemoval(remove: () => Promise<void>): Promise<void> {
+    const removal = (async () => {
+        await remove();
+        historyRemovals += 1;
+    })();
+    runningRemovals = Promise.allSettled([runningRemovals, removal]);
+    return removal;
 }
 
 async function isWatched(videoKey: VideoKey): Promise<boolean> {
@@ -51,7 +57,7 @@ async function recordOnce(
     timeoutMs: number,
     force = false,
 ): Promise<"settled" | "failed"> {
-    const removalsAtStart = usageRemovals;
+    const removalsAtStart = historyRemovals;
     let hasRow = false;
     try {
         const existing = await getVideoMetadataByVideoKey(videoKey);
@@ -63,7 +69,8 @@ async function recordOnce(
         );
         if (!metadata) return hasRow ? "settled" : "failed";
         if (existing && isMetadataMissingOrInvalid(metadata)) return "settled";
-        if (usageRemovals !== removalsAtStart && !(await isWatched(videoKey))) return "settled";
+        await runningRemovals;
+        if (historyRemovals !== removalsAtStart && !(await isWatched(videoKey))) return "settled";
 
         await addVideoMetadata(metadata);
         return "settled";
@@ -182,5 +189,6 @@ export const backfillVideoMetadata: VideoMetadataRecorder["backfill"] = (...args
     defaultRecorder.backfill(...args);
 
 export function resetVideoMetadataRecorder(): void {
+    runningRemovals = Promise.resolve();
     defaultRecorder = createVideoMetadataRecorder();
 }

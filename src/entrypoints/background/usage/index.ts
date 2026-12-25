@@ -10,7 +10,7 @@ import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
-import { noteUsageRemoval } from "./videoMetadata";
+import { trackHistoryRemoval } from "./videoMetadata";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
 
 export { isExtensionUrl } from "./ingestion";
@@ -42,17 +42,6 @@ async function changeStoredUsage(change: () => Promise<void>): Promise<null> {
         console.error("Failed to refresh usage badge:", err);
     });
     return null;
-}
-
-function removeStoredUsage(remove: () => Promise<void>): Promise<null> {
-    return changeStoredUsage(async () => {
-        noteUsageRemoval();
-        try {
-            await remove();
-        } finally {
-            noteUsageRemoval();
-        }
-    });
 }
 
 export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
@@ -150,13 +139,18 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.flush();
         },
         clearUsage() {
-            return removeStoredUsage(() => replaceUsage(() => ingestion.clearUsage()));
+            return changeStoredUsage(() =>
+                trackHistoryRemoval(() => replaceUsage(() => ingestion.clearUsage())),
+            );
         },
         deleteUsage(deletion) {
-            return removeStoredUsage(async () => {
+            const remove = async () => {
                 if (deletion.type !== "video") await downloadsHandle?.saveProgress();
                 await ingestion.deleteUsage(deletion);
-            });
+            };
+            return changeStoredUsage(
+                deletion.type === "site" ? remove : () => trackHistoryRemoval(remove),
+            );
         },
         async importUsage(jsonText) {
             const parsed: unknown = JSON.parse(jsonText);

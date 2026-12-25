@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
-import { getDateKey } from "@shared/utils/dateUtils";
+import { getDateKey, shiftDateKey } from "@shared/utils/dateUtils";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
@@ -193,6 +193,7 @@ test("a failed badge update does not make a clear look failed", async () => {
 describe("video titles after usage is removed", () => {
     const KICK_LIVE_URL = "https://kick.com/xqc";
     const KICK_VIDEO_KEY = toVideoKey("kick", "xqc");
+    const YESTERDAY = shiftDateKey(getDateKey(), -1);
 
     async function watchKick(respond: () => Response | Promise<Response>) {
         const fetchStub = stubFetch(respond);
@@ -255,6 +256,32 @@ describe("video titles after usage is removed", () => {
 
         await tracker.importUsage("[]");
         page.resolve(new Response("<html></html>"));
+
+        await expectTitleStored();
+    });
+
+    test.each<{ deletion: UsageDeletion }>([
+        { deletion: { type: "site", siteKey: getSiteKey(GITHUB) } },
+        { deletion: { type: "dates", from: YESTERDAY, to: YESTERDAY } },
+    ])("deleting other $deletion.type keeps a title that arrives meanwhile", async (row) => {
+        const page = Promise.withResolvers<Response>();
+        const fetchStub = stubFetch(() => page.promise);
+        const { controller, tracker } = startDownloadTracker(cleanups, {
+            deps: { recordMetadata: undefined },
+        });
+        await tracker.whenDownloadsIdle();
+        await bufferVideoRequest(tracker, "5000", KICK_LIVE_URL);
+        await waitFor(() => {
+            expect(fetchStub).toHaveBeenCalled();
+        });
+        const downloads = Promise.withResolvers<chrome.downloads.DownloadItem[]>();
+        controller.api.search = () => downloads.promise;
+
+        const deleted = tracker.deleteUsage(row.deletion);
+        page.resolve(new Response("<html></html>"));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        downloads.resolve([]);
+        await deleted;
 
         await expectTitleStored();
     });
