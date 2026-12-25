@@ -45,11 +45,12 @@ export function trackFormUploads(
             pending = sizeOfBody(form);
             return;
         }
-        const texts = [...form].map(([name, value]) => [
-            name,
-            // Only multipart forms send files. Others send the file's name.
-            (typeof value === "string" ? value : value.name).replaceAll(/\r\n|\r|\n/g, "\r\n"),
-        ]);
+        // Only multipart forms send files. Others send the file's name.
+        const texts = [...form].map(([name, value]) =>
+            [name, typeof value === "string" ? value : value.name].map((text) =>
+                text.replaceAll(/\r\n|\r|\n/g, "\r\n"),
+            ),
+        );
         pending = sizeOfBody(new URLSearchParams(texts));
     };
     // Either the page handled the submission itself, or it was cancelled.

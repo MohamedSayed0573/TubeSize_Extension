@@ -30,9 +30,9 @@ export function patchXhr(
     const baseOpen: unknown = openDesc?.value;
     if (sizeOfBody && typeof baseOpen === "function") {
         proto.open = function (...args: unknown[]) {
+            Reflect.apply(baseOpen, this, args);
             if (/^(?:get|head)$/i.test(String(args[0]))) bodyless.add(this);
             else bodyless.delete(this);
-            Reflect.apply(baseOpen, this, args);
         };
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {

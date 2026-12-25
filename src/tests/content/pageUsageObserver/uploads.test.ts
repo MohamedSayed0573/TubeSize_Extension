@@ -48,6 +48,10 @@ function postRequest(body: BodyInit) {
     return new Request(UPLOAD_URL, { method: "POST", body });
 }
 
+function keepaliveRequest(body: BodyInit) {
+    return Object.defineProperty(postRequest(body), "keepalive", { value: true });
+}
+
 function sendXhr(
     method: string,
     body: unknown,
@@ -105,7 +109,7 @@ describe("fetch uploads", () => {
         const form = new FormData();
         form.append("note", "line one\nline two");
         form.append("file", new File([new Uint8Array(400)], "photo.png", { type: "image/png" }));
-        form.append("raw", new File(["x"], "blob"));
+        form.append('a "b"\nc', new File(["x"], "blob"));
         const framing = [
             `--${boundary}`,
             'Content-Disposition: form-data; name="note"',
@@ -118,7 +122,7 @@ describe("fetch uploads", () => {
             "",
             "",
             `--${boundary}`,
-            'Content-Disposition: form-data; name="raw"; filename="blob"',
+            'Content-Disposition: form-data; name="a %22b%22%0D%0Ac"; filename="blob"',
             "Content-Type: application/octet-stream",
             "",
             "x",
@@ -155,12 +159,15 @@ describe("fetch uploads", () => {
         await fromInit;
         expect(takeBytes()).toBe(0);
 
-        const request = new Request(UPLOAD_URL, { method: "POST", body: "123" });
-        Object.defineProperty(request, "keepalive", { value: true });
-        const fromRequest = globalThis.fetch(request);
+        const fromRequest = globalThis.fetch(keepaliveRequest("123"));
         expect(takeBytes()).toBe(3);
         await fromRequest;
         expect(takeBytes()).toBe(0);
+
+        const overridden = globalThis.fetch(keepaliveRequest("123"), { keepalive: false });
+        expect(takeBytes()).toBe(0);
+        await overridden;
+        expect(takeBytes()).toBe(3);
     });
 
     test("counts a Request body when it is fetched, through copies and clones, and not when it is only read", async () => {
@@ -279,6 +286,25 @@ describe("beacons", () => {
         expect(baseSendBeacon.mock.calls[0]).toEqual(["/collect", "12345"]);
     });
 
+    test("returns what the browser returned even when the body cannot be measured", () => {
+        const { takeBytes } = setupUploadHarness();
+        const form = new FormData();
+        form.forEach = () => {
+            throw new Error("from the page");
+        };
+        expect(navigator.sendBeacon("/collect", form)).toBe(true);
+        expect(takeBytes()).toBe(0);
+    });
+
+    test("relays a beacon that the page sends from a pagehide handler added later", () => {
+        const harness = setupUploadHarness();
+        window.addEventListener("pagehide", () => navigator.sendBeacon("/collect", "1234567"), {
+            once: true,
+        });
+        harness.triggerPageHide();
+        expect(harness.posted).toEqual([7]);
+    });
+
     test("relays a beacon that the page sends from its own visibilitychange handler", () => {
         const harness = setupUploadHarness();
         document.addEventListener(
@@ -294,11 +320,11 @@ describe("beacons", () => {
 describe("form uploads", () => {
     test("counts a POST form when the page is replaced", () => {
         const harness = setupUploadHarness();
-        submitForm(harness.navigation, [["note", "a\nb"]]);
+        submitForm(harness.navigation, [["my\nnote", "a\nb"]]);
         expect(harness.takeBytes()).toBe(0);
         harness.triggerPageHide();
         harness.triggerPageHide();
-        expect(harness.posted).toEqual(["note=a%0D%0Ab".length]);
+        expect(harness.posted).toEqual(["my%0D%0Anote=a%0D%0Ab".length]);
     });
 
     test("counts chosen files", () => {
