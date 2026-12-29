@@ -71,19 +71,6 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
         return entry;
     }
 
-    function pruneTracked(id: number) {
-        const entry = tracked.get(id);
-        if (!entry) return;
-        if (
-            !entry.checkpoint &&
-            !entry.polling &&
-            !entry.pendingCreate &&
-            !dedupIndex.hasUrls(id)
-        ) {
-            tracked.delete(id);
-        }
-    }
-
     function applyUpdates(updates: ReadonlyArray<ReconciledDownloadUpdate>) {
         for (const update of updates) {
             if (update.kind === "remove") {
@@ -101,7 +88,7 @@ export function createDownloadTracker(deps: DownloadTrackerDeps): DownloadTracke
                 dedupIndex.addUrls(update.id, update.urls);
             } else {
                 dedupIndex.markFinished(update.id, update.urls);
-                pruneTracked(update.id);
+                if (!update.checkpoint) tracked.delete(update.id);
             }
         }
     }

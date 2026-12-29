@@ -24,7 +24,6 @@ const MAX_SITES = 10;
 
 type ChartSiteItem = {
     site: SiteKey;
-    label: string;
     bytes: number;
     fill: string;
 };
@@ -36,7 +35,6 @@ function buildSiteData(usage: SiteUsage[]): ChartSiteItem[] {
         .slice(0, MAX_SITES)
         .map((item, index) => ({
             site: item.site,
-            label: item.site,
             bytes: item.bytes,
             fill: getSiteColor(index),
         }));
@@ -61,7 +59,7 @@ function ChartSitesTooltipContent({
                         style={{ backgroundColor: data.fill }}
                     />
 
-                    <span className="max-w-35 truncate text-neutral-300">{data.label}</span>
+                    <span className="max-w-35 truncate text-neutral-300">{data.site}</span>
                 </span>
 
                 <span className="font-mono text-stone-200">{formatBytes(data.bytes)}</span>
@@ -95,7 +93,7 @@ export default function ChartSites({ usage }: { usage: SiteUsage[] }) {
                         <CartesianGrid horizontal={false} />
                         <XAxis dataKey="bytes" type="number" axisLine={false} hide />
                         <YAxis
-                            dataKey="label"
+                            dataKey="site"
                             type="category"
                             tickLine={false}
                             tickMargin={10}

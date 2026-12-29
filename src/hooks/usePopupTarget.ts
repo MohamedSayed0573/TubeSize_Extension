@@ -1,12 +1,12 @@
 import type { PageVideo } from "@app-types/types";
-import { type ParsedPlatformMedia, parsePlatformUrl } from "@shared/domain/platformUrl";
+import { parsePlatformUrl } from "@shared/domain/platformUrl";
 import { getActiveTab } from "@shared/extension/browser";
 import { useQuery } from "@tanstack/react-query";
 
 import { sendBackgroundMessage } from "@/messaging";
 
 export type PopupTarget =
-    | { kind: "platform-video"; tabId?: number; tabUrl: string; parsed: ParsedPlatformMedia }
+    | { kind: "platform-video"; tabId?: number; tabUrl: string }
     | { kind: "youtube-playlist"; tabId?: number; tabUrl: string; playlistId: string }
     | { kind: "page-videos"; tabUrl?: string; videos: PageVideo[] }
     | { kind: "no-video"; tabUrl?: string };
@@ -54,7 +54,6 @@ export function usePopupTarget(): PopupTargetState {
                 kind: "platform-video",
                 tabId,
                 tabUrl,
-                parsed,
             },
         };
     }

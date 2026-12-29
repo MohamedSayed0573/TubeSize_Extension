@@ -24,7 +24,6 @@ export type ManifestObserver = {
 const MAX_ENTRIES_PER_TAB = 20;
 const NO_TAB_ID = -1;
 const MAIN_FRAME_ID = 0;
-const MEDIA_REQUEST_TYPES = new Set(["xmlhttprequest", "media", "other"]);
 
 const manifestObserverSessionItem = wxtStorage.defineItem<PersistedTabManifests>(
     "session:manifestObserver",
@@ -124,7 +123,6 @@ export function createManifestObserver(): ManifestObserver {
 
     function observeRequest(details: ObservedRequestDetails) {
         if (details.tabId === NO_TAB_ID) return;
-        if (!MEDIA_REQUEST_TYPES.has(details.type)) return;
         if (details.statusCode >= 400 || isExtensionUrl(details.url)) return;
 
         let url: URL;

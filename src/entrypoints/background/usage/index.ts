@@ -18,7 +18,7 @@ export { backfillVideoMetadata } from "./videoMetadata";
 
 export interface UsageTrackerDeps {
     recordMetadata?: (media: ParsedPlatformMedia, url: string) => Promise<void>;
-    getFrame?: GetFrameFn | null;
+    getFrame?: GetFrameFn;
     downloads?: DownloadApi | null;
     permissions?: OptionalPermissionsApi;
     commitUsageBatch?: typeof commitUsageBatch;

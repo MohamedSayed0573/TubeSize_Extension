@@ -5,7 +5,6 @@ import type { EstimateMediaOptions } from "@shared/domain/mediaEstimateClient";
 import { createThumbnailHoverController } from "./hoverPreview";
 import { createYoutubePlaylistSummaryController } from "./playlistSummary";
 import {
-    clearQualityMenu,
     injectQualityMenu,
     KICK_QUALITY_MENU,
     type QualityMenuAdapter,
@@ -25,7 +24,6 @@ export type ContentPlatformHooks = {
     }) => PlatformSessionController | undefined;
     getLoadOptions?: (context: { isInitialLoad: boolean }) => Pick<EstimateMediaOptions, "html">;
     onFormatsLoaded?: (formats: readonly DisplayFormat[], signal: AbortSignal) => void;
-    onDispose?: () => void;
 };
 
 const YT_INITIAL_PLAYER_ASSIGNMENT_REGEX = /\bytInitialPlayerResponse\s*=\s*\{/;
@@ -44,12 +42,11 @@ function scrapeYoutubeInitialHtml(isInitialLoad: boolean): string | undefined {
 
 function qualityMenuHooks(
     adapter: QualityMenuAdapter,
-): Pick<ContentPlatformHooks, "onFormatsLoaded" | "onDispose"> {
+): Pick<ContentPlatformHooks, "onFormatsLoaded"> {
     return {
         onFormatsLoaded: (formats, signal) => {
             void injectQualityMenu(adapter, formats, signal);
         },
-        onDispose: clearQualityMenu,
     };
 }
 

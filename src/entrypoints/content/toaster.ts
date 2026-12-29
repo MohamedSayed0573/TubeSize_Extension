@@ -103,7 +103,6 @@ type ShowToastOptions = {
 
 type Toaster = {
     show: (options: ShowToastOptions) => Promise<void>;
-    dismiss: () => void;
 };
 
 export function createToaster(signal?: AbortSignal): Toaster {
@@ -160,5 +159,5 @@ export function createToaster(signal?: AbortSignal): Toaster {
         }
     };
 
-    return { show, dismiss };
+    return { show };
 }
