@@ -14,7 +14,7 @@
         "scripts/verify/server.ts"
     ],
     "tags": ["-lintignore"],
-    "ignore": ["src/components/ui/**", "website/**"],
+    "ignore": ["website/**"],
     "ignoreDependencies": [
         "@tanstack/eslint-plugin-query",
         "oxlint-tailwindcss",
