@@ -16,7 +16,6 @@ import { InconclusiveError } from "../types";
 
 export const genericHls = definePopupCheck({
     name: "generic-hls",
-    kind: "hls",
     url: "https://hlsjs.video-dev.org/demo/",
     async prepare(page, timeoutMs): Promise<LivePrepareResult> {
         const videoDurationSeconds = await waitForBlobVideoLoaded(page, timeoutMs);
