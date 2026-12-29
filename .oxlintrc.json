@@ -25,21 +25,7 @@
         "browser": true,
         "es2026": true
     },
-    "globals": {
-        "AsyncDisposableStack": "readonly",
-        "DisposableStack": "readonly",
-        "SuppressedError": "readonly"
-    },
-    "ignorePatterns": [
-        "dist",
-        "dist_firefox",
-        ".output",
-        ".wxt",
-        "coverage",
-        "src/components/ui",
-        "devTest",
-        "website/dist"
-    ],
+    "ignorePatterns": ["src/components/ui"],
     "rules": {
         "no-console": [
             "warn",
@@ -234,13 +220,6 @@
                 "no-restricted-imports": [
                     "error",
                     {
-                        "paths": [
-                            {
-                                "name": "react",
-                                "importNames": ["useMemo", "useCallback", "memo"],
-                                "message": "React Compiler handles memoization automatically (configured in wxt.config.ts); remove manual useMemo / useCallback / memo."
-                            }
-                        ],
                         "patterns": [
                             {
                                 "regex": "^(?:@/messaging|(?:\\.\\./)+messaging|\\./messaging)(?:\\.[cm]?[jt]sx?)?$",
