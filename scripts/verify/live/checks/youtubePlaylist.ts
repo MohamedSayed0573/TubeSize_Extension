@@ -61,7 +61,6 @@ async function readPlaylistManifestIds(serviceWorker: Worker): Promise<string[]>
 
 export const youtubePlaylist: LiveCheck = {
     name: "youtube-playlist",
-    kind: "page-ui",
     url: YOUTUBE_PLAYLIST_URL,
     extraArgs: BLOCK_YOUTUBE_VIDEO_ARGS,
     async run({ page, navigate, timeoutMs, serviceWorker }) {

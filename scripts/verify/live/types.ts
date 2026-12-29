@@ -15,19 +15,8 @@ export type LiveCheckName =
     | "generic-direct"
     | "usage-webrtc";
 
-export type LiveCheckKind =
-    | "platform-vod"
-    | "platform-live"
-    | "hls"
-    | "dash"
-    | "direct"
-    | "webrtc"
-    | "page-ui"
-    | "custom";
-
 export interface LiveCheckResult {
     name: string;
-    kind: LiveCheckKind;
     url: string;
     status: LiveCheckStatus;
     durationMs: number;
@@ -51,7 +40,6 @@ export interface LiveCheckContext {
     context: BrowserContext;
     page: Page;
     serviceWorker: Worker;
-    extId: string;
     timeoutMs: number;
     navigate: (url: string) => Promise<void>;
     withToolbarPopup: <T>(fn: (popupPage: Page) => Promise<T>) => Promise<T>;
@@ -59,7 +47,6 @@ export interface LiveCheckContext {
 
 export interface LiveCheck {
     name: string;
-    kind: LiveCheckKind;
     url: string;
     extraArgs?: readonly string[];
     run: (ctx: LiveCheckContext) => Promise<{ detail: string; url?: string }>;

@@ -39,9 +39,7 @@ export interface FirefoxExtensionSession {
 }
 
 export interface FirefoxDbSnapshot {
-    siteUsageDays: number;
     todayUsage: Record<string, number>;
-    todayWatchHistory: Record<string, number>;
     badge: string;
 }
 
@@ -276,16 +274,10 @@ export async function readFirefoxDbAndBadge(
                           req.onerror = () => rej(req.error);
                       })
                     : Promise.resolve([]);
-            const [siteRows, watchRows] = await Promise.all([
-                readAll("siteUsage"),
-                readAll("watchHistory"),
-            ]);
+            const siteRows = await readAll("siteUsage");
             const todaySite = siteRows.find((r) => r.day === today)?.usage ?? {};
-            const todayWatch = watchRows.find((r) => r.day === today)?.videos ?? {};
             return {
-                siteUsageDays: siteRows.length,
                 todayUsage: todaySite,
-                todayWatchHistory: todayWatch,
                 badge,
             };
         } finally {
