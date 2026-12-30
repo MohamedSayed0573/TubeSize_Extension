@@ -122,6 +122,31 @@ describe("EN/AR locale parity", () => {
         }
     });
 
+    test("has no placeholders blocks or Arabic descriptions on keys shared with English", () => {
+        const enPlaceholderKeys = Object.entries(en)
+            .filter(([, entry]) => Object.hasOwn(entry, "placeholders"))
+            .map(([key]) => key);
+        const arPlaceholderKeys = Object.entries(ar)
+            .filter(([, entry]) => Object.hasOwn(entry, "placeholders"))
+            .map(([key]) => key);
+        const arSharedDescriptionKeys = Object.entries(ar)
+            .filter(([key, entry]) => Object.hasOwn(en, key) && Object.hasOwn(entry, "description"))
+            .map(([key]) => key);
+
+        expect(
+            {
+                enPlaceholders: enPlaceholderKeys,
+                arPlaceholders: arPlaceholderKeys,
+                arSharedDescriptions: arSharedDescriptionKeys,
+            },
+            "Remove placeholders blocks and use $1 in the message instead. Remove Arabic descriptions on keys that exist in English and describe the key in the English catalog instead.",
+        ).toEqual({
+            enPlaceholders: [],
+            arPlaceholders: [],
+            arSharedDescriptions: [],
+        });
+    });
+
     test("has no unused English locale keys outside manifest and runtime source references", () => {
         const sourceFiles = [
             ...collectSourceFiles(path.join(REPO_ROOT, "src")),
