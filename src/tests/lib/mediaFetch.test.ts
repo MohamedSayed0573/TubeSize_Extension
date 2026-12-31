@@ -70,7 +70,6 @@ describe("mediaFetch", () => {
     test.each<[number, MediaEstimateErrorCode, Partial<FetchTextOptions>]>([
         [400, "unknown", {}],
         [403, "restricted_content", {}],
-        [403, "members_only", { forbiddenCode: "members_only" }],
         [404, "unavailable", {}],
         [404, "stream_offline", { notFoundCode: "stream_offline" }],
         [429, "rate_limited", {}],

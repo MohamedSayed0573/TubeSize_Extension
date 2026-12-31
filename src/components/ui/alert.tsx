@@ -8,8 +8,7 @@ const alertVariants = cva(
         variants: {
             variant: {
                 default: "bg-card text-card-foreground",
-                destructive:
-                    "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+                destructive: "bg-card text-destructive *:[svg]:text-current",
             },
         },
         defaultVariants: {
@@ -46,19 +45,6 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     );
 }
 
-function AlertDescription({ className, ...props }: React.ComponentProps<"div">) {
-    return (
-        <div
-            data-slot="alert-description"
-            className={cn(
-                "text-muted-foreground [&_a]:hover:text-foreground text-sm text-balance md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4",
-                className,
-            )}
-            {...props}
-        />
-    );
-}
-
 function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
     return (
         <div
@@ -69,4 +55,4 @@ function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
     );
 }
 
-export { Alert, AlertTitle, AlertDescription, AlertAction };
+export { Alert, AlertTitle, AlertAction };

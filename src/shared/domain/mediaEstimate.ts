@@ -25,7 +25,6 @@ export type HeaderViewData = {
 
 type PlaylistDisplayFormat = VodMediaFormat & {
     key: number;
-    videoCount: number;
     hideRate?: boolean;
     resolutionLabel: string;
     partialLabel?: string;
@@ -55,7 +54,6 @@ export function projectPlaylistSummary(
             kind: "vod",
             key: tier.resolution,
             resolution: tier.resolution,
-            videoCount: tier.videoCount,
             sizeBytes,
             sizePerSecondBytes,
             resolutionLabel: tier.resolution > 0 ? `${tier.resolution}p` : t("common_video"),
