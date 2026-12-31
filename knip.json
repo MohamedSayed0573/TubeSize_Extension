@@ -1,25 +1,11 @@
 {
     "$schema": "https://unpkg.com/knip@6/schema.json",
-    "entry": [
-        "src/entrypoints/background/index.ts",
-        "src/entrypoints/content/index.ts",
-        "src/entrypoints/genericObserver.content/index.ts",
-        "src/entrypoints/usageBridge.content.ts",
-        "src/entrypoints/popup/index.html",
-        "src/entrypoints/popup/main.tsx",
-        "src/entrypoints/dashboard/index.html",
-        "src/entrypoints/dashboard/main.tsx",
-        "src/entrypoints/welcome/index.html",
-        "src/entrypoints/welcome/main.tsx",
-        "scripts/verify/server.ts"
-    ],
-    "tags": ["-lintignore"],
+    "entry": ["scripts/verify/server.ts"],
     "ignore": ["website/**"],
     "ignoreDependencies": [
         "@tanstack/eslint-plugin-query",
         "oxlint-tailwindcss",
         "eslint-plugin-testing-library",
         "oxc-transform-react"
-    ],
-    "vite": true
+    ]
 }
