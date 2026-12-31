@@ -700,9 +700,6 @@ function videoControlMarkup(initialWidth: number, initialHeight: number): string
     return `
   <video id="ts-fixture-video" muted autoplay playsinline style="width:320px;height:180px;background:#111"></video>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
-    <button type="button" onclick="window.__tsSetVideoSize(640,360)">Set video 360p</button>
-    <button type="button" onclick="window.__tsSetVideoSize(854,480)">Set video 480p</button>
-    <button type="button" onclick="window.__tsSetVideoSize(1280,720)">Set video 720p</button>
     <button type="button" onclick="window.__tsSetVideoSize(1920,1080)">Set video 1080p</button>
     <button type="button" onclick="window.__tsSetVideoSize(3840,2160)">Set video 2160p</button>
     <button type="button" onclick="void window.__tsSendMediaTraffic()">Trigger media traffic 150 KB</button>

@@ -30,7 +30,6 @@ export function parseYoutubeCanonicalWatchUrl(html: string): string | null {
 
 export const youtubeLive = defineYoutubePopupCheck({
     name: "youtube-live",
-    kind: "platform-live",
     isLive: true,
     async url() {
         for (const channelLiveUrl of YOUTUBE_24_7_LIVE_CHANNELS) {

@@ -26,13 +26,12 @@ export type PreflightResult =
     | {
           ok: false;
           exitCode: 1 | 2;
-          message?: string;
       };
 
-function emitInconclusive(msg: string, json: boolean): { ok: false; exitCode: 2; message: string } {
+function emitInconclusive(msg: string, json: boolean): { ok: false; exitCode: 2 } {
     if (json) process.stderr.write(`${msg}\n`);
     else out(msg);
-    return { ok: false, exitCode: 2, message: msg };
+    return { ok: false, exitCode: 2 };
 }
 
 export function ensureVerifyPrereqs(opts: PreflightOptions): PreflightResult {

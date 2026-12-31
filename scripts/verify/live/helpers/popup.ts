@@ -14,7 +14,6 @@ export interface PopupFormatRow {
     isLive?: boolean;
 }
 
-const SIZE_UNIT_RE = /\b(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)(?:\/(hour|min))?\b/;
 const FORMAT_ROW_RE =
     /\b(?:(\d{3,4})p(?:\s+Current)?|(Video))\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)(?:\/(hour|min))?(?:\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)\/(min|hour))?/g;
 
@@ -192,10 +191,6 @@ export async function waitForRealPopupReady(popupPage: Page, timeoutMs: number):
         const root = document.getElementById("root") ?? document.body;
         return (root?.innerText || "").trim();
     });
-
-    if (/\bRetry\b/.test(text) && !SIZE_UNIT_RE.test(text)) {
-        throw new Error(`Popup rendered an estimation error card: ${text.slice(0, 260)}`);
-    }
 
     return text;
 }

@@ -1,7 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
-    type Browser,
     type BrowserContext,
     type CDPSession,
     chromium,
@@ -217,29 +216,7 @@ export async function createServiceWorkerMonitor(
 ): Promise<ServiceWorkerMonitor> {
     const browser = context.browser();
     if (!browser) {
-        const attachedWorkers = new WeakSet<Worker>();
-        const attachFallback = (w: Worker) => {
-            if (w.url() !== workerUrl || attachedWorkers.has(w)) return;
-            attachedWorkers.add(w);
-            w.on("console", (m) => {
-                if (m.type() === "error") {
-                    issues.push({
-                        source: "service-worker",
-                        level: "error",
-                        message: m.text(),
-                    });
-                }
-            });
-        };
-        for (const w of context.serviceWorkers()) attachFallback(w);
-        context.on("serviceworker", attachFallback);
-        return {
-            attachExisting: async () => {
-                for (const w of context.serviceWorkers()) attachFallback(w);
-            },
-            setDownloadBehavior: async () => {},
-            detach: async () => {},
-        };
+        throw new Error("Playwright browser is unavailable for the service worker monitor.");
     }
 
     const cdp: CDPSession = await browser.newBrowserCDPSession();
@@ -486,7 +463,6 @@ async function openToolbarPopup(opts: {
     timeoutMs?: number;
 }): Promise<{
     popupPage: Page;
-    cdpBrowser: Browser;
     openToTargetMs: number;
     startedAt: number;
     close: () => Promise<void>;
@@ -523,7 +499,6 @@ async function openToolbarPopup(opts: {
             };
             return {
                 popupPage: page,
-                cdpBrowser: candidate,
                 openToTargetMs: performance.now() - startedAt,
                 startedAt,
                 close,

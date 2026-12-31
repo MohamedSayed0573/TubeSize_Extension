@@ -1,447 +1,309 @@
 {
     "common_somethingWentWrong": {
-        "message": "حدث خطأ ما",
-        "description": "Generic error title"
+        "message": "حدث خطأ ما"
     },
     "common_retry": {
-        "message": "إعادة المحاولة",
-        "description": "Retry action button label"
+        "message": "إعادة المحاولة"
     },
     "common_retrying": {
-        "message": "جارٍ إعادة المحاولة...",
-        "description": "Retry button label while a retry request is in progress"
+        "message": "جارٍ إعادة المحاولة..."
     },
     "common_backToDashboard": {
-        "message": "العودة إلى لوحة الاستخدام",
-        "description": "Link back to the dashboard"
+        "message": "العودة إلى لوحة الاستخدام"
     },
     "common_support": {
-        "message": "ادعمني",
-        "description": "Support button label"
+        "message": "ادعمني"
     },
     "common_supportShort": {
-        "message": "دعم",
-        "description": "Compact support label where footer space is limited"
+        "message": "دعم"
     },
     "common_rateTubeSize": {
-        "message": "قيّم TubeSize",
-        "description": "Link and primary button label to rate TubeSize on its store listing"
+        "message": "قيّم TubeSize"
     },
     "common_rateShort": {
-        "message": "قيّم",
-        "description": "Compact label for the rate link where footer space is limited"
+        "message": "قيّم"
     },
     "common_githubAlt": {
-        "message": "أيقونة جيت هب",
-        "description": "Alt text for Github icon"
+        "message": "أيقونة جيت هب"
     },
     "common_supportAlt": {
-        "message": "أيقونة الدعم",
-        "description": "Alt text for support icon"
+        "message": "أيقونة الدعم"
     },
     "common_areYouSure": {
-        "message": "هل أنت متأكد تمامًا؟",
-        "description": "Confirmation dialog title"
+        "message": "هل أنت متأكد تمامًا؟"
     },
     "common_cancel": {
-        "message": "إلغاء",
-        "description": "Cancel button"
+        "message": "إلغاء"
     },
     "common_close": {
-        "message": "إغلاق",
-        "description": "Close button"
+        "message": "إغلاق"
     },
     "common_continue": {
-        "message": "متابعة",
-        "description": "Continue button"
+        "message": "متابعة"
     },
     "common_delete": {
-        "message": "حذف",
-        "description": "Confirm button in destructive delete dialogs"
+        "message": "حذف"
     },
     "common_total": {
-        "message": "الإجمالي",
-        "description": "Total label"
+        "message": "الإجمالي"
     },
     "common_date": {
-        "message": "التاريخ",
-        "description": "Date column header"
+        "message": "التاريخ"
     },
     "common_share": {
-        "message": "النسبة",
-        "description": "Share column header"
+        "message": "النسبة"
     },
     "common_dataUsed": {
-        "message": "البيانات المستهلكة",
-        "description": "Data used column header"
+        "message": "البيانات المستهلكة"
     },
     "common_website": {
-        "message": "الموقع",
-        "description": "Website column header"
+        "message": "الموقع"
     },
     "common_video": {
-        "message": "الفيديو",
-        "description": "Video column header / alt text"
+        "message": "الفيديو"
     },
     "settings_header_back": {
-        "message": "رجوع",
-        "description": "Settings back button"
+        "message": "رجوع"
     },
     "settings_header_title": {
-        "message": "الإعدادات",
-        "description": "Settings page title"
+        "message": "الإعدادات"
     },
     "settings_language_label": {
-        "message": "اللغة",
-        "description": "Language setting label"
+        "message": "اللغة"
     },
     "settings_group_usage": {
-        "message": "استهلاك البيانات",
-        "description": "Settings section heading for usage tracking options"
+        "message": "استهلاك البيانات"
     },
     "settings_group_video": {
-        "message": "الفيديوهات",
-        "description": "Settings section heading for video options"
+        "message": "الفيديوهات"
     },
     "settings_group_general": {
-        "message": "عام",
-        "description": "Settings section heading for language and display options"
+        "message": "عام"
     },
     "settings_language_saveError": {
-        "message": "تعذّر حفظ اللغة. يُرجى المحاولة مرة أخرى.",
-        "description": "Language preference save failure"
+        "message": "تعذّر حفظ اللغة. يُرجى المحاولة مرة أخرى."
     },
     "settings_toaster_description": {
-        "message": "نبّهني في صفحة الفيديو عندما تستهلك جودته أكثر من هذا الحد.",
-        "description": "Toaster setting description"
+        "message": "نبّهني في صفحة الفيديو عندما تستهلك جودته أكثر من هذا الحد."
     },
     "settings_toaster_enable": {
-        "message": "تنبيه الاستهلاك المرتفع للبيانات",
-        "description": "Toaster enable checkbox label"
+        "message": "تنبيه الاستهلاك المرتفع للبيانات"
     },
     "settings_toaster_limitValue": {
-        "message": "$1 ميجابايت/ساعة",
-        "description": "Usage alert hourly limit value with unit",
-        "placeholders": {
-            "threshold": {
-                "content": "$1",
-                "example": "500"
-            }
-        }
+        "message": "$1 ميجابايت/ساعة"
     },
     "settings_toaster_usageLimitAria": {
-        "message": "الحد لكل ساعة",
-        "description": "Aria label for usage limit slider"
+        "message": "الحد لكل ساعة"
     },
     "settings_advancedView_description": {
-        "message": "اعرض التفاصيل التقنية في النافذة المنبثقة: itags وترميزات الفيديو ومعدّل الإطارات.",
-        "description": "Advanced view setting description"
+        "message": "اعرض التفاصيل التقنية في النافذة المنبثقة: itags وترميزات الفيديو ومعدّل الإطارات."
     },
     "settings_advancedView_enable": {
-        "message": "العرض المتقدم",
-        "description": "Advanced view switch label"
+        "message": "العرض المتقدم"
     },
     "settings_hoverPreview_description": {
-        "message": "قف بالماوس على صورة مصغّرة أو عنوان لترى الأحجام المتوقعة قبل التشغيل.",
-        "description": "Thumbnail hover preview setting description"
+        "message": "قف بالماوس على صورة مصغّرة أو عنوان لترى الأحجام المتوقعة قبل التشغيل."
     },
     "settings_hoverPreview_enable": {
-        "message": "الأحجام على صور يوتيوب المصغّرة",
-        "description": "Thumbnail hover preview switch label"
+        "message": "الأحجام على صور يوتيوب المصغّرة"
     },
     "settings_downloadTracking_description": {
-        "message": "أضِف تنزيلات الملفات إلى الاستهلاك اليومي. يتطلب إذن التنزيلات.",
-        "description": "Browser download tracking setting description"
+        "message": "أضِف تنزيلات الملفات إلى الاستهلاك اليومي. يتطلب إذن التنزيلات."
     },
     "settings_downloadTracking_enable": {
-        "message": "تتبّع تنزيلات ملفات المتصفح",
-        "description": "Browser download tracking switch label"
+        "message": "تتبّع تنزيلات ملفات المتصفح"
     },
     "settings_tracking_description": {
-        "message": "احسب البيانات التي تستهلكها المواقع التي تزورها. عند الإيقاف تعرض الشارة OFF.",
-        "description": "Usage tracking settings section description"
+        "message": "احسب البيانات التي تستهلكها المواقع التي تزورها. عند الإيقاف تعرض الشارة OFF."
     },
     "settings_tracking_enable": {
-        "message": "تتبّع استهلاك بيانات المواقع",
-        "description": "Global usage tracking switch label"
+        "message": "تتبّع استهلاك بيانات المواقع"
     },
     "settings_errorFailed": {
-        "message": "فشل تحميل الإعدادات.",
-        "description": "Settings load error"
+        "message": "فشل تحميل الإعدادات."
     },
     "popup_settings": {
-        "message": "الإعدادات",
-        "description": "Popup settings button"
+        "message": "الإعدادات"
     },
     "popup_newReleaseTitle": {
-        "message": "إصدار جديد v$1",
-        "description": "Changelog banner title with the running extension version",
-        "placeholders": {
-            "version": {
-                "content": "$1",
-                "example": "3.1.0"
-            }
-        }
+        "message": "إصدار جديد v$1"
     },
     "popup_newReleaseLink": {
-        "message": "اطلع على ما تغيّر",
-        "description": "Changelog banner link to the GitHub release page"
+        "message": "اطلع على ما تغيّر"
     },
     "popup_dismissNotice": {
-        "message": "إغلاق",
-        "description": "Accessible label for dismissing the popup release notice"
+        "message": "إغلاق"
     },
     "popup_reviewPromptTitle": {
-        "message": "هل يعجبك TubeSize؟",
-        "description": "Review prompt banner heading"
+        "message": "هل يعجبك TubeSize؟"
     },
     "popup_reviewPromptBody": {
-        "message": "تقييم سريع على $1 يساعد الآخرين في العثور عليه.",
-        "description": "Review prompt banner body naming the browser store",
-        "placeholders": {
-            "store": {
-                "content": "$1",
-                "example": "Chrome Web Store"
-            }
-        }
+        "message": "تقييم سريع على $1 يساعد الآخرين في العثور عليه."
     },
     "popup_reviewPromptLater": {
-        "message": "ذكّرني لاحقًا",
-        "description": "Review prompt button to snooze the prompt for 7 days"
+        "message": "ذكّرني لاحقًا"
     },
     "popup_reviewPromptDismiss": {
-        "message": "لا تسألني مرة أخرى",
-        "description": "Accessible label for permanently dismissing the review prompt"
+        "message": "لا تسألني مرة أخرى"
     },
     "popup_dashboard": {
-        "message": "لوحة الاستخدام",
-        "description": "Popup dashboard button"
+        "message": "لوحة الاستخدام"
     },
     "popup_live": {
-        "message": "مباشر",
-        "description": "Live badge"
+        "message": "مباشر"
     },
     "popup_platformVideo": {
-        "message": "فيديو $1",
-        "description": "Fallback title for a platform video",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "YouTube"
-            }
-        }
+        "message": "فيديو $1"
     },
     "popup_platformLive": {
-        "message": "بث $1 مباشر",
-        "description": "Fallback title for a platform live stream",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "YouTube"
-            }
-        }
+        "message": "بث $1 مباشر"
     },
     "popup_genericVideo": {
-        "message": "فيديو",
-        "description": "Fallback title for a generic detected video"
+        "message": "فيديو"
     },
     "popup_tracking_active": {
-        "message": "التتبّع نشط",
-        "description": "Status label in the popup when usage tracking is active"
+        "message": "التتبّع نشط"
     },
     "popup_tracking_paused": {
-        "message": "التتبّع متوقف مؤقتًا",
-        "description": "Status label in the popup when usage tracking is globally paused"
+        "message": "التتبّع متوقف مؤقتًا"
     },
     "popup_tracking_pause": {
-        "message": "إيقاف",
-        "description": "Compact button label in the popup to pause usage tracking"
+        "message": "إيقاف"
     },
     "popup_tracking_pauseAria": {
-        "message": "إيقاف تتبّع الاستهلاك مؤقتًا",
-        "description": "Accessible label for pausing usage tracking from the popup"
+        "message": "إيقاف تتبّع الاستهلاك مؤقتًا"
     },
     "popup_tracking_resume": {
-        "message": "استئناف",
-        "description": "Compact button label in the popup to resume usage tracking"
+        "message": "استئناف"
     },
     "popup_tracking_resumeAria": {
-        "message": "استئناف تتبّع الاستهلاك",
-        "description": "Accessible label for resuming usage tracking from the popup"
+        "message": "استئناف تتبّع الاستهلاك"
     },
     "popup_noVideo_title": {
-        "message": "لم يتم العثور على فيديو",
-        "description": "Popup heading shown when the active tab has no estimable video or stream"
+        "message": "لم يتم العثور على فيديو"
     },
     "popup_noVideo_body": {
-        "message": "افتح فيديو أو بثًا لرؤية تقدير استهلاك البيانات.",
-        "description": "Popup guidance shown when the active tab has no video or stream to estimate"
+        "message": "افتح فيديو أو بثًا لرؤية تقدير استهلاك البيانات."
     },
     "popup_videoSwitcher_label": {
-        "message": "الفيديوهات المكتشفة",
-        "description": "Accessible group label for the multi-video switcher bar in the popup"
+        "message": "الفيديوهات المكتشفة"
     },
     "popup_videoSwitcher_previous": {
-        "message": "الفيديو السابق",
-        "description": "Accessible label for stepping to the previous detected video in the popup"
+        "message": "الفيديو السابق"
     },
     "popup_videoSwitcher_next": {
-        "message": "الفيديو التالي",
-        "description": "Accessible label for stepping to the next detected video in the popup"
+        "message": "الفيديو التالي"
     },
     "popup_error_streamOffline_title": {
-        "message": "البث غير متصل",
-        "description": "Popup error title when a live channel or premiere is offline"
+        "message": "البث غير متصل"
     },
     "popup_error_streamOffline_description": {
-        "message": "هذه القناة لا تبث حاليًا. حاول مجددًا عند بدء البث.",
-        "description": "Popup error description when a live channel or premiere is offline"
+        "message": "هذه القناة لا تبث حاليًا. حاول مجددًا عند بدء البث."
     },
     "popup_error_signInRequired_title": {
-        "message": "يلزم تسجيل الدخول",
-        "description": "Popup error title when media requires signing in or age confirmation"
+        "message": "يلزم تسجيل الدخول"
     },
     "popup_error_signInRequired_description": {
-        "message": "سجّل الدخول إلى حسابك على هذه المنصة لتأكيد الوصول، ثم حاول مرة أخرى.",
-        "description": "Popup error description when media requires signing in or age confirmation"
+        "message": "سجّل الدخول إلى حسابك على هذه المنصة لتأكيد الوصول، ثم حاول مرة أخرى."
     },
     "popup_error_membersOnly_title": {
-        "message": "محتوى للمنتسبين فقط",
-        "description": "Popup error title when media requires channel membership, subscription, or purchase"
+        "message": "محتوى للمنتسبين فقط"
     },
     "popup_error_membersOnly_description": {
-        "message": "يتطلب هذا الفيديو انتسابًا أو اشتراكًا في القناة أو شراءً.",
-        "description": "Popup error description when media requires channel membership, subscription, or purchase"
+        "message": "يتطلب هذا الفيديو انتسابًا أو اشتراكًا في القناة أو شراءً."
     },
     "popup_error_geoBlocked_title": {
-        "message": "غير متاح في منطقتك",
-        "description": "Popup error title when media is geo-blocked in the user's region"
+        "message": "غير متاح في منطقتك"
     },
     "popup_error_geoBlocked_description": {
-        "message": "قيّد صاحب القناة أو المنصة هذا المحتوى في موقعك الجغرافي.",
-        "description": "Popup error description when media is geo-blocked in the user's region"
+        "message": "قيّد صاحب القناة أو المنصة هذا المحتوى في موقعك الجغرافي."
     },
     "popup_error_restrictedContent_title": {
-        "message": "محتوى مقيّد",
-        "description": "Popup error title when media access is restricted without a more specific reason"
+        "message": "محتوى مقيّد"
     },
     "popup_error_restrictedContent_description": {
-        "message": "تم تقييد الوصول إلى هذا الفيديو من قِبل المنصة أو صاحب القناة.",
-        "description": "Popup error description when media access is restricted"
+        "message": "تم تقييد الوصول إلى هذا الفيديو من قِبل المنصة أو صاحب القناة."
     },
     "popup_error_unavailable_title": {
-        "message": "الفيديو غير متاح",
-        "description": "Popup error title when a video, VOD, or channel is unavailable or deleted"
+        "message": "الفيديو غير متاح"
     },
     "popup_error_unavailable_description": {
-        "message": "تم حذف هذا الفيديو أو القناة أو تعذّر العثور عليه.",
-        "description": "Popup error description when a video, VOD, or channel is unavailable or deleted"
+        "message": "تم حذف هذا الفيديو أو القناة أو تعذّر العثور عليه."
     },
     "popup_error_rateLimited_title": {
-        "message": "طلبات كثيرة جدًا",
-        "description": "Popup error title when the platform responds with HTTP 429 rate limiting"
+        "message": "طلبات كثيرة جدًا"
     },
     "popup_error_rateLimited_description": {
-        "message": "قيّدت المنصة الطلبات مؤقتًا. انتظر قليلًا ثم حاول مرة أخرى.",
-        "description": "Popup error description when the platform responds with HTTP 429 rate limiting"
+        "message": "قيّدت المنصة الطلبات مؤقتًا. انتظر قليلًا ثم حاول مرة أخرى."
     },
     "popup_error_networkError_title": {
-        "message": "مشكلة في الاتصال",
-        "description": "Popup error title when a network error, timeout, or upstream server error occurs"
+        "message": "مشكلة في الاتصال"
     },
     "popup_error_networkError_description": {
-        "message": "تعذّر الاتصال بالمنصة الآن. تحقّق من اتصالك وحاول مرة أخرى.",
-        "description": "Popup error description when a network or upstream server error occurs"
+        "message": "تعذّر الاتصال بالمنصة الآن. تحقّق من اتصالك وحاول مرة أخرى."
     },
     "popup_error_noFormats_title": {
-        "message": "لا تتوفر جودات للتقدير",
-        "description": "Popup error title when media has no estimable video formats"
+        "message": "لا تتوفر جودات للتقدير"
     },
     "popup_error_noFormats_description": {
-        "message": "لم يتم العثور على جودات فيديو قابلة للتقدير لهذا المحتوى.",
-        "description": "Popup error description when media has no estimable video formats"
+        "message": "لم يتم العثور على جودات فيديو قابلة للتقدير لهذا المحتوى."
     },
     "popup_error_unsupportedUrl_title": {
-        "message": "صفحة غير مدعومة",
-        "description": "Popup error title when the URL is not a supported media page"
+        "message": "صفحة غير مدعومة"
     },
     "popup_error_unsupportedUrl_description": {
-        "message": "افتح صفحة فيديو أو بث مباشر مدعوم لرؤية تقدير استهلاك البيانات.",
-        "description": "Popup error description when the URL is not a supported media page"
+        "message": "افتح صفحة فيديو أو بث مباشر مدعوم لرؤية تقدير استهلاك البيانات."
     },
     "popup_error_unknown_title": {
-        "message": "تعذّر تقدير الحجم",
-        "description": "Popup fallback error title when estimation fails for an unexpected reason"
+        "message": "تعذّر تقدير الحجم"
     },
     "popup_error_unknown_description": {
-        "message": "حدث خطأ غير متوقع منع قراءة جودات هذا الفيديو.",
-        "description": "Popup fallback error description when estimation fails for an unexpected reason"
+        "message": "حدث خطأ غير متوقع منع قراءة جودات هذا الفيديو."
     },
     "popup_current": {
-        "message": "الحالي",
-        "description": "Current quality badge"
+        "message": "الحالي"
     },
     "popup_audio": {
-        "message": "الصوت",
-        "description": "Audio stream label in the advanced view"
+        "message": "الصوت"
     },
     "popup_includeAudio": {
-        "message": "تضمين الصوت في الحجم",
-        "description": "Popup switch controlling whether the size estimates include the audio stream"
+        "message": "تضمين الصوت في الحجم"
     },
     "popup_totalUsageToday": {
-        "message": "إجمالي الاستهلاك اليوم",
-        "description": "Total usage today label"
+        "message": "إجمالي الاستهلاك اليوم"
     },
     "popup_siteUsage": {
-        "message": "استهلاك $1",
-        "description": "Usage for a specific site, with origin",
-        "placeholders": {
-            "origin": {
-                "content": "$1",
-                "example": "youtube.com"
-            }
-        }
+        "message": "استهلاك $1"
     },
     "dashboard_title": {
-        "message": "لوحة تحكم TubeSize",
-        "description": "Dashboard title"
+        "message": "لوحة تحكم TubeSize"
     },
     "dashboard_today": {
-        "message": "اليوم",
-        "description": "Today range label"
+        "message": "اليوم"
     },
     "dashboard_week": {
-        "message": "آخر 7 أيام",
-        "description": "Week range label"
+        "message": "آخر 7 أيام"
     },
     "dashboard_month": {
-        "message": "آخر 30 يومًا",
-        "description": "Month range label"
+        "message": "آخر 30 يومًا"
     },
     "dashboard_lifetime": {
-        "message": "كل الوقت",
-        "description": "Lifetime range label"
+        "message": "كل الوقت"
     },
     "dashboard_dataUsagePerDay": {
-        "message": "الاستهلاك اليومي",
-        "description": "Chart title per day"
+        "message": "الاستهلاك اليومي"
     },
     "dashboard_dataUsagePerSite": {
-        "message": "الاستهلاك حسب الموقع",
-        "description": "Chart title per site"
+        "message": "الاستهلاك حسب الموقع"
     },
     "dashboard_byDay": {
-        "message": "حسب اليوم",
-        "description": "By day toggle"
+        "message": "حسب اليوم"
     },
     "dashboard_bySite": {
-        "message": "حسب الموقع",
-        "description": "By site toggle"
+        "message": "حسب الموقع"
     },
     "dashboard_days_one": {
-        "message": "يوم",
-        "description": "Singular day label (count shown separately)"
+        "message": "يوم"
     },
     "dashboard_days_two": {
         "message": "يومان",
@@ -456,707 +318,363 @@
         "description": "Many days label"
     },
     "dashboard_days_other": {
-        "message": "أيام",
-        "description": "Other days label"
+        "message": "أيام"
     },
     "dashboard_allSites": {
-        "message": "الكل",
-        "description": "All sites chart label"
+        "message": "الكل"
     },
     "dashboard_moreSites": {
-        "message": "+$1 أخرى",
-        "description": "Hidden sites count in chart tooltip",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "3"
-            }
-        }
+        "message": "+$1 أخرى"
     },
     "dashboard_totalDataUsed": {
-        "message": "إجمالي البيانات المستهلكة",
-        "description": "Total data used header"
+        "message": "إجمالي البيانات المستهلكة"
     },
     "dashboard_titleOnPlatformToday": {
-        "message": "إجمالي الاستهلاك اليوم على $1",
-        "description": "Platform usage title for today",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "message": "إجمالي الاستهلاك اليوم على $1"
     },
     "dashboard_titleOnPlatformWeek": {
-        "message": "إجمالي الاستهلاك هذا الأسبوع على $1",
-        "description": "Platform usage title for week",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "message": "إجمالي الاستهلاك هذا الأسبوع على $1"
     },
     "dashboard_titleOnPlatformMonth": {
-        "message": "إجمالي الاستهلاك هذا الشهر على $1",
-        "description": "Platform usage title for month",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "message": "إجمالي الاستهلاك هذا الشهر على $1"
     },
     "dashboard_titleOnPlatformDate": {
-        "message": "إجمالي الاستهلاك على $1 على $2",
-        "description": "Platform usage title for a specific date",
-        "placeholders": {
-            "date": {
-                "content": "$1",
-                "example": "2024-01-01"
-            },
-            "platform": {
-                "content": "$2",
-                "example": "Youtube"
-            }
-        }
+        "message": "إجمالي الاستهلاك بتاريخ $1 على $2"
     },
     "dashboard_titleOnPlatformLifetime": {
-        "message": "إجمالي الاستهلاك على $1",
-        "description": "Platform usage title for lifetime",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "message": "إجمالي الاستهلاك على $1"
     },
     "dashboard_noVideos": {
-        "message": "لا توجد فيديوهات بعد",
-        "description": "Empty videos label"
+        "message": "لا توجد فيديوهات بعد"
     },
     "common_videosCount_one": {
-        "message": "$1 فيديو",
-        "description": "Singular videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "1"
-            }
-        }
+        "message": "$1 فيديو"
     },
     "common_videosCount_two": {
         "message": "$1 فيديو",
-        "description": "Dual videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "2"
-            }
-        }
+        "description": "Dual videos count"
     },
     "common_videosCount_few": {
         "message": "$1 فيديوهات",
-        "description": "Few videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "5"
-            }
-        }
+        "description": "Few videos count"
     },
     "common_videosCount_many": {
         "message": "$1 فيديو",
-        "description": "Many videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "11"
-            }
-        }
+        "description": "Many videos count"
     },
     "common_videosCount_other": {
-        "message": "$1 فيديو",
-        "description": "Other videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "100"
-            }
-        }
+        "message": "$1 فيديو"
     },
     "dashboard_noUsage": {
-        "message": "لا توجد بيانات استهلاك.",
-        "description": "Empty usage title"
+        "message": "لا توجد بيانات استهلاك."
     },
     "dashboard_startVisiting": {
-        "message": "ابدأ بزيارة المواقع لرؤية الاستهلاك",
-        "description": "Empty usage hint"
+        "message": "ابدأ بزيارة المواقع لرؤية الاستهلاك"
     },
     "dashboard_overviewEmpty": {
-        "message": "ستظهر بياناتك هنا أثناء التصفح",
-        "description": "Shown on the dashboard overview before any usage is recorded"
+        "message": "ستظهر بياناتك هنا أثناء التصفح"
     },
     "dashboard_pageNotFound": {
-        "message": "الصفحة غير موجودة",
-        "description": "404 title"
+        "message": "الصفحة غير موجودة"
     },
     "dashboard_failedToLoadUsage": {
-        "message": "فشل تحميل بيانات الاستهلاك.",
-        "description": "Usage load error"
+        "message": "فشل تحميل بيانات الاستهلاك."
     },
     "dashboard_clearAllUsage": {
-        "message": "مسح جميع بيانات الاستهلاك",
-        "description": "Clear usage button"
+        "message": "مسح جميع بيانات الاستهلاك"
     },
     "dashboard_clearWarning": {
-        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف بيانات الاستهلاك نهائيًا",
-        "description": "Clear usage warning"
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف بيانات الاستهلاك نهائيًا"
     },
     "dashboard_deleteData": {
-        "message": "حذف البيانات",
-        "description": "Button that deletes the usage shown on a site, day or date range page"
+        "message": "حذف البيانات"
     },
     "dashboard_deleteSiteWarning": {
-        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل الاستهلاك المسجل لموقع $1 في جميع الأيام نهائيًا. لن يتأثر سجل الفيديوهات التي تمت مشاهدتها.",
-        "description": "Confirmation text for deleting one site's usage",
-        "placeholders": {
-            "site": {
-                "content": "$1",
-                "example": "youtube.com"
-            }
-        }
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل الاستهلاك المسجل لموقع $1 في جميع الأيام نهائيًا. لن يتأثر سجل الفيديوهات التي تمت مشاهدتها."
     },
     "dashboard_deleteDayWarning": {
-        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها بتاريخ $1 نهائيًا.",
-        "description": "Confirmation text for deleting one day's usage",
-        "placeholders": {
-            "date": {
-                "content": "$1",
-                "example": "2024-01-01"
-            }
-        }
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها بتاريخ $1 نهائيًا."
     },
     "dashboard_deleteRangeWarning": {
-        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها من $1 إلى $2 نهائيًا.",
-        "description": "Confirmation text for deleting a range of days",
-        "placeholders": {
-            "from": {
-                "content": "$1",
-                "example": "2024-01-01"
-            },
-            "to": {
-                "content": "$2",
-                "example": "2024-01-07"
-            }
-        }
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف كل استهلاك المواقع والفيديوهات التي تمت مشاهدتها من $1 إلى $2 نهائيًا."
     },
     "dashboard_deleteVideo": {
-        "message": "حذف من السجل",
-        "description": "Accessible label for the button that deletes one watched video entry"
+        "message": "حذف من السجل"
     },
     "dashboard_deleteVideoWarning": {
-        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف «$1» الذي تمت مشاهدته بتاريخ $2 من سجلك. لن يتأثر إجمالي استهلاك المواقع.",
-        "description": "Confirmation text for deleting one watched video entry",
-        "placeholders": {
-            "title": {
-                "content": "$1",
-                "example": "Video title"
-            },
-            "date": {
-                "content": "$2",
-                "example": "2024-01-01"
-            }
-        }
+        "message": "لا يمكن التراجع عن هذا الإجراء. سيتم حذف «$1» الذي تمت مشاهدته بتاريخ $2 من سجلك. لن يتأثر إجمالي استهلاك المواقع."
     },
     "dashboard_exportJson": {
-        "message": "تصدير إلى JSON",
-        "description": "Export button"
+        "message": "تصدير إلى JSON"
     },
     "dashboard_importJson": {
-        "message": "استيراد JSON",
-        "description": "Import button"
+        "message": "استيراد JSON"
     },
     "dashboard_importWarning": {
-        "message": "سيؤدي الاستيراد إلى استبدال جميع بياناتك بالكامل. هل تريد المتابعة؟",
-        "description": "Import warning"
+        "message": "سيؤدي الاستيراد إلى استبدال جميع بياناتك بالكامل. هل تريد المتابعة؟"
     },
     "dashboard_noUsageToExport": {
-        "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك",
-        "description": "Tooltip on the disabled Export To JSON button"
+        "message": "لا يوجد شيء للتصدير — ابدأ التصفح لتجميع بيانات الاستهلاك"
     },
     "dashboard_exportPng": {
-        "message": "تصدير PNG",
-        "description": "Opens the PNG Export dialog"
+        "message": "تصدير PNG"
     },
     "dashboard_exportPngEmpty": {
-        "message": "لا يوجد استهلاك في آخر 30 يومًا لتصديره",
-        "description": "Tooltip on the disabled Export PNG button"
+        "message": "لا يوجد استهلاك في آخر 30 يومًا لتصديره"
     },
     "dashboard_downloadPng": {
-        "message": "تنزيل PNG",
-        "description": "Saves the PNG Export image"
+        "message": "تنزيل PNG"
     },
     "dashboard_copyImage": {
-        "message": "نسخ الصورة",
-        "description": "Copies the PNG Export image to the clipboard"
+        "message": "نسخ الصورة"
     },
     "dashboard_imageCopied": {
-        "message": "تم النسخ",
-        "description": "Copy image button label right after copying"
+        "message": "تم النسخ"
     },
     "dashboard_exportPngDailyAverage": {
-        "message": "المتوسط اليومي",
-        "description": "PNG Export: label of the daily average, the same value as the Last 30 days card"
+        "message": "المتوسط اليومي"
     },
     "dashboard_busiestDay": {
-        "message": "اليوم الأعلى استهلاكًا",
-        "description": "PNG Export: the day with the most usage"
+        "message": "اليوم الأعلى استهلاكًا"
     },
     "dashboard_pagination_nav": {
-        "message": "ترقيم صفحات الجدول",
-        "description": "Accessible label for dashboard table pagination controls"
+        "message": "ترقيم صفحات الجدول"
     },
     "dashboard_pagination_showing": {
-        "message": "عرض $1–$2 من $3",
-        "description": "Summary of the visible row range in a paginated table",
-        "placeholders": {
-            "start": {
-                "content": "$1",
-                "example": "1"
-            },
-            "end": {
-                "content": "$2",
-                "example": "25"
-            },
-            "total": {
-                "content": "$3",
-                "example": "120"
-            }
-        }
+        "message": "عرض $1–$2 من $3"
     },
     "dashboard_pagination_rowsPerPage": {
-        "message": "صفوف لكل صفحة",
-        "description": "Label for the rows-per-page selector in paginated dashboard tables"
+        "message": "صفوف لكل صفحة"
     },
     "dashboard_pagination_pageOf": {
-        "message": "صفحة $1 من $2",
-        "description": "Current page number out of total pages",
-        "placeholders": {
-            "page": {
-                "content": "$1",
-                "example": "1"
-            },
-            "totalPages": {
-                "content": "$2",
-                "example": "5"
-            }
-        }
+        "message": "صفحة $1 من $2"
     },
     "dashboard_pagination_first": {
-        "message": "الصفحة الأولى",
-        "description": "Accessible label for jumping to the first page"
+        "message": "الصفحة الأولى"
     },
     "dashboard_pagination_previous": {
-        "message": "الصفحة السابقة",
-        "description": "Accessible label for going to the previous page"
+        "message": "الصفحة السابقة"
     },
     "dashboard_pagination_next": {
-        "message": "الصفحة التالية",
-        "description": "Accessible label for going to the next page"
+        "message": "الصفحة التالية"
     },
     "dashboard_pagination_last": {
-        "message": "الصفحة الأخيرة",
-        "description": "Accessible label for jumping to the last page"
+        "message": "الصفحة الأخيرة"
     },
     "dashboard_search_sites": {
-        "message": "ابحث في المواقع",
-        "description": "Search box placeholder for the sites table"
+        "message": "ابحث في المواقع"
     },
     "dashboard_search_videos": {
-        "message": "ابحث بالعنوان أو القناة",
-        "description": "Search box placeholder for the videos table"
+        "message": "ابحث بالعنوان أو القناة"
     },
     "dashboard_search_noResults": {
-        "message": "لا توجد نتائج مطابقة لـ “$1”",
-        "description": "Empty state when a table search matches nothing; $1 is the search text"
+        "message": "لا توجد نتائج مطابقة لـ “$1”"
     },
     "dashboard_sort_label": {
-        "message": "ترتيب حسب",
-        "description": "Accessible label for the table sort menu"
+        "message": "ترتيب حسب"
     },
     "dashboard_sort_largest": {
-        "message": "الأكبر أولًا",
-        "description": "Sort option: most data used first"
+        "message": "الأكبر أولًا"
     },
     "dashboard_sort_smallest": {
-        "message": "الأصغر أولًا",
-        "description": "Sort option: least data used first"
+        "message": "الأصغر أولًا"
     },
     "dashboard_sort_newest": {
-        "message": "الأحدث أولًا",
-        "description": "Sort option: most recent date first"
+        "message": "الأحدث أولًا"
     },
     "dashboard_sort_oldest": {
-        "message": "الأقدم أولًا",
-        "description": "Sort option: oldest date first"
+        "message": "الأقدم أولًا"
     },
     "dashboard_sort_name": {
-        "message": "الاسم (أ–ي)",
-        "description": "Sort option: alphabetical by site name"
+        "message": "الاسم (أ–ي)"
     },
     "dashboard_sort_title": {
-        "message": "العنوان (أ–ي)",
-        "description": "Sort option: alphabetical by video title"
+        "message": "العنوان (أ–ي)"
     },
     "dashboard_filter_platform": {
-        "message": "المنصة",
-        "description": "Accessible label for the platform filter"
+        "message": "المنصة"
     },
     "dashboard_dayNavigation": {
-        "message": "التنقل بين الأيام",
-        "description": "Accessible label for previous/next day navigation controls"
+        "message": "التنقل بين الأيام"
     },
     "dashboard_previousDay": {
-        "message": "اليوم السابق",
-        "description": "Accessible label for navigating to the previous day"
+        "message": "اليوم السابق"
     },
     "dashboard_nextDay": {
-        "message": "اليوم التالي",
-        "description": "Accessible label for navigating to the next day"
+        "message": "اليوم التالي"
     },
     "dashboard_customRange": {
-        "message": "نطاق مخصص",
-        "description": "Trigger label for opening the custom date range picker on the dashboard overview"
+        "message": "نطاق مخصص"
     },
     "dashboard_changeRange": {
-        "message": "تغيير النطاق",
-        "description": "Trigger label for changing the date range from the header of a dashboard page"
+        "message": "تغيير النطاق"
     },
     "dashboard_quickPresets": {
-        "message": "نطاقات سريعة",
-        "description": "Section heading for quick date range preset buttons"
+        "message": "نطاقات سريعة"
     },
     "dashboard_presetThisMonth": {
-        "message": "هذا الشهر",
-        "description": "Quick preset button for the current calendar month"
+        "message": "هذا الشهر"
     },
     "dashboard_presetLastMonth": {
-        "message": "الشهر الماضي",
-        "description": "Quick preset button for the previous calendar month"
+        "message": "الشهر الماضي"
     },
     "dashboard_dateFrom": {
-        "message": "من",
-        "description": "Start date input label in the custom date range picker"
+        "message": "من"
     },
     "dashboard_dateTo": {
-        "message": "إلى",
-        "description": "End date input label in the custom date range picker"
+        "message": "إلى"
     },
     "dashboard_applyRange": {
-        "message": "تطبيق",
-        "description": "Submit button for applying a custom date range"
+        "message": "تطبيق"
     },
     "dashboard_invalidDateRange": {
-        "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له",
-        "description": "Validation error shown when the selected start date is after the end date"
+        "message": "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو مساويًا له"
     },
     "dashboard_futureDateRange": {
-        "message": "لا يمكن اختيار تواريخ في المستقبل",
-        "description": "Validation error shown when a selected date is later than today"
+        "message": "لا يمكن اختيار تواريخ في المستقبل"
     },
     "dashboard_titleOnPlatformCustom": {
-        "message": "إجمالي الاستهلاك ($1) على $2",
-        "description": "Platform usage title for a custom date range",
-        "placeholders": {
-            "range": {
-                "content": "$1",
-                "example": "May 1 – 14, 2026"
-            },
-            "platform": {
-                "content": "$2",
-                "example": "YouTube"
-            }
-        }
+        "message": "إجمالي الاستهلاك ($1) على $2"
     },
     "welcome_installed": {
-        "message": "تمت إضافة TubeSize",
-        "description": "Status line on the welcome page before the extension is pinned"
+        "message": "تمت إضافة TubeSize"
     },
     "welcome_pinned": {
-        "message": "تم التثبيت في شريط الأدوات",
-        "description": "Status line on the welcome page once the extension is pinned to the toolbar"
+        "message": "تم التثبيت في شريط الأدوات"
     },
     "welcome_puzzlePiece": {
-        "message": "قطعة الأحجية",
-        "description": "Accessible name of the browser's extensions button icon, read inside sentences"
+        "message": "قطعة الأحجية"
     },
     "welcome_tubeSizeIcon": {
-        "message": "أيقونة TubeSize",
-        "description": "Name of the extension's toolbar icon"
+        "message": "أيقونة TubeSize"
     },
     "welcome_moreMenu": {
-        "message": "قائمة النقاط الثلاث",
-        "description": "Accessible name of the three-dot icon next to an extension in the browser's extensions menu"
+        "message": "قائمة النقاط الثلاث"
     },
     "welcome_extensionsMenu": {
-        "message": "الإضافات",
-        "description": "Title of the browser's extensions menu, in the demo picture. Use the browser's own wording"
+        "message": "الإضافات"
     },
     "welcome_skip": {
-        "message": "التخطي الآن",
-        "description": "Link that skips the rest of the welcome steps"
+        "message": "التخطي الآن"
     },
     "welcome_pin_title": {
-        "message": "ثبّت TubeSize في شريط الأدوات",
-        "description": "Heading of the welcome page's pin step"
+        "message": "ثبّت TubeSize في شريط الأدوات"
     },
     "welcome_pin_why": {
-        "message": "تعرض الأيقونة مقدار البيانات التي استهلكتها اليوم، لكن المتصفح يخفيها حتى تثبّتها.",
-        "description": "Why to pin the extension"
+        "message": "تعرض الأيقونة مقدار البيانات التي استهلكتها اليوم، لكن المتصفح يخفيها حتى تثبّتها."
     },
     "welcome_pin_arrow": {
-        "message": "ابحث عن $1 هنا في الأعلى",
-        "description": "Label under the arrow pointing at the browser's extensions button",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "puzzle piece icon"
-            }
-        }
+        "message": "ابحث عن $1 هنا في الأعلى"
     },
     "welcome_pin_step1": {
-        "message": "انقر على قطعة الأحجية $1 في أعلى المتصفح",
-        "description": "First pin instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "puzzle piece icon"
-            }
-        }
+        "message": "انقر على قطعة الأحجية $1 في أعلى المتصفح"
     },
     "welcome_pin_step2": {
-        "message": "انقر على الدبوس $1 بجانب TubeSize",
-        "description": "Second pin instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "pin icon"
-            }
-        }
+        "message": "انقر على الدبوس $1 بجانب TubeSize"
     },
     "welcome_pin_noPin": {
-        "message": "لا ترى الدبوس؟ انقر على $1 واختر «تثبيت في شريط الأدوات».",
-        "description": "Fallback for browsers without a pin button. Quote the browser's own menu item",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "three-dot icon"
-            }
-        }
+        "message": "لا ترى الدبوس؟ انقر على $1 واختر «تثبيت في شريط الأدوات»."
     },
     "welcome_pin_waiting": {
-        "message": "في انتظار أن تثبّتها",
-        "description": "Shown with a spinner until the extension is pinned"
+        "message": "في انتظار أن تثبّتها"
     },
     "welcome_open_title": {
-        "message": "والآن افتح لوحة الاستخدام",
-        "description": "Heading of the welcome page's open-dashboard step"
+        "message": "والآن افتح لوحة الاستخدام"
     },
     "welcome_open_why": {
-        "message": "تعرض مقدار البيانات التي يستهلكها كل موقع، وتُفتح من أيقونة TubeSize.",
-        "description": "What the dashboard is and where it opens from"
+        "message": "تعرض مقدار البيانات التي يستهلكها كل موقع، وتُفتح من أيقونة TubeSize."
     },
     "welcome_open_arrow": {
-        "message": "انقر على $1 هنا في الأعلى",
-        "description": "Label under the arrow pointing at the pinned toolbar icon",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "TubeSize icon"
-            }
-        }
+        "message": "انقر على $1 هنا في الأعلى"
     },
     "welcome_open_step1": {
-        "message": "انقر على أيقونة TubeSize $1 في أعلى المتصفح",
-        "description": "First open-dashboard instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "TubeSize icon"
-            }
-        }
+        "message": "انقر على أيقونة TubeSize $1 في أعلى المتصفح"
     },
     "welcome_open_step2": {
-        "message": "انقر على «$1»",
-        "description": "Second open-dashboard instruction",
-        "placeholders": {
-            "button": {
-                "content": "$1",
-                "example": "Dashboard"
-            }
-        }
+        "message": "انقر على «$1»"
     },
     "welcome_open_waiting": {
-        "message": "في انتظار أن تفتحها",
-        "description": "Shown with a spinner until the dashboard is opened"
+        "message": "في انتظار أن تفتحها"
     },
     "welcome_done_title": {
-        "message": "كل شيء جاهز",
-        "description": "Heading of the last welcome screen"
+        "message": "كل شيء جاهز"
     },
     "welcome_done_body": {
-        "message": "يمكنك إغلاق علامة التبويب هذه.",
-        "description": "Text under the heading of the last welcome screen"
+        "message": "يمكنك إغلاق علامة التبويب هذه."
     },
     "welcome_done_reminder": {
-        "message": "لرؤية استهلاك بياناتك في أي وقت",
-        "description": "Introduces the icons that show how to reach the dashboard later"
+        "message": "لرؤية استهلاك بياناتك في أي وقت"
     },
     "welcome_then": {
-        "message": "ثم",
-        "description": "Accessible name of the arrow between two things to click"
+        "message": "ثم"
     },
     "welcome_closeTab": {
-        "message": "إغلاق علامة التبويب",
-        "description": "Button that closes the welcome tab"
+        "message": "إغلاق علامة التبويب"
     },
     "toast_title": {
-        "message": "TubeSize | تحذير: استهلاك بيانات مرتفع",
-        "description": "High usage toast title"
+        "message": "TubeSize | تحذير: استهلاك بيانات مرتفع"
     },
     "toast_body": {
-        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 ميجابايت/ساعة).",
-        "description": "High usage toast body with quality and threshold",
-        "placeholders": {
-            "quality": {
-                "content": "$1",
-                "example": "1080"
-            },
-            "threshold": {
-                "content": "$2",
-                "example": "500"
-            }
-        }
+        "message": "تم اكتشاف استهلاك بيانات مرتفع للجودة $1p. هذا يتجاوز الحد الخاص بك ($2 ميجابايت/ساعة)."
     },
     "toast_currentQuality": {
-        "message": "الجودة الحالية: $1p",
-        "description": "Current quality line",
-        "placeholders": {
-            "quality": {
-                "content": "$1",
-                "example": "1080"
-            }
-        }
+        "message": "الجودة الحالية: $1p"
     },
     "toast_totalUsage": {
-        "message": "إجمالي الاستهلاك: $1",
-        "description": "Total usage line",
-        "placeholders": {
-            "usage": {
-                "content": "$1",
-                "example": "1.2 GB"
-            }
-        }
+        "message": "إجمالي الاستهلاك: $1"
     },
     "toast_perHourUsage": {
-        "message": "الاستهلاك في الساعة: $1",
-        "description": "Per hour usage line",
-        "placeholders": {
-            "usage": {
-                "content": "$1",
-                "example": "500 MB"
-            }
-        }
+        "message": "الاستهلاك في الساعة: $1"
     },
     "toast_settingsHint": {
-        "message": "يمكنك إعادة تفعيل هذا التنبيه أو تعديل الحد الأدنى في أي وقت من الإعدادات.",
-        "description": "Hint about re-enabling the alert or adjusting the threshold in Settings"
+        "message": "يمكنك إعادة تفعيل هذا التنبيه أو تعديل الحد في أي وقت من الإعدادات."
     },
     "toast_ok": {
-        "message": "حسنًا",
-        "description": "Toast OK button"
+        "message": "حسنًا"
     },
     "toast_snooze": {
-        "message": "تأجيل 24 ساعة",
-        "description": "Toast button to hide high usage alerts for 24 hours"
+        "message": "تأجيل 24 ساعة"
     },
     "toast_disableAlerts": {
-        "message": "تعطيل التنبيهات",
-        "description": "Toast button to disable high usage alerts"
+        "message": "تعطيل التنبيهات"
     },
     "hoverPreview_estimating": {
-        "message": "جارٍ التحميل…",
-        "description": "Loading label shown in the YouTube thumbnail hover preview tooltip while estimating video sizes"
+        "message": "جارٍ التحميل…"
     },
     "playlist_label": {
-        "message": "قائمة التشغيل",
-        "description": "Label and fallback title for a YouTube playlist estimate"
+        "message": "قائمة التشغيل"
     },
     "playlist_summaryTitle": {
-        "message": "حجم القائمة",
-        "description": "Compact section title shown inside the inline YouTube playlist sidebar card"
+        "message": "حجم القائمة"
     },
     "playlist_estimateButtonShort": {
-        "message": "تقدير",
-        "description": "Visible text of the popup button that starts estimating a playlist's size, next to the label 'Playlist size'"
+        "message": "تقدير"
     },
     "playlist_estimateButton": {
-        "message": "تقدير حجم قائمة التشغيل",
-        "description": "Button that starts estimating a YouTube playlist's total size, in the popup and in the card on YouTube playlist pages"
+        "message": "تقدير حجم قائمة التشغيل"
     },
     "playlist_finding": {
-        "message": "جارٍ البحث عن الفيديوهات…",
-        "description": "Shown when a YouTube playlist estimate starts, before the number of videos is known, in the popup and in the card on YouTube playlist pages"
+        "message": "جارٍ البحث عن الفيديوهات…"
     },
     "playlist_estimating": {
-        "message": "جارٍ جمع أحجام الفيديوهات…",
-        "description": "Shown while a YouTube playlist's sizes are being estimated, in the popup and in the card on YouTube playlist pages"
+        "message": "جارٍ جمع أحجام الفيديوهات…"
     },
     "playlist_cardAttribution": {
-        "message": "من إضافة TubeSize",
-        "description": "Line under the estimate button on YouTube playlist pages, so people know the card is not part of YouTube"
+        "message": "من إضافة TubeSize"
     },
     "playlist_partialTier": {
-        "message": "$1/$2 فيديو",
-        "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "4"
-            },
-            "total": {
-                "content": "$2",
-                "example": "12"
-            }
-        }
+        "message": "$1/$2 فيديو"
     },
     "playlist_skippedNote": {
-        "message": "تم تخطي $1 غير متاح",
-        "description": "Summary note indicating how many unavailable or live playlist videos were skipped",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "2"
-            }
-        }
+        "message": "تم تخطي $1 غير متاح"
     },
     "playlist_truncatedNote": {
-        "message": "يتم احتساب أول $1 فيديو فقط",
-        "description": "Summary note when a playlist has more videos than the maximum item limit",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "100"
-            }
-        }
+        "message": "يتم احتساب أول $1 فيديو فقط"
     },
     "extName": {
-        "message": "TubeSize: تتبع استهلاك باقة الإنترنت",
-        "description": "Extension name shown in the browser and the store listing"
+        "message": "TubeSize: تتبع استهلاك باقة الإنترنت"
     },
     "extDescription": {
-        "message": "اعرف كل موقع بيستهلك كام من باقتك، وكل فيديو على يوتيوب وتويتش وكيك هيسحب كام قبل ما تشغله.",
-        "description": "Extension description for the store listing"
+        "message": "اعرف كل موقع بيستهلك كام من باقتك، وكل فيديو على يوتيوب وتويتش وكيك هيسحب كام قبل ما تشغله."
     }
 }

@@ -1,5 +1,5 @@
 import { formatSiBytes } from "../../cli/shared";
-import { InconclusiveError, type LiveCheck, type LiveCheckKind } from "../types";
+import { InconclusiveError, type LiveCheck } from "../types";
 import {
     assertRateMatchesDuration,
     assertRowsMatchYoutubePlayer,
@@ -20,14 +20,12 @@ import {
 /** The popup check that `youtube-vod` and `youtube-live` share. */
 export function defineYoutubePopupCheck(spec: {
     name: string;
-    kind: LiveCheckKind;
     url: string | (() => Promise<string>);
     isLive: boolean;
 }): LiveCheck {
     let truth: YoutubePlayerGroundTruth | null = null;
     return definePopupCheck({
         name: spec.name,
-        kind: spec.kind,
         url: spec.url,
         extraArgs: BLOCK_YOUTUBE_VIDEO_ARGS,
         // Reported only after ytInitialPlayerResponse was found and parsed.

@@ -18,12 +18,10 @@ export interface DbSnapshot {
     siteUsageDays: number;
     watchHistoryDays: number;
     videoMetaCount: number;
-    latestDay: string | null;
     totalBytes: number;
     siteTotals: Record<string, number>;
     todayUsage: Record<string, number>;
     todayWatchHistory: Record<string, number>;
-    videoMetaKeys: string[];
 }
 
 function buildSeedRecords(mode: SeedMode): UsageRecords | undefined {
@@ -114,12 +112,10 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                         siteUsageDays: 0,
                         watchHistoryDays: 0,
                         videoMetaCount: 0,
-                        latestDay: null,
                         totalBytes: 0,
                         siteTotals: {},
                         todayUsage: {},
                         todayWatchHistory: {},
-                        videoMetaKeys: [],
                     };
                 }
 
@@ -148,12 +144,10 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                     siteUsageDays: siteUsage.length,
                     watchHistoryDays: watchHistory.length,
                     videoMetaCount: videoMetadata.length,
-                    latestDay: siteUsage.at(-1)?.day ?? null,
                     totalBytes: Object.values(siteTotals).reduce((a, b) => a + b, 0),
                     siteTotals,
                     todayUsage: todaySite?.usage ?? {},
                     todayWatchHistory: todayHist?.videos ?? {},
-                    videoMetaKeys: videoMetadata.map((m) => m.videoKey),
                 };
             } finally {
                 db.close();
@@ -187,12 +181,10 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                         siteUsageDays: 0,
                         watchHistoryDays: 0,
                         videoMetaCount: 0,
-                        latestDay: null,
                         totalBytes: 0,
                         siteTotals: {},
                         todayUsage: {},
                         todayWatchHistory: {},
-                        videoMetaKeys: [],
                     };
                 }
                 const tx = db.transaction(present, "readonly");
@@ -213,7 +205,6 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                           )
                         : Promise.resolve([]),
                 ]);
-                const days = sites.map((r) => r.day).toSorted();
                 const siteTotals: Record<string, number> = {};
                 for (const { usage } of sites) {
                     for (const [site, bytes] of Object.entries(usage ?? {})) {
@@ -228,12 +219,10 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                     siteUsageDays: sites.length,
                     watchHistoryDays: hist.length,
                     videoMetaCount: meta.length,
-                    latestDay: days.at(-1) ?? null,
                     totalBytes,
                     siteTotals,
                     todayUsage: todaySite?.usage ?? {},
                     todayWatchHistory: todayHist?.videos ?? {},
-                    videoMetaKeys: meta.map((m) => m.videoKey),
                 };
             } finally {
                 db.close();
