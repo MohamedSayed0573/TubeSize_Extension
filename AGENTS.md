@@ -60,6 +60,7 @@ When a change introduces, renames, or retires a domain concept, update `GLOSSARY
 | Only bump `DB_SCHEMA_VERSION` once per shipped release (edit unreleased versions in place) and only add `src/entrypoints/background/migrations.ts` entries targeting a shipped `extension-v*` release tag | `src/tests/meta/migrations.test.ts`, `src/entrypoints/background/migrations.ts`, `src/shared/domain/dbSchema.ts` |
 | Derive media cache key prefixes via `MEDIA_CACHE_PREFIXES`, `readMediaCacheKeys`, and `clearMediaCacheKeys` in `scripts/verify/browser/launch.ts` | `scripts/verify/browser/index.ts`, `scripts/verify/server.ts`, `scripts/verify/perf.ts` |
 | Launch `scripts/verify/` browsers via `withManagedSession` (`ManagedSessionContext`) or Playwright Test `WorkerInfo` fixtures, and check UI readiness via `inspectUiReadiness` | `scripts/verify/browser/launch.ts` (unforgeable `ManagedSessionContext` brand + `WorkerInfo`), `scripts/verify/browser/readiness.ts`, `scripts/verify/firefox/browser.ts`, `playwright.config.ts`, `tsconfig.scripts.json` |
+| Keep no unused files or exports in `src/components/ui/` (check unused props and variants in review) | `knip.json` |
 
 <!-- prettier-ignore-end -->
 
