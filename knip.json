@@ -1,7 +1,7 @@
 {
     "$schema": "https://unpkg.com/knip@6/schema.json",
     "entry": ["scripts/verify/server.ts"],
-    "ignore": ["src/components/ui/**", "website/**"],
+    "ignore": ["website/**"],
     "ignoreDependencies": [
         "@tanstack/eslint-plugin-query",
         "oxlint-tailwindcss",

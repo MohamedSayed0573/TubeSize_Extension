@@ -9,7 +9,6 @@ import { InconclusiveError } from "../types";
 
 export const genericDirect = definePopupCheck({
     name: "generic-direct",
-    kind: "direct",
     url: "https://www.w3.org/2010/05/video/mediaevents.html",
     async prepare(page, timeoutMs) {
         await page.waitForFunction(

@@ -219,7 +219,6 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
 
 export const usageWebrtc: LiveCheck = {
     name: "usage-webrtc",
-    kind: "webrtc",
     url: VDO_NINJA_ORIGIN,
     extraArgs: FAKE_MEDIA_ARGS,
     run: runUsageWebRtcCheck,
