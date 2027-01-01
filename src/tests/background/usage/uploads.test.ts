@@ -16,6 +16,8 @@ const { cleanups } = setupUsageHarness();
 
 const PAGE_URL = "https://example.com/album";
 
+const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+
 beforeEach(() => {
     process.env.FIREFOX = "true";
 });
@@ -162,6 +164,26 @@ describe("Firefox upload tracking", () => {
         });
     });
 
+    test("keeps a body that is sent again while the background page reads what it stored before restarting", async () => {
+        const request = upload(await openTab());
+        const { stop } = startTracker();
+        request.send("1000");
+        await waitFor(async () => {
+            expect(Object.keys(await fakeBrowser.storage.session.get())).toHaveLength(1);
+        });
+        stop();
+
+        const restarted = startTracker();
+        request.answer();
+        request.send("1000");
+        await expectUsage(restarted.tracker, { [origin(PAGE_URL)]: 1_000 });
+        restarted.stop();
+
+        const { tracker } = startTracker();
+        request.answer();
+        await expectUsage(tracker, { [origin(PAGE_URL)]: 2_000 });
+    });
+
     test("credits the last beacons of a page and its iframes to that page after its tab closed or moved to another site", async () => {
         const { tracker } = startTracker();
         const movedTabId = await openTab("https://elsewhere.example/");
@@ -199,10 +221,10 @@ describe("Firefox upload tracking", () => {
 
     test("credits uploads on a watch page, or from an embedded player, to the video", async () => {
         const { tracker } = startTracker();
-        const watchUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-        const watch = upload(await openTab(watchUrl), {
+        const videoPageUrl = watchUrl("dQw4w9WgXcQ");
+        const watch = upload(await openTab(videoPageUrl), {
             requestId: "watch",
-            documentUrl: watchUrl,
+            documentUrl: videoPageUrl,
         });
         watch.send("100");
         watch.answer();
@@ -215,9 +237,32 @@ describe("Firefox upload tracking", () => {
         embed.answer();
 
         await expectUsage(tracker, {
-            [origin(watchUrl)]: 100,
+            [origin(videoPageUrl)]: 100,
             [origin(PAGE_URL)]: 30,
         });
+        expect((await getAllWatchHistory())[0]?.videos).toEqual({
+            [toVideoKey("youtube", "dQw4w9WgXcQ")]: 100,
+            [toVideoKey("youtube", "bHQqvYy5KYo")]: 30,
+        });
+    });
+
+    test("credits an upload to the video that was open when it started, after switching videos without a reload", async () => {
+        const { tracker } = startTracker();
+        const tabId = await openTab(watchUrl("dQw4w9WgXcQ"));
+        // Firefox keeps reporting the address the page was loaded with.
+        const documentUrl = watchUrl("dQw4w9WgXcQ");
+        const first = upload(tabId, { requestId: "first", documentUrl });
+        first.send("100");
+        await waitFor(async () => {
+            expect(Object.keys(await fakeBrowser.storage.session.get())).toHaveLength(1);
+        });
+        await fakeBrowser.tabs.update(tabId, { url: watchUrl("bHQqvYy5KYo") });
+        first.answer();
+        const second = upload(tabId, { requestId: "second", documentUrl });
+        second.send("30");
+        second.answer();
+
+        await expectUsage(tracker, { [origin(documentUrl)]: 130 });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
             [toVideoKey("youtube", "dQw4w9WgXcQ")]: 100,
             [toVideoKey("youtube", "bHQqvYy5KYo")]: 30,

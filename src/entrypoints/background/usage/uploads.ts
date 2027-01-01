@@ -13,6 +13,15 @@ interface UploadTrackerDeps {
     onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
 }
 
+interface PendingUpload {
+    bytes: number;
+    /**
+     * Read when the body is sent. Pages like YouTube switch videos without a reload, and Firefox
+     * then keeps reporting the address the page was loaded with as `documentUrl`.
+     */
+    tabUrl: string | undefined;
+}
+
 const ALL_URLS: chrome.webRequest.RequestFilter = { urls: ["<all_urls>"] };
 
 function toStorageKey(requestId: string): `session:${string}` {
@@ -45,33 +54,45 @@ function resolveUploadFrameUrl(details: WebRequestDetails): string | undefined {
  */
 export function startUploadTracking(deps: UploadTrackerDeps): () => void {
     let isStopped = false;
-    const pendingBytes = new Map<string, number>();
+    const pendingUploads = new Map<string, Promise<PendingUpload>>();
 
-    async function takePendingBytes({
+    async function rememberUpload(details: WebRequestDetails, bytes: number) {
+        const { requestId } = details;
+        const upload = resolveUploadTabUrl(details).then((tabUrl) => ({ bytes, tabUrl }));
+        pendingUploads.set(requestId, upload);
+        const stored = await upload;
+        // A long upload can outlive the background page, which stops after 30 idle seconds.
+        if (pendingUploads.get(requestId) === upload) {
+            await storage.setItem(toStorageKey(requestId), stored);
+        }
+    }
+
+    async function takeUpload({
         requestId,
         method,
-    }: WebRequestDetails): Promise<number | undefined> {
+    }: WebRequestDetails): Promise<PendingUpload | undefined> {
         if (method === "GET" || method === "HEAD") return undefined;
         const key = toStorageKey(requestId);
-        const bytes = pendingBytes.get(requestId);
-        if (bytes !== undefined) {
-            pendingBytes.delete(requestId);
+        const upload = pendingUploads.get(requestId);
+        if (upload) {
+            pendingUploads.delete(requestId);
             void storage.removeItem(key).catch(() => {});
-            return bytes;
+            return await upload;
         }
-        const storedBytes = await storage.getItem<number>(key);
-        if (storedBytes === null) return undefined;
-        await storage.removeItem(key);
-        return storedBytes;
+        const stored = await storage.getItem<PendingUpload>(key);
+        // A redirect may have sent the body again in the meantime, and stored that.
+        if (stored && !pendingUploads.has(requestId)) await storage.removeItem(key);
+        return stored ?? undefined;
     }
 
     async function commitUpload(details: WebRequestDetails) {
         try {
-            const bytes = await takePendingBytes(details);
-            if (bytes === undefined || !(await deps.isTrackingEnabled())) return;
-            const tabUrl = await resolveUploadTabUrl(details);
-            if (isStopped || !tabUrl) return;
-            deps.onUsage(tabUrl, bytes, resolveUploadFrameUrl(details));
+            const [upload, isEnabled] = await Promise.all([
+                takeUpload(details),
+                deps.isTrackingEnabled(),
+            ]);
+            if (!upload?.tabUrl || !isEnabled || isStopped) return;
+            deps.onUsage(upload.tabUrl, upload.bytes, resolveUploadFrameUrl(details));
         } catch (err) {
             console.error("Failed to track upload usage:", err);
         }
@@ -80,15 +101,13 @@ export function startUploadTracking(deps: UploadTrackerDeps): () => void {
     const onSendHeaders = (details: chrome.webRequest.OnSendHeadersDetails) => {
         const bytes = getContentLength(details.requestHeaders);
         if (bytes === undefined || !isTabWebRequest(details)) return;
-        pendingBytes.set(details.requestId, bytes);
-        // A long upload can outlive the background page, which stops after 30 idle seconds.
-        void storage.setItem(toStorageKey(details.requestId), bytes).catch(() => {});
+        void rememberUpload(details, bytes).catch(() => {});
     };
     const onAnswered = (details: WebRequestDetails): undefined => {
         void commitUpload(details);
     };
     const onFailed = (details: WebRequestDetails) => {
-        void takePendingBytes(details).catch(() => {});
+        void takeUpload(details).catch(() => {});
     };
 
     const { webRequest } = chrome;
