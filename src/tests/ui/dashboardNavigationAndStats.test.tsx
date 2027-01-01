@@ -50,6 +50,7 @@ function renderDashboardRoute(initialPath: string) {
                 <LocationProbe />
                 <Routes>
                     <Route path="/:date" element={<ScopePage />} />
+                    <Route path="/site/:siteName" element={<SiteDetailPage />} />
                     <Route path="/platform/:platformId" element={<PlatformUsage />} />
                     <Route path="/site/:siteName" element={<SiteDetailPage />} />
                     <Route
@@ -167,6 +168,24 @@ describe("ScopePage day-to-day navigation", () => {
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe("/2026-05-19");
         });
+    });
+
+    test("shows the site's own icon on its page", async () => {
+        await setAllSiteUsage([
+            {
+                day: dateKey("2026-05-20"),
+                usage: {
+                    [origin("https://github.com")]: 5_000,
+                    [origin("https://app.example.com")]: 1_000,
+                },
+            },
+        ]);
+        renderDashboardRoute("/site/example.com");
+
+        const icon = await screen.findByRole("img", { name: "Website" });
+        expect(new URL(icon.getAttribute("src") ?? "").searchParams.get("pageUrl")).toBe(
+            "https://app.example.com",
+        );
     });
 
     test("keeps the table search and sort while stepping days and changing range from the header", async () => {
