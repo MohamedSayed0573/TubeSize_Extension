@@ -79,8 +79,12 @@ export function patchFetch(
         const upload = requests?.measure(input, init);
         // A keepalive request may outlive the page, so do not wait for a response to count it.
         // Browsers refuse to send one with a body over 64 KiB.
-        const countsNow = upload?.isKeepalive && upload.bytes > 0 && upload.bytes <= 65_536;
-        if (countsNow && matchUrl(undefined, input, m.base(), httpRe)) m.add(upload.bytes);
+        const countsNow =
+            upload?.isKeepalive &&
+            upload.bytes > 0 &&
+            upload.bytes <= 65_536 &&
+            matchUrl(undefined, input, m.base(), httpRe);
+        if (countsNow) m.add(upload.bytes);
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;
         if (upload && !countsNow) m.add(upload.bytes);
