@@ -81,7 +81,6 @@ describe("siteUsage table", () => {
                 [github]: 500,
                 [twitch]: 750,
             },
-            uploads: {},
         });
         expect(await getSiteUsage()).toEqual({
             day,
@@ -90,7 +89,6 @@ describe("siteUsage table", () => {
                 [github]: 500,
                 [twitch]: 750,
             },
-            uploads: {},
         });
     });
 
@@ -345,14 +343,18 @@ describe("commitUsageBatch", () => {
         });
     });
 
-    test("does not start splitting a day that was recorded before uploads were told apart", async () => {
+    test("adds uploads to a day that was recorded before they were saved separately", async () => {
         setSystemTime(new Date("2026-05-10T12:00:00"));
         const yt = origin("https://www.youtube.com");
         await setAllSiteUsage([{ day: getDateKey(), usage: { [yt]: 1_000 } }]);
 
         await commitUsageBatch({ origins: { [yt]: 300 }, uploads: { [yt]: 300 } });
 
-        expect(await getSiteUsage()).toEqual({ day: getDateKey(), usage: { [yt]: 1_300 } });
+        expect(await getSiteUsage()).toEqual({
+            day: getDateKey(),
+            usage: { [yt]: 1_300 },
+            uploads: { [yt]: 300 },
+        });
     });
 
     test("commits origins and videos atomically under a single date key even across midnight", async () => {
@@ -389,7 +391,6 @@ describe("commitUsageBatch", () => {
         expect(await getSiteUsage(dayBeforeMidnight)).toEqual({
             day: dayBeforeMidnight,
             usage: { [yt]: 1_200 },
-            uploads: {},
         });
         expect(await getWatchHistoryOn(dayBeforeMidnight)).toEqual({
             day: dayBeforeMidnight,
@@ -443,7 +444,6 @@ describe("commitUsageBatch", () => {
         expect(await getSiteUsage(day)).toEqual({
             day,
             usage: { [yt]: 1_000 },
-            uploads: {},
         });
         expect(await getWatchHistoryOn(day)).toEqual({
             day,
@@ -556,7 +556,7 @@ describe("selective deletion", () => {
         await deleteUsageDates(dateKey("2026-04-01"), dateKey("2026-05-01"));
 
         expect(await getAllSiteUsage()).toEqual([
-            { day: dateKey("2026-05-02"), usage: { [yt]: 3_000 }, uploads: {} },
+            { day: dateKey("2026-05-02"), usage: { [yt]: 3_000 } },
         ]);
         expect(await getAllWatchHistory()).toEqual([
             { day: dateKey("2026-05-02"), videos: { [videoA]: 2_500 } },

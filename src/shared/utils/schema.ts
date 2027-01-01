@@ -16,10 +16,7 @@ const siteUsageSchema = z
     .object({
         day: z.custom<DateKey>((arg) => typeof arg === "string" && isValidDateKey(arg)),
         usage: bytesByOriginSchema,
-        /**
-         * The part of `usage` that each site was sent. Missing on a day recorded, even in part,
-         * before uploads were told apart: how much of its total was sent is not known.
-         */
+        /** The part of `usage` that each site was sent. The rest counts as downloaded. */
         uploads: bytesByOriginSchema.optional(),
     })
     .refine(
