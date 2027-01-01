@@ -284,18 +284,24 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const { worker: classic } = spawnBlobWorker("classic", "self.originalLoaded = true;");
         const classicWrapped = FakeWorker.constructed[0]?.url as string;
         expect(classicWrapped.startsWith("blob:https://example.com/wrapped-")).toBe(true);
-        expect(emitMessage(classic, { type: "WORKER_READY" }).propagationStopped).toBe(true);
-        expect(harness.revokedUrls).toEqual([classicWrapped]);
-        expect(
-            emitMessage(classic, { type: "WORKER_USAGE", bytes: 4_096 }).propagationStopped,
-        ).toBe(true);
-        expect(
-            emitMessage(classic, { type: "WORKER_USAGE", bytes: Number.NaN }).propagationStopped,
-        ).toBe(true);
-        expect(emitMessage(classic, { type: "WORKER_UPLOAD", bytes: 700 }).propagationStopped).toBe(
+        expect(emitMessage(classic, { type: "TUBESIZE_WORKER_READY" }).propagationStopped).toBe(
             true,
         );
-        expect(emitMessage(classic, { type: "APP_DATA", ok: true }).propagationStopped).toBe(false);
+        expect(harness.revokedUrls).toEqual([classicWrapped]);
+        expect(
+            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", bytes: 4_096 })
+                .propagationStopped,
+        ).toBe(true);
+        expect(
+            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", bytes: Number.NaN })
+                .propagationStopped,
+        ).toBe(true);
+        expect(
+            emitMessage(classic, { type: "TUBESIZE_WORKER_UPLOAD", bytes: 700 }).propagationStopped,
+        ).toBe(true);
+        for (const type of ["APP_DATA", "WORKER_READY", "WORKER_USAGE", "WORKER_UPLOAD"]) {
+            expect(emitMessage(classic, { type, bytes: 9 }).propagationStopped).toBe(false);
+        }
         harness.observer.flush();
         expect(harness.posted).toEqual([4_096]);
         expect(harness.uploaded).toEqual([700]);
@@ -311,7 +317,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
                 ";\nexport const loaded = true;",
             ),
         ).toBe(true);
-        expect(emitMessage(modOk, { type: "WORKER_READY" }).propagationStopped).toBe(true);
+        expect(emitMessage(modOk, { type: "TUBESIZE_WORKER_READY" }).propagationStopped).toBe(true);
         expect(harness.revokedUrls).toHaveLength(2);
 
         const { worker: modErr } = spawnBlobWorker("mod-err", "export {};");
@@ -451,14 +457,14 @@ describe("createPageUsageObserver HTTP and workers", () => {
 
         await flushAsync();
         expect(workerPosted).toEqual([
-            { type: "WORKER_READY" },
-            { type: "WORKER_USAGE", bytes: 700 },
-            { type: "WORKER_USAGE", bytes: 500 },
-            { type: "WORKER_USAGE", bytes: 250 },
-            { type: "WORKER_USAGE", bytes: 350 },
-            { type: "WORKER_UPLOAD", bytes: 5 },
-            { type: "WORKER_USAGE", bytes: 4 },
-            { type: "WORKER_USAGE", bytes: 3 },
+            { type: "TUBESIZE_WORKER_READY" },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 700 },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 500 },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 250 },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 350 },
+            { type: "TUBESIZE_WORKER_UPLOAD", bytes: 5 },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 4 },
+            { type: "TUBESIZE_WORKER_USAGE", bytes: 3 },
         ]);
 
         harness.triggerPageHide();

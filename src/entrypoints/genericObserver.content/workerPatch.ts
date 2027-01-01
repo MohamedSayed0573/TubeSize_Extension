@@ -33,14 +33,14 @@ function workerBootstrap(
     if (scope.tsPatched) return;
     scope.tsPatched = true;
     const post = (message: object) => scope.postMessage(message, []);
-    post({ type: "WORKER_READY" });
+    post({ type: "TUBESIZE_WORKER_READY" });
     const meter: UsageMeter = {
         live: () => true,
         add: (bytes) => {
-            if (bytes > 0) post({ type: "WORKER_USAGE", bytes });
+            if (bytes > 0) post({ type: "TUBESIZE_WORKER_USAGE", bytes });
         },
         addUpload: (bytes) => {
-            if (bytes > 0) post({ type: "WORKER_UPLOAD", bytes });
+            if (bytes > 0) post({ type: "TUBESIZE_WORKER_UPLOAD", bytes });
         },
         base: () => scope.location?.href,
     };
@@ -50,6 +50,7 @@ function workerBootstrap(
     pWs(scope, meter, matchUrl, readBin);
 }
 
+// The page never sees these messages, so their names must not be ones a page would use itself.
 function isWorkerMsg(data: unknown, type: string): data is { type: string; bytes?: unknown } {
     return typeof data === "object" && data !== null && "type" in data && data.type === type;
 }
@@ -98,8 +99,9 @@ export function patchWorkers(
     const onWorkerMessage = (event: MessageEvent) => {
         const { data } = event;
         if (!m.live()) return;
-        if (isWorkerMsg(data, "WORKER_USAGE")) m.add(positiveNumber(data.bytes));
-        else if (isWorkerMsg(data, "WORKER_UPLOAD")) m.addUpload(positiveNumber(data.bytes));
+        if (isWorkerMsg(data, "TUBESIZE_WORKER_USAGE")) m.add(positiveNumber(data.bytes));
+        else if (isWorkerMsg(data, "TUBESIZE_WORKER_UPLOAD"))
+            m.addUpload(positiveNumber(data.bytes));
         else return;
         event.stopImmediatePropagation();
     };
@@ -126,7 +128,7 @@ export function patchWorkers(
                             URL.revokeObjectURL(wrappedUrl);
                         };
                         const onReady = (event: MessageEvent) => {
-                            if (!isWorkerMsg(event.data, "WORKER_READY")) return;
+                            if (!isWorkerMsg(event.data, "TUBESIZE_WORKER_READY")) return;
                             event.stopImmediatePropagation();
                             onErrorOrReady();
                         };
