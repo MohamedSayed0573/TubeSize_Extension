@@ -1,4 +1,3 @@
-import SiteIcon from "@components/siteIcon";
 import {
     compareText,
     type DashboardTableFeatures,
@@ -16,15 +15,15 @@ import {
 } from "@pages/dashboard/shared/usageColumns";
 import { getSiteLabel, type SiteUsageTotal } from "@shared/domain/domain";
 import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
-import { isFirefox } from "@shared/extension/browser";
 import { buildSitePath } from "@shared/extension/routes";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
-import { Globe } from "lucide-react";
 import { useRef } from "react";
 import { Link } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { t, type MessageKey } from "@/i18n/t";
+
+import DashboardSiteIcon from "./dashboardSiteIcon";
 
 type SiteRow = SiteUsageTotal & UsageShareRow;
 type SiteSortKey = "largest" | "smallest" | "name";
@@ -105,17 +104,7 @@ export default function AllSitesTable({
 function SiteCell({ row }: { row: SiteUsageTotal }) {
     return (
         <div className="flex min-w-0 items-center gap-2.5">
-            <span className="bg-dash-bg ring-dash-border flex size-6 shrink-0 items-center justify-center rounded-md p-1 ring-1">
-                {isFirefox() ? (
-                    <Globe className="size-full rounded-sm text-zinc-400" />
-                ) : (
-                    <SiteIcon
-                        origin={row.origin}
-                        className="size-full rounded-sm"
-                        alt={t("common_website")}
-                    />
-                )}
-            </span>
+            <DashboardSiteIcon origin={row.origin} />
             <Link
                 to={buildSitePath(row.site)}
                 className="hover:text-dash-accent truncate text-zinc-100 hover:underline"
