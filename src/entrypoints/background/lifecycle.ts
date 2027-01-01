@@ -10,6 +10,7 @@ import { runMigrations } from "./migrations";
 export const MIDNIGHT_BADGE_ALARM = "tubesize-midnight-badge-rollover";
 
 interface BackgroundLifecycleDeps {
+    applyRetention: () => Promise<void>;
     refreshBadge?: () => Promise<void>;
 }
 
@@ -19,10 +20,10 @@ export async function scheduleMidnightBadgeRollover(now: Date = new Date()): Pro
     return when;
 }
 
-export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): void {
+export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps): void {
     const refreshBadge = deps.refreshBadge ?? refreshUsageBadge;
 
-    async function syncBadgeAndSchedule() {
+    async function runDailyTasks() {
         try {
             await refreshBadge();
         } catch (err) {
@@ -34,6 +35,8 @@ export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): vo
         } catch (err) {
             console.error("Failed to schedule midnight badge rollover:", err);
         }
+
+        await deps.applyRetention();
     }
 
     async function handleInstalled(details: chrome.runtime.InstalledDetails) {
@@ -59,17 +62,17 @@ export function setupBackgroundLifecycle(deps: BackgroundLifecycleDeps = {}): vo
             }
         }
 
-        await syncBadgeAndSchedule();
+        await runDailyTasks();
     }
 
     chrome.runtime.onStartup.addListener(() => {
-        void syncBadgeAndSchedule();
+        void runDailyTasks();
     });
     chrome.runtime.onInstalled.addListener((details) => {
         void handleInstalled(details);
     });
     chrome.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name !== MIDNIGHT_BADGE_ALARM) return;
-        void syncBadgeAndSchedule();
+        void runDailyTasks();
     });
 }

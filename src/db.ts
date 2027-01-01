@@ -4,7 +4,7 @@ import { toVideoKey } from "@shared/domain/platformUrl";
 import { getDateKey } from "@shared/utils/dateUtils";
 import type { SiteUsage } from "@shared/utils/schema";
 import { typedEntries } from "@shared/utils/utils";
-import { Dexie, type Table } from "dexie";
+import { type Collection, Dexie, type Table } from "dexie";
 
 export type { SiteUsage };
 
@@ -311,13 +311,14 @@ export async function deleteSiteUsageOrigins(
     });
 }
 
-export async function deleteUsageDates(from: DateKey, to: DateKey): Promise<void> {
+async function deleteUsageDays(
+    siteUsage: Collection<SiteUsage, DateKey>,
+    watchHistory: Collection<WatchHistory, DateKey>,
+): Promise<void> {
     await database.transaction(
         "readwrite",
         [database.siteUsage, database.watchHistory, database.videoMetaData],
         async () => {
-            const siteUsage = database.siteUsage.where("day").between(from, to, true, true);
-            const watchHistory = database.watchHistory.where("day").between(from, to, true, true);
             const deletedHistory = await watchHistory.toArray();
             await siteUsage.delete();
             await watchHistory.delete();
@@ -327,6 +328,20 @@ export async function deleteUsageDates(from: DateKey, to: DateKey): Promise<void
                 ),
             );
         },
+    );
+}
+
+export async function deleteUsageDates(from: DateKey, to: DateKey): Promise<void> {
+    await deleteUsageDays(
+        database.siteUsage.where("day").between(from, to, true, true),
+        database.watchHistory.where("day").between(from, to, true, true),
+    );
+}
+
+export async function deleteUsageBefore(day: DateKey): Promise<void> {
+    await deleteUsageDays(
+        database.siteUsage.where("day").below(day),
+        database.watchHistory.where("day").below(day),
     );
 }
 

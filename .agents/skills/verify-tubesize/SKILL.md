@@ -143,6 +143,7 @@ bun run verify screenshot [path.png] [--full-page | locator]  # Capture 2x PNG o
 - Popup Advanced View audio switch: `switch "Include audio in sizes"`
 - Popup Changelog Notice dismiss button: `button "Dismiss"` (Arabic: `button "إغلاق"`, inside `<output>`)
 - Settings language combobox: `combobox "Language"` (`#language-select`, options `English` / `العربية`)
+- Settings retention combobox: `combobox "Delete old data"` (`#retention-select`), dialog `button "Delete"` / `button "Cancel"`
 - Settings usage alert: `switch "High data usage alert"`, `#toasterThreshold` slider (200–3000; target thumb with `--selector '[data-slot="slider-thumb"]'`)
 - Settings tracking switches: `switch "Track website data usage"`, `switch "Track browser file downloads"` (optional `downloads` permission; see [usage tracking](./features/usage-tracking.md) gotchas), `switch "Sizes on YouTube thumbnails"`
 - Settings advanced view: `switch "Advanced view"` (CSS fallback: `[role="switch"][aria-describedby="advancedViewToggle-description"]`)

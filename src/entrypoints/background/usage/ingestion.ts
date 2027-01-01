@@ -16,6 +16,7 @@ import {
     clearDatabaseData,
     commitUsageBatch,
     deleteSiteUsageOrigins,
+    deleteUsageBefore,
     deleteUsageDates,
     deleteWatchHistoryEntry,
     setAllSiteUsage,
@@ -145,6 +146,9 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
             }
             case "dates": {
                 return await deleteUsageDates(deletion.from, deletion.to);
+            }
+            case "before": {
+                return await deleteUsageBefore(deletion.day);
             }
             case "video": {
                 return await deleteWatchHistoryEntry(deletion.day, deletion.videoKey);
