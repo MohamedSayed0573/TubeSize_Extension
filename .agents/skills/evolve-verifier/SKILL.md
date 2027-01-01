@@ -37,8 +37,12 @@ Every extracted event must cite its concrete symptom and what workaround the age
 Default to fixes that landed on `main` in the last 14 days:
 
 ```bash
-git log origin/main --since="14 days ago" --no-merges -i -E --grep='^fix' --format='%h %ad %s' --date=short -- src ':!src/tests'
+git fetch origin main
+BASE=$(git rev-list -1 --first-parent --before="14 days ago" origin/main)
+git log "$BASE..origin/main" --no-merges -i -E --grep='^fix' --format='%h %ad %s' --date=short -- src public wxt.config.ts ':!src/tests'
 ```
+
+The range selects by when a fix landed, not when it was written. Bugs in `scripts/verify/` itself count as friction.
 
 Account for every commit listed. Drop one only when it is not an escape, and say why: it fixes code from its own unmerged PR, or it changes a design choice rather than a defect.
 
@@ -54,12 +58,14 @@ For each escape, read the diff and its PR, then record:
     ln -s "$REPO/node_modules" "$TREE/node_modules"; cp -r "$REPO/.wxt" "$TREE/.wxt"
     cd "$TREE"
     bun test <test files the fix changed>        # green with the fix
-    git diff --binary <sha>^ <sha> -- src ':!src/tests' | git apply -R
+    git diff --binary <sha>^ <sha> -- src public wxt.config.ts ':!src/tests' | git apply -R
     bun test <the same files>                    # red without it
     cd "$REPO" && git worktree remove --force "$TREE"
     ```
 
-    Red counts only when an assertion about the bug fails, not an import or setup error. A test that stays green guards nothing. Layout bugs often do this, because the test DOM has no layout, so they need a real-browser check.
+    For a changed smoke flow (`*.pw.ts`), run `bun run build && bun run verify smoke -g <flow>` in both states instead of `bun test`. If the fix changed no tests, record **no test**.
+
+    Red counts only when an assertion about the bug fails. On an import or setup error, undo less of the fix (keep the new exports, restore the old behavior) and rerun; if that isn't possible, record **inconclusive**. A test that stays green guards nothing. Layout bugs often do this, because the test DOM has no layout, so they need a real-browser check.
 
 If there is no friction and no escape, stop and report **clean**.
 
@@ -73,8 +79,8 @@ Assign every finding exactly one verdict — skip none:
 
 - **Doc / help fix** — The capability already exists in `scripts/verify/`; fix [verify-tubesize/SKILL.md](../verify-tubesize/SKILL.md) or Commander `--help` text only (zero behavior code).
 - **Promote** — Fixes a bug in an existing command or adds a composable primitive that unlocks a whole class of TubeSize verifications. Require either recurrence across **2+ sessions** or an orthogonal browser/extension axis (for example, a shared flag across existing commands or a core inspection surface). Prefer an orthogonal flag on existing commands over a new subcommand, and keep runtime hooks lightweight (avoid decoding large/binary response bodies).
-- **Guard** — Adds the missing check for an escape. Require a red check that stayed green or had no test, or a cause that can recur elsewhere (for example, two escapes sharing it, or the same pattern still in `src/`). Guard the whole class of bug with the cheapest check that goes red on it, in this order: type, lint rule, unit test, smoke flow, `verify live` check, recipe step.
-- **Covered** — The fix's own test goes red without it and the cause is specific to that code. Nothing to add.
+- **Guard** — Adds the missing check for an escape. Require that no check on `main` goes red on the bug (the red check stayed green, was inconclusive, or had no test, and no later check covers it), or a cause that can recur elsewhere (for example, two escapes sharing it, or the same pattern still in `src/`). Guard the whole class of bug with the cheapest check that goes red on it, in this order: lint rule, unit test, smoke flow, `verify live` check, recipe step. When a stricter product type would prevent it better, report that as a product follow-up.
+- **Covered** — The fix's own test, or a check added later, goes red on the bug, and the cause is specific to that code. Nothing to add.
 - **Reject (keep as scratch)** — Site-specific, bespoke, or external-bug isolation (for example, launching a second extension-less browser to isolate an upstream CDN fault, or parsing one site's custom payload). One-off experiments belong in scratch scripts, not in the CLI.
 
 ## 4. Present shortlist and wait for sign-off
@@ -93,7 +99,7 @@ For the approved items only:
 1. Keep `scripts/verify/server.ts` thin by placing focused logic in sibling helper modules and validating every request/response with Zod in `scripts/verify/protocol.ts`.
 2. Update [verify-tubesize/SKILL.md](../verify-tubesize/SKILL.md) (and `features/README.md` when relevant) so future agents discover the change without reading source.
 3. Add or update unit tests in `src/tests/verify/` covering new schemas, helpers, and edge cases.
-4. Prove each guard red on the original bug, by undoing the fix as in step 1, and green on `main`. If it also finds a live bug in product code, report that bug and leave the guard out until it is fixed.
+4. Prove each guard by copying it into two worktrees: one at the fix's commit with the fix undone as in step 1, where it must go red, and one at current `origin/main`, where it must pass. If it also finds a live bug in product code, report that bug and leave the guard out until it is fixed.
 5. Run `bun run all` and resolve all typecheck, lint, `knip`, `depcruise`, test, and build issues.
 6. Exercise every new or changed CLI command live against offline `fixture:*` targets (such as `fixture:generic-hls`, `fixture:embed-youtube`, or `fixture:usage-site`), then run `bun run verify stop`. Keep `bun run verify live` off unless explicitly requested.
 
