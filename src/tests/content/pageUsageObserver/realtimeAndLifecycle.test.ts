@@ -338,9 +338,9 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         xhr.open("GET", "https://example.com/after-dispose");
         xhr.send();
         xhr.emitProgress(2_000, "loadend");
-        expect(emitMessage(worker, { type: "WORKER_USAGE", bytes: 3_000 }).propagationStopped).toBe(
-            false,
-        );
+        expect(
+            emitMessage(worker, { type: "TUBESIZE_WORKER_USAGE", bytes: 3_000 }).propagationStopped,
+        ).toBe(false);
         emitMessage(ws, "after-dispose");
         ws.send("after-dispose");
         harness.triggerVisibilityChange("hidden");
