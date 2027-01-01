@@ -28,6 +28,7 @@ export interface SiteDailyUsageEntry {
 }
 
 export interface SiteDailyUsageReport {
+    origin: Origin | undefined;
     totalBytes: number;
     days: SiteDailyUsageEntry[];
 }
@@ -197,12 +198,14 @@ export function aggregateSiteDailyUsage(
 ): SiteDailyUsageReport {
     const days: SiteDailyUsageEntry[] = [];
     let totalBytes = 0;
+    let siteOrigin: Origin | undefined;
 
     for (const { day, usage } of allUsage) {
         let dayBytes = 0;
         for (const [origin, bytes] of typedEntries(usage)) {
             if (getSiteKey(origin) === siteKey) {
                 dayBytes += bytes;
+                siteOrigin ??= origin;
             }
         }
 
@@ -213,7 +216,7 @@ export function aggregateSiteDailyUsage(
     }
 
     days.sort((a, b) => b.bytes - a.bytes);
-    return { totalBytes, days };
+    return { origin: siteOrigin, totalBytes, days };
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {
