@@ -121,13 +121,7 @@
     },
     "settings_toaster_limitValue": {
         "message": "$1 MB/hour",
-        "description": "Usage alert hourly limit value with unit",
-        "placeholders": {
-            "threshold": {
-                "content": "$1",
-                "example": "500"
-            }
-        }
+        "description": "Usage alert hourly limit value with unit"
     },
     "settings_toaster_usageLimitAria": {
         "message": "Hourly limit",
@@ -175,13 +169,7 @@
     },
     "popup_newReleaseTitle": {
         "message": "New release v$1",
-        "description": "Changelog banner title with the running extension version",
-        "placeholders": {
-            "version": {
-                "content": "$1",
-                "example": "3.1.0"
-            }
-        }
+        "description": "Changelog banner title with the running extension version"
     },
     "popup_newReleaseLink": {
         "message": "See what's changed",
@@ -197,13 +185,7 @@
     },
     "popup_reviewPromptBody": {
         "message": "A quick rating on the $1 helps others find it.",
-        "description": "Review prompt banner body naming the browser store",
-        "placeholders": {
-            "store": {
-                "content": "$1",
-                "example": "Chrome Web Store"
-            }
-        }
+        "description": "Review prompt banner body naming the browser store"
     },
     "popup_reviewPromptLater": {
         "message": "Remind later",
@@ -223,23 +205,11 @@
     },
     "popup_platformVideo": {
         "message": "$1 Video",
-        "description": "Fallback title for a platform video",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "YouTube"
-            }
-        }
+        "description": "Fallback title for a platform video"
     },
     "popup_platformLive": {
         "message": "$1 Live",
-        "description": "Fallback title for a platform live stream",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "YouTube"
-            }
-        }
+        "description": "Fallback title for a platform live stream"
     },
     "popup_genericVideo": {
         "message": "Video",
@@ -395,13 +365,7 @@
     },
     "popup_siteUsage": {
         "message": "$1 Usage",
-        "description": "Usage for a specific site, with origin",
-        "placeholders": {
-            "origin": {
-                "content": "$1",
-                "example": "youtube.com"
-            }
-        }
+        "description": "Usage for a specific site, with origin"
     },
     "dashboard_title": {
         "message": "TubeSize Dashboard",
@@ -453,13 +417,7 @@
     },
     "dashboard_moreSites": {
         "message": "+$1 more",
-        "description": "Hidden sites count in chart tooltip",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "3"
-            }
-        }
+        "description": "Hidden sites count in chart tooltip"
     },
     "dashboard_totalDataUsed": {
         "message": "Total Data Used",
@@ -467,57 +425,23 @@
     },
     "dashboard_titleOnPlatformToday": {
         "message": "Total Usage Today on $1",
-        "description": "Platform usage title for today",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "description": "Platform usage title for today"
     },
     "dashboard_titleOnPlatformWeek": {
         "message": "Total Usage This Week on $1",
-        "description": "Platform usage title for week",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "description": "Platform usage title for week"
     },
     "dashboard_titleOnPlatformMonth": {
         "message": "Total Usage This Month on $1",
-        "description": "Platform usage title for month",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "description": "Platform usage title for month"
     },
     "dashboard_titleOnPlatformDate": {
         "message": "Total Usage on $1 on $2",
-        "description": "Platform usage title for a specific date",
-        "placeholders": {
-            "date": {
-                "content": "$1",
-                "example": "2024-01-01"
-            },
-            "platform": {
-                "content": "$2",
-                "example": "Youtube"
-            }
-        }
+        "description": "Platform usage title for a specific date; $1 is the date, $2 is the platform"
     },
     "dashboard_titleOnPlatformLifetime": {
         "message": "Total Usage on $1",
-        "description": "Platform usage title for lifetime",
-        "placeholders": {
-            "platform": {
-                "content": "$1",
-                "example": "Youtube"
-            }
-        }
+        "description": "Platform usage title for lifetime"
     },
     "dashboard_noVideos": {
         "message": "No videos yet",
@@ -525,23 +449,11 @@
     },
     "common_videosCount_one": {
         "message": "$1 video",
-        "description": "Singular videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "1"
-            }
-        }
+        "description": "Singular videos count"
     },
     "common_videosCount_other": {
         "message": "$1 videos",
-        "description": "Plural videos count",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "5"
-            }
-        }
+        "description": "Plural videos count"
     },
     "dashboard_noUsage": {
         "message": "No usage data available.",
@@ -577,37 +489,15 @@
     },
     "dashboard_deleteSiteWarning": {
         "message": "This action cannot be undone. This will permanently delete all recorded usage for $1 across every day. Watched video history is not affected.",
-        "description": "Confirmation text for deleting one site's usage",
-        "placeholders": {
-            "site": {
-                "content": "$1",
-                "example": "youtube.com"
-            }
-        }
+        "description": "Confirmation text for deleting one site's usage"
     },
     "dashboard_deleteDayWarning": {
         "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded on $1.",
-        "description": "Confirmation text for deleting one day's usage",
-        "placeholders": {
-            "date": {
-                "content": "$1",
-                "example": "2024-01-01"
-            }
-        }
+        "description": "Confirmation text for deleting one day's usage"
     },
     "dashboard_deleteRangeWarning": {
         "message": "This action cannot be undone. This will permanently delete all site usage and watched videos recorded from $1 to $2.",
-        "description": "Confirmation text for deleting a range of days",
-        "placeholders": {
-            "from": {
-                "content": "$1",
-                "example": "2024-01-01"
-            },
-            "to": {
-                "content": "$2",
-                "example": "2024-01-07"
-            }
-        }
+        "description": "Confirmation text for deleting a range of days"
     },
     "dashboard_deleteVideo": {
         "message": "Delete from history",
@@ -615,17 +505,7 @@
     },
     "dashboard_deleteVideoWarning": {
         "message": "This action cannot be undone. This will remove “$1” watched on $2 from your history. Site usage totals are not affected.",
-        "description": "Confirmation text for deleting one watched video entry",
-        "placeholders": {
-            "title": {
-                "content": "$1",
-                "example": "Video title"
-            },
-            "date": {
-                "content": "$2",
-                "example": "2024-01-01"
-            }
-        }
+        "description": "Confirmation text for deleting one watched video entry"
     },
     "dashboard_exportJson": {
         "message": "Export To JSON",
@@ -677,21 +557,7 @@
     },
     "dashboard_pagination_showing": {
         "message": "Showing $1–$2 of $3",
-        "description": "Summary of the visible row range in a paginated table",
-        "placeholders": {
-            "start": {
-                "content": "$1",
-                "example": "1"
-            },
-            "end": {
-                "content": "$2",
-                "example": "25"
-            },
-            "total": {
-                "content": "$3",
-                "example": "120"
-            }
-        }
+        "description": "Summary of the visible row range in a paginated table"
     },
     "dashboard_pagination_rowsPerPage": {
         "message": "Rows per page",
@@ -699,17 +565,7 @@
     },
     "dashboard_pagination_pageOf": {
         "message": "Page $1 of $2",
-        "description": "Current page number out of total pages",
-        "placeholders": {
-            "page": {
-                "content": "$1",
-                "example": "1"
-            },
-            "totalPages": {
-                "content": "$2",
-                "example": "5"
-            }
-        }
+        "description": "Current page number out of total pages"
     },
     "dashboard_pagination_first": {
         "message": "First page",
@@ -825,17 +681,7 @@
     },
     "dashboard_titleOnPlatformCustom": {
         "message": "Total Usage ($1) on $2",
-        "description": "Platform usage title for a custom date range",
-        "placeholders": {
-            "range": {
-                "content": "$1",
-                "example": "May 1 – 14, 2026"
-            },
-            "platform": {
-                "content": "$2",
-                "example": "YouTube"
-            }
-        }
+        "description": "Platform usage title for a custom date range; $1 is the date range, $2 is the platform"
     },
     "welcome_installed": {
         "message": "TubeSize is installed",
@@ -875,43 +721,19 @@
     },
     "welcome_pin_arrow": {
         "message": "Look for $1 up here",
-        "description": "Label under the arrow pointing at the browser's extensions button",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "puzzle piece icon"
-            }
-        }
+        "description": "Label under the arrow pointing at the browser's extensions button; $1 is the puzzle piece icon"
     },
     "welcome_pin_step1": {
         "message": "Click the puzzle piece $1 at the top of your browser",
-        "description": "First pin instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "puzzle piece icon"
-            }
-        }
+        "description": "First pin instruction; $1 is the puzzle piece icon"
     },
     "welcome_pin_step2": {
         "message": "Click the pin $1 next to TubeSize",
-        "description": "Second pin instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "pin icon"
-            }
-        }
+        "description": "Second pin instruction; $1 is the pin icon"
     },
     "welcome_pin_noPin": {
         "message": "No pin there? Click $1 and choose “Pin to toolbar”.",
-        "description": "Fallback for browsers without a pin button. Quote the browser's own menu item",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "three-dot icon"
-            }
-        }
+        "description": "Fallback for browsers without a pin button. Quote the browser's own menu item; $1 is the three-dot icon"
     },
     "welcome_pin_waiting": {
         "message": "Waiting for you to pin it",
@@ -927,33 +749,15 @@
     },
     "welcome_open_arrow": {
         "message": "Click $1 up here",
-        "description": "Label under the arrow pointing at the pinned toolbar icon",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "TubeSize icon"
-            }
-        }
+        "description": "Label under the arrow pointing at the pinned toolbar icon; $1 is the TubeSize icon"
     },
     "welcome_open_step1": {
         "message": "Click the TubeSize icon $1 at the top of your browser",
-        "description": "First open-dashboard instruction",
-        "placeholders": {
-            "icon": {
-                "content": "$1",
-                "example": "TubeSize icon"
-            }
-        }
+        "description": "First open-dashboard instruction; $1 is the TubeSize icon"
     },
     "welcome_open_step2": {
         "message": "Click $1",
-        "description": "Second open-dashboard instruction",
-        "placeholders": {
-            "button": {
-                "content": "$1",
-                "example": "Dashboard"
-            }
-        }
+        "description": "Second open-dashboard instruction; $1 is the Dashboard button"
     },
     "welcome_open_waiting": {
         "message": "Waiting for you to open it",
@@ -985,47 +789,19 @@
     },
     "toast_body": {
         "message": "High Data Usage Detected for $1p. It crosses your $2 MB/hour threshold.",
-        "description": "High usage toast body with quality and threshold",
-        "placeholders": {
-            "quality": {
-                "content": "$1",
-                "example": "1080"
-            },
-            "threshold": {
-                "content": "$2",
-                "example": "500"
-            }
-        }
+        "description": "High usage toast body with quality and threshold"
     },
     "toast_currentQuality": {
         "message": "Current Quality: $1p",
-        "description": "Current quality line",
-        "placeholders": {
-            "quality": {
-                "content": "$1",
-                "example": "1080"
-            }
-        }
+        "description": "Current quality line"
     },
     "toast_totalUsage": {
         "message": "Total Usage: $1",
-        "description": "Total usage line",
-        "placeholders": {
-            "usage": {
-                "content": "$1",
-                "example": "1.2 GB"
-            }
-        }
+        "description": "Total usage line"
     },
     "toast_perHourUsage": {
         "message": "Per Hour Usage: $1",
-        "description": "Per hour usage line",
-        "placeholders": {
-            "usage": {
-                "content": "$1",
-                "example": "500 MB"
-            }
-        }
+        "description": "Per hour usage line"
     },
     "toast_settingsHint": {
         "message": "You can re-enable this alert or adjust the threshold anytime in Settings.",
@@ -1077,37 +853,15 @@
     },
     "playlist_partialTier": {
         "message": "$1/$2 videos",
-        "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "4"
-            },
-            "total": {
-                "content": "$2",
-                "example": "12"
-            }
-        }
+        "description": "Badge shown on a playlist resolution row when only a subset of estimated videos have that resolution; $1 is the count, $2 is the total"
     },
     "playlist_skippedNote": {
         "message": "$1 unavailable skipped",
-        "description": "Summary note indicating how many unavailable or live playlist videos were skipped",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "2"
-            }
-        }
+        "description": "Summary note indicating how many unavailable or live playlist videos were skipped"
     },
     "playlist_truncatedNote": {
         "message": "Counting only the first $1 videos",
-        "description": "Summary note when a playlist has more videos than the maximum item limit",
-        "placeholders": {
-            "count": {
-                "content": "$1",
-                "example": "100"
-            }
-        }
+        "description": "Summary note when a playlist has more videos than the maximum item limit"
     },
     "extName": {
         "message": "TubeSize: Internet Usage Tracker",

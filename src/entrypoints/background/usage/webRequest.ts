@@ -27,7 +27,7 @@ export type GetFrameFn = (
 ) => Promise<chrome.webNavigation.GetFrameResultDetails | null>;
 
 export interface WebRequestTrackerDeps {
-    getFrame?: GetFrameFn | null;
+    getFrame?: GetFrameFn;
     isTrackingEnabled?: () => Promise<boolean> | boolean;
     isDownloadRequest: (details: CompletedRequestDetails) => boolean;
     onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
@@ -97,7 +97,6 @@ export function startWebRequestTracking(deps: WebRequestTrackerDeps): () => void
         if (details.frameId <= 0) return undefined;
         if (details.type === "sub_frame") return details.url;
         if (details.documentUrl) return details.documentUrl;
-        if (deps.getFrame === null) return undefined;
 
         const getFrame: GetFrameFn | undefined =
             deps.getFrame ??

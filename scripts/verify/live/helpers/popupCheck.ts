@@ -6,7 +6,6 @@ import {
     InconclusiveError,
     type LiveCheck,
     type LiveCheckContext,
-    type LiveCheckKind,
     NETWORK_INCONCLUSIVE_RE,
 } from "../types";
 import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
@@ -15,8 +14,6 @@ import { PopupUpstreamError, waitForRealPopupReady } from "./popup";
 const POPUP_SETTLE_TIMEOUT_MS = 45_000;
 
 export interface ObservedManifest {
-    url: string;
-    contentType: string;
     body: string;
 }
 
@@ -33,7 +30,6 @@ export interface LivePrepareResult {
 
 export interface PopupCheckSpec {
     name: string;
-    kind: LiveCheckKind;
     url: string | (() => Promise<string>);
     extraArgs?: readonly string[];
     /**
@@ -100,7 +96,6 @@ export function contradictUpstreamError(err: unknown, playableEvidence?: string)
 export function definePopupCheck(spec: PopupCheckSpec): LiveCheck {
     return {
         name: spec.name,
-        kind: spec.kind,
         url: typeof spec.url === "string" ? spec.url : "",
         ...(spec.extraArgs && { extraArgs: spec.extraArgs }),
         async run(ctx: LiveCheckContext): Promise<{ detail: string; url?: string }> {
@@ -114,7 +109,7 @@ export function definePopupCheck(spec: PopupCheckSpec): LiveCheck {
                 const readPromise = (async () => {
                     const body = await res.text().catch(() => "");
                     if (body.length > 0 && body.length <= 2_000_000) {
-                        manifests.push({ url, contentType, body });
+                        manifests.push({ body });
                     }
                 })();
                 pendingReads.push(readPromise);

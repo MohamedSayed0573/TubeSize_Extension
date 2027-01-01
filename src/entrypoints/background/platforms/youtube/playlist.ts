@@ -185,7 +185,6 @@ export function fetchYoutubePlaylistPage(
         fetchErrorPrefix: "YouTube playlist fetch",
         readErrorPrefix: "YouTube playlist read",
         notFoundCode: "unavailable",
-        forbiddenCode: "restricted_content",
     }).pipe(
         Effect.flatMap(({ text }) => attempt(() => parseYoutubePlaylistHtml(text, playlistId))),
     );

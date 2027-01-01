@@ -42,7 +42,7 @@ export interface ChromiumTestFixtures {
         popupPage: Page;
         requiredPatterns: readonly { label: string; pattern: RegExp }[];
         requireResolutionLabel?: boolean;
-    }) => Promise<string>;
+    }) => Promise<void>;
     verifyNoRuntimeIssues: void;
 }
 
@@ -155,8 +155,6 @@ export const test = smokeTest.extend<ChromiumTestFixtures, ChromiumWorkerFixture
                     useInnerText: true,
                 });
             }
-
-            return (await root.innerText()).trim();
         });
     },
 

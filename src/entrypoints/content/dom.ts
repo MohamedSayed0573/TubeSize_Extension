@@ -1,7 +1,6 @@
 export type WaitForElementOptions<E extends Element> = {
     timeoutMs?: number;
     signal?: AbortSignal;
-    root?: Node;
     predicate?: (element: E) => boolean;
 };
 
@@ -9,7 +8,7 @@ export function waitForElement<E extends Element = Element>(
     selector: string,
     options: WaitForElementOptions<E> = {},
 ): Promise<E | undefined> {
-    const { timeoutMs = 10_000, signal, root, predicate } = options;
+    const { timeoutMs = 10_000, signal, predicate } = options;
 
     if (signal?.aborted) {
         return Promise.resolve(undefined);
@@ -25,11 +24,6 @@ export function waitForElement<E extends Element = Element>(
     const initial = findElement();
     if (initial) {
         return Promise.resolve(initial);
-    }
-
-    const observeRoot = root ?? document.documentElement;
-    if (!observeRoot) {
-        return Promise.resolve(undefined);
     }
 
     return new Promise<E | undefined>((resolve) => {
@@ -57,7 +51,7 @@ export function waitForElement<E extends Element = Element>(
         }, timeoutMs);
 
         signal?.addEventListener("abort", onAbort, { once: true });
-        observer.observe(observeRoot, {
+        observer.observe(document.documentElement, {
             childList: true,
             subtree: true,
         });

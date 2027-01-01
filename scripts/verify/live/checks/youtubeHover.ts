@@ -68,7 +68,6 @@ async function checkHoverPreview(
 
 export const youtubeHover: LiveCheck = {
     name: "youtube-hover",
-    kind: "page-ui",
     url: YOUTUBE_SEARCH_URL,
     extraArgs: BLOCK_YOUTUBE_VIDEO_ARGS,
     async run(ctx) {
