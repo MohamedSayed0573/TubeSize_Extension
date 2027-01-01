@@ -12,6 +12,8 @@ import { Link } from "react-router";
 import type { SiteUsage } from "@/db";
 import { type MessageKey, t } from "@/i18n/t";
 
+import TrafficSplitLine from "../shared/trafficSplit";
+
 const CARDS: Array<{
     range: UsageRange;
     titleKey: MessageKey;
@@ -75,6 +77,7 @@ export function StatsRow({ usage }: { usage: SiteUsage[] | undefined }) {
                                 <Skeleton className="my-1 h-4 w-20" />
                             )}
                         </span>
+                        <TrafficSplitLine split={summaries?.[range].split} />
                     </span>
                     <ChevronRight
                         className="size-4 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 rtl:rotate-180"

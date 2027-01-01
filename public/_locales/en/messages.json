@@ -423,6 +423,18 @@
         "message": "Total Data Used",
         "description": "Total data used header"
     },
+    "dashboard_downloaded": {
+        "message": "Downloaded",
+        "description": "Label of the down arrow next to the downloaded part of a total"
+    },
+    "dashboard_uploaded": {
+        "message": "Uploaded",
+        "description": "Label of the up arrow next to the uploaded part of a total"
+    },
+    "dashboard_since": {
+        "message": "since $1",
+        "description": "Follows the downloaded and uploaded amounts when they start later than the total; $1 is a date"
+    },
     "dashboard_titleOnPlatformToday": {
         "message": "Total Usage Today on $1",
         "description": "Platform usage title for today"

@@ -329,6 +329,15 @@
     "dashboard_totalDataUsed": {
         "message": "إجمالي البيانات المستهلكة"
     },
+    "dashboard_downloaded": {
+        "message": "التنزيل"
+    },
+    "dashboard_uploaded": {
+        "message": "الرفع"
+    },
+    "dashboard_since": {
+        "message": "منذ $1"
+    },
     "dashboard_titleOnPlatformToday": {
         "message": "إجمالي الاستهلاك اليوم على $1"
     },

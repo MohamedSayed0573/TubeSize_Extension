@@ -5,6 +5,7 @@ import { UsageChartSection } from "@pages/dashboard/overview/chartSection";
 import { StatsRow } from "@pages/dashboard/overview/statsRow";
 import PlatformUsage from "@pages/dashboard/platform/platformUsage";
 import ScopePage from "@pages/dashboard/scope/scopePage";
+import SiteDetailPage from "@pages/dashboard/scope/siteDetailPage";
 import { toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { toDateKey } from "@shared/utils/dateUtils";
@@ -50,6 +51,7 @@ function renderDashboardRoute(initialPath: string) {
                 <Routes>
                     <Route path="/:date" element={<ScopePage />} />
                     <Route path="/platform/:platformId" element={<PlatformUsage />} />
+                    <Route path="/site/:siteName" element={<SiteDetailPage />} />
                     <Route
                         path="/overview"
                         element={<UsageChartSection usage={OVERVIEW_USAGE} chart="daily" />}
@@ -81,6 +83,55 @@ describe("StatsRow", () => {
             "/lifetime",
         ]);
     });
+});
+
+test("StatsRow splits each total that has uploads recorded, and says since when", () => {
+    setSystemTime(new Date("2026-05-20T12:00:00"));
+    const github = origin("https://github.com");
+    renderApp(
+        <MemoryRouter>
+            <StatsRow
+                usage={[
+                    { day: dateKey("2026-05-19"), usage: { [github]: 5_000_000 } },
+                    {
+                        day: dateKey("2026-05-20"),
+                        usage: { [github]: 3_000_000 },
+                        uploads: { [github]: 1_000_000 },
+                    },
+                ]}
+            />
+        </MemoryRouter>,
+        { providers: "query" },
+    );
+
+    expect(screen.getByRole("link", { name: /^Today/ })).toHaveTextContent(
+        /^Today3 MBDownloaded2 MB Uploaded1 MB$/,
+    );
+    expect(screen.getByRole("link", { name: /^Lifetime/ })).toHaveTextContent(
+        /^Lifetime8 MBDownloaded2 MB Uploaded1 MB since May 20, 2026$/,
+    );
+});
+
+test("the site page splits its total, and shows only the total when no uploads were recorded", async () => {
+    await setAllSiteUsage([
+        {
+            day: dateKey("2026-05-20"),
+            usage: {
+                [origin("https://github.com")]: 3_000_000,
+                [origin("https://example.com")]: 9_000_000,
+            },
+            uploads: { [origin("https://github.com")]: 1_000_000 },
+        },
+    ]);
+    const { unmount } = renderDashboardRoute("/site/github.com");
+    expect(await screen.findByText("2 MB")).toHaveTextContent("Downloaded2 MB");
+    expect(screen.getByText("1 MB")).toHaveTextContent("Uploaded1 MB");
+    unmount();
+
+    await setAllSiteUsage(OVERVIEW_USAGE);
+    renderDashboardRoute("/site/github.com");
+    expect(await screen.findByText("Total Data Used")).toBeInTheDocument();
+    expect(screen.queryByText("Downloaded")).not.toBeInTheDocument();
 });
 
 describe("ScopePage day-to-day navigation", () => {

@@ -27,13 +27,23 @@ export interface SiteDailyUsageEntry {
     bytes: number;
 }
 
+/** A total in two parts: what was received and what was sent. */
+export interface TrafficSplit {
+    downloadedBytes: number;
+    uploadedBytes: number;
+    /** The first day the two parts cover, when the total also covers earlier days. */
+    since?: DateKey;
+}
+
 export interface SiteDailyUsageReport {
     totalBytes: number;
+    split?: TrafficSplit;
     days: SiteDailyUsageEntry[];
 }
 
 export interface RangeUsageSummary {
     totalBytes: number;
+    split?: TrafficSplit;
     dailyAverageBytes?: number;
 }
 
@@ -97,6 +107,50 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
+/**
+ * Splits the usage recorded after the last day without `uploads`, so that one start date describes
+ * it. Undefined when there is none.
+ */
+export function splitTraffic(
+    usage: readonly SiteUsage[],
+    matchOrigin: (origin: Origin) => boolean = () => true,
+): TrafficSplit | undefined {
+    const sumMatching = (bytesByOrigin: Readonly<Record<Origin, number>>) => {
+        let total = 0;
+        for (const [origin, bytes] of typedEntries(bytesByOrigin)) {
+            if (matchOrigin(origin)) total += bytes;
+        }
+        return total;
+    };
+
+    const days = usage
+        .map(({ day, usage: origins, uploads }) => ({
+            day,
+            bytes: sumMatching(origins),
+            uploadedBytes: uploads && sumMatching(uploads),
+        }))
+        .filter(({ bytes }) => bytes > 0)
+        .toSorted((a, b) => a.day.localeCompare(b.day));
+    const splitDays = days.slice(
+        days.findLastIndex(({ uploadedBytes }) => uploadedBytes === undefined) + 1,
+    );
+    const [firstDay] = splitDays;
+    if (!firstDay) return undefined;
+
+    let downloadedBytes = 0;
+    let uploadedBytes = 0;
+    for (const day of splitDays) {
+        const uploaded = day.uploadedBytes ?? 0;
+        uploadedBytes += uploaded;
+        downloadedBytes += day.bytes - uploaded;
+    }
+    return {
+        downloadedBytes,
+        uploadedBytes,
+        since: splitDays.length < days.length ? firstDay.day : undefined,
+    };
+}
+
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
     today: DateKey,
@@ -136,12 +190,14 @@ export function summarizeRangeUsage(
         totalBytes > 0 && observedSpanDays > 0
             ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
             : { totalBytes };
+    const splitFrom = (start: DateKey) =>
+        splitTraffic(usage.filter(({ day }) => day >= start && day <= today));
 
     return {
-        today: { totalBytes: todayTotal },
-        week: summarize(weekTotal, 7),
-        month: summarize(monthTotal, 30),
-        lifetime: summarize(lifetimeTotal, Infinity),
+        today: { totalBytes: todayTotal, split: splitFrom(today) },
+        week: { ...summarize(weekTotal, 7), split: splitFrom(weekStart) },
+        month: { ...summarize(monthTotal, 30), split: splitFrom(monthStart) },
+        lifetime: { ...summarize(lifetimeTotal, Infinity), split: splitTraffic(usage) },
     };
 }
 
@@ -213,7 +269,11 @@ export function aggregateSiteDailyUsage(
     }
 
     days.sort((a, b) => b.bytes - a.bytes);
-    return { totalBytes, days };
+    return {
+        totalBytes,
+        split: splitTraffic(allUsage, (origin) => getSiteKey(origin) === siteKey),
+        days,
+    };
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {

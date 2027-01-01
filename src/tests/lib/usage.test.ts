@@ -15,6 +15,7 @@ import {
     aggregateSitesUsage,
     buildPngExportReport,
     getUsageNumber,
+    splitTraffic,
     summarizeDailyUsage,
     summarizeRangeUsage,
 } from "@shared/domain/usageAggregation";
@@ -103,6 +104,54 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             week: threeDayAverage,
             month: threeDayAverage,
             lifetime: threeDayAverage,
+        });
+    });
+});
+
+describe("splitTraffic", () => {
+    const yt = origin("https://www.youtube.com");
+    const gh = origin("https://github.com");
+    const split = (day: string, total: number, uploaded: number): SiteUsage => ({
+        day: dateKey(day),
+        usage: { [yt]: total },
+        uploads: { [yt]: uploaded },
+    });
+    const unsplit = (day: string): SiteUsage => ({ day: dateKey(day), usage: { [yt]: 5_000 } });
+
+    test("is missing until a day has both parts", () => {
+        expect(splitTraffic([])).toBeUndefined();
+        expect(splitTraffic([unsplit("2026-05-01")])).toBeUndefined();
+    });
+
+    test("adds up to the total when every day has both parts", () => {
+        expect(
+            splitTraffic([split("2026-05-01", 1_000, 300), split("2026-05-02", 500, 0)]),
+        ).toEqual({ downloadedBytes: 1_200, uploadedBytes: 300 });
+    });
+
+    test("covers the days after the last one without uploads, and says since when", () => {
+        expect(
+            splitTraffic([
+                split("2026-05-04", 200, 50),
+                split("2026-05-01", 9_000, 9_000),
+                unsplit("2026-05-02"),
+                split("2026-05-03", 1_000, 300),
+            ]),
+        ).toEqual({ downloadedBytes: 850, uploadedBytes: 350, since: dateKey("2026-05-03") });
+    });
+
+    test("leaves out other sites, and days on which the site was not used", () => {
+        const usage: SiteUsage[] = [
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
+            {
+                day: dateKey("2026-05-02"),
+                usage: { [yt]: 1_000, [gh]: 700 },
+                uploads: { [yt]: 10, [gh]: 600 },
+            },
+        ];
+        expect(splitTraffic(usage, (site) => site === yt)).toEqual({
+            downloadedBytes: 990,
+            uploadedBytes: 10,
         });
     });
 });

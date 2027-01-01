@@ -24,6 +24,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
             <DashboardHeader
                 title={siteName}
                 totalDataUsage={report.totalBytes}
+                split={report.split}
                 actions={
                     <DeleteDataButton
                         label={t("dashboard_deleteData")}
