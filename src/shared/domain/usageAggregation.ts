@@ -27,23 +27,15 @@ export interface SiteDailyUsageEntry {
     bytes: number;
 }
 
-/** A total in two parts: what was received and what was sent. */
-export interface TrafficSplit {
-    downloadedBytes: number;
-    uploadedBytes: number;
-    /** The first day the two parts cover, when the total also covers earlier days. */
-    since?: DateKey;
-}
-
 export interface SiteDailyUsageReport {
     totalBytes: number;
-    split?: TrafficSplit;
+    uploadedBytes: number;
     days: SiteDailyUsageEntry[];
 }
 
 export interface RangeUsageSummary {
     totalBytes: number;
-    split?: TrafficSplit;
+    uploadedBytes: number;
     dailyAverageBytes?: number;
 }
 
@@ -107,68 +99,18 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-/**
- * Splits the usage recorded after the last day without `uploads`, so that one start date describes
- * it. Undefined when there is none. A day after today comes from a clock that was wrong, and must
- * not hide the split until then.
- */
-export function splitTraffic(
-    usage: readonly SiteUsage[],
-    today: DateKey,
-    matchOrigin: (origin: Origin) => boolean = () => true,
-): TrafficSplit | undefined {
-    const sumMatching = (bytesByOrigin: Readonly<Record<Origin, number>>) => {
-        let total = 0;
-        for (const [origin, bytes] of typedEntries(bytesByOrigin)) {
-            if (matchOrigin(origin)) total += bytes;
-        }
-        return total;
-    };
-
-    const days = usage
-        .map(({ day, usage: origins, uploads }) => ({
-            day,
-            bytes: sumMatching(origins),
-            uploadedBytes: uploads && sumMatching(uploads),
-        }))
-        .filter(({ bytes }) => bytes > 0)
-        .toSorted((a, b) => a.day.localeCompare(b.day));
-    const lastUnsplitIndex = days.findLastIndex(
-        ({ day, uploadedBytes }) => day <= today && uploadedBytes === undefined,
-    );
-    const splitDays = days
-        .slice(lastUnsplitIndex + 1)
-        .filter(({ uploadedBytes }) => uploadedBytes !== undefined);
-    const [firstDay] = splitDays;
-    if (!firstDay) return undefined;
-
-    let downloadedBytes = 0;
-    let uploadedBytes = 0;
-    for (const day of splitDays) {
-        const uploaded = day.uploadedBytes ?? 0;
-        uploadedBytes += uploaded;
-        downloadedBytes += day.bytes - uploaded;
+function sumUploadedBytes(usage: readonly SiteUsage[]): number {
+    let total = 0;
+    for (const { uploads } of usage) {
+        if (uploads) total += sumOriginBytes(uploads);
     }
-    return {
-        downloadedBytes,
-        uploadedBytes,
-        since: splitDays.length < days.length ? firstDay.day : undefined,
-    };
+    return total;
 }
 
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
     today: DateKey,
 ): Record<UsageRange, RangeUsageSummary> {
-    if (usage.length === 0) {
-        return {
-            today: { totalBytes: 0 },
-            week: { totalBytes: 0 },
-            month: { totalBytes: 0 },
-            lifetime: { totalBytes: 0 },
-        };
-    }
-
     const weekStart = shiftDateKey(today, -6);
     const monthStart = shiftDateKey(today, -29);
 
@@ -191,21 +133,30 @@ export function summarizeRangeUsage(
     }
 
     const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
-    const summarize = (totalBytes: number, windowDays: number): RangeUsageSummary =>
+    const average = (totalBytes: number, windowDays: number) =>
         totalBytes > 0 && observedSpanDays > 0
-            ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
-            : { totalBytes };
-    const splitFrom = (start: DateKey) =>
-        splitTraffic(
-            usage.filter(({ day }) => day >= start && day <= today),
-            today,
-        );
+            ? { dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : {};
+    const uploadedSince = (start: DateKey) =>
+        sumUploadedBytes(usage.filter(({ day }) => day >= start && day <= today));
 
     return {
-        today: { totalBytes: todayTotal, split: splitFrom(today) },
-        week: { ...summarize(weekTotal, 7), split: splitFrom(weekStart) },
-        month: { ...summarize(monthTotal, 30), split: splitFrom(monthStart) },
-        lifetime: { ...summarize(lifetimeTotal, Infinity), split: splitTraffic(usage, today) },
+        today: { totalBytes: todayTotal, uploadedBytes: uploadedSince(today) },
+        week: {
+            totalBytes: weekTotal,
+            uploadedBytes: uploadedSince(weekStart),
+            ...average(weekTotal, 7),
+        },
+        month: {
+            totalBytes: monthTotal,
+            uploadedBytes: uploadedSince(monthStart),
+            ...average(monthTotal, 30),
+        },
+        lifetime: {
+            totalBytes: lifetimeTotal,
+            uploadedBytes: sumUploadedBytes(usage),
+            ...average(lifetimeTotal, Infinity),
+        },
     };
 }
 
@@ -258,16 +209,17 @@ export function summarizeDailyUsage(usage: readonly SiteUsage[]): DailySiteUsage
 export function aggregateSiteDailyUsage(
     allUsage: readonly SiteUsage[],
     siteKey: SiteKey,
-    today: DateKey,
 ): SiteDailyUsageReport {
     const days: SiteDailyUsageEntry[] = [];
     let totalBytes = 0;
+    let uploadedBytes = 0;
 
-    for (const { day, usage } of allUsage) {
+    for (const { day, usage, uploads } of allUsage) {
         let dayBytes = 0;
         for (const [origin, bytes] of typedEntries(usage)) {
             if (getSiteKey(origin) === siteKey) {
                 dayBytes += bytes;
+                uploadedBytes += uploads?.[origin] ?? 0;
             }
         }
 
@@ -278,11 +230,7 @@ export function aggregateSiteDailyUsage(
     }
 
     days.sort((a, b) => b.bytes - a.bytes);
-    return {
-        totalBytes,
-        split: splitTraffic(allUsage, today, (origin) => getSiteKey(origin) === siteKey),
-        days,
-    };
+    return { totalBytes, uploadedBytes, days };
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {

@@ -15,7 +15,6 @@ import {
     aggregateSitesUsage,
     buildPngExportReport,
     getUsageNumber,
-    splitTraffic,
     summarizeDailyUsage,
     summarizeRangeUsage,
 } from "@shared/domain/usageAggregation";
@@ -68,26 +67,30 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         const gh = origin("https://github.com");
 
         const usage: SiteUsage[] = [
-            { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } },
-            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } },
-            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } },
+            {
+                day: dateKey("2026-05-31"),
+                usage: { [yt]: 1_000, [gh]: 500 },
+                uploads: { [yt]: 100, [gh]: 300 },
+            },
+            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 }, uploads: { [yt]: 20 } },
+            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 }, uploads: { [yt]: 300 } },
             { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } },
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 }, uploads: { [gh]: 5 } },
         ];
 
         expect(getUsageNumber(undefined)).toBe(0);
         expect(getUsageNumber(usage)).toBe(15_500);
         expect(summarizeRangeUsage([], dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 0 },
-            week: { totalBytes: 0 },
-            month: { totalBytes: 0 },
-            lifetime: { totalBytes: 0 },
+            today: { totalBytes: 0, uploadedBytes: 0 },
+            week: { totalBytes: 0, uploadedBytes: 0 },
+            month: { totalBytes: 0, uploadedBytes: 0 },
+            lifetime: { totalBytes: 0, uploadedBytes: 0 },
         });
         expect(summarizeRangeUsage(usage, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 1_500 },
-            week: { totalBytes: 3_500, dailyAverageBytes: 3_500 / 7 },
-            month: { totalBytes: 10_500, dailyAverageBytes: 10_500 / 30 },
-            lifetime: { totalBytes: 15_500, dailyAverageBytes: 15_500 / 31 },
+            today: { totalBytes: 1_500, uploadedBytes: 400 },
+            week: { totalBytes: 3_500, uploadedBytes: 420, dailyAverageBytes: 3_500 / 7 },
+            month: { totalBytes: 10_500, uploadedBytes: 720, dailyAverageBytes: 10_500 / 30 },
+            lifetime: { totalBytes: 15_500, uploadedBytes: 725, dailyAverageBytes: 15_500 / 31 },
         });
     });
 
@@ -98,90 +101,12 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
             { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
         ];
-        const threeDayAverage = { totalBytes: 1_500, dailyAverageBytes: 500 };
+        const threeDayAverage = { totalBytes: 1_500, uploadedBytes: 0, dailyAverageBytes: 500 };
         expect(summarizeRangeUsage(shortHistory, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 600 },
+            today: { totalBytes: 600, uploadedBytes: 0 },
             week: threeDayAverage,
             month: threeDayAverage,
             lifetime: threeDayAverage,
-        });
-    });
-});
-
-describe("splitTraffic", () => {
-    const yt = origin("https://www.youtube.com");
-    const gh = origin("https://github.com");
-    const split = (day: string, total: number, uploaded: number): SiteUsage => ({
-        day: dateKey(day),
-        usage: { [yt]: total },
-        uploads: { [yt]: uploaded },
-    });
-    const unsplit = (day: string): SiteUsage => ({ day: dateKey(day), usage: { [yt]: 5_000 } });
-
-    test("is missing until a day has both parts", () => {
-        expect(splitTraffic([], TODAY)).toBeUndefined();
-        expect(splitTraffic([unsplit("2026-05-01")], TODAY)).toBeUndefined();
-    });
-
-    test("adds up to the total when every day has both parts", () => {
-        expect(
-            splitTraffic([split("2026-05-01", 1_000, 300), split("2026-05-02", 500, 0)], TODAY),
-        ).toEqual({ downloadedBytes: 1_200, uploadedBytes: 300 });
-    });
-
-    test("covers the days after the last one without uploads, and says since when", () => {
-        expect(
-            splitTraffic(
-                [
-                    split("2026-05-04", 200, 50),
-                    split("2026-05-01", 9_000, 9_000),
-                    unsplit("2026-05-02"),
-                    split("2026-05-03", 1_000, 300),
-                ],
-                TODAY,
-            ),
-        ).toEqual({ downloadedBytes: 850, uploadedBytes: 350, since: dateKey("2026-05-03") });
-    });
-
-    test("is not hidden by an old day that a wrong clock dated in the future", () => {
-        expect(
-            splitTraffic([split("2026-05-19", 1_000, 300), unsplit("2027-06-01")], TODAY),
-        ).toEqual({ downloadedBytes: 700, uploadedBytes: 300, since: dateKey("2026-05-19") });
-    });
-
-    test("splits each range over its own days", () => {
-        const summary = summarizeRangeUsage(
-            [
-                split("2026-05-21", 50_000, 50_000),
-                split("2026-05-20", 10, 1),
-                split("2026-05-14", 200, 20),
-                split("2026-05-13", 3_000, 300),
-                split("2026-04-21", 40_000, 4_000),
-                split("2026-04-20", 500_000, 50_000),
-            ],
-            TODAY,
-        );
-        expect(summary.today.split).toEqual({ downloadedBytes: 9, uploadedBytes: 1 });
-        expect(summary.week.split).toEqual({ downloadedBytes: 189, uploadedBytes: 21 });
-        expect(summary.month.split).toEqual({ downloadedBytes: 38_889, uploadedBytes: 4_321 });
-        expect(summary.lifetime.split).toEqual({
-            downloadedBytes: 488_889,
-            uploadedBytes: 104_321,
-        });
-    });
-
-    test("leaves out other sites, and days on which the site was not used", () => {
-        const usage: SiteUsage[] = [
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
-            {
-                day: dateKey("2026-05-02"),
-                usage: { [yt]: 1_000, [gh]: 700 },
-                uploads: { [yt]: 10, [gh]: 600 },
-            },
-        ];
-        expect(splitTraffic(usage, TODAY, (site) => site === yt)).toEqual({
-            downloadedBytes: 990,
-            uploadedBytes: 10,
         });
     });
 });
@@ -380,18 +305,24 @@ describe("scoped SiteUsage queries and today summary", () => {
         await setAllSiteUsage([
             { day: dateKey("2026-05-01"), usage: { [gh]: 9_000 } },
             { day: dateKey("2026-05-02"), usage: { [ytWww]: 1_000, [ytMobile]: 500 } },
-            { day: dateKey("2026-05-03"), usage: { [ytWww]: 4_000, [gh]: 200 } },
+            {
+                day: dateKey("2026-05-03"),
+                usage: { [ytWww]: 4_000, [gh]: 200 },
+                uploads: { [ytWww]: 300, [gh]: 50 },
+            },
         ]);
 
-        expect(await getSiteDailyUsage(getSiteKey(ytWww), TODAY)).toEqual({
+        expect(await getSiteDailyUsage(getSiteKey(ytWww))).toEqual({
             totalBytes: 5_500,
+            uploadedBytes: 300,
             days: [
                 { day: dateKey("2026-05-03"), bytes: 4_000 },
                 { day: dateKey("2026-05-02"), bytes: 1_500 },
             ],
         });
-        expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"), TODAY)).toEqual({
+        expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({
             totalBytes: 0,
+            uploadedBytes: 0,
             days: [],
         });
     });

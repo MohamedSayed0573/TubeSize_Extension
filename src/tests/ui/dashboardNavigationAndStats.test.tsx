@@ -85,7 +85,7 @@ describe("StatsRow", () => {
     });
 });
 
-test("StatsRow splits each total that has uploads recorded, and says since when", () => {
+test("StatsRow splits each total, and counts days without recorded uploads as downloaded", () => {
     setSystemTime(new Date("2026-05-20T12:00:00"));
     const github = origin("https://github.com");
     renderApp(
@@ -108,11 +108,11 @@ test("StatsRow splits each total that has uploads recorded, and says since when"
         /^Today3 MBDownloaded2 MB Uploaded1 MB$/,
     );
     expect(screen.getByRole("link", { name: /^Lifetime/ })).toHaveTextContent(
-        /^Lifetime8 MBDownloaded2 MB Uploaded1 MB since May 20, 2026$/,
+        /^Lifetime8 MBDownloaded7 MB Uploaded1 MB$/,
     );
 });
 
-test("the site page splits its total, and shows only the total when no uploads were recorded", async () => {
+test("the site page splits the site's own total", async () => {
     await setAllSiteUsage([
         {
             day: dateKey("2026-05-20"),
@@ -123,15 +123,9 @@ test("the site page splits its total, and shows only the total when no uploads w
             uploads: { [origin("https://github.com")]: 1_000_000 },
         },
     ]);
-    const { unmount } = renderDashboardRoute("/site/github.com");
+    renderDashboardRoute("/site/github.com");
     expect(await screen.findByText("2 MB")).toHaveTextContent("Downloaded2 MB");
     expect(screen.getByText("1 MB")).toHaveTextContent("Uploaded1 MB");
-    unmount();
-
-    await setAllSiteUsage(OVERVIEW_USAGE);
-    renderDashboardRoute("/site/github.com");
-    expect(await screen.findByText("Total Data Used")).toBeInTheDocument();
-    expect(screen.queryByText("Downloaded")).not.toBeInTheDocument();
 });
 
 describe("ScopePage day-to-day navigation", () => {

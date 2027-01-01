@@ -1,4 +1,3 @@
-import type { TrafficSplit } from "@shared/domain/usageAggregation";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { ArrowLeft } from "lucide-react";
@@ -8,11 +7,11 @@ import { Link } from "react-router";
 import { t } from "@/i18n/t";
 
 import DashboardBanner from "../overview/dashboardBanner";
-import TrafficSplitLine from "./trafficSplit";
+import TrafficSplit from "./trafficSplit";
 
 type DashboardHeaderProps = {
     totalDataUsage: number;
-    split?: TrafficSplit;
+    uploadedBytes?: number;
     leading?: ReactNode;
     meta?: ReactNode;
     actions?: ReactNode;
@@ -22,7 +21,7 @@ export default function DashboardHeader({
     title,
     titleContent,
     totalDataUsage,
-    split,
+    uploadedBytes,
     leading,
     meta,
     actions,
@@ -61,7 +60,12 @@ export default function DashboardHeader({
                                 <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
                                     {formatBytes(totalDataUsage)}
                                 </span>
-                                <TrafficSplitLine split={split} />
+                                {uploadedBytes !== undefined && (
+                                    <TrafficSplit
+                                        totalBytes={totalDataUsage}
+                                        uploadedBytes={uploadedBytes}
+                                    />
+                                )}
                             </div>
                         </div>
                     </div>

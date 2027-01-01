@@ -348,9 +348,7 @@ describe("importUsage", () => {
         await tracker.importUsage("[]");
         await tracker.recordSenderUsage(sender, 50);
 
-        expect(await getAllSiteUsage()).toEqual([
-            { day: getDateKey(), usage: { [GITHUB]: 50 }, uploads: {} },
-        ]);
+        expect(await getAllSiteUsage()).toEqual([{ day: getDateKey(), usage: { [GITHUB]: 50 } }]);
     });
 
     test("keeps unsaved bytes when the database write fails", async () => {

@@ -107,9 +107,9 @@ async function mergeSiteUsageInTx(
     validEntries: ReadonlyArray<[Origin, number]>,
     validUploads: ReadonlyArray<[Origin, number]> = [],
 ) {
-    const record = (await database.siteUsage.get(day)) ?? { day, usage: {}, uploads: {} };
+    const record = (await database.siteUsage.get(day)) ?? { day, usage: {} };
     mergeByteMap(record.usage, validEntries);
-    if (record.uploads) mergeByteMap(record.uploads, validUploads);
+    if (validUploads.length > 0) mergeByteMap((record.uploads ??= {}), validUploads);
     await database.siteUsage.put(record);
 }
 

@@ -1,5 +1,4 @@
-import type { TrafficSplit } from "@shared/domain/usageAggregation";
-import { formatBytes, formatDate } from "@shared/utils/format";
+import { formatBytes } from "@shared/utils/format";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 
 import { t } from "@/i18n/t";
@@ -22,22 +21,21 @@ function Direction({
     );
 }
 
-export default function TrafficSplitLine({ split }: { split: TrafficSplit | undefined }) {
-    if (!split) return null;
-
+export default function TrafficSplit({
+    totalBytes,
+    uploadedBytes,
+}: {
+    totalBytes: number;
+    uploadedBytes: number;
+}) {
     return (
         <span className="block font-mono text-xs text-zinc-400 tabular-nums">
             <Direction
                 icon={ArrowDown}
                 label={t("dashboard_downloaded")}
-                bytes={split.downloadedBytes}
+                bytes={totalBytes - uploadedBytes}
             />{" "}
-            <Direction icon={ArrowUp} label={t("dashboard_uploaded")} bytes={split.uploadedBytes} />{" "}
-            {split.since && (
-                <span className="inline-block">
-                    {t("dashboard_since", [formatDate(split.since)])}
-                </span>
-            )}
+            <Direction icon={ArrowUp} label={t("dashboard_uploaded")} bytes={uploadedBytes} />
         </span>
     );
 }
