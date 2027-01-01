@@ -431,8 +431,14 @@
     "dashboard_imageCopied": {
         "message": "تم النسخ"
     },
-    "dashboard_exportPngDailyAverage": {
+    "dashboard_dailyAverage": {
         "message": "المتوسط اليومي"
+    },
+    "dashboard_daysWithUsage": {
+        "message": "أيام الاستخدام"
+    },
+    "dashboard_daysWithUsageValue": {
+        "message": "$1 من $2"
     },
     "dashboard_busiestDay": {
         "message": "اليوم الأعلى استهلاكًا"

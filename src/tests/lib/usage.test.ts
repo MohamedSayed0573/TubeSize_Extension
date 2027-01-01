@@ -14,6 +14,7 @@ import {
 import {
     aggregateSitesUsage,
     buildPngExportReport,
+    fillDailyUsage,
     getUsageNumber,
     summarizeDailyUsage,
     summarizeRangeUsage,
@@ -293,7 +294,7 @@ describe("scoped SiteUsage queries and today summary", () => {
         });
     });
 
-    test("computes per-site daily breakdown sorted descending and omits zero-byte days", async () => {
+    test("computes per-site daily breakdown in day order and omits zero-byte days", async () => {
         const ytWww = origin("https://www.youtube.com");
         const ytMobile = origin("https://m.youtube.com");
         const gh = origin("https://github.com");
@@ -308,8 +309,8 @@ describe("scoped SiteUsage queries and today summary", () => {
             origin: ytWww,
             totalBytes: 5_500,
             days: [
-                { day: dateKey("2026-05-03"), bytes: 4_000 },
                 { day: dateKey("2026-05-02"), bytes: 1_500 },
+                { day: dateKey("2026-05-03"), bytes: 4_000 },
             ],
         });
         expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({
@@ -317,6 +318,30 @@ describe("scoped SiteUsage queries and today summary", () => {
             totalBytes: 0,
             days: [],
         });
+    });
+});
+
+function entry(day: string, bytes: number) {
+    return { day: dateKey(day), bytes };
+}
+
+describe("fillDailyUsage", () => {
+    test("adds the days without usage, from the first day with usage through today", () => {
+        expect(
+            fillDailyUsage([entry("2026-03-01", 5), entry("2026-02-27", 2)], dateKey("2026-03-02")),
+        ).toEqual([
+            entry("2026-02-27", 2),
+            entry("2026-02-28", 0),
+            entry("2026-03-01", 5),
+            entry("2026-03-02", 0),
+        ]);
+    });
+
+    test("keeps usage recorded after today, as when the clock was moved back", () => {
+        expect(fillDailyUsage([entry("2026-03-02", 5)], dateKey("2026-03-01"))).toEqual([
+            entry("2026-03-01", 0),
+            entry("2026-03-02", 5),
+        ]);
     });
 });
 

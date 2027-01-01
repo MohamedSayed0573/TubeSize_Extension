@@ -215,8 +215,21 @@ export function aggregateSiteDailyUsage(
         }
     }
 
-    days.sort((a, b) => b.bytes - a.bytes);
     return { origin: siteOrigin, totalBytes, days };
+}
+
+/** Every day from the first one with usage through `today`, oldest first, with 0 for the days without any. */
+export function fillDailyUsage(
+    days: readonly SiteDailyUsageEntry[],
+    today: DateKey,
+): SiteDailyUsageEntry[] {
+    const bytesByDay = new Map(days.map(({ day, bytes }) => [day, bytes]));
+    const sortedDays = [...bytesByDay.keys(), today].toSorted();
+    const [firstDay, lastDay] = [sortedDays[0]!, sortedDays.at(-1)!];
+
+    return getLastNDays(countDaysInclusive(firstDay, lastDay), lastDay)
+        .toReversed()
+        .map((day) => ({ day, bytes: bytesByDay.get(day) ?? 0 }));
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {

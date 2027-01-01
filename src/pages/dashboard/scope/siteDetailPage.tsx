@@ -1,9 +1,11 @@
+import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { useSiteDailyUsage } from "@hooks/useUsage";
 import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import DashboardNotFound from "@pages/dashboard/shared/notFound";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getSiteKey } from "@shared/domain/domain";
+import { cn } from "@shared/utils/utils";
 import { useParams } from "react-router";
 
 import { t } from "@/i18n/t";
@@ -12,7 +14,11 @@ import DeleteDataButton from "../shared/deleteDataButton";
 import DailyUsageTable from "./dailyUsageTable";
 import DashboardSiteIcon from "./dashboardSiteIcon";
 
+// The daily table has only three short columns, so the usual page width would leave it mostly empty.
+const PAGE_WIDTH_CLASS = "max-w-3xl";
+
 function SiteDetailContent({ siteName }: { siteName: string }) {
+    const today = useCurrentDateKey();
     const targetSite = getSiteKey(siteName);
     const { data: report, isPending } = useSiteDailyUsage(targetSite);
 
@@ -26,6 +32,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                 title={siteName}
                 leading={<DashboardSiteIcon origin={report.origin} size="md" />}
                 totalDataUsage={report.totalBytes}
+                contentClassName={PAGE_WIDTH_CLASS}
                 actions={
                     <DeleteDataButton
                         label={t("dashboard_deleteData")}
@@ -35,7 +42,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                     />
                 }
             />
-            <DashboardBody className={isEmpty ? "flex-1" : undefined}>
+            <DashboardBody className={cn(PAGE_WIDTH_CLASS, isEmpty && "flex-1")}>
                 {isEmpty ? (
                     <NoUsageData />
                 ) : (
@@ -43,6 +50,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                         key={targetSite}
                         usage={report.days}
                         totalUsage={report.totalBytes}
+                        today={today}
                     />
                 )}
             </DashboardBody>
