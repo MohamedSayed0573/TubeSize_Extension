@@ -81,7 +81,7 @@ describe("selective deletion", () => {
 
         await waitFor(async () => {
             expect(await getAllSiteUsage()).toEqual([
-                { day: dateKey("2026-05-19"), usage: { [github]: 500 } },
+                { day: dateKey("2026-05-19"), usage: { [github]: 500 }, uploads: {} },
             ]);
         });
         expect(await getAllWatchHistory()).toHaveLength(2);

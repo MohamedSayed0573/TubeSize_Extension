@@ -17,7 +17,11 @@ interface RpcHandlers {
     cancelEstimate: (requestId: string) => void;
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     getPlaylistProgress: (url: string) => PlaylistProgress | null;
-    addUsage: (sender: chrome.runtime.MessageSender, bytes: unknown) => Promise<null>;
+    addUsage: (
+        sender: chrome.runtime.MessageSender,
+        bytes: unknown,
+        isUpload?: boolean,
+    ) => Promise<null>;
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
     importUsage: (jsonText: string) => Promise<null>;
@@ -54,7 +58,9 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
         toBackgroundResponse(async () => handlers.getPlaylistProgress(data.url)),
     );
     onBackgroundMessage("addUsage", ({ data, sender }) =>
-        toBackgroundResponse(() => handlers.addUsage(sender, data.bytes), { logError: true }),
+        toBackgroundResponse(() => handlers.addUsage(sender, data.bytes, data.isUpload), {
+            logError: true,
+        }),
     );
     onBackgroundMessage("clearUsage", ({ sender }) =>
         respondToExtensionPage(sender, handlers.clearUsage),

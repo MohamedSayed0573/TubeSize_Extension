@@ -150,6 +150,7 @@ const VerifyDbSummarySchema = z.object({
     videoMetaCount: z.number().optional(),
     totalBytes: z.number().optional(),
     todayUsage: z.record(z.string(), z.number()).optional(),
+    todayUploads: z.record(z.string(), z.number()).optional(),
     todayWatchHistory: z.record(z.string(), z.number()).optional(),
 });
 

@@ -9,6 +9,7 @@ import {
 } from "../../src/shared/domain/dbSchema";
 import { toVideoKey } from "../../src/shared/domain/platformUrl";
 import { buildSampleUsage } from "../../src/shared/domain/sampleUsage";
+import type { SiteUsage } from "../../src/shared/utils/schema";
 
 type UsageRecords = ReturnType<typeof buildSampleUsage>;
 
@@ -21,6 +22,7 @@ export interface DbSnapshot {
     totalBytes: number;
     siteTotals: Record<string, number>;
     todayUsage: Record<string, number>;
+    todayUploads: Record<string, number>;
     todayWatchHistory: Record<string, number>;
 }
 
@@ -115,6 +117,7 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                         totalBytes: 0,
                         siteTotals: {},
                         todayUsage: {},
+                        todayUploads: {},
                         todayWatchHistory: {},
                     };
                 }
@@ -147,6 +150,7 @@ export async function applySeed(target: Worker, mode: SeedMode): Promise<DbSnaps
                     totalBytes: Object.values(siteTotals).reduce((a, b) => a + b, 0),
                     siteTotals,
                     todayUsage: todaySite?.usage ?? {},
+                    todayUploads: todaySite?.uploads ?? {},
                     todayWatchHistory: todayHist?.videos ?? {},
                 };
             } finally {
@@ -184,15 +188,14 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                         totalBytes: 0,
                         siteTotals: {},
                         todayUsage: {},
+                        todayUploads: {},
                         todayWatchHistory: {},
                     };
                 }
                 const tx = db.transaction(present, "readonly");
                 const [sites, hist, meta] = await Promise.all([
                     db.objectStoreNames.contains("siteUsage")
-                        ? reqDone<Array<{ day: string; usage: Record<string, number> }>>(
-                              tx.objectStore("siteUsage").getAll(),
-                          )
+                        ? reqDone<SiteUsage[]>(tx.objectStore("siteUsage").getAll())
                         : Promise.resolve([]),
                     db.objectStoreNames.contains("watchHistory")
                         ? reqDone<Array<{ day: string; videos: Record<string, number> }>>(
@@ -222,6 +225,7 @@ export async function inspectDb(target: Worker): Promise<DbSnapshot> {
                     totalBytes,
                     siteTotals,
                     todayUsage: todaySite?.usage ?? {},
+                    todayUploads: todaySite?.uploads ?? {},
                     todayWatchHistory: todayHist?.videos ?? {},
                 };
             } finally {

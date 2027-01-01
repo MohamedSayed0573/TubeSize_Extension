@@ -23,7 +23,7 @@ export function patchXhr(
     // much was sent, but listening for it forces a CORS preflight on the page's request.
     function onStateChange(this: XMLHttpRequest) {
         if (!matchUrl(this.responseURL, undefined, m.base(), httpRe)) return;
-        m.add(pendingUploads.get(this) ?? 0);
+        m.addUpload(pendingUploads.get(this) ?? 0);
         pendingUploads.delete(this);
     }
     const openDesc = Object.getOwnPropertyDescriptor(proto, "open");

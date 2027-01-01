@@ -84,10 +84,10 @@ export function patchFetch(
             upload.bytes > 0 &&
             upload.bytes <= 65_536 &&
             matchUrl(undefined, input, m.base(), httpRe);
-        if (countsNow) m.add(upload.bytes);
+        if (countsNow) m.addUpload(upload.bytes);
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;
-        if (upload && !countsNow) m.add(upload.bytes);
+        if (upload && !countsNow) m.addUpload(upload.bytes);
         if (hasLength(response.headers.get("content-length"))) return response;
         const reader = response.clone().body?.getReader();
         if (reader) {

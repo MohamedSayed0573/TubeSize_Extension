@@ -20,6 +20,7 @@ export type SettingsMap = {
 
 export type AddUsageMessage = {
     bytes: number;
+    isUpload?: boolean;
 };
 
 export type EstimateMediaMessage =

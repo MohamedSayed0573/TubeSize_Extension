@@ -42,6 +42,8 @@ export interface DownloadCheckpoint {
 
 export interface UsageCommitBatch {
     origins?: Record<Origin, number>;
+    /** The part of `origins` that was sent. */
+    uploads?: Record<Origin, number>;
     videos?: Record<VideoKey, number>;
 }
 
@@ -100,33 +102,24 @@ function mergeByteMap<K extends string>(
     }
 }
 
-async function mergeDailyTableInTx<K extends string, TRecord extends { day: DateKey }>(
-    table: Table<TRecord, DateKey>,
+async function mergeSiteUsageInTx(
     day: DateKey,
-    validEntries: ReadonlyArray<[K, number]>,
-    getMap: (record: TRecord) => Record<K, number>,
-    createRecord: (day: DateKey) => TRecord,
+    validEntries: ReadonlyArray<[Origin, number]>,
+    validUploads: ReadonlyArray<[Origin, number]> = [],
 ) {
-    const existing = await table.get(day);
-
-    if (existing) {
-        mergeByteMap(getMap(existing), validEntries);
-        await table.put(existing);
-    } else {
-        const record = createRecord(day);
-        mergeByteMap(getMap(record), validEntries);
-        await table.add(record);
-    }
+    const record = (await database.siteUsage.get(day)) ?? { day, usage: {}, uploads: {} };
+    mergeByteMap(record.usage, validEntries);
+    if (record.uploads) mergeByteMap(record.uploads, validUploads);
+    await database.siteUsage.put(record);
 }
 
-async function mergeSiteUsageInTx(day: DateKey, validEntries: ReadonlyArray<[Origin, number]>) {
-    await mergeDailyTableInTx(
-        database.siteUsage,
-        day,
-        validEntries,
-        (record) => record.usage,
-        (recordDay) => ({ day: recordDay, usage: {} }),
-    );
+async function mergeWatchHistoryInTx(
+    day: DateKey,
+    validEntries: ReadonlyArray<[VideoKey, number]>,
+) {
+    const record = (await database.watchHistory.get(day)) ?? { day, videos: {} };
+    mergeByteMap(record.videos, validEntries);
+    await database.watchHistory.put(record);
 }
 
 export async function commitUsageBatch(batch: UsageCommitBatch): Promise<boolean> {
@@ -141,17 +134,11 @@ export async function commitUsageBatch(batch: UsageCommitBatch): Promise<boolean
 
     await database.transaction("readwrite", tables, async () => {
         if (validOrigins.length > 0) {
-            await mergeSiteUsageInTx(day, validOrigins);
+            await mergeSiteUsageInTx(day, validOrigins, collectValidEntries(batch.uploads));
         }
 
         if (validVideos.length > 0) {
-            await mergeDailyTableInTx(
-                database.watchHistory,
-                day,
-                validVideos,
-                (record) => record.videos,
-                (recordDay) => ({ day: recordDay, videos: {} }),
-            );
+            await mergeWatchHistoryInTx(day, validVideos);
         }
     });
 
@@ -305,7 +292,10 @@ export async function deleteSiteUsageOrigins(
         const origins = typedEntries(record.usage).map(([origin]) => origin);
         const matched = origins.filter((origin) => matchOrigin(origin));
         if (matched.length === 0) return false;
-        for (const origin of matched) delete record.usage[origin];
+        for (const origin of matched) {
+            delete record.usage[origin];
+            delete record.uploads?.[origin];
+        }
         if (matched.length === origins.length) deleteModifiedRecord(ref);
         return true;
     });

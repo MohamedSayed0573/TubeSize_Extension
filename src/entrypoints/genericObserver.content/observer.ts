@@ -23,6 +23,8 @@ const DEFAULT_FLUSH_INTERVAL_MS = 3000;
 // a closing tab tears down the document. A primitive `detail` crosses worlds and
 // Firefox Xrays unchanged.
 export const SITE_USAGE_EVENT = "TUBESIZE_SITE_USAGE";
+/** The same, for bytes the page sent. */
+export const SITE_UPLOAD_EVENT = "TUBESIZE_SITE_UPLOAD";
 
 export { hasPositiveContentLength, isCountableRequestUrl };
 
@@ -41,17 +43,23 @@ export function createPageUsageObserver({
     countUploads,
 }: PageUsageObserverOptions): PageUsageObserver {
     let activeSession: symbol | undefined;
-    let total = 0;
+    let received = 0;
+    let sent = 0;
     let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
     let commitFormUploads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
 
     function flush() {
-        if (total === 0) return;
-        const bytes = total;
-        total = 0;
-        window.dispatchEvent(new CustomEvent(SITE_USAGE_EVENT, { detail: bytes }));
+        const reports = [
+            [SITE_USAGE_EVENT, received],
+            [SITE_UPLOAD_EVENT, sent],
+        ] as const;
+        received = 0;
+        sent = 0;
+        for (const [type, detail] of reports) {
+            if (detail > 0) window.dispatchEvent(new CustomEvent(type, { detail }));
+        }
     }
 
     function flushWithRtc() {
@@ -85,7 +93,12 @@ export function createPageUsageObserver({
             live,
             add: (bytes) => {
                 if (!live()) return;
-                total += bytes;
+                received += bytes;
+                if (isLeaving) flush();
+            },
+            addUpload: (bytes) => {
+                if (!live()) return;
+                sent += bytes;
                 // The page's own pagehide handlers run later, and often send a last beacon.
                 if (isLeaving) flush();
             },
@@ -134,7 +147,8 @@ export function createPageUsageObserver({
     function dispose() {
         if (!activeSession) return;
         activeSession = undefined;
-        total = 0;
+        received = 0;
+        sent = 0;
         isLeaving = false;
         sampleRtc = undefined;
         commitFormUploads = undefined;

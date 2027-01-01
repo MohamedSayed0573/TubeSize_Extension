@@ -28,6 +28,8 @@ const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
 interface UsageSnapshot {
     origins: Record<Origin, number>;
+    /** The part of `origins` that was sent. */
+    uploads: Record<Origin, number>;
     videos: Record<VideoKey, number>;
 }
 
@@ -39,8 +41,12 @@ export interface UsageIngestionDeps {
 
 export interface UsageIngestion {
     readonly hasPendingUsage: boolean;
-    bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean;
-    recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
+    bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string, isUpload?: boolean): boolean;
+    recordSenderUsage(
+        sender: chrome.runtime.MessageSender,
+        bytes: unknown,
+        isUpload?: boolean,
+    ): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<void>;
     deleteUsage(deletion: UsageDeletion): Promise<void>;
@@ -77,13 +83,15 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     const persistUsageBatch = deps.commitBatch ?? commitUsageBatch;
 
     let origins: Record<Origin, number> = {};
+    let uploads: Record<Origin, number> = {};
     let videos: Record<VideoKey, number> = {};
     let timerId: ReturnType<typeof setInterval> | undefined;
     let lastWrite: Promise<unknown> = Promise.resolve();
 
     function drain(): UsageSnapshot {
-        const snapshot = { origins, videos };
+        const snapshot = { origins, uploads, videos };
         origins = {};
+        uploads = {};
         videos = {};
         return snapshot;
     }
@@ -91,6 +99,10 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     function restore(snapshot: UsageSnapshot) {
         for (const [origin, bytes] of typedEntries(snapshot.origins)) {
             origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
+        }
+
+        for (const [origin, bytes] of typedEntries(snapshot.uploads)) {
+            uploads[origin] = addSafeBytes(uploads[origin] ?? 0, bytes);
         }
 
         for (const [videoKey, bytes] of typedEntries(snapshot.videos)) {
@@ -155,11 +167,16 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     function replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void> {
         return writeDrained(async ({ videos: unsavedVideos }) => {
             await setAllSiteUsage(siteUsage);
-            restore({ origins: {}, videos: unsavedVideos });
+            restore({ origins: {}, uploads: {}, videos: unsavedVideos });
         });
     }
 
-    function bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string): boolean {
+    function bufferTabUsage(
+        tabUrl: string,
+        bytes: number,
+        frameUrl?: string,
+        isUpload = false,
+    ): boolean {
         if (!Number.isFinite(bytes) || bytes <= 0 || bytes > MAX_SAFE_BYTES) return false;
         if (isExtensionUrl(tabUrl) || isExtensionUrl(frameUrl)) return false;
 
@@ -167,6 +184,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         if (!origin) return false;
 
         origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
+        if (isUpload) uploads[origin] = addSafeBytes(uploads[origin] ?? 0, bytes);
 
         try {
             const matched = resolvePlatformMedia(tabUrl, frameUrl);
@@ -185,6 +203,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     async function recordSenderUsage(
         sender: chrome.runtime.MessageSender,
         bytes: unknown,
+        isUpload?: boolean,
     ): Promise<null> {
         const tabUrl = sender.tab?.url;
         const frameUrl = sender.url;
@@ -205,7 +224,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
         if (!(await isTrackingEnabled())) return null;
-        if (!bufferTabUsage(originUrl, bytes, frameUrl)) return null;
+        if (!bufferTabUsage(originUrl, bytes, frameUrl, isUpload)) return null;
         await flush();
         return null;
     }

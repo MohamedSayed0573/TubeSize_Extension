@@ -31,7 +31,7 @@ function setupUploadHarness(options?: { countUploads?: boolean }) {
     harness.observer.install();
     const takeBytes = () => {
         harness.observer.flush();
-        return harness.posted.splice(0).reduce((sum, bytes) => sum + bytes, 0);
+        return harness.uploaded.splice(0).reduce((sum, bytes) => sum + bytes, 0);
     };
     return { ...harness, takeBytes };
 }
@@ -210,7 +210,7 @@ describe("fetch uploads", () => {
             expect(response.status).toBe(204);
         }
         harness.observer.flush();
-        expect(harness.posted).toEqual([]);
+        expect(harness.uploaded).toEqual([]);
     });
 
     test("counts keepalive uploads right away, because the page may be gone before the response", async () => {
@@ -296,7 +296,7 @@ describe("fetch uploads", () => {
         expect(duplexReads).toBe(0);
         expect(request.constructor).toBe(Request);
         harness.observer.flush();
-        expect(harness.posted).toEqual([10]);
+        expect(harness.uploaded).toEqual([10]);
     });
 });
 
@@ -310,7 +310,7 @@ test("counts uploads to an empty URL, which means the page's own address", async
     harness.observer.flush();
     expect(navigator.sendBeacon("", "12345")).toBe(true);
     harness.observer.flush();
-    expect(harness.posted).toEqual([7, 5]);
+    expect(harness.uploaded).toEqual([7, 5]);
 });
 
 describe("XMLHttpRequest uploads", () => {
@@ -416,7 +416,7 @@ describe("beacons", () => {
             once: true,
         });
         harness.triggerPageHide();
-        expect(harness.posted).toEqual([7]);
+        expect(harness.uploaded).toEqual([7]);
     });
 
     test("relays a beacon that the page sends from its own visibilitychange handler", () => {
@@ -427,7 +427,7 @@ describe("beacons", () => {
             { once: true },
         );
         harness.triggerVisibilityChange("hidden");
-        expect(harness.posted).toEqual([7]);
+        expect(harness.uploaded).toEqual([7]);
     });
 });
 
@@ -438,15 +438,15 @@ describe("form uploads", () => {
         expect(harness.takeBytes()).toBe(0);
         harness.triggerPageHide();
         harness.triggerPageHide();
-        expect(harness.posted).toEqual(["my%0D%0Anote=a%0D%0Ab".length]);
+        expect(harness.uploaded).toEqual(["my%0D%0Anote=a%0D%0Ab".length]);
     });
 
     test("counts chosen files", () => {
         const harness = setupUploadHarness();
         submitForm(harness.navigation, [["file", new File([new Uint8Array(5_000)], "a.bin")]]);
         harness.triggerPageHide();
-        expect(harness.posted[0]).toBeGreaterThan(5_000);
-        expect(harness.posted[0]).toBeLessThan(5_300);
+        expect(harness.uploaded[0]).toBeGreaterThan(5_000);
+        expect(harness.uploaded[0]).toBeLessThan(5_300);
     });
 
     test("counts only the name of a chosen file when the form is not multipart", () => {
@@ -460,13 +460,13 @@ describe("form uploads", () => {
         for (const source of [form, button]) {
             submitForm(harness.navigation, entries, { source });
             harness.triggerPageHide();
-            expect(harness.posted.splice(0)).toEqual(["file=a.bin".length]);
+            expect(harness.uploaded.splice(0)).toEqual(["file=a.bin".length]);
         }
 
         button.setAttribute("formenctype", "multipart/form-data");
         submitForm(harness.navigation, entries, { source: button });
         harness.triggerPageHide();
-        expect(harness.posted[0]).toBeGreaterThan(5_000);
+        expect(harness.uploaded[0]).toBeGreaterThan(5_000);
     });
 
     test("ignores forms the page handled itself, cancelled forms, and other navigations", () => {
@@ -488,7 +488,7 @@ describe("form uploads", () => {
         submitForm(harness.navigation, entries, { url: "mailto:someone@example.com" });
         harness.triggerPageHide();
 
-        expect(harness.posted).toEqual([]);
+        expect(harness.uploaded).toEqual([]);
     });
 });
 
@@ -539,5 +539,5 @@ test("leaves uploads alone when the background counts them", async () => {
     navigator.sendBeacon("/collect", "12345");
     submitForm(harness.navigation, [["note", "hello"]]);
     harness.triggerPageHide();
-    expect(harness.posted).toEqual([]);
+    expect(harness.uploaded).toEqual([]);
 });

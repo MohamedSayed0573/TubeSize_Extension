@@ -61,7 +61,7 @@ export function trackFormUploads(
 
     return [
         () => {
-            m.add(pending);
+            m.addUpload(pending);
             pending = 0;
         },
         () => {

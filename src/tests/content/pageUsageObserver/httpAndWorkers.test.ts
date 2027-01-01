@@ -292,9 +292,13 @@ describe("createPageUsageObserver HTTP and workers", () => {
         expect(
             emitMessage(classic, { type: "WORKER_USAGE", bytes: Number.NaN }).propagationStopped,
         ).toBe(true);
+        expect(emitMessage(classic, { type: "WORKER_UPLOAD", bytes: 700 }).propagationStopped).toBe(
+            true,
+        );
         expect(emitMessage(classic, { type: "APP_DATA", ok: true }).propagationStopped).toBe(false);
         harness.observer.flush();
         expect(harness.posted).toEqual([4_096]);
+        expect(harness.uploaded).toEqual([700]);
 
         const { worker: modOk } = spawnBlobWorker("mod-ok", "export const loaded = true;", {
             type: "module",
@@ -452,7 +456,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
             { type: "WORKER_USAGE", bytes: 500 },
             { type: "WORKER_USAGE", bytes: 250 },
             { type: "WORKER_USAGE", bytes: 350 },
-            { type: "WORKER_USAGE", bytes: 5 },
+            { type: "WORKER_UPLOAD", bytes: 5 },
             { type: "WORKER_USAGE", bytes: 4 },
             { type: "WORKER_USAGE", bytes: 3 },
         ]);
@@ -460,6 +464,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         harness.triggerPageHide();
         harness.triggerTick();
         harness.triggerPageHide();
-        expect(harness.posted).toEqual([1_812]);
+        expect(harness.posted).toEqual([1_807]);
+        expect(harness.uploaded).toEqual([5]);
     });
 });

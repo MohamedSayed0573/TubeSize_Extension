@@ -30,7 +30,11 @@ export interface UsageTrackerDeps {
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
     start(): () => void;
-    recordSenderUsage(sender: chrome.runtime.MessageSender, bytes: unknown): Promise<null>;
+    recordSenderUsage(
+        sender: chrome.runtime.MessageSender,
+        bytes: unknown,
+        isUpload?: boolean,
+    ): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<null>;
     deleteUsage(deletion: UsageDeletion): Promise<null>;
@@ -101,6 +105,9 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         const onUsage = (tabUrl: string, bytes: number, frameUrl?: string) => {
             ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
         };
+        const onUpload = (tabUrl: string, bytes: number, frameUrl?: string) => {
+            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl, true);
+        };
         const stopWebRequest = startWebRequestTracking({
             getFrame: deps.getFrame,
             isTrackingEnabled,
@@ -108,7 +115,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             onUsage,
         });
         const stopUploads = isFirefox()
-            ? startUploadTracking({ isTrackingEnabled, onUsage })
+            ? startUploadTracking({ isTrackingEnabled, onUpload })
             : undefined;
         chrome.tabs.onRemoved.addListener(onTabRemoved);
 
@@ -139,8 +146,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.hasPendingUsage;
         },
         start,
-        recordSenderUsage(sender, bytes) {
-            return ingestion.recordSenderUsage(sender, bytes);
+        recordSenderUsage(sender, bytes, isUpload) {
+            return ingestion.recordSenderUsage(sender, bytes, isUpload);
         },
         flush() {
             return ingestion.flush();

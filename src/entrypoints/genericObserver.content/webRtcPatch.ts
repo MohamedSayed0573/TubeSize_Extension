@@ -18,7 +18,7 @@ export interface WebRtcScope {
     webkitRTCPeerConnection?: typeof RTCPeerConnection;
 }
 
-function computeRtcStatsDelta(report: RTCStatsReport, state: RtcCounterState): number {
+function countRtcStatsDelta(report: RTCStatsReport, state: RtcCounterState, m: UsageMeter): void {
     const rows: Array<[tier: RtcStatsTier, id: string, rx: number, tx: number]> = [];
     report.forEach((stat: unknown, key: string) => {
         if (typeof stat !== "object" || stat === null) return;
@@ -47,23 +47,21 @@ function computeRtcStatsDelta(report: RTCStatsReport, state: RtcCounterState): n
     state.tier ??= (["transport", "candidate-pair", "stream"] as const).find((tier) =>
         rows.some(([rowTier, , rx, tx]) => rowTier === tier && rx + tx > 0),
     );
-    if (!state.tier) return 0;
+    if (!state.tier) return;
 
-    let delta = 0;
     for (const [tier, id, rx, tx] of rows) {
         if (tier !== state.tier) continue;
         const prev = state.counters.get(id) ?? { rx: 0, tx: 0 };
         if (rx > prev.rx) {
-            delta += rx - prev.rx;
+            m.add(rx - prev.rx);
             prev.rx = rx;
         }
         if (tx > prev.tx) {
-            delta += tx - prev.tx;
+            m.addUpload(tx - prev.tx);
             prev.tx = tx;
         }
         state.counters.set(id, prev);
     }
-    return delta;
 }
 
 export function patchWebRtc(
@@ -80,7 +78,7 @@ export function patchWebRtc(
     const recordStats = (peer: RtcPeer, statsPromise: Promise<RTCStatsReport>) =>
         statsPromise
             .then((report) => {
-                if (m.live()) m.add(computeRtcStatsDelta(report, peer.state));
+                if (m.live()) countRtcStatsDelta(report, peer.state, m);
                 return undefined;
             })
             .catch(() => undefined);

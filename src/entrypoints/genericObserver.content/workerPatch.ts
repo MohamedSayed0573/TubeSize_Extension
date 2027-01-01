@@ -39,6 +39,9 @@ function workerBootstrap(
         add: (bytes) => {
             if (bytes > 0) post({ type: "WORKER_USAGE", bytes });
         },
+        addUpload: (bytes) => {
+            if (bytes > 0) post({ type: "WORKER_UPLOAD", bytes });
+        },
         base: () => scope.location?.href,
     };
     const sizeOfBody = countUploads ? createSizer(readBin) : undefined;
@@ -93,9 +96,12 @@ export function patchWorkers(
     });
 
     const onWorkerMessage = (event: MessageEvent) => {
-        if (!m.live() || !isWorkerMsg(event.data, "WORKER_USAGE")) return;
+        const { data } = event;
+        if (!m.live()) return;
+        if (isWorkerMsg(data, "WORKER_USAGE")) m.add(positiveNumber(data.bytes));
+        else if (isWorkerMsg(data, "WORKER_UPLOAD")) m.addUpload(positiveNumber(data.bytes));
+        else return;
         event.stopImmediatePropagation();
-        m.add(positiveNumber(event.data.bytes));
     };
 
     scope.Worker = new Proxy(baseWorker, {

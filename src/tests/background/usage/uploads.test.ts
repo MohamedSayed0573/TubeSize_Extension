@@ -66,10 +66,11 @@ function upload(tabId: number, overrides: Partial<WebRequestDetails> = {}) {
 async function expectUsage(
     tracker: { flush(): Promise<void> },
     usage: Record<string, number>,
+    uploads = usage,
 ): Promise<void> {
     await waitFor(async () => {
         await tracker.flush();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual(usage);
+        expect((await getAllSiteUsage())[0]).toMatchObject({ usage, uploads });
     });
 }
 
@@ -105,7 +106,7 @@ describe("Firefox upload tracking", () => {
                 responseHeaders: [{ name: "Content-Length", value: "20" }],
             }),
         );
-        await expectUsage(tracker, { [origin(PAGE_URL)]: 320 });
+        await expectUsage(tracker, { [origin(PAGE_URL)]: 320 }, { [origin(PAGE_URL)]: 300 });
     });
 
     test("counts every time a redirect makes the browser send the body again", async () => {
