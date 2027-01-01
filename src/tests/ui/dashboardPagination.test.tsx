@@ -61,6 +61,7 @@ function makeDailyEntries(dayCount: number): SiteDailyUsageEntry[] {
 
 function toReport(days: SiteDailyUsageEntry[]): SiteDailyUsageReport {
     return {
+        origin: undefined,
         days,
         totalBytes: days.reduce((sum, { bytes }) => sum + bytes, 0),
         uploadedBytes: 0,

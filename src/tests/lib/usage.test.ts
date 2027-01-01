@@ -313,6 +313,7 @@ describe("scoped SiteUsage queries and today summary", () => {
         ]);
 
         expect(await getSiteDailyUsage(getSiteKey(ytWww))).toEqual({
+            origin: ytWww,
             totalBytes: 5_500,
             uploadedBytes: 300,
             days: [
@@ -321,6 +322,7 @@ describe("scoped SiteUsage queries and today summary", () => {
             ],
         });
         expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({
+            origin: undefined,
             totalBytes: 0,
             uploadedBytes: 0,
             days: [],
