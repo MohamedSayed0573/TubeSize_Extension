@@ -317,7 +317,9 @@ describe("video titles after usage is removed", () => {
 describe("importUsage", () => {
     test("drops unsaved site bytes and keeps buffered watch history", async () => {
         const { tracker, settle } = await startWithUnsavedUsage();
-        const imported = [{ day: getDateKey(), usage: { [GITHUB]: 3_000 } }];
+        const imported = [
+            { day: getDateKey(), usage: { [GITHUB]: 3_000 }, uploads: { [GITHUB]: 1_000 } },
+        ];
 
         await tracker.importUsage(JSON.stringify(imported));
         await settle();

@@ -473,7 +473,12 @@ describe("exportSiteUsageJson", () => {
         const drive = origin("https://drive.google.com");
         const seeded: SiteUsage[] = [
             { day: dateKey("2026-05-01"), usage: { [yt]: 12_000, [drive]: 4_500 } },
-            { day: dateKey("2026-05-02"), usage: { [yt]: 8_000 } },
+            { day: dateKey("2026-05-02"), usage: { [yt]: 8_000 }, uploads: {} },
+            {
+                day: dateKey("2026-05-03"),
+                usage: { [yt]: 9_000, [drive]: 700 },
+                uploads: { [drive]: 600 },
+            },
         ];
         await setAllSiteUsage(seeded);
 

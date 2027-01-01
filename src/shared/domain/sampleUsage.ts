@@ -80,6 +80,9 @@ export function buildSampleUsage(dayCount: number): UsageRecords {
         const youtube = randomInt(250 * MB, 1400 * MB);
         const twitch = randomInt(120 * MB, 650 * MB);
         const kick = randomInt(60 * MB, 300 * MB);
+        const github = randomInt(15 * MB, 90 * MB);
+        const drive = randomInt(10 * MB, 45 * MB);
+        const gmail = randomInt(5 * MB, 20 * MB);
         siteUsage.push({
             day,
             usage: {
@@ -87,9 +90,16 @@ export function buildSampleUsage(dayCount: number): UsageRecords {
                 "https://m.youtube.com": Math.round(youtube * 0.08),
                 "https://www.twitch.tv": twitch,
                 "https://www.kick.com": kick,
-                "https://github.com": randomInt(15 * MB, 90 * MB),
-                "https://drive.google.com": randomInt(10 * MB, 45 * MB),
-                "https://mail.google.com": randomInt(5 * MB, 20 * MB),
+                "https://github.com": github,
+                "https://drive.google.com": drive,
+                "https://mail.google.com": gmail,
+            } as Record<Origin, number>,
+            uploads: {
+                "https://www.youtube.com": Math.round(youtube * 0.01),
+                "https://www.twitch.tv": Math.round(twitch * 0.01),
+                "https://github.com": Math.round(github * 0.1),
+                "https://drive.google.com": Math.round(drive * 0.8),
+                "https://mail.google.com": Math.round(gmail * 0.3),
             } as Record<Origin, number>,
         });
         watchHistory.push({

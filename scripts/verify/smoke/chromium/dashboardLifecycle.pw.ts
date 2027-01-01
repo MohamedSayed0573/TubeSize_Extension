@@ -72,14 +72,22 @@ test("dashboard-lifecycle", async ({
         .poll(
             async () => {
                 const db = await inspectDb(serviceWorker);
-                return { siteUsageDays: db.siteUsageDays, totalBytes: db.totalBytes };
+                return {
+                    siteUsageDays: db.siteUsageDays,
+                    totalBytes: db.totalBytes,
+                    todayUploads: db.todayUploads,
+                };
             },
             {
                 timeout: 6_000,
-                message: `siteUsageDays === 14 && totalBytes === ${seeded.totalBytes} after Import JSON`,
+                message: `14 days, ${seeded.totalBytes} bytes and today's uploads after Import JSON`,
             },
         )
-        .toEqual({ siteUsageDays: 14, totalBytes: seeded.totalBytes });
+        .toEqual({
+            siteUsageDays: 14,
+            totalBytes: seeded.totalBytes,
+            todayUploads: seeded.todayUploads,
+        });
 
     await expect
         .poll(async () => (await getBadgeText()).length, {
