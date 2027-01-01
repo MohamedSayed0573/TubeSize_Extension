@@ -2,6 +2,7 @@ import type { hasPositiveContentLength, matchUrlProtocol, UsageMeter } from "./h
 
 export interface FetchScope {
     fetch?: typeof fetch;
+    ReadableStream: typeof ReadableStream;
 }
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
@@ -16,7 +17,56 @@ export function patchFetch(
     if (typeof baseFetch !== "function") return () => undefined;
 
     const httpRe = /^https?:$/;
+    const PageStream = scope.ReadableStream;
     const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
+
+    // clone() splits a download in two, and the browser stops it only once both halves are
+    // cancelled. Pass the page's cancel on to our half, or the download runs to its end.
+    function linkCancel(response: Response, cancelOurs: () => void) {
+        const baseClone = response.clone.bind(response);
+        let pageBody: ReadableStream<Uint8Array> | undefined;
+        let isCloned = false;
+
+        const readNativeBody = (): ReadableStream<Uint8Array<ArrayBuffer>> =>
+            Reflect.get(Object.getPrototypeOf(response), "body", response);
+
+        // Touches the native body only once the page reads, so that checking `response.body`
+        // does not lock out `response.json()`.
+        function createPageBody() {
+            let reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | undefined;
+            return new PageStream({
+                type: "bytes",
+                async pull(controller) {
+                    reader ??= readNativeBody().getReader();
+                    const { done, value } = await reader.read();
+                    if (!done) {
+                        controller.enqueue(value);
+                        return;
+                    }
+                    controller.close();
+                    controller.byobRequest?.respond(0);
+                },
+                cancel(reason) {
+                    // A clone made by the page still downloads the rest, so keep counting.
+                    if (!isCloned) cancelOurs();
+                    return (reader ?? readNativeBody()).cancel(reason);
+                },
+            });
+        }
+
+        Object.defineProperties(response, {
+            body: { configurable: true, get: () => (pageBody ??= createPageBody()) },
+            clone: {
+                configurable: true,
+                writable: true,
+                value: () => {
+                    isCloned = true;
+                    return baseClone();
+                },
+            },
+        });
+    }
+
     scope.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
         const response = await Reflect.apply(baseFetch, scope, args);
         if (
@@ -29,6 +79,7 @@ export function patchFetch(
         const reader = response.clone().body?.getReader();
         if (reader) {
             readers.add(reader);
+            linkCancel(response, () => void reader.cancel().catch(() => undefined));
             void (async () => {
                 for (;;) {
                     // eslint-disable-next-line no-await-in-loop -- streaming response chunks must be read sequentially
