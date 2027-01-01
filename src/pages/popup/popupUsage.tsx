@@ -52,7 +52,7 @@ export default function PopupUsage({
                     <TrafficSplit
                         totalBytes={usage}
                         uploadedBytes={uploadedBytes}
-                        className="font-[inherit] text-[10px] whitespace-nowrap"
+                        className="font-[family-name:inherit] text-[10px] whitespace-nowrap"
                     />
                 </span>
             </span>
