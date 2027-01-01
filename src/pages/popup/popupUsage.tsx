@@ -1,4 +1,5 @@
 import SiteIcon from "@components/siteIcon";
+import TrafficSplit from "@components/trafficSplit";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { chromeNavigate } from "@shared/extension/browser";
 import type { ExtensionPageTarget } from "@shared/extension/routes";
@@ -11,12 +12,20 @@ import { SizeValue } from "./sizeValue";
 interface PopupUsageProps {
     text: string;
     usage: number | undefined;
+    uploadedBytes: number | undefined;
     navigateTo: ExtensionPageTarget;
     variant?: "todayUsage" | "siteUsage";
     origin?: string;
 }
 
-export default function PopupUsage({ text, usage, navigateTo, variant, origin }: PopupUsageProps) {
+export default function PopupUsage({
+    text,
+    usage,
+    uploadedBytes = 0,
+    navigateTo,
+    variant,
+    origin,
+}: PopupUsageProps) {
     if (!usage) return;
 
     return (
@@ -38,6 +47,13 @@ export default function PopupUsage({ text, usage, navigateTo, variant, origin }:
                 </span>
                 <span className="self-start">
                     <SizeValue size={formatBytes(usage)} />
+                </span>
+                <span className="self-start" dir="ltr">
+                    <TrafficSplit
+                        totalBytes={usage}
+                        uploadedBytes={uploadedBytes}
+                        className="font-[inherit] text-[10px] whitespace-nowrap"
+                    />
                 </span>
             </span>
             <ChevronRight

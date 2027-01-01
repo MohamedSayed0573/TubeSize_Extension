@@ -45,6 +45,7 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
                         <PopupUsage
                             text={t("popup_totalUsageToday")}
                             usage={todayUsage?.totalBytes}
+                            uploadedBytes={todayUsage?.uploadedBytes}
                             navigateTo={{ page: "dashboard", path: buildRangePath("today") }}
                             variant="todayUsage"
                         />
@@ -53,6 +54,7 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
                             <PopupUsage
                                 text={t("popup_siteUsage", [getSiteLabel(origin)])}
                                 usage={todayUsage?.siteBytes}
+                                uploadedBytes={todayUsage?.siteUploadedBytes}
                                 navigateTo={{ page: "dashboard", path: buildSitePath(siteKey) }}
                                 variant="siteUsage"
                                 origin={origin}

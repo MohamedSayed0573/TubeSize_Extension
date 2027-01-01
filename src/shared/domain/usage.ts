@@ -28,7 +28,9 @@ import {
 
 export interface TodayUsageSummary {
     totalBytes: number;
+    uploadedBytes: number;
     siteBytes: number;
+    siteUploadedBytes: number;
 }
 
 export async function getScopedSiteUsage(
@@ -48,12 +50,15 @@ export async function getTodayUsageSummary(
     siteKey: SiteKey | undefined,
     today: DateKey,
 ): Promise<TodayUsageSummary> {
-    const siteUsage = await getSiteUsage(today);
-    if (!siteUsage) return { totalBytes: 0, siteBytes: 0 };
+    const { usage = {}, uploads = {} } = (await getSiteUsage(today)) ?? {};
+    const getSiteBytes = (origins: Record<Origin, number>) =>
+        siteKey ? (sumBySite(origins).get(siteKey)?.bytes ?? 0) : 0;
 
     return {
-        totalBytes: sumOriginBytes(siteUsage.usage),
-        siteBytes: siteKey ? (sumBySite(siteUsage.usage).get(siteKey)?.bytes ?? 0) : 0,
+        totalBytes: sumOriginBytes(usage),
+        uploadedBytes: sumOriginBytes(uploads),
+        siteBytes: getSiteBytes(usage),
+        siteUploadedBytes: getSiteBytes(uploads),
     };
 }
 
