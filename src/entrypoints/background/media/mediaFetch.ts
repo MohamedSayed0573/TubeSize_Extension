@@ -17,12 +17,10 @@ type SafeParseSchema<T> = {
 
 export interface FetchTextOptions {
     init?: Omit<RequestInit, "signal">;
-    maxRetries?: number;
     timeoutMs?: number;
     fetchErrorPrefix: string;
     readErrorPrefix: string;
     notFoundCode?: MediaEstimateErrorCode;
-    forbiddenCode?: MediaEstimateErrorCode;
 }
 
 export interface FetchBoundedTextOptions extends FetchTextOptions {
@@ -88,7 +86,7 @@ function classifyFetchFailure(
 
     if (status === undefined || status >= 500) return toError("network_error");
     if (status === 401 || status === 403) {
-        return toError(options.forbiddenCode ?? "restricted_content");
+        return toError("restricted_content");
     }
     if (status === 404 || status === 410) return toError(options.notFoundCode ?? "unavailable");
     if (status === 429) return toError("rate_limited");
@@ -122,7 +120,7 @@ function request<A>(
         ).pipe(
             Effect.retry({
                 schedule: Schedule.exponential("1 second"),
-                times: options.maxRetries ?? CONFIG.DEFAULT_MAX_RETRIES,
+                times: CONFIG.DEFAULT_MAX_RETRIES,
                 while: (failure) => failure.retryable,
             }),
             Effect.mapError((failure) => classifyFetchFailure(failure, options)),

@@ -130,7 +130,6 @@ async function openNextChannelVideo(page: Page): Promise<void> {
 
 export const youtubeQualityMenu: LiveCheck = {
     name: "youtube-quality-menu",
-    kind: "page-ui",
     url: YOUTUBE_VOD_URL,
     extraArgs: BLOCK_YOUTUBE_VIDEO_ARGS,
     async run({ page, navigate, timeoutMs }) {

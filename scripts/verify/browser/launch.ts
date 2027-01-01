@@ -175,7 +175,6 @@ const MANAGED_SESSION_BRAND: unique symbol = Symbol("ManagedSessionContext");
 
 export interface ManagedSessionContext {
     readonly [MANAGED_SESSION_BRAND]: true;
-    readonly interrupted: boolean;
     registerCleanup: (fn: () => Promise<void> | void) => void;
     trackLaunch: <R extends { close: () => Promise<void> }>(promise: Promise<R>) => Promise<R>;
 }
@@ -227,9 +226,6 @@ export async function withManagedSession<T>(
 
     const ctl: ManagedSessionContext = {
         [MANAGED_SESSION_BRAND]: true,
-        get interrupted() {
-            return interrupted;
-        },
         registerCleanup(cleanupFn) {
             cleanups.push(cleanupFn);
         },

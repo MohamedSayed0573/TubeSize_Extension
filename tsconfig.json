@@ -22,7 +22,6 @@
             "@styles/*": ["./src/styles/*"],
             "@pages/*": ["./src/pages/*"],
             "@shared/*": ["./src/shared/*"],
-            "@tests/*": ["./src/tests/*"],
             "@assets/*": ["./src/assets/*"],
             "@hooks/*": ["./src/hooks/*"],
             "@app-types/*": ["./src/types/*"],

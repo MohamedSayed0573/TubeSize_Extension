@@ -33,15 +33,7 @@ export function AlertDialogBasic({
     size?: ComponentProps<typeof Button>["size"];
     title?: string;
     destructive?: boolean;
-    variant?:
-        | "link"
-        | "default"
-        | "outline"
-        | "secondary"
-        | "ghost"
-        | "destructive"
-        | null
-        | undefined;
+    variant?: "link" | "default" | "outline" | "ghost" | "destructive" | null | undefined;
     onConfirm: () => Promise<void> | void;
 }) {
     const [isOpen, setIsOpen] = useState(false);

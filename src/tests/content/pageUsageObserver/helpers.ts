@@ -5,6 +5,8 @@ import {
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
 
+import { NativeResponse } from "../../happyDom";
+
 export const FLUSH_INTERVAL_MS = 3_000;
 
 export const flushAsync = async () => {
@@ -28,7 +30,7 @@ export function makeStreamResponse(chunks: number[], headers?: Record<string, st
             controller.close();
         },
     });
-    return new Response(stream, { headers });
+    return new NativeResponse(stream, { headers });
 }
 
 export function emitMessage(target: EventTarget, data: unknown): { propagationStopped: boolean } {

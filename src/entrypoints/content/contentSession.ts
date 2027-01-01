@@ -4,11 +4,7 @@ import { requestMediaEstimate } from "@shared/domain/mediaEstimateClient";
 import { isExpectedMediaEstimateError } from "@shared/domain/mediaEstimateError";
 import { parsePlatformUrl } from "@shared/domain/platformUrl";
 
-import {
-    CONTENT_PLATFORM_HOOKS,
-    type ContentPlatformHooks,
-    type PlatformSessionController,
-} from "./platformHooks";
+import { CONTENT_PLATFORM_HOOKS, type PlatformSessionController } from "./platformHooks";
 import { trackResolutionChanges } from "./resolution";
 import { createToaster, unmountToast } from "./toaster";
 
@@ -27,7 +23,6 @@ export function isSamePageNavigation(previous: URL, next: URL): boolean {
 
 export function createContentSession(): ContentSession {
     let activeController: AbortController | undefined;
-    let activeHooks: ContentPlatformHooks | undefined;
     let mountedPlatform: PlatformId | undefined;
     let platformController: PlatformSessionController | undefined;
     let hasNavigated = false;
@@ -35,8 +30,6 @@ export function createContentSession(): ContentSession {
     const resetNavigation = () => {
         activeController?.abort();
         activeController = undefined;
-        activeHooks?.onDispose?.();
-        activeHooks = undefined;
         unmountToast();
     };
 
@@ -79,7 +72,6 @@ export function createContentSession(): ContentSession {
             if (parsed?.kind !== "media") return;
 
             const hooks = CONTENT_PLATFORM_HOOKS[parsed.platform];
-            activeHooks = hooks;
 
             const estimate = await requestMediaEstimate(url, {
                 isFromPopup: false,

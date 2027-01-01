@@ -170,7 +170,6 @@ async function runGated(opts: { gatedPopupCode?: string; popupError: Error }) {
     let popupOpened = false;
     const check = definePopupCheck({
         name: "gated",
-        kind: "platform-vod",
         url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
         ...(opts.gatedPopupCode && { gatedPopupCode: opts.gatedPopupCode }),
         prepare: () => Promise.resolve({}),

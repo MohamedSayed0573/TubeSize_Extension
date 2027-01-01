@@ -6,6 +6,7 @@ import {
     isCountableRequestUrl,
 } from "@/entrypoints/genericObserver.content/observer";
 
+import { NativeResponse } from "../../happyDom";
 import {
     FLUSH_INTERVAL_MS,
     FakeWebSocket,
@@ -27,6 +28,34 @@ function spawnBlobWorker(id: string, source: string, options?: WorkerOptions) {
     const worker = new globalThis.Worker(url, options) as unknown as FakeWorker;
     FakeXMLHttpRequest.sources.delete(url);
     return { url, worker };
+}
+
+function setupLongFetch() {
+    const source = { cancelReason: undefined as unknown };
+    let chunksLeft = 5_000;
+    const harness = setupHarness(
+        async () =>
+            new NativeResponse(
+                new ReadableStream<Uint8Array>({
+                    pull(controller) {
+                        controller.enqueue(new Uint8Array(100));
+                        chunksLeft -= 1;
+                        if (chunksLeft === 0) controller.close();
+                    },
+                    cancel(reason) {
+                        source.cancelReason = reason ?? "cancelled";
+                    },
+                }),
+            ),
+    );
+    harness.observer.install();
+    return { harness, source };
+}
+
+async function fetchBody() {
+    const { body } = await globalThis.fetch("https://example.com/long");
+    if (!body) throw new Error("Expected a body");
+    return body;
 }
 
 describe("hasPositiveContentLength", () => {
@@ -154,6 +183,76 @@ describe("createPageUsageObserver HTTP and workers", () => {
         expect(harness.errors).toEqual([]);
     });
 
+    describe("when the page stops reading a response early", () => {
+        test.each<[string, (body: ReadableStream<Uint8Array>) => Promise<unknown>]>([
+            ["body.cancel()", (body) => body.cancel()],
+            [
+                "reader.cancel()",
+                async (body) => {
+                    const reader = body.getReader();
+                    await reader.read();
+                    await reader.cancel();
+                },
+            ],
+            [
+                "leaving a for await loop",
+                async (body) => {
+                    for await (const chunk of body) if (chunk.byteLength > 0) break;
+                },
+            ],
+        ])("%s stops the download", async (_name, stop) => {
+            const { harness, source } = setupLongFetch();
+
+            await stop(await fetchBody());
+
+            expect(source.cancelReason).toBeDefined();
+            expect(harness.errors).toEqual([]);
+        });
+
+        test("the page's cancel reason reaches the source", async () => {
+            const { source } = setupLongFetch();
+            await (await fetchBody()).cancel("not needed");
+            expect(source.cancelReason).toContain("not needed");
+        });
+    });
+
+    test("keeps counting a cancelled response while the page reads its clone", async () => {
+        const harness = setupHarness(async () => makeStreamResponse([300, 200]));
+        harness.observer.install();
+
+        const response = await globalThis.fetch("https://example.com/cloned");
+        const clone = response.clone();
+        void response.body?.cancel();
+        expect((await clone.arrayBuffer()).byteLength).toBe(500);
+
+        await flushAsync();
+        harness.observer.flush();
+        expect(harness.posted).toEqual([500]);
+    });
+
+    test("leaves response bodies working as the page expects", async () => {
+        const harness = setupHarness(async () => makeStreamResponse([300, 200]));
+        harness.observer.install();
+        const checked = await globalThis.fetch("https://example.com/stream");
+        expect(checked.body).toBeInstanceOf(ReadableStream);
+        expect(checked.body).toBe(checked.body);
+        expect((await checked.arrayBuffer()).byteLength).toBe(500);
+
+        const streamed = await globalThis.fetch("https://example.com/stream");
+        const reader = streamed.body!.getReader();
+        const sizes: (number | undefined)[] = [];
+        for (let i = 0; i < 3; i++) sizes.push((await reader.read()).value?.byteLength);
+        expect(sizes).toEqual([300, 200, undefined]);
+
+        const byob = (await globalThis.fetch("https://example.com/stream")).body!.getReader({
+            mode: "byob",
+        });
+        const filled = await byob.read(new Uint8Array(120));
+        expect(filled.value?.byteLength).toBe(120);
+
+        expect(harness.errors).toEqual([]);
+    });
+
     test("counts incremental XHR progress without Content-Length and skips positive Content-Length and non-network URLs", () => {
         const harness = setupHarness();
         harness.observer.install();
@@ -272,6 +371,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const workerPosted: unknown[] = [];
         const fakeSelf: Record<string, unknown> = {
             location: { href: wrappedUrl },
+            ReadableStream,
             postMessage: (msg: unknown) => {
                 workerPosted.push(msg);
                 emitMessage(worker, msg);

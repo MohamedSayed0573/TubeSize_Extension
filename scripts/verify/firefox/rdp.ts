@@ -24,7 +24,6 @@ export interface RdpMessage {
     applicationType?: string;
     addonsActor?: string;
     actor?: string;
-    addon?: { id?: string };
     addons?: FirefoxAddonDescriptor[];
     target?: FirefoxTargetDescriptor;
     resultID?: string;

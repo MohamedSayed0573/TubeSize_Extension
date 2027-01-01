@@ -11,7 +11,6 @@ import { InconclusiveError } from "../types";
 
 export const genericDash = definePopupCheck({
     name: "generic-dash",
-    kind: "dash",
     url: "https://reference.dashif.org/dash.js/latest/samples/dash-if-reference-player/index.html",
     async prepare(page, timeoutMs) {
         await page.waitForLoadState("load", { timeout: timeoutMs });

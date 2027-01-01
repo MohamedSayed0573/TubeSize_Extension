@@ -131,7 +131,6 @@ export async function runLiveChecks(opts: {
                 context,
                 page: mainPage,
                 serviceWorker,
-                extId,
                 timeoutMs: navTimeoutMs,
                 navigate: (url) => {
                     resolvedUrl = url;
@@ -174,7 +173,6 @@ export async function runLiveChecks(opts: {
 
             checks.push({
                 name: check.name,
-                kind: check.kind,
                 url: resolvedUrl,
                 status,
                 durationMs: Math.round(performance.now() - startedAt),

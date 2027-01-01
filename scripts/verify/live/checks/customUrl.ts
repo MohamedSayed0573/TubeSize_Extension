@@ -14,7 +14,6 @@ import { type LiveCheck } from "../types";
 export function createCustomUrlCheck(url: string): LiveCheck {
     return definePopupCheck({
         name: "custom-url",
-        kind: "custom",
         url,
         async prepare(page) {
             await Bun.sleep(3_000);

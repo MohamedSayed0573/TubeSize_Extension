@@ -51,40 +51,34 @@ function ChartTooltipContentCustom({
             </div>
 
             <div className="grid gap-1">
-                <>
-                    <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                            <span className="size-3 shrink-0 rounded-sm bg-white" />
-                            <span className="text-neutral-300">{t("dashboard_allSites")}</span>
+                <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                        <span className="size-3 shrink-0 rounded-sm bg-white" />
+                        <span className="text-neutral-300">{t("dashboard_allSites")}</span>
+                    </span>
+                    <span className="font-mono text-stone-200">{formatBytes(data.usage)}</span>
+                </div>
+
+                {visibleEntries.map((site, index) => (
+                    <div key={site.site} className="flex items-center justify-between">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                            <span
+                                className="size-3 shrink-0 rounded-lg"
+                                style={{
+                                    backgroundColor: getSiteColor(index),
+                                }}
+                            />
+                            <span className="max-w-35 truncate text-neutral-300">{site.site}</span>
                         </span>
-                        <span className="font-mono text-stone-200">{formatBytes(data.usage)}</span>
+                        <span className="font-mono text-stone-200">{formatBytes(site.bytes)}</span>
                     </div>
+                ))}
 
-                    {visibleEntries.map((site, index) => (
-                        <div key={site.site} className="flex items-center justify-between">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                    className="size-3 shrink-0 rounded-lg"
-                                    style={{
-                                        backgroundColor: getSiteColor(index),
-                                    }}
-                                />
-                                <span className="max-w-35 truncate text-neutral-300">
-                                    {site.site}
-                                </span>
-                            </span>
-                            <span className="font-mono text-stone-200">
-                                {formatBytes(site.bytes)}
-                            </span>
-                        </div>
-                    ))}
-
-                    {hiddenCount > 0 && (
-                        <span className="text-neutral-500">
-                            {t("dashboard_moreSites", [hiddenCount])}
-                        </span>
-                    )}
-                </>
+                {hiddenCount > 0 && (
+                    <span className="text-neutral-500">
+                        {t("dashboard_moreSites", [hiddenCount])}
+                    </span>
+                )}
             </div>
         </div>
     );

@@ -250,33 +250,6 @@ module.exports = {
             },
         },
         {
-            name: "optional-deps-used",
-            severity: "info",
-            comment:
-                "This module depends on an npm package that is declared as an optional dependency " +
-                "in your package.json. As this makes sense in limited situations only, it's flagged here. " +
-                "If you use an optional dependency here by design - add an exception to your" +
-                "dependency-cruiser configuration.",
-            from: {},
-            to: {
-                dependencyTypes: ["npm-optional"],
-            },
-        },
-        {
-            name: "peer-deps-used",
-            comment:
-                "This module depends on an npm package that is declared as a peer dependency " +
-                "in your package.json. This makes sense if your package is e.g. a plugin, but in " +
-                "other cases - maybe not so much. If the use of a peer dependency is intentional " +
-                "add an exception to your dependency-cruiser configuration.",
-            severity: "warn",
-            from: {},
-            to: {
-                dependencyTypes: ["npm-peer"],
-            },
-        },
-
-        {
             name: "no-node-builtins-in-src",
             severity: "error",
             comment: "Node built-in modules cannot be imported in browser extension code.",
@@ -752,19 +725,6 @@ module.exports = {
                 "undici",
                 "ws",
             ],
-        },
-
-        reporterOptions: {
-            dot: {
-                collapsePattern: "node_modules/(?:@[^/]+/[^/]+|[^/]+)",
-            },
-            archi: {
-                collapsePattern:
-                    "^(?:packages|src|lib(s?)|app(s?)|bin|test(s?)|spec(s?))/[^/]+|node_modules/(?:@[^/]+/[^/]+|[^/]+)",
-            },
-            text: {
-                highlightFocused: true,
-            },
         },
     },
 };

@@ -54,7 +54,6 @@ export interface DownloadDedupIndex {
     markFinished(id: number, urls?: ReadonlyArray<string | undefined>): void;
     remove(id: number): void;
     matchRequest(details: DownloadWebRequestCandidate): boolean;
-    hasUrls(id: number): boolean;
     clear(): void;
 }
 
@@ -249,9 +248,6 @@ export function createDownloadDedupIndex(
 
             pruneFinished(now());
             return recentlyFinished.delete(details.url);
-        },
-        hasUrls(id) {
-            return (activeById.get(id)?.urls.size ?? 0) > 0;
         },
         clear() {
             activeById.clear();
