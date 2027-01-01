@@ -543,9 +543,17 @@
         "message": "Copied",
         "description": "Copy image button label right after copying"
     },
-    "dashboard_exportPngDailyAverage": {
+    "dashboard_dailyAverage": {
         "message": "Daily average",
-        "description": "PNG Export: label of the daily average, the same value as the Last 30 days card"
+        "description": "Label of the average data used per day, on a site's page and in the PNG export"
+    },
+    "dashboard_daysWithUsage": {
+        "message": "Days with usage",
+        "description": "Site page: label of how many days the site used data"
+    },
+    "dashboard_daysWithUsageValue": {
+        "message": "$1 of $2",
+        "description": "Site page: days with usage out of all days since the first one, such as 8 of 10"
     },
     "dashboard_busiestDay": {
         "message": "Busiest day",

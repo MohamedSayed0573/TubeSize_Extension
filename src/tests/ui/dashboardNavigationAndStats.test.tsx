@@ -43,6 +43,10 @@ const OVERVIEW_USAGE: SiteUsage[] = [
     { day: dateKey("2026-05-20"), usage: { [origin("https://github.com")]: 5_000_000 } },
 ];
 
+function shownDays() {
+    return screen.getAllByRole("link", { name: /^May \d+, 2026$/ }).map((day) => day.textContent);
+}
+
 function renderDashboardRoute(initialPath: string) {
     return renderApp(
         <AppProviders>
@@ -113,6 +117,31 @@ describe("ScopePage day-to-day navigation", () => {
         await waitFor(() => {
             expect(screen.getByTestId("location").textContent).toBe("/2026-05-19");
         });
+    });
+
+    test("summarizes a site's days and sorts them from the table headers", async () => {
+        setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
+        const github = origin("https://github.com");
+        await setAllSiteUsage([
+            { day: dateKey("2026-05-17"), usage: { [github]: 3_000_000 } },
+            { day: dateKey("2026-05-19"), usage: { [github]: 1_000_000 } },
+            { day: dateKey("2026-05-20"), usage: { [github]: 4_000_000 } },
+        ]);
+        const { user } = renderDashboardRoute("/site/github.com");
+
+        expect(await screen.findByText("3 of 4")).toBeInTheDocument();
+        expect(screen.getByText("2 MB")).toBeInTheDocument();
+        expect(shownDays()).toEqual(["May 20, 2026", "May 19, 2026", "May 17, 2026"]);
+
+        await user.click(screen.getByRole("button", { name: "Data used" }));
+        expect(shownDays()).toEqual(["May 20, 2026", "May 17, 2026", "May 19, 2026"]);
+        expect(screen.getByRole("columnheader", { name: "Data used" })).toHaveAttribute(
+            "aria-sort",
+            "descending",
+        );
+
+        await user.click(screen.getByRole("button", { name: "Data used" }));
+        expect(shownDays()).toEqual(["May 19, 2026", "May 17, 2026", "May 20, 2026"]);
     });
 
     test("shows the site's own icon on its page", async () => {

@@ -1,5 +1,6 @@
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
+import { cn } from "@shared/utils/utils";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -13,6 +14,7 @@ type DashboardHeaderProps = {
     leading?: ReactNode;
     meta?: ReactNode;
     actions?: ReactNode;
+    contentClassName?: string;
 } & ({ title: string; titleContent?: never } | { title?: never; titleContent: ReactNode });
 
 export default function DashboardHeader({
@@ -22,12 +24,18 @@ export default function DashboardHeader({
     leading,
     meta,
     actions,
+    contentClassName,
 }: DashboardHeaderProps) {
     return (
         <>
             <DashboardBanner />
             <div className="border-dash-border bg-dash-surface border-b">
-                <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-5">
+                <div
+                    className={cn(
+                        "mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-5",
+                        contentClassName,
+                    )}
+                >
                     <Link
                         to={DASHBOARD_ROUTES.daily}
                         className="focus-visible:outline-dash-accent/60 flex w-fit items-center gap-1.5 rounded-md text-xs text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-2"

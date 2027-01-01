@@ -25,13 +25,19 @@ import {
     TABLE_ROW_CLASS,
 } from "./tableStyles";
 
+const ARIA_SORT = { asc: "ascending", desc: "descending", none: undefined } as const;
+
 export default function DataTable<TData extends RowData>({
     table,
     totalBytes,
+    showRowNumbers = true,
+    highlightedRowId,
     scrollTargetRef,
 }: {
     table: DashboardTable<TData>;
     totalBytes?: number;
+    showRowNumbers?: boolean;
+    highlightedRowId?: string;
     scrollTargetRef: RefObject<HTMLElement | null>;
 }) {
     const { pageIndex, pageSize } = table.state.pagination;
@@ -43,11 +49,14 @@ export default function DataTable<TData extends RowData>({
                 <TableHeader className={TABLE_HEADER_CLASS}>
                     {table.getHeaderGroups().map((group) => (
                         <TableRow key={group.id} className={TABLE_HEAD_ROW_CLASS}>
-                            <TableHead className="w-12 text-center">#</TableHead>
+                            {showRowNumbers && (
+                                <TableHead className="w-12 text-center">#</TableHead>
+                            )}
                             {group.headers.map((header) => (
                                 <TableHead
                                     key={header.id}
                                     className={header.column.columnDef.meta?.headClassName}
+                                    aria-sort={ARIA_SORT[header.column.getIsSorted() || "none"]}
                                 >
                                     <FlexRender header={header} />
                                 </TableHead>
@@ -57,10 +66,20 @@ export default function DataTable<TData extends RowData>({
                 </TableHeader>
                 <TableBody>
                     {table.getRowModel().rows.map((row, index) => (
-                        <TableRow key={row.id} className={cn("group/row", TABLE_ROW_CLASS)}>
-                            <TableCell className={TABLE_INDEX_CELL_CLASS}>
-                                {firstRowNumber + index}
-                            </TableCell>
+                        <TableRow
+                            key={row.id}
+                            aria-current={row.id === highlightedRowId || undefined}
+                            className={cn(
+                                "group/row",
+                                TABLE_ROW_CLASS,
+                                row.id === highlightedRowId && "bg-dash-accent-muted",
+                            )}
+                        >
+                            {showRowNumbers && (
+                                <TableCell className={TABLE_INDEX_CELL_CLASS}>
+                                    {firstRowNumber + index}
+                                </TableCell>
+                            )}
                             {row.getVisibleCells().map((cell) => (
                                 <TableCell
                                     key={cell.id}
