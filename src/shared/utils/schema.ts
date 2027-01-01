@@ -12,10 +12,7 @@ const siteUsageSchema = z.object({
 }) satisfies z.ZodType<{ day: DateKey; usage: Record<Origin, number> }>;
 
 export type SiteUsage = z.infer<typeof siteUsageSchema> & {
-    /**
-     * The part of `usage` that each site was sent. Missing on a day recorded, even in part, before
-     * uploads were told apart: how much of its total was sent is not known.
-     */
+    /** The part of `usage` that each site was sent. The rest counts as downloaded. */
     uploads?: Record<Origin, number>;
 };
 
