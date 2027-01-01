@@ -10,6 +10,7 @@ import { t } from "@/i18n/t";
 
 import DeleteDataButton from "../shared/deleteDataButton";
 import DailyUsageTable from "./dailyUsageTable";
+import DashboardSiteIcon from "./dashboardSiteIcon";
 
 function SiteDetailContent({ siteName }: { siteName: string }) {
     const targetSite = getSiteKey(siteName);
@@ -23,6 +24,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
         <>
             <DashboardHeader
                 title={siteName}
+                leading={<DashboardSiteIcon origin={report.origin} size="md" />}
                 totalDataUsage={report.totalBytes}
                 actions={
                     <DeleteDataButton
