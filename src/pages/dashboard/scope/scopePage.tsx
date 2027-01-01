@@ -7,7 +7,7 @@ import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import { getUsageNumber } from "@shared/domain/usageAggregation";
+import { getUsageNumber, sumUploadedBytes } from "@shared/domain/usageAggregation";
 import {
     buildDatePath,
     buildScopePath,
@@ -158,6 +158,7 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                     <ScopeTitleContent scope={scope} today={today} onScopeChange={changeScope} />
                 }
                 totalDataUsage={totalDataUsage}
+                uploadedBytes={sumUploadedBytes(usage)}
                 actions={
                     dates && (
                         <DeleteDatesButton

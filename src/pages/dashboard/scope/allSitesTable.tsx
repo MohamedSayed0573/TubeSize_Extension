@@ -13,8 +13,8 @@ import {
     type UsageShareRow,
     withShare,
 } from "@pages/dashboard/shared/usageColumns";
-import { getSiteLabel, type SiteUsageTotal } from "@shared/domain/domain";
-import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
+import { getSiteLabel } from "@shared/domain/domain";
+import { aggregateSitesUsage, type SiteUsageSplit } from "@shared/domain/usageAggregation";
 import { buildSitePath } from "@shared/extension/routes";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { useRef } from "react";
@@ -25,7 +25,7 @@ import { t, type MessageKey } from "@/i18n/t";
 
 import DashboardSiteIcon from "./dashboardSiteIcon";
 
-type SiteRow = SiteUsageTotal & UsageShareRow;
+type SiteRow = SiteUsageSplit & UsageShareRow;
 type SiteSortKey = "largest" | "smallest" | "name";
 
 const SORTS: Record<SiteSortKey, SortingState> = {
@@ -73,6 +73,10 @@ export default function AllSitesTable({
     });
     const shownSites = table.getFilteredRowModel().rows;
     const shownUsage = shownSites.reduce((total, { original }) => total + original.bytes, 0);
+    const shownUploads = shownSites.reduce(
+        (total, { original }) => total + original.uploadedBytes,
+        0,
+    );
 
     return (
         <section>
@@ -93,6 +97,7 @@ export default function AllSitesTable({
                     <DataTable
                         table={table}
                         totalBytes={shownUsage}
+                        uploadedBytes={shownUploads}
                         scrollTargetRef={containerRef}
                     />
                 )}
@@ -101,7 +106,7 @@ export default function AllSitesTable({
     );
 }
 
-function SiteCell({ row }: { row: SiteUsageTotal }) {
+function SiteCell({ row }: { row: SiteRow }) {
     return (
         <div className="flex min-w-0 items-center gap-2.5">
             <DashboardSiteIcon origin={row.origin} />

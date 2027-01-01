@@ -183,7 +183,9 @@ describe("AllSitesTable search", () => {
             expect(screen.queryByText("site001.com")).not.toBeInTheDocument();
         });
         const site020To029Bytes = (11 + 10 + 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2) * 1_000_000;
-        expect(screen.getByText(formatBytes(site020To029Bytes))).toBeInTheDocument();
+        expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+            formatBytes(site020To029Bytes),
+        );
         expect(screen.getByLabelText("Location search")).toHaveTextContent("?q=site02");
     });
 
