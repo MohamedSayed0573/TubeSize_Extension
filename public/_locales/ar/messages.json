@@ -56,6 +56,12 @@
     "common_dataUsed": {
         "message": "البيانات المستهلكة"
     },
+    "common_downloaded": {
+        "message": "التنزيل"
+    },
+    "common_uploaded": {
+        "message": "الرفع"
+    },
     "common_website": {
         "message": "الموقع"
     },
@@ -328,12 +334,6 @@
     },
     "dashboard_totalDataUsed": {
         "message": "إجمالي البيانات المستهلكة"
-    },
-    "dashboard_downloaded": {
-        "message": "التنزيل"
-    },
-    "dashboard_uploaded": {
-        "message": "الرفع"
     },
     "dashboard_titleOnPlatformToday": {
         "message": "إجمالي الاستهلاك اليوم على $1"

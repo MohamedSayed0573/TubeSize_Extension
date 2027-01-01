@@ -112,8 +112,9 @@ test("StatsRow splits each total, and counts days without recorded uploads as do
     );
 });
 
-test("the site page splits the site's own total", async () => {
+test("the site page splits the site's own total, and each of its days", async () => {
     await setAllSiteUsage([
+        { day: dateKey("2026-05-19"), usage: { [origin("https://github.com")]: 5_000_000 } },
         {
             day: dateKey("2026-05-20"),
             usage: {
@@ -124,8 +125,18 @@ test("the site page splits the site's own total", async () => {
         },
     ]);
     renderDashboardRoute("/site/github.com");
-    expect(await screen.findByText("2 MB")).toHaveTextContent("Downloaded2 MB");
-    expect(screen.getByText("1 MB")).toHaveTextContent("Uploaded1 MB");
+
+    expect(await screen.findByRole("row", { name: /2026-05-20/ })).toHaveTextContent(
+        /3 MBDownloaded2 MB Uploaded1 MB$/,
+    );
+    expect(screen.getByRole("row", { name: /2026-05-19/ })).toHaveTextContent(
+        /5 MBDownloaded5 MB Uploaded0 B$/,
+    );
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+        /^Total8 MBDownloaded7 MB Uploaded1 MB$/,
+    );
+    // Once in the page header and once in the table's total row.
+    expect(screen.getAllByText("7 MB")).toHaveLength(2);
 });
 
 describe("ScopePage day-to-day navigation", () => {

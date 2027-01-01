@@ -75,6 +75,14 @@
         "message": "Data used",
         "description": "Data used column header"
     },
+    "common_downloaded": {
+        "message": "Downloaded",
+        "description": "Label of the down arrow next to the downloaded part of a total"
+    },
+    "common_uploaded": {
+        "message": "Uploaded",
+        "description": "Label of the up arrow next to the uploaded part of a total"
+    },
     "common_website": {
         "message": "Website",
         "description": "Website column header"
@@ -422,14 +430,6 @@
     "dashboard_totalDataUsed": {
         "message": "Total Data Used",
         "description": "Total data used header"
-    },
-    "dashboard_downloaded": {
-        "message": "Downloaded",
-        "description": "Label of the down arrow next to the downloaded part of a total"
-    },
-    "dashboard_uploaded": {
-        "message": "Uploaded",
-        "description": "Label of the up arrow next to the uploaded part of a total"
     },
     "dashboard_titleOnPlatformToday": {
         "message": "Total Usage Today on $1",

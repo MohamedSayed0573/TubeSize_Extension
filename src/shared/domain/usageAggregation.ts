@@ -25,6 +25,7 @@ export interface DailySiteUsage {
 export interface SiteDailyUsageEntry {
     day: DateKey;
     bytes: number;
+    uploadedBytes: number;
 }
 
 export interface SiteDailyUsageReport {
@@ -216,16 +217,18 @@ export function aggregateSiteDailyUsage(
 
     for (const { day, usage, uploads } of allUsage) {
         let dayBytes = 0;
+        let dayUploadedBytes = 0;
         for (const [origin, bytes] of typedEntries(usage)) {
             if (getSiteKey(origin) === siteKey) {
                 dayBytes += bytes;
-                uploadedBytes += uploads?.[origin] ?? 0;
+                dayUploadedBytes += uploads?.[origin] ?? 0;
             }
         }
 
         if (dayBytes > 0) {
-            days.push({ day, bytes: dayBytes });
+            days.push({ day, bytes: dayBytes, uploadedBytes: dayUploadedBytes });
             totalBytes += dayBytes;
+            uploadedBytes += dayUploadedBytes;
         }
     }
 

@@ -1,3 +1,4 @@
+import TrafficSplit from "@components/trafficSplit";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { ArrowLeft } from "lucide-react";
@@ -7,7 +8,6 @@ import { Link } from "react-router";
 import { t } from "@/i18n/t";
 
 import DashboardBanner from "../overview/dashboardBanner";
-import TrafficSplit from "./trafficSplit";
 
 type DashboardHeaderProps = {
     totalDataUsage: number;

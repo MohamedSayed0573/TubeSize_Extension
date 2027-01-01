@@ -1,4 +1,5 @@
 import type { UsageRange } from "@app-types/types";
+import TrafficSplit from "@components/trafficSplit";
 import { Skeleton } from "@components/ui/skeleton";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { summarizeRangeUsage } from "@shared/domain/usageAggregation";
@@ -11,8 +12,6 @@ import { Link } from "react-router";
 
 import type { SiteUsage } from "@/db";
 import { type MessageKey, t } from "@/i18n/t";
-
-import TrafficSplit from "../shared/trafficSplit";
 
 const CARDS: Array<{
     range: UsageRange;

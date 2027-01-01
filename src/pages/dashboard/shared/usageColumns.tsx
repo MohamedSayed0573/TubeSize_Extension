@@ -1,9 +1,9 @@
 import type { DashboardColumn, DashboardTableFeatures } from "@hooks/useDashboardTable";
-import { formatBytes } from "@shared/utils/format";
 import { createColumnHelper } from "@tanstack/react-table";
 
 import { t } from "@/i18n/t";
 
+import { BytesWithSplit } from "./bytesWithSplit";
 import { ShareBar, TABLE_BYTES_CELL_CLASS } from "./tableStyles";
 
 export const BYTES_COLUMN_LAYOUT = {
@@ -14,6 +14,7 @@ export const BYTES_COLUMN_LAYOUT = {
 export interface UsageShareRow {
     bytes: number;
     share: number;
+    uploadedBytes?: number;
 }
 
 export function withShare<TData extends { bytes: number }>(
@@ -38,7 +39,12 @@ export function createUsageColumns<TData extends UsageShareRow>(): Array<Dashboa
         helper.accessor((row) => row.bytes, {
             id: "bytes",
             header: () => t("common_dataUsed"),
-            cell: ({ row }) => formatBytes(row.original.bytes),
+            cell: ({ row: { original } }) => (
+                <BytesWithSplit
+                    totalBytes={original.bytes}
+                    uploadedBytes={original.uploadedBytes}
+                />
+            ),
             meta: BYTES_COLUMN_LAYOUT,
         }),
     ]);

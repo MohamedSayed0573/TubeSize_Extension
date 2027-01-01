@@ -316,8 +316,8 @@ describe("scoped SiteUsage queries and today summary", () => {
             totalBytes: 5_500,
             uploadedBytes: 300,
             days: [
-                { day: dateKey("2026-05-03"), bytes: 4_000 },
-                { day: dateKey("2026-05-02"), bytes: 1_500 },
+                { day: dateKey("2026-05-03"), bytes: 4_000, uploadedBytes: 300 },
+                { day: dateKey("2026-05-02"), bytes: 1_500, uploadedBytes: 0 },
             ],
         });
         expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({

@@ -35,15 +35,7 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
                 }
             />
             <DashboardBody className={isEmpty ? "flex-1" : undefined}>
-                {isEmpty ? (
-                    <NoUsageData />
-                ) : (
-                    <DailyUsageTable
-                        key={targetSite}
-                        usage={report.days}
-                        totalUsage={report.totalBytes}
-                    />
-                )}
+                {isEmpty ? <NoUsageData /> : <DailyUsageTable key={targetSite} report={report} />}
             </DashboardBody>
         </>
     );

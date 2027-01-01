@@ -32,10 +32,10 @@ export default function TrafficSplit({
         <span className="block font-mono text-xs text-zinc-400 tabular-nums">
             <Direction
                 icon={ArrowDown}
-                label={t("dashboard_downloaded")}
+                label={t("common_downloaded")}
                 bytes={totalBytes - uploadedBytes}
             />{" "}
-            <Direction icon={ArrowUp} label={t("dashboard_uploaded")} bytes={uploadedBytes} />
+            <Direction icon={ArrowUp} label={t("common_uploaded")} bytes={uploadedBytes} />
         </span>
     );
 }
