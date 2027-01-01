@@ -8,6 +8,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
     commitDownloadProgress,
+    commitUsageBatch,
     getAllSiteUsage,
     getAllWatchHistory,
     getVideoMetadataByVideoKey,
@@ -326,6 +327,30 @@ describe("importUsage", () => {
 
         expect(await getAllSiteUsage()).toEqual(imported);
         expect((await getAllWatchHistory())[0]?.videos).toEqual({ [VIDEO_KEY]: 5_000 });
+    });
+
+    test("drops unsaved uploads together with their total", async () => {
+        let shouldFail = true;
+        const { tracker } = startDownloadTracker(cleanups, {
+            deps: {
+                commitUsageBatch: async (batch) => {
+                    if (shouldFail) throw new Error("commit failed");
+                    return await commitUsageBatch(batch);
+                },
+            },
+        });
+        const sender = { url: GITHUB };
+        await expect(tracker.recordSenderUsage(sender, 9_000, true)).rejects.toThrow(
+            "commit failed",
+        );
+        shouldFail = false;
+
+        await tracker.importUsage("[]");
+        await tracker.recordSenderUsage(sender, 50);
+
+        expect(await getAllSiteUsage()).toEqual([
+            { day: getDateKey(), usage: { [GITHUB]: 50 }, uploads: {} },
+        ]);
     });
 
     test("keeps unsaved bytes when the database write fails", async () => {

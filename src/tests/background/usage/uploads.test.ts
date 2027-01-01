@@ -70,7 +70,9 @@ async function expectUsage(
 ): Promise<void> {
     await waitFor(async () => {
         await tracker.flush();
-        expect((await getAllSiteUsage())[0]).toMatchObject({ usage, uploads });
+        const [today] = await getAllSiteUsage();
+        expect(today?.usage).toEqual(usage);
+        expect(today?.uploads).toEqual(uploads);
     });
 }
 
