@@ -27,10 +27,6 @@ import {
 
 const ARIA_SORT = { asc: "ascending", desc: "descending", none: undefined } as const;
 
-function scrollRowIntoView(row: HTMLTableRowElement | null) {
-    row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-}
-
 export default function DataTable<TData extends RowData>({
     table,
     totalBytes,
@@ -72,7 +68,6 @@ export default function DataTable<TData extends RowData>({
                     {table.getRowModel().rows.map((row, index) => (
                         <TableRow
                             key={row.id}
-                            ref={row.id === highlightedRowId ? scrollRowIntoView : undefined}
                             aria-current={row.id === highlightedRowId || undefined}
                             className={cn(
                                 "group/row",

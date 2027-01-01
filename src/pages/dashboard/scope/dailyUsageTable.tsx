@@ -11,6 +11,7 @@ import { formatBytes, formatDate } from "@shared/utils/format";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 
 import { getLanguage } from "@/i18n/language";
@@ -74,10 +75,17 @@ export default function DailyUsageTable({
     const allDays = fillDailyUsage(usage, today);
 
     const selectDay = (day: DateKey) => {
-        setSelectedDay(day);
         const rowIndex = table.getSortedRowModel().rows.findIndex(({ id }) => id === day);
-        if (rowIndex === -1) return;
-        table.setPageIndex(Math.floor(rowIndex / table.state.pagination.pageSize));
+        // The row may be on another table page, so it has to render before it can be scrolled to.
+        flushSync(() => {
+            setSelectedDay(day);
+            if (rowIndex !== -1) {
+                table.setPageIndex(Math.floor(rowIndex / table.state.pagination.pageSize));
+            }
+        });
+        containerRef.current
+            ?.querySelector("[aria-current]")
+            ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     };
 
     return (
