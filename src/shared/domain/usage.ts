@@ -57,9 +57,12 @@ export async function getTodayUsageSummary(
     };
 }
 
-export async function getSiteDailyUsage(siteKey: SiteKey): Promise<SiteDailyUsageReport> {
+export async function getSiteDailyUsage(
+    siteKey: SiteKey,
+    today: DateKey,
+): Promise<SiteDailyUsageReport> {
     const allUsage = await getAllSiteUsage();
-    return aggregateSiteDailyUsage(allUsage, siteKey);
+    return aggregateSiteDailyUsage(allUsage, siteKey, today);
 }
 
 export async function getPlatformUsageTotals(

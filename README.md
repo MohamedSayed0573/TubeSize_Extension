@@ -88,7 +88,7 @@ Get estimated data usage for every quality on YouTube, Twitch, and Kick.
 
 - **All-Sites Data Tracking**: See how much data every website you visit sends and receives, so you know what is using up your monthly quota.
 - **Usage Dashboard**: Track your daily data usage across:
-    - Today, Last 7 Days, Last 30 Days, and Lifetime totals, each split into downloaded and uploaded.
+    - Today, Last 7 Days, Last 30 Days, and Lifetime totals, with how much was downloaded and how much was uploaded.
     - Interactive daily bandwidth consumption graphs built with Recharts.
     - Per-site breakdown of data consumed.
     - For YouTube, a granular breakdown of videos watched with thumbnails, channel names, and measured data consumed.

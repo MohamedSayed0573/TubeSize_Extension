@@ -25,7 +25,8 @@ export function useTodayUsageSummary(siteKey?: SiteKey) {
 }
 
 export function useSiteDailyUsage(siteKey: SiteKey) {
-    return useLiveDbQuery(() => getSiteDailyUsage(siteKey), [siteKey]);
+    const today = useCurrentDateKey();
+    return useLiveDbQuery(() => getSiteDailyUsage(siteKey, today), [siteKey, today]);
 }
 
 export function usePlatformTotals(scope: UsageScope) {

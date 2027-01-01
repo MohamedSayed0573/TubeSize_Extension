@@ -109,10 +109,12 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
 
 /**
  * Splits the usage recorded after the last day without `uploads`, so that one start date describes
- * it. Undefined when there is none.
+ * it. Undefined when there is none. A day after today comes from a clock that was wrong, and must
+ * not hide the split until then.
  */
 export function splitTraffic(
     usage: readonly SiteUsage[],
+    today: DateKey,
     matchOrigin: (origin: Origin) => boolean = () => true,
 ): TrafficSplit | undefined {
     const sumMatching = (bytesByOrigin: Readonly<Record<Origin, number>>) => {
@@ -131,9 +133,12 @@ export function splitTraffic(
         }))
         .filter(({ bytes }) => bytes > 0)
         .toSorted((a, b) => a.day.localeCompare(b.day));
-    const splitDays = days.slice(
-        days.findLastIndex(({ uploadedBytes }) => uploadedBytes === undefined) + 1,
+    const lastUnsplitIndex = days.findLastIndex(
+        ({ day, uploadedBytes }) => day <= today && uploadedBytes === undefined,
     );
+    const splitDays = days
+        .slice(lastUnsplitIndex + 1)
+        .filter(({ uploadedBytes }) => uploadedBytes !== undefined);
     const [firstDay] = splitDays;
     if (!firstDay) return undefined;
 
@@ -191,13 +196,16 @@ export function summarizeRangeUsage(
             ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
             : { totalBytes };
     const splitFrom = (start: DateKey) =>
-        splitTraffic(usage.filter(({ day }) => day >= start && day <= today));
+        splitTraffic(
+            usage.filter(({ day }) => day >= start && day <= today),
+            today,
+        );
 
     return {
         today: { totalBytes: todayTotal, split: splitFrom(today) },
         week: { ...summarize(weekTotal, 7), split: splitFrom(weekStart) },
         month: { ...summarize(monthTotal, 30), split: splitFrom(monthStart) },
-        lifetime: { ...summarize(lifetimeTotal, Infinity), split: splitTraffic(usage) },
+        lifetime: { ...summarize(lifetimeTotal, Infinity), split: splitTraffic(usage, today) },
     };
 }
 
@@ -250,6 +258,7 @@ export function summarizeDailyUsage(usage: readonly SiteUsage[]): DailySiteUsage
 export function aggregateSiteDailyUsage(
     allUsage: readonly SiteUsage[],
     siteKey: SiteKey,
+    today: DateKey,
 ): SiteDailyUsageReport {
     const days: SiteDailyUsageEntry[] = [];
     let totalBytes = 0;
@@ -271,7 +280,7 @@ export function aggregateSiteDailyUsage(
     days.sort((a, b) => b.bytes - a.bytes);
     return {
         totalBytes,
-        split: splitTraffic(allUsage, (origin) => getSiteKey(origin) === siteKey),
+        split: splitTraffic(allUsage, today, (origin) => getSiteKey(origin) === siteKey),
         days,
     };
 }
