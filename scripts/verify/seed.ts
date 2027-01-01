@@ -26,6 +26,21 @@ export interface DbSnapshot {
     todayWatchHistory: Record<string, number>;
 }
 
+/** What a site used today, split by direction. */
+export interface Traffic {
+    downloaded: number;
+    uploaded: number;
+}
+
+/** Splits today's total for a site, so a check can't look at one direction and miss the other. */
+export function readTraffic(
+    { todayUsage, todayUploads }: Pick<DbSnapshot, "todayUsage" | "todayUploads">,
+    origin: string,
+): Traffic {
+    const uploaded = todayUploads[origin] ?? 0;
+    return { downloaded: (todayUsage[origin] ?? 0) - uploaded, uploaded };
+}
+
 function buildSeedRecords(mode: SeedMode): UsageRecords | undefined {
     if (mode === "empty") return undefined;
     if (mode === "full") return buildSampleUsage(14);

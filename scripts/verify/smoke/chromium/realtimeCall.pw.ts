@@ -1,13 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-    REALTIME_MODULE_WORKER_EXPECTED_BYTES,
-    REALTIME_SENT_BYTES,
-    REALTIME_WS_EXPECTED_BYTES,
-} from "../../fixtures";
-import { inspectDb } from "../../seed";
+import { REALTIME_MODULE_WORKER_EXPECTED_BYTES, REALTIME_WS_EXPECTED_BYTES } from "../../fixtures";
+import { inspectDb, readTraffic } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
-import { USAGE_FLUSH_SETTLE_MS } from "../helpers/sharedFixtures";
+import {
+    REALTIME_WS_AND_WORKER_TRAFFIC,
+    REALTIME_WS_TRAFFIC,
+    USAGE_FLUSH_SETTLE_MS,
+} from "../helpers/sharedFixtures";
 
 test("realtime-call", async ({
     mainPage,
@@ -21,6 +21,7 @@ test("realtime-call", async ({
 
     const target = fixtureTarget("fixture:realtime-call");
     const origin = new URL(target.url).origin;
+    const readToday = async () => readTraffic(await inspectDb(serviceWorker), origin);
     await navigateMainPage(target);
 
     await mainPage.locator("#btn-ws").click();
@@ -28,24 +29,16 @@ test("realtime-call", async ({
         `WebSocket ${REALTIME_WS_EXPECTED_BYTES} done`,
     );
     await expect
-        .poll(async () => (await inspectDb(serviceWorker)).todayUsage[origin], {
-            timeout: 8_000,
-            message: `todayUsage[${origin}] === ${REALTIME_WS_EXPECTED_BYTES} after WebSocket`,
-        })
-        .toBe(REALTIME_WS_EXPECTED_BYTES);
+        .poll(readToday, { timeout: 8_000, message: `usage of ${origin} after WebSocket` })
+        .toEqual(REALTIME_WS_TRAFFIC);
 
-    const expectedAfterWorker = REALTIME_WS_EXPECTED_BYTES + REALTIME_MODULE_WORKER_EXPECTED_BYTES;
     await mainPage.locator("#btn-module-worker").click();
     await expect(mainPage.locator("#worker-status")).toContainText(
         `Module worker ${REALTIME_MODULE_WORKER_EXPECTED_BYTES} done`,
     );
     await expect
-        .poll(async () => (await inspectDb(serviceWorker)).todayUsage[origin], {
-            timeout: 8_000,
-            message: `todayUsage[${origin}] === ${expectedAfterWorker} after module worker`,
-        })
-        .toBe(expectedAfterWorker);
-    expect((await inspectDb(serviceWorker)).todayUploads[origin]).toBe(REALTIME_SENT_BYTES);
+        .poll(readToday, { timeout: 8_000, message: `usage of ${origin} after module worker` })
+        .toEqual(REALTIME_WS_AND_WORKER_TRAFFIC);
 
     await mainPage.locator("#btn-webrtc").click();
     await expect(mainPage.locator("#webrtc-status")).toContainText("WebRTC call done:", {
@@ -56,24 +49,34 @@ test("realtime-call", async ({
     );
     expect(expectedRtcBytes).toBeGreaterThanOrEqual(150_000);
 
-    const minRtcBytes = Math.floor(expectedRtcBytes * 0.85);
-    const maxRtcBytes = Math.ceil(expectedRtcBytes * 1.25);
+    // Both ends of the call are on this page, so each direction carries half of the bytes. That also
+    // means swapped directions look the same here; the unit tests and `live usage-webrtc` catch those.
+    const minBytesEachWay = Math.floor((expectedRtcBytes / 2) * 0.85);
+    const maxBytesEachWay = Math.ceil((expectedRtcBytes / 2) * 1.25);
+    const readRtcTraffic = async () => {
+        const { downloaded, uploaded } = await readToday();
+        return {
+            downloaded: downloaded - REALTIME_WS_AND_WORKER_TRAFFIC.downloaded,
+            uploaded: uploaded - REALTIME_WS_AND_WORKER_TRAFFIC.uploaded,
+        };
+    };
     await expect
-        .poll(async () => (await inspectDb(serviceWorker)).todayUsage[origin] ?? 0, {
-            timeout: 10_000,
-            message: `todayUsage[${origin}] >= ${expectedAfterWorker + minRtcBytes} after WebRTC`,
-        })
-        .toBeGreaterThanOrEqual(expectedAfterWorker + minRtcBytes);
+        .poll(
+            async () => {
+                const { downloaded, uploaded } = await readRtcTraffic();
+                return Math.min(downloaded, uploaded);
+            },
+            {
+                timeout: 10_000,
+                message: `at least ${minBytesEachWay} WebRTC bytes counted in each direction`,
+            },
+        )
+        .toBeGreaterThanOrEqual(minBytesEachWay);
 
     await delay(USAGE_FLUSH_SETTLE_MS);
-    const dbAfter = await inspectDb(serviceWorker);
-    const rtcDelta = (dbAfter.todayUsage[origin] ?? 0) - expectedAfterWorker;
-    expect(rtcDelta).toBeGreaterThanOrEqual(minRtcBytes);
-    expect(rtcDelta).toBeLessThanOrEqual(maxRtcBytes);
-    // Both ends of the call are on this page, so every byte one end sends the other receives.
-    const rtcSent = (dbAfter.todayUploads[origin] ?? 0) - REALTIME_SENT_BYTES;
-    expect(rtcSent / rtcDelta).toBeGreaterThan(0.4);
-    expect(rtcSent / rtcDelta).toBeLessThan(0.6);
+    const rtcTraffic = await readRtcTraffic();
+    expect(rtcTraffic.downloaded).toBeLessThanOrEqual(maxBytesEachWay);
+    expect(rtcTraffic.uploaded).toBeLessThanOrEqual(maxBytesEachWay);
 
     await expect
         .poll(async () => (await getBadgeText()).length, {

@@ -1,10 +1,8 @@
 import { readFirefoxDbAndBadge } from "../../firefox/browser";
-import {
-    REALTIME_MODULE_WORKER_EXPECTED_BYTES,
-    REALTIME_SENT_BYTES,
-    REALTIME_WS_EXPECTED_BYTES,
-} from "../../fixtures";
+import { REALTIME_MODULE_WORKER_EXPECTED_BYTES, REALTIME_WS_EXPECTED_BYTES } from "../../fixtures";
+import { readTraffic } from "../../seed";
 import { expect, test } from "../helpers/firefoxFixtures";
+import { REALTIME_WS_AND_WORKER_TRAFFIC } from "../helpers/sharedFixtures";
 
 test("realtime-ws-and-worker", async ({ firefoxSession, mainPage, fixtureTarget, resetUsage }) => {
     await resetUsage();
@@ -22,14 +20,10 @@ test("realtime-ws-and-worker", async ({ firefoxSession, mainPage, fixtureTarget,
         `Module worker ${REALTIME_MODULE_WORKER_EXPECTED_BYTES} done`,
     );
 
-    const expectedTotal = REALTIME_WS_EXPECTED_BYTES + REALTIME_MODULE_WORKER_EXPECTED_BYTES;
     await expect
-        .poll(async () => (await readFirefoxDbAndBadge(firefoxSession)).todayUsage[origin], {
+        .poll(async () => readTraffic(await readFirefoxDbAndBadge(firefoxSession), origin), {
             timeout: 8_000,
-            message: `todayUsage[${origin}] === ${expectedTotal} after WS + module worker`,
+            message: `usage of ${origin} after WebSocket + module worker`,
         })
-        .toBe(expectedTotal);
-    expect((await readFirefoxDbAndBadge(firefoxSession)).todayUploads[origin]).toBe(
-        REALTIME_SENT_BYTES,
-    );
+        .toEqual(REALTIME_WS_AND_WORKER_TRAFFIC);
 });

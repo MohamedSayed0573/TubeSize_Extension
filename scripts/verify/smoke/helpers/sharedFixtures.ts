@@ -4,10 +4,16 @@ import { test as base, expect, type Page } from "@playwright/test";
 
 import type { RuntimeIssue } from "../../browser";
 import { readFixturePort } from "../../fixturePort";
-import { type FixtureTarget, resolveFixtureTarget } from "../../fixtures";
-import type { DbSnapshot } from "../../seed";
+import {
+    type FixtureTarget,
+    REALTIME_MODULE_WORKER_EXPECTED_BYTES,
+    REALTIME_MODULE_WORKER_SENT_BYTES,
+    REALTIME_WS_EXPECTED_BYTES,
+    REALTIME_WS_SENT_BYTES,
+    resolveFixtureTarget,
+} from "../../fixtures";
+import type { Traffic } from "../../seed";
 
-export const USAGE_SITE_EXPECTED_BYTES = 570_000;
 export const USAGE_FLUSH_SETTLE_MS = 3_500;
 
 export const smokeTest = base.extend<
@@ -30,21 +36,38 @@ export const smokeTest = base.extend<
     },
 });
 
+/** What `fixture:usage-site` transfers when its "Run all usage paths" button is clicked. */
+export const USAGE_SITE_DOWNLOADS: Traffic = { downloaded: 570_000, uploaded: 0 };
+
+export const REALTIME_WS_TRAFFIC: Traffic = {
+    downloaded: REALTIME_WS_EXPECTED_BYTES - REALTIME_WS_SENT_BYTES,
+    uploaded: REALTIME_WS_SENT_BYTES,
+};
+
+export const REALTIME_WS_AND_WORKER_TRAFFIC: Traffic = {
+    downloaded:
+        REALTIME_WS_TRAFFIC.downloaded +
+        REALTIME_MODULE_WORKER_EXPECTED_BYTES -
+        REALTIME_MODULE_WORKER_SENT_BYTES,
+    uploaded: REALTIME_WS_TRAFFIC.uploaded + REALTIME_MODULE_WORKER_SENT_BYTES,
+};
+
 /**
- * Runs every upload path of `fixture:usage-site`, then waits until the usage TubeSize counted, and
- * the part of it that it counted as uploads, both equal the bytes the server received.
+ * Runs every upload path of the open `fixture:usage-site` page. Then waits until the uploaded side
+ * has grown by exactly the bytes the server received, and the downloaded side hasn't changed.
  */
-export async function expectUploadsCounted(
+export async function expectOnlyUploadsAdded(
     page: Page,
-    url: string,
-    readToday: () => Promise<Pick<DbSnapshot, "todayUsage" | "todayUploads">>,
+    readToday: () => Promise<Traffic>,
 ): Promise<void> {
-    const readUploadedBytes = async (): Promise<number> => {
-        const response = await page.request.get(new URL("uploaded-bytes", url).href);
+    const uploadedBytesUrl = new URL("uploaded-bytes", page.url()).href;
+    const readServerBytes = async (): Promise<number> => {
+        const response = await page.request.get(uploadedBytesUrl);
         return await response.json();
     };
-    const before = await readUploadedBytes();
-    await page.goto(url, { waitUntil: "domcontentloaded" });
+    const serverBefore = await readServerBytes();
+    const before = await readToday();
+
     await page.locator("#btn-uploads").click();
     await expect(page.locator("#usage-status")).toContainText("Uploads done");
     await page.locator('#upload-form input[type="file"]').setInputFiles({
@@ -55,22 +78,21 @@ export async function expectUploadsCounted(
     await page.locator('#upload-form button[type="submit"]').click();
     await page.waitForURL("**/upload-form");
 
-    expect(await readUploadedBytes()).toBeGreaterThan(before + 450_000);
+    expect(await readServerBytes()).toBeGreaterThan(serverBefore + 450_000);
     // Read both each time: the beacon the page sends as it closes arrives last.
     await expect
         .poll(
             async () => {
-                const { todayUsage, todayUploads } = await readToday();
-                const received = (await readUploadedBytes()) - before;
-                const { origin } = new URL(url);
-                return [todayUsage, todayUploads].map((bytes) => (bytes[origin] ?? 0) - received);
+                const { downloaded, uploaded } = await readToday();
+                const received = (await readServerBytes()) - serverBefore;
+                return {
+                    extraDownloaded: downloaded - before.downloaded,
+                    uploadedMinusReceived: uploaded - before.uploaded - received,
+                };
             },
-            {
-                timeout: 8_000,
-                message: "Counted total and uploads, minus the bytes the server received",
-            },
+            { timeout: 8_000, message: "only the uploaded side grew, by what the server received" },
         )
-        .toEqual([0, 0]);
+        .toEqual({ extraDownloaded: 0, uploadedMinusReceived: 0 });
 }
 
 export function resolveExtDir(envVar: string, outputDir: "chrome-mv3" | "firefox-mv3"): string {
