@@ -300,6 +300,19 @@ describe("fetch uploads", () => {
     });
 });
 
+test("counts uploads to an empty URL, which means the page's own address", async () => {
+    const harness = setupHarness(async () => {
+        const response = new Response(null, { status: 204 });
+        return Object.defineProperty(response, "url", { value: "https://example.com/page" });
+    });
+    harness.observer.install();
+    await globalThis.fetch("", { method: "POST", body: "1234567", keepalive: true });
+    harness.observer.flush();
+    expect(navigator.sendBeacon("", "12345")).toBe(true);
+    harness.observer.flush();
+    expect(harness.posted).toEqual([7, 5]);
+});
+
 describe("XMLHttpRequest uploads", () => {
     test("counts the sent body once the server has answered", () => {
         const { takeBytes } = setupUploadHarness();
@@ -392,8 +405,9 @@ describe("beacons", () => {
             throw new Error("from the page");
         };
         expect(navigator.sendBeacon("/collect", form)).toBe(true);
-        expect(navigator.sendBeacon(urlWithThrowingGetter(), "12345")).toBe(true);
         expect(takeBytes()).toBe(0);
+        expect(navigator.sendBeacon(urlWithThrowingGetter(), "12345")).toBe(true);
+        expect(takeBytes()).toBe(5);
     });
 
     test("relays a beacon that the page sends from a pagehide handler added later", () => {
