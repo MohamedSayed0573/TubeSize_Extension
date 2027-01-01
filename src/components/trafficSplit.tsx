@@ -25,14 +25,14 @@ function Direction({
 export default function TrafficSplit({
     totalBytes,
     uploadedBytes,
-    className,
+    className = "font-mono text-xs",
 }: {
     totalBytes: number;
     uploadedBytes: number;
     className?: string;
 }) {
     return (
-        <span className={cn("block font-mono text-xs text-zinc-400 tabular-nums", className)}>
+        <span className={cn("block text-zinc-400 tabular-nums", className)}>
             <Direction
                 icon={ArrowDown}
                 label={t("common_downloaded")}
