@@ -51,7 +51,7 @@ function stubClipboardWrite() {
         for (const item of items) copied.push(await item.getType("image/png"));
     });
     spies.push(writeSpy);
-    return { copied, writeSpy };
+    return { copied };
 }
 
 /** Clicks a button and checks that both stay disabled until the PNG is ready. */
@@ -164,20 +164,7 @@ describe("ExportPngBtn", () => {
 
             await waitFor(() => expect(setError).toHaveBeenCalledWith(error));
             await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            expect(buttons.copyBtn).not.toHaveTextContent(t("dashboard_imageCopied"));
         },
     );
-
-    test("closes the dialog and reports the error when the browser refuses the copy", async () => {
-        const { user, setError } = renderExportPngBtn(usage);
-        const { writeSpy } = stubClipboardWrite();
-        const error = new Error("Write permission denied.");
-        writeSpy.mockImplementation(() => Promise.reject(error));
-        const { copyBtn } = await openDialog(user);
-
-        await user.click(copyBtn);
-
-        await waitFor(() => expect(setError).toHaveBeenCalledWith(error));
-        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-        expect(copyBtn).not.toHaveTextContent(t("dashboard_imageCopied"));
-    });
 });

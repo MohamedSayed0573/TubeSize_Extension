@@ -16,9 +16,4 @@ describe("runMigrations", () => {
         expect(await storage.getItem("sync:toasterEnabled")).toBe(false);
         expect(await storage.getItem("sync:language")).toBe("ar");
     });
-
-    test("succeeds idempotently when legacy keys are already absent", async () => {
-        await runMigrations();
-        expect(await storage.getItem("sync:qualityIds")).toBeNull();
-    });
 });

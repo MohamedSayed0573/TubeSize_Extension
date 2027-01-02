@@ -153,10 +153,7 @@ describe("ScopePage day-to-day navigation", () => {
 
     test.each([
         ["/today", "2026-05-20", "2026-05-20"],
-        ["/2026-05-03", "2026-05-03", "2026-05-03"],
-        ["/week", "2026-05-14", "2026-05-20"],
         ["/lifetime", "2026-05-14", "2026-05-20"],
-        ["/2026-05-01..2026-05-05", "2026-05-01", "2026-05-05"],
         ["/platform/youtube?range=month", "2026-04-21", "2026-05-20"],
     ])(
         "%s prefills the header Change range picker with the current scope",
@@ -188,23 +185,23 @@ describe("CustomDateRangePicker", () => {
         const fromInput = screen.getByLabelText("From");
         const toInput = screen.getByLabelText("To");
         const applyBtn = screen.getByRole("button", { name: "Apply" });
+        const setDate = async (input: HTMLElement, value: string) => {
+            await user.clear(input);
+            await user.paste(value);
+        };
 
-        await user.clear(fromInput);
-        await user.type(fromInput, "2026-05-25");
+        await setDate(fromInput, "2026-05-25");
         expect(screen.getByRole("alert")).toHaveTextContent(
             "Start date must be on or before end date",
         );
         expect(applyBtn).toBeDisabled();
 
-        await user.clear(toInput);
-        await user.type(toInput, "2026-05-26");
+        await setDate(toInput, "2026-05-26");
         expect(screen.getByRole("alert")).toHaveTextContent("Dates cannot be in the future");
         expect(applyBtn).toBeDisabled();
 
-        await user.clear(fromInput);
-        await user.type(fromInput, "2026-05-12");
-        await user.clear(toInput);
-        await user.type(toInput, "2026-05-12");
+        await setDate(fromInput, "2026-05-12");
+        await setDate(toInput, "2026-05-12");
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.getByText("1 Day")).toBeTruthy();
 

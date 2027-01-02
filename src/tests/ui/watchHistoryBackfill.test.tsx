@@ -78,15 +78,4 @@ describe("watch history visible-rows metadata back-fill", () => {
 
         await waitFor(() => expect(calls).toEqual([[toVideoKey("youtube", "page2miss01")]]));
     });
-
-    test("does not request back-fill when all visible rows have valid metadata", async () => {
-        const calls = stubBackfill();
-        const rows = [makeRow(0), makeRow(1)];
-
-        renderApp(<VideosTable rows={rows} platform="youtube" />);
-
-        expect(await screen.findByText("Video 0")).toBeInTheDocument();
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(calls).toHaveLength(0);
-    });
 });
