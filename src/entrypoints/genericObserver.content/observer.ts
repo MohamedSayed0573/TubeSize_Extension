@@ -107,10 +107,7 @@ export function createPageUsageObserver({
         const downloads = createDownloadSizer(meter, scope.PerformanceObserver);
         releaseDownloads = () => downloads.release();
         const tools: PatchTools = { ...PATCH_HELPERS, meter, downloads, sizeOfBody };
-        const nativeSend: unknown = Object.getOwnPropertyDescriptor(
-            XMLHttpRequest.prototype,
-            "send",
-        )?.value;
+        const nativeSend: unknown = Reflect.get(XMLHttpRequest.prototype, "send");
         restorers.push(
             patchFetch(scope, tools),
             patchXhr(XMLHttpRequest, tools),

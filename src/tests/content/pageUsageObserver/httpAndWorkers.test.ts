@@ -8,6 +8,7 @@ import {
 
 import { NativeResponse } from "../../happyDom";
 import {
+    createWorkerXhrClass,
     FLUSH_INTERVAL_MS,
     FakeWebSocket,
     FakeWorker,
@@ -293,6 +294,48 @@ describe("createPageUsageObserver HTTP and workers", () => {
         expect(harness.posted).toEqual([1_300]);
     });
 
+    test("counts requests and re-hosts workers after an ad blocker replaced XMLHttpRequest", () => {
+        const harness = setupHarness();
+        const nativeSend = Object.getOwnPropertyDescriptor(FakeXMLHttpRequest.prototype, "send");
+        // What uBlock Origin does on Facebook and YouTube to take ads out of responses.
+        class FilteredXMLHttpRequest extends FakeXMLHttpRequest {
+            override open(method: string, url: string | URL) {
+                super.open(method, url);
+            }
+
+            // It also answers some requests itself, which then use no data.
+            override send(body?: unknown) {
+                if (body !== "blocked") super.send(body);
+            }
+        }
+        harness.scope.XMLHttpRequest = FilteredXMLHttpRequest as unknown as typeof XMLHttpRequest;
+        harness.observer.install();
+
+        const xhr = new FilteredXMLHttpRequest();
+        xhr.open("POST", "https://example.com/graphql");
+        xhr.send("a".repeat(300));
+        xhr.emitProgress(2_000);
+        xhr.finish();
+        const get = new FilteredXMLHttpRequest();
+        get.open("GET", "https://example.com/graphql");
+        get.send("ignored");
+        get.finish();
+        const blocked = new FilteredXMLHttpRequest();
+        blocked.open("POST", "https://example.com/ads");
+        blocked.send("blocked");
+        blocked.finish();
+        harness.observer.flush();
+        expect(harness.reports).toEqual([{ downloaded: 2_000, uploaded: 300 }]);
+
+        spawnBlobWorker("classic", "self.originalLoaded = true;");
+        expect(FakeWorker.constructed[0]?.url).toStartWith("blob:https://example.com/wrapped-");
+
+        harness.observer.dispose();
+        expect(Object.getOwnPropertyDescriptor(FakeXMLHttpRequest.prototype, "send")).toEqual(
+            nativeSend,
+        );
+    });
+
     test("re-hosts classic and module blob: workers, revokes wrapped URLs, relays usage, and keeps non-blob workers native", async () => {
         const harness = setupHarness();
         harness.observer.install();
@@ -389,9 +432,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const wrappedUrl = FakeWorker.constructed[0]?.url as string;
         const bootstrapSource = await harness.createdBlobs.get(wrappedUrl)!.text();
 
-        class WorkerXhr extends FakeXMLHttpRequest {
-            override send() {}
-        }
+        const WorkerXhr = createWorkerXhrClass();
         class WorkerWs extends FakeWebSocket {
             override send(data: unknown) {
                 if (this.throwOnSend) throw this.throwOnSend;

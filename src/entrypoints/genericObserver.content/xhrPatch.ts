@@ -14,7 +14,13 @@ export function patchXhr(
     }: PatchTools,
 ): () => void {
     if (typeof XhrCtor !== "function") return () => undefined;
-    const proto = XhrCtor.prototype;
+    // An ad blocker may have replaced the class with a subclass, whose `send` may block a request.
+    // Patch the browser's own class, which only sees what is really sent.
+    let proto: XMLHttpRequest | undefined;
+    for (let owner = XhrCtor.prototype; owner; owner = Object.getPrototypeOf(owner)) {
+        if (Object.hasOwn(owner, "send")) proto = owner;
+    }
+    if (!proto) return () => undefined;
     const desc = Object.getOwnPropertyDescriptor(proto, "send");
     const baseSend: XMLHttpRequest["send"] = desc?.value;
     if (!desc || typeof baseSend !== "function") return () => undefined;
