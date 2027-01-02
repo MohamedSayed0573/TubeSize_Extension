@@ -1,4 +1,4 @@
-import type { matchUrlProtocol, readBinaryBytes, UsageMeter } from "./helpers";
+import type { PatchTools } from "./patchTools";
 
 export interface WebSocketScope {
     WebSocket?: typeof WebSocket;
@@ -8,9 +8,7 @@ export interface WebSocketScope {
 // stay self-contained and reference only its parameters and JS/DOM globals.
 export function patchWebSocket(
     scope: WebSocketScope,
-    m: UsageMeter,
-    matchUrl: typeof matchUrlProtocol,
-    readBin: typeof readBinaryBytes,
+    { meter: m, matchUrlProtocol: matchUrl, readBinaryBytes: readBin }: PatchTools,
 ): () => void {
     const BaseWs = scope.WebSocket;
     if (typeof BaseWs !== "function") return () => undefined;
