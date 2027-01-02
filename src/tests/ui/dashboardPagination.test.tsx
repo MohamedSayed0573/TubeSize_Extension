@@ -4,6 +4,7 @@ import VideosTable from "@pages/dashboard/platform/videosTable";
 import AllSitesTable from "@pages/dashboard/scope/allSitesTable";
 import DailyUsageTable from "@pages/dashboard/scope/dailyUsageTable";
 import { toOrigin } from "@shared/domain/domain";
+import { getTotalBytes, sumTraffic } from "@shared/domain/traffic";
 import type {
     PlatformWatchRow,
     SiteDailyUsageEntry,
@@ -52,8 +53,7 @@ function makeDailyEntries(dayCount: number): SiteDailyUsageEntry[] {
         const dd = String(d.getUTCDate()).padStart(2, "0");
         entries.push({
             day: toDateKey(`${yyyy}-${mm}-${dd}`)!,
-            bytes: (dayCount - i) * 1_000_000,
-            uploadedBytes: 0,
+            traffic: { downloaded: (dayCount - i) * 1_000_000, uploaded: 0 },
         });
     }
     return entries;
@@ -63,8 +63,7 @@ function toReport(days: SiteDailyUsageEntry[]): SiteDailyUsageReport {
     return {
         origin: undefined,
         days,
-        totalBytes: days.reduce((sum, { bytes }) => sum + bytes, 0),
-        uploadedBytes: 0,
+        traffic: sumTraffic(days.map(({ traffic }) => traffic)),
     };
 }
 
@@ -161,7 +160,7 @@ describe("DailyUsageTable pagination", () => {
         expect(screen.getByText(entries[0]!.day)).toBeInTheDocument();
         expect(screen.queryByText(entries[25]!.day)).not.toBeInTheDocument();
         expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
-            formatBytes(report.totalBytes),
+            formatBytes(getTotalBytes(report.traffic)),
         );
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
@@ -186,10 +185,9 @@ describe("DailyUsageTable pagination", () => {
         await user.click(screen.getByRole("button", { name: "Last page" }));
         expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
 
-        const updated = entries.map(({ day, bytes, uploadedBytes }) => ({
+        const updated = entries.map(({ day, traffic }) => ({
             day,
-            bytes: bytes + 1,
-            uploadedBytes,
+            traffic: { ...traffic, downloaded: traffic.downloaded + 1 },
         }));
         rerender(<DailyUsageTable report={toReport(updated)} />);
         expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();

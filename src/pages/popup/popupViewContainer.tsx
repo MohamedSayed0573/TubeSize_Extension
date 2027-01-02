@@ -2,6 +2,7 @@ import type { Origin } from "@app-types/types";
 import { AppFooter } from "@components/appFooter";
 import { useTodayUsageSummary } from "@hooks/useUsage";
 import { getSiteKey, getSiteLabel, toOrigin } from "@shared/domain/domain";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { buildRangePath, buildSitePath } from "@shared/extension/routes";
 
 import { t } from "@/i18n/t";
@@ -32,9 +33,8 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
     const siteKey = origin ? getSiteKey(origin) : undefined;
 
     const { data: todayUsage } = useTodayUsageSummary(siteKey);
-    const hasUsageCards = Boolean(
-        todayUsage?.totalBytes || (origin && siteKey && todayUsage?.siteBytes),
-    );
+    // The site's traffic is part of the total.
+    const hasUsageCards = todayUsage !== undefined && getTotalBytes(todayUsage.total) > 0;
 
     return (
         <div className="flex flex-col gap-2 px-3 py-2 text-xs text-zinc-400">
@@ -44,8 +44,7 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
                     <>
                         <PopupUsage
                             text={t("popup_totalUsageToday")}
-                            usage={todayUsage?.totalBytes}
-                            uploadedBytes={todayUsage?.uploadedBytes}
+                            traffic={todayUsage.total}
                             navigateTo={{ page: "dashboard", path: buildRangePath("today") }}
                             variant="todayUsage"
                         />
@@ -53,8 +52,7 @@ export function PopupViewContainer({ children, tabUrl }: Props) {
                         {origin && siteKey && (
                             <PopupUsage
                                 text={t("popup_siteUsage", [getSiteLabel(origin)])}
-                                usage={todayUsage?.siteBytes}
-                                uploadedBytes={todayUsage?.siteUploadedBytes}
+                                traffic={todayUsage.site}
                                 navigateTo={{ page: "dashboard", path: buildSitePath(siteKey) }}
                                 variant="siteUsage"
                                 origin={origin}

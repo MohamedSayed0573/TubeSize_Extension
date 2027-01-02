@@ -1,5 +1,5 @@
 import { usePlatformTotals } from "@hooks/useUsage";
-import { getUsageNumber } from "@shared/domain/usageAggregation";
+import { getTotalBytes, sumDaysTraffic } from "@shared/domain/traffic";
 import { DEV_TOOLS_ENABLED } from "@shared/extension/devTools";
 
 import type { SiteUsage } from "@/db";
@@ -18,7 +18,7 @@ export function FooterBtns({
     setError: React.Dispatch<React.SetStateAction<Error | undefined>>;
 }) {
     const { data: watchedTotals } = usePlatformTotals({ type: "range", range: "lifetime" });
-    const hasSiteUsage = getUsageNumber(usage) > 0;
+    const hasSiteUsage = getTotalBytes(sumDaysTraffic(usage ?? [])) > 0;
     const hasWatchHistory = Boolean(watchedTotals?.length);
     const hasUsage = hasSiteUsage || hasWatchHistory;
 

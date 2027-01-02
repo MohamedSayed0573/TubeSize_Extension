@@ -1,4 +1,6 @@
+import type { Traffic } from "@app-types/types";
 import TrafficSplit from "@components/trafficSplit";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { ArrowLeft } from "lucide-react";
@@ -10,8 +12,8 @@ import { t } from "@/i18n/t";
 import DashboardBanner from "../overview/dashboardBanner";
 
 type DashboardHeaderProps = {
-    totalDataUsage: number;
-    uploadedBytes?: number;
+    /** A plain number where downloads and uploads aren't known apart, as for videos. */
+    totalDataUsage: number | Traffic;
     leading?: ReactNode;
     meta?: ReactNode;
     actions?: ReactNode;
@@ -21,11 +23,14 @@ export default function DashboardHeader({
     title,
     titleContent,
     totalDataUsage,
-    uploadedBytes,
     leading,
     meta,
     actions,
 }: DashboardHeaderProps) {
+    const traffic = typeof totalDataUsage === "number" ? undefined : totalDataUsage;
+    const totalBytes =
+        typeof totalDataUsage === "number" ? totalDataUsage : getTotalBytes(totalDataUsage);
+
     return (
         <>
             <DashboardBanner />
@@ -58,14 +63,9 @@ export default function DashboardHeader({
                                     {t("dashboard_totalDataUsed")}
                                 </span>
                                 <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
-                                    {formatBytes(totalDataUsage)}
+                                    {formatBytes(totalBytes)}
                                 </span>
-                                {uploadedBytes !== undefined && (
-                                    <TrafficSplit
-                                        totalBytes={totalDataUsage}
-                                        uploadedBytes={uploadedBytes}
-                                    />
-                                )}
+                                {traffic && <TrafficSplit traffic={traffic} />}
                             </div>
                         </div>
                     </div>

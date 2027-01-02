@@ -1,4 +1,12 @@
-import type { DateKey, Origin, PlatformId, SiteKey, UsageScope, VideoKey } from "@app-types/types";
+import type {
+    DateKey,
+    Origin,
+    PlatformId,
+    SiteKey,
+    Traffic,
+    UsageScope,
+    VideoKey,
+} from "@app-types/types";
 import { getScopeDates, isValidDateKey } from "@shared/utils/dateUtils";
 import { typedEntries } from "@shared/utils/utils";
 
@@ -14,23 +22,22 @@ import {
     type WatchHistory,
 } from "@/db";
 
-import { isOrigin, sumBySite } from "./domain";
+import { getSiteKey, isOrigin } from "./domain";
 import { parseVideoKey } from "./platformUrl";
+import { readDayTraffic, sumTraffic } from "./traffic";
 import {
     aggregatePlatformTotals,
     aggregateSiteDailyUsage,
     joinPlatformWatchRows,
-    sumOriginBytes,
     type PlatformUsageTotal,
     type PlatformWatchRow,
     type SiteDailyUsageReport,
 } from "./usageAggregation";
 
 export interface TodayUsageSummary {
-    totalBytes: number;
-    uploadedBytes: number;
-    siteBytes: number;
-    siteUploadedBytes: number;
+    total: Traffic;
+    /** Of the site asked for, if any. */
+    site: Traffic;
 }
 
 export async function getScopedSiteUsage(
@@ -50,15 +57,13 @@ export async function getTodayUsageSummary(
     siteKey: SiteKey | undefined,
     today: DateKey,
 ): Promise<TodayUsageSummary> {
-    const { usage = {}, uploads = {} } = (await getSiteUsage(today)) ?? {};
-    const getSiteBytes = (origins: Record<Origin, number>) =>
-        siteKey ? (sumBySite(origins).get(siteKey)?.bytes ?? 0) : 0;
+    const day = await getSiteUsage(today);
+    const traffic = day ? readDayTraffic(day) : [];
+    const ofSite = traffic.filter(([origin]) => getSiteKey(origin) === siteKey);
 
     return {
-        totalBytes: sumOriginBytes(usage),
-        uploadedBytes: sumOriginBytes(uploads),
-        siteBytes: getSiteBytes(usage),
-        siteUploadedBytes: getSiteBytes(uploads),
+        total: sumTraffic(traffic.map(([, bytes]) => bytes)),
+        site: sumTraffic(ofSite.map(([, bytes]) => bytes)),
     };
 }
 

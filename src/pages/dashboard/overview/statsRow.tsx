@@ -2,6 +2,7 @@ import type { UsageRange } from "@app-types/types";
 import TrafficSplit from "@components/trafficSplit";
 import { Skeleton } from "@components/ui/skeleton";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { summarizeRangeUsage } from "@shared/domain/usageAggregation";
 import { buildRangePath } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
@@ -71,12 +72,12 @@ export function StatsRow({ usage }: { usage: SiteUsage[] | undefined }) {
                         </span>
                         <span className="truncate text-lg/6 font-bold text-stone-200">
                             {summaries ? (
-                                formatBytes(summaries[range].totalBytes)
+                                formatBytes(getTotalBytes(summaries[range].traffic))
                             ) : (
                                 <Skeleton className="my-1 h-4 w-20" />
                             )}
                         </span>
-                        {summaries && <TrafficSplit {...summaries[range]} />}
+                        {summaries && <TrafficSplit traffic={summaries[range].traffic} />}
                     </span>
                     <ChevronRight
                         className="size-4 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 rtl:rotate-180"
