@@ -22,6 +22,10 @@ export interface DailySiteUsage {
     sites: SiteUsageTotal[];
 }
 
+export interface SiteUsageSplit extends SiteUsageTotal {
+    uploadedBytes: number;
+}
+
 export interface SiteDailyUsageEntry {
     day: DateKey;
     bytes: number;
@@ -101,7 +105,7 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
-function sumUploadedBytes(usage: readonly SiteUsage[]): number {
+export function sumUploadedBytes(usage: readonly SiteUsage[]): number {
     let total = 0;
     for (const { uploads } of usage) {
         if (uploads) total += sumOriginBytes(uploads);
@@ -188,16 +192,24 @@ export function buildPngExportReport(
     return { days, totalBytes, dailyAverageBytes, busiestDay };
 }
 
-export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageTotal[] {
-    const usageByOrigin: Record<Origin, number> = {};
-
-    for (const { usage: originUsage } of usage) {
-        for (const [origin, bytes] of typedEntries(originUsage)) {
-            usageByOrigin[origin] = (usageByOrigin[origin] ?? 0) + bytes;
+function mergeDays(
+    days: ReadonlyArray<Readonly<Record<Origin, number>> | undefined>,
+): Record<Origin, number> {
+    const totals: Record<Origin, number> = {};
+    for (const day of days) {
+        for (const [origin, bytes] of typedEntries(day ?? {})) {
+            totals[origin] = (totals[origin] ?? 0) + bytes;
         }
     }
+    return totals;
+}
 
-    return Array.from(sumBySite(usageByOrigin).values()).toSorted((a, b) => b.bytes - a.bytes);
+export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageSplit[] {
+    const uploadsBySite = sumBySite(mergeDays(usage.map(({ uploads }) => uploads)));
+
+    return Array.from(sumBySite(mergeDays(usage.map((day) => day.usage))).values(), (total) =>
+        Object.assign(total, { uploadedBytes: uploadsBySite.get(total.site)?.bytes ?? 0 }),
+    ).toSorted((a, b) => b.bytes - a.bytes);
 }
 
 export function summarizeDailyUsage(usage: readonly SiteUsage[]): DailySiteUsage[] {

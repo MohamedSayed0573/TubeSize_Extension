@@ -140,6 +140,51 @@ test("the site page splits the site's own total, and each of its days", async ()
     expect(screen.getAllByText("7 MB")).toHaveLength(2);
 });
 
+test("a date-range page splits its total and each site, merging days and subdomains", async () => {
+    const youtube = origin("https://www.youtube.com");
+    const mobileYoutube = origin("https://m.youtube.com");
+    const github = origin("https://github.com");
+    await setAllSiteUsage([
+        { day: dateKey("2026-05-18"), usage: { [youtube]: 5_000_000 } },
+        {
+            day: dateKey("2026-05-19"),
+            usage: { [youtube]: 3_000_000, [github]: 4_000_000 },
+            uploads: { [youtube]: 1_000_000, [github]: 3_000_000 },
+        },
+        {
+            day: dateKey("2026-05-20"),
+            usage: { [mobileYoutube]: 2_000_000 },
+            uploads: { [mobileYoutube]: 2_000_000 },
+        },
+        // Outside the range, so it must not count.
+        {
+            day: dateKey("2026-05-21"),
+            usage: { [github]: 50_000_000 },
+            uploads: { [github]: 50_000_000 },
+        },
+    ]);
+    const { user } = renderDashboardRoute("/2026-05-18..2026-05-20");
+
+    expect(await screen.findByRole("row", { name: /youtube\.com/ })).toHaveTextContent(
+        /10 MBDownloaded7 MB Uploaded3 MB$/,
+    );
+    expect(screen.getByRole("row", { name: /github\.com/ })).toHaveTextContent(
+        /4 MBDownloaded1 MB Uploaded3 MB$/,
+    );
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+        /^Total14 MBDownloaded8 MB Uploaded6 MB$/,
+    );
+    // Once in the page header and once in the table's total row.
+    expect(screen.getAllByText("8 MB")).toHaveLength(2);
+
+    await user.type(screen.getByRole("searchbox", { name: "Search sites" }), "github");
+    await waitFor(() => {
+        expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+            /^Total4 MBDownloaded1 MB Uploaded3 MB$/,
+        );
+    });
+});
+
 describe("ScopePage day-to-day navigation", () => {
     test("steps through populated and empty days and disables Next day on today", async () => {
         setSystemTime(new Date(2026, 4, 20, 12, 0, 0));

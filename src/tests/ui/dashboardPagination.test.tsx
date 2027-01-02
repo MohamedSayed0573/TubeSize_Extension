@@ -133,7 +133,9 @@ describe("AllSitesTable pagination", () => {
 
         expect(screen.getByText("Showing 1–25 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
-        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeInTheDocument();
+        expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+            formatBytes(expectedTotalBytes),
+        );
         expect(screen.getByText("site001.com")).toBeInTheDocument();
         expect(screen.queryByText("site026.com")).not.toBeInTheDocument();
 
@@ -142,7 +144,9 @@ describe("AllSitesTable pagination", () => {
         expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
         expect(screen.getByText("site026.com")).toBeInTheDocument();
         expect(screen.getByText("26")).toBeInTheDocument();
-        expect(screen.getByText(formatBytes(expectedTotalBytes))).toBeInTheDocument();
+        expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+            formatBytes(expectedTotalBytes),
+        );
     });
 });
 

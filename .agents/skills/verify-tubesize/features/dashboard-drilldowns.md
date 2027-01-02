@@ -4,7 +4,7 @@ Dashboard drill-downs let a user inspect usage for a specific time scope (a sing
 
 ## Sub-features
 
-- `drilldown-scope` opens `#/<today|week|month|lifetime|YYYY-MM-DD|YYYY-MM-DD..YYYY-MM-DD>` showing `PlatformCards` and `AllSitesTable` for that scope.
+- `drilldown-scope` opens `#/<today|week|month|lifetime|YYYY-MM-DD|YYYY-MM-DD..YYYY-MM-DD>` showing `PlatformCards` and `AllSitesTable` for that scope, with the downloaded and uploaded parts under each site, under the table's total (only the sites a search leaves) and under the total in `DashboardHeader`.
 - `drilldown-day-navigation` shows `Previous day` and `Next day` controls in `Day navigation` on single-day (`#/<YYYY-MM-DD>`) and `#/today` scope pages (kept visible on empty days, with `Next day` disabled on today), carrying `?q=`/`?sort=` along.
 - `drilldown-custom-range` shows a `Change range` picker in `DashboardHeader` on every scope and platform page (the only date control there; the table toolbars have none), prefilled with the current scope, and propagates `?from=<from>&to=<to>` into `#/platform/<platformId>`.
 - `drilldown-range-propagation` preserves the active scope (`?range=today|week|month|lifetime`, `?date=YYYY-MM-DD`, or `?from=YYYY-MM-DD&to=YYYY-MM-DD`) when clicking a `PlatformCard` into `#/platform/<platformId>`.
