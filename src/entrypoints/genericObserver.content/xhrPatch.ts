@@ -16,9 +16,12 @@ export function patchXhr(
     }: PatchTools,
 ): () => void {
     if (typeof XhrCtor !== "function") return () => undefined;
-    // An ad blocker may have replaced the class with a subclass, which only inherits `send`.
-    let proto = XhrCtor.prototype;
-    while (proto && !Object.hasOwn(proto, "send")) proto = Object.getPrototypeOf(proto);
+    // An ad blocker may have replaced the class with a subclass, whose `send` may block a request.
+    // Patch the browser's own class, which only sees what is really sent.
+    let proto: XMLHttpRequest | undefined;
+    for (let owner = XhrCtor.prototype; owner; owner = Object.getPrototypeOf(owner)) {
+        if (Object.hasOwn(owner, "send")) proto = owner;
+    }
     if (!proto) return () => undefined;
     const desc = Object.getOwnPropertyDescriptor(proto, "send");
     const baseSend: XMLHttpRequest["send"] = desc?.value;
@@ -26,20 +29,27 @@ export function patchXhr(
 
     const httpRe = /^https?:$/;
     const bodyless = new WeakSet<XMLHttpRequest>();
-    const pendingUploads = new WeakMap<XMLHttpRequest, { size: number; counted: number }>();
+    /** The latest `send` of each object. */
+    const requests = new WeakMap<
+        XMLHttpRequest,
+        { size: number; counted: number; detach: () => void }
+    >();
     // Counts what upload progress hasn't. `responseURL` stays empty when the request fails or is
     // aborted.
     function onStateChange(this: XMLHttpRequest) {
         if (!matchUrl(this.responseURL, undefined, m.base(), httpRe)) return;
-        const upload = pendingUploads.get(this);
-        if (!upload) return;
-        pendingUploads.delete(this);
-        m.addUpload(upload.size - upload.counted);
+        const request = requests.get(this);
+        if (!request || request.counted === request.size) return;
+        m.addUpload(request.size - request.counted);
+        request.counted = request.size;
     }
     const openDesc = Object.getOwnPropertyDescriptor(proto, "open");
     const baseOpen: unknown = openDesc?.value;
-    if (sizeOfBody && typeof baseOpen === "function") {
+    if (typeof baseOpen === "function") {
         proto.open = function (...args: unknown[]) {
+            // A page often sends again from a handler that runs before ours. An upload listener left
+            // from before would then force a CORS preflight, and the others would count bytes twice.
+            requests.get(this)?.detach();
             const wasBodyless = bodyless.has(this);
             const [method] = args;
             // Before opening, because that fires `readystatechange`, where a page may already send.
@@ -56,21 +66,13 @@ export function patchXhr(
         };
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {
-        const inFlight = pendingUploads.get(this);
-        const upload = { size: 0, counted: 0 };
+        const inFlight = requests.get(this);
         const onUploadProgress = (e: ProgressEvent) => {
-            // A reused request keeps the listeners of its earlier uploads.
-            if (pendingUploads.get(this) !== upload) return;
-            const sent = Math.min(e.loaded, upload.size);
-            if (sent <= upload.counted) return;
-            m.addUpload(sent - upload.counted);
-            upload.counted = sent;
+            const sent = Math.min(e.loaded, request.size);
+            if (sent <= request.counted) return;
+            m.addUpload(sent - request.counted);
+            request.counted = sent;
         };
-        if (sizeOfBody) {
-            if (!bodyless.has(this)) upload.size = sizeOfBody(args[0]);
-            pendingUploads.set(this, upload);
-            this.addEventListener("readystatechange", onStateChange);
-        }
         const sentAt = performance.now();
         let loaded = 0;
         let download: DownloadCount | undefined;
@@ -97,17 +99,24 @@ export function patchXhr(
             }
         };
         const detach = () => {
+            download?.end();
             this.removeEventListener("progress", onProgress);
             this.removeEventListener("loadend", onEnd);
-            if (upload.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
+            if (request.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
         };
         const onEnd = (e: ProgressEvent) => {
             // A stopped request ends with nothing loaded.
             if (partial && e.loaded === 0) m.addCancelled(partial);
             onProgress(e);
-            download?.end();
             detach();
         };
+        const request = {
+            size: sizeOfBody && !bodyless.has(this) ? sizeOfBody(args[0]) : 0,
+            counted: 0,
+            detach,
+        };
+        requests.set(this, request);
+        if (request.size > 0) this.addEventListener("readystatechange", onStateChange);
         this.addEventListener("progress", onProgress);
         this.addEventListener("loadend", onEnd);
         try {
@@ -115,13 +124,16 @@ export function patchXhr(
         } catch (err) {
             detach();
             // A second `send` is refused while the first is still on its way.
-            if (inFlight === undefined) pendingUploads.delete(this);
-            else pendingUploads.set(this, inFlight);
+            if (inFlight === undefined) requests.delete(this);
+            else requests.set(this, inFlight);
             throw err;
         }
         // Only after sending: a listener added earlier forces a CORS preflight on the page's request.
         // The browser then reports progress only if the page listens for it too.
-        if (upload.size > 0) this.upload.addEventListener("progress", onUploadProgress);
+        // A synchronous request has ended by now, and the page may have sent the next one.
+        if (requests.get(this) === request && request.counted < request.size) {
+            this.upload.addEventListener("progress", onUploadProgress);
+        }
     };
 
     return () => {

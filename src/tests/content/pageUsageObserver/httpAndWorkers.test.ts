@@ -8,6 +8,7 @@ import {
 
 import { NativeResponse } from "../../happyDom";
 import {
+    createWorkerXhrClass,
     FLUSH_INTERVAL_MS,
     FakeWebSocket,
     FakeWorker,
@@ -253,6 +254,21 @@ describe("createPageUsageObserver HTTP and workers", () => {
         expect(harness.errors).toEqual([]);
     });
 
+    test("counts nothing twice when an XHR is sent again while it runs", () => {
+        const harness = setupHarness();
+        harness.observer.install();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", "https://example.com/stopped");
+        xhr.send();
+        xhr.emitProgress(100);
+        xhr.open("GET", "https://example.com/next");
+        xhr.send();
+        xhr.emitProgress(40);
+        xhr.emitProgress(140, "loadend");
+        harness.observer.flush();
+        expect(harness.posted).toEqual([240]);
+    });
+
     test("counts incremental XHR progress without Content-Length and skips positive Content-Length and non-network URLs", () => {
         const harness = setupHarness();
         harness.observer.install();
@@ -285,6 +301,11 @@ describe("createPageUsageObserver HTTP and workers", () => {
             override open(method: string, url: string | URL) {
                 super.open(method, url);
             }
+
+            // It also answers some requests itself, which then use no data.
+            override send(body?: unknown) {
+                if (body !== "blocked") super.send(body);
+            }
         }
         harness.scope.XMLHttpRequest = FilteredXMLHttpRequest as unknown as typeof XMLHttpRequest;
         harness.observer.install();
@@ -298,6 +319,10 @@ describe("createPageUsageObserver HTTP and workers", () => {
         get.open("GET", "https://example.com/graphql");
         get.send("ignored");
         get.finish();
+        const blocked = new FilteredXMLHttpRequest();
+        blocked.open("POST", "https://example.com/ads");
+        blocked.send("blocked");
+        blocked.finish();
         harness.observer.flush();
         expect(harness.reports).toEqual([{ downloaded: 2_000, uploaded: 300 }]);
 
@@ -406,9 +431,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         const wrappedUrl = FakeWorker.constructed[0]?.url as string;
         const bootstrapSource = await harness.createdBlobs.get(wrappedUrl)!.text();
 
-        class WorkerXhr extends FakeXMLHttpRequest {
-            override send() {}
-        }
+        const WorkerXhr = createWorkerXhrClass();
         class WorkerWs extends FakeWebSocket {
             override send(data: unknown) {
                 if (this.throwOnSend) throw this.throwOnSend;
