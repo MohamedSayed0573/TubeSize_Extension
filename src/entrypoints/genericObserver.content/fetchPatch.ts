@@ -12,6 +12,7 @@ export function patchFetch(
     scope: FetchScope,
     {
         meter: m,
+        downloads,
         matchUrlProtocol: matchUrl,
         hasPositiveContentLength: hasLength,
         patchRequest: pRequest,
@@ -75,6 +76,7 @@ export function patchFetch(
 
     scope.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
         const [input, init] = args;
+        const sentAt = performance.now();
         const pending = Reflect.apply(baseFetch, scope, args);
         // After the browser has read the page's objects, so that a getter answers it first.
         const upload = requests?.measure(input, init);
@@ -94,12 +96,16 @@ export function patchFetch(
         if (reader) {
             readers.add(reader);
             linkCancel(response, () => void reader.cancel().catch(() => undefined));
+            // Another site's response hides this header unless that site exposes it.
+            const mayBeCompressed =
+                response.type === "cors" || response.headers.has("content-encoding");
+            const download = downloads.start(mayBeCompressed, sentAt);
             void (async () => {
                 for (;;) {
                     // eslint-disable-next-line no-await-in-loop -- streaming response chunks must be read sequentially
                     const { done, value } = await reader.read();
                     if (done || !m.live()) break;
-                    m.add(value.byteLength);
+                    download.add(value.byteLength);
                 }
             })()
                 .catch((err: unknown) => {
@@ -107,7 +113,10 @@ export function patchFetch(
                         console.error(err);
                     }
                 })
-                .finally(() => readers.delete(reader));
+                .finally(() => {
+                    readers.delete(reader);
+                    download.end();
+                });
         }
         return response;
     }, baseFetch);

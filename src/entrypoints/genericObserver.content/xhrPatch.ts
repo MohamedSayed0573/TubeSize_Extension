@@ -1,3 +1,4 @@
+import type { DownloadCount } from "./downloadSizes";
 import type { PatchTools } from "./patchTools";
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
@@ -6,6 +7,7 @@ export function patchXhr(
     XhrCtor: typeof XMLHttpRequest | undefined,
     {
         meter: m,
+        downloads,
         matchUrlProtocol: matchUrl,
         hasPositiveContentLength: hasLength,
         sizeOfBody,
@@ -63,7 +65,9 @@ export function patchXhr(
             m.addUpload(sent - request.counted);
             request.counted = sent;
         };
+        const sentAt = performance.now();
         let loaded = 0;
+        let download: DownloadCount | undefined;
         const onProgress = (e: ProgressEvent) => {
             // Chromium can still report the response that the page stopped by opening this request.
             if (this.readyState < 3) return;
@@ -74,11 +78,19 @@ export function patchXhr(
                 return;
             }
             if (e.loaded > loaded) {
-                m.add(e.loaded - loaded);
+                // Another site's response hides this header unless that site exposes it, and asking
+                // for it alone then logs an error.
+                download ??= downloads.start(
+                    !this.responseURL.startsWith(`${location.origin}/`) ||
+                        /^content-encoding:/im.test(this.getAllResponseHeaders()),
+                    sentAt,
+                );
+                download.add(e.loaded - loaded);
                 loaded = e.loaded;
             }
         };
         const detach = () => {
+            download?.end();
             this.removeEventListener("progress", onProgress);
             this.removeEventListener("loadend", onEnd);
             if (request.size > 0) this.upload.removeEventListener("progress", onUploadProgress);

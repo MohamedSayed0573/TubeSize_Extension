@@ -1,6 +1,7 @@
 import type { Traffic } from "@app-types/types";
 
 import { patchBeacon } from "./beaconPatch";
+import { createDownloadSizer } from "./downloadSizes";
 import { patchFetch } from "./fetchPatch";
 import { trackFormUploads } from "./formUploads";
 import {
@@ -47,6 +48,7 @@ export function createPageUsageObserver({
     let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
     let commitFormUploads: (() => void) | undefined;
+    let releaseDownloads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
 
     function flush() {
@@ -70,6 +72,7 @@ export function createPageUsageObserver({
     function onPageHide() {
         if (!activeSession) return;
         commitFormUploads?.();
+        releaseDownloads?.();
         isLeaving = true;
         flush();
     }
@@ -100,8 +103,10 @@ export function createPageUsageObserver({
             base: () => document.baseURI,
         };
 
-        const tools: PatchTools = { ...PATCH_HELPERS, meter, sizeOfBody };
         const scope = globalThis as typeof globalThis & WebRtcScope;
+        const downloads = createDownloadSizer(meter, scope.PerformanceObserver);
+        releaseDownloads = () => downloads.release();
+        const tools: PatchTools = { ...PATCH_HELPERS, meter, downloads, sizeOfBody };
         const nativeSend: unknown = Object.getOwnPropertyDescriptor(
             XMLHttpRequest.prototype,
             "send",
@@ -110,6 +115,7 @@ export function createPageUsageObserver({
             patchFetch(scope, tools),
             patchXhr(XMLHttpRequest, tools),
             patchWebSocket(scope, tools),
+            () => downloads.stop(),
         );
         if (sizeOfBody) {
             const [commit, stop] = trackFormUploads(scope, meter, sizeOfBody);
@@ -141,6 +147,7 @@ export function createPageUsageObserver({
         isLeaving = false;
         sampleRtc = undefined;
         commitFormUploads = undefined;
+        releaseDownloads = undefined;
 
         window.removeEventListener("pagehide", onPageHide);
         window.removeEventListener("visibilitychange", onVisibilityChange);

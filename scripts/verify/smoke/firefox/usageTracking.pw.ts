@@ -1,9 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { readFirefoxDbAndBadge } from "../../firefox/browser";
+import { installPlatformRoutes, uninstallPlatformRoutes } from "../../fixtures";
 import { readTraffic } from "../../seed";
 import { expect, test } from "../helpers/firefoxFixtures";
 import {
+    expectCompressedSizeCounted,
     expectOnlyUploadsAdded,
     expectPageCounted,
     expectPagesCountedOnce,
@@ -63,6 +65,13 @@ test("usage-tracking", async ({ firefoxSession, mainPage, fixtureTarget, resetUs
 
         await delay(USAGE_FLUSH_SETTLE_MS);
         expect(await readToday()).toEqual({ ...USAGE_SITE_DOWNLOADS, badge: downloadsBadge() });
+    });
+
+    await test.step("compressed responses count at their downloaded size", async () => {
+        // While Playwright intercepts requests, Firefox gives the sizes of a worker's responses as 0.
+        await uninstallPlatformRoutes(firefoxSession.context);
+        await expectCompressedSizeCounted(mainPage, readToday);
+        await installPlatformRoutes(firefoxSession.context);
     });
 
     await test.step("uploads count as uploaded only, to the byte", async () => {

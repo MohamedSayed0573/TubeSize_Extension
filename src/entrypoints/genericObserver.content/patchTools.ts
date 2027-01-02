@@ -1,3 +1,4 @@
+import type { DownloadSizer } from "./downloadSizes";
 import {
     hasPositiveContentLength,
     matchUrlProtocol,
@@ -17,6 +18,7 @@ export const PATCH_HELPERS = {
 
 export type PatchTools = typeof PATCH_HELPERS & {
     meter: UsageMeter;
+    downloads: DownloadSizer;
     /** Undefined where background webRequest counts uploads instead. */
     sizeOfBody: UploadSizer | undefined;
 };

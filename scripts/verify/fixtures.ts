@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import type { BrowserContext } from "@playwright/test";
 
@@ -677,6 +678,30 @@ function pageResponse(kind: string | null): Response {
         : chunkedHtmlResponse(html);
 }
 
+const COMPRESSED_TEXT = gzipSync(
+    Array.from({ length: 20_000 }, (_, i) => `line ${(i * 7919) % 10_007}\n`).join(""),
+);
+
+function compressedResponse(): Response {
+    const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+            controller.enqueue(COMPRESSED_TEXT);
+            controller.close();
+        },
+    });
+    return new Response(body, {
+        headers: {
+            "content-type": "text/plain",
+            "content-encoding": "gzip",
+            "cache-control": "no-store",
+            "access-control-allow-origin": "*",
+            "timing-allow-origin": "*",
+            // Node and Bun compress to different sizes, so a test must ask the server.
+            "x-compressed-bytes": String(COMPRESSED_TEXT.byteLength),
+        },
+    });
+}
+
 let uploadedBytes = 0;
 
 async function receiveUpload(req: Request, response: Response): Promise<Response> {
@@ -696,6 +721,8 @@ export function handleUsageFixtureRequest(req: Request): Response | Promise<Resp
     if (url.pathname === "/__fixture__/page") {
         return pageResponse(url.searchParams.get("kind"));
     }
+
+    if (url.pathname === "/__fixture__/compressed") return compressedResponse();
 
     if (url.pathname === "/__fixture__/upload") {
         return receiveUpload(req, new Response(null, { status: 204 }));

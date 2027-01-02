@@ -433,6 +433,10 @@ describe("createPageUsageObserver HTTP and workers", () => {
         };
         vm.runInNewContext(bootstrapSource, {
             self: fakeSelf,
+            location: { origin: "https://example.com" },
+            performance,
+            setTimeout,
+            clearTimeout,
             URL,
             TextEncoder,
             Blob,

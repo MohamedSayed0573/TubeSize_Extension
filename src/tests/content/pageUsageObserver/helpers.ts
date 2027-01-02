@@ -87,6 +87,10 @@ export class FakeXMLHttpRequest extends EventTarget {
         this.headers.set(name.toLowerCase(), value);
     }
 
+    getAllResponseHeaders(): string {
+        return [...this.headers].map(([name, value]) => `${name}: ${value}\r\n`).join("");
+    }
+
     getResponseHeader(name: string): string | null {
         return this.headers.get(name.toLowerCase()) ?? null;
     }
@@ -276,6 +280,10 @@ export function setupPageUsageObserverHarness() {
             });
 
         jest.useFakeTimers();
+        // The tests request from their own site. The setup file puts the address back.
+        (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+            "https://example.com/",
+        );
 
         const errors: unknown[] = [];
         const errorSpy = jest.spyOn(console, "error").mockImplementation((err: unknown) => {

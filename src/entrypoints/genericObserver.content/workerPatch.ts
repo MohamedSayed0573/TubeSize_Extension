@@ -1,5 +1,6 @@
 import type { Traffic } from "@app-types/types";
 
+import { createDownloadSizer } from "./downloadSizes";
 import { type FetchScope, patchFetch } from "./fetchPatch";
 import { positiveNumber, type UsageMeter } from "./helpers";
 import { PATCH_HELPERS, type PatchTools } from "./patchTools";
@@ -9,6 +10,7 @@ import { patchXhr } from "./xhrPatch";
 
 interface WorkerScope extends FetchScope, WebSocketScope {
     XMLHttpRequest?: typeof XMLHttpRequest;
+    PerformanceObserver?: typeof PerformanceObserver;
     location?: { href: string };
     postMessage(message: unknown, transfer: Transferable[]): void;
     tsPatched?: boolean;
@@ -16,6 +18,7 @@ interface WorkerScope extends FetchScope, WebSocketScope {
 
 const WORKER_FUNCTIONS = {
     ...PATCH_HELPERS,
+    createDownloadSizer,
     createUploadSizer,
     patchFetch,
     patchWebSocket,
@@ -44,6 +47,7 @@ function workerBootstrap(
     const tools: PatchTools = {
         ...functions,
         meter,
+        downloads: functions.createDownloadSizer(meter, scope.PerformanceObserver),
         sizeOfBody: countUploads
             ? functions.createUploadSizer(functions.readBinaryBytes)
             : undefined,
