@@ -1,14 +1,15 @@
-import type { hasPositiveContentLength, matchUrlProtocol, UsageMeter } from "./helpers";
-import type { UploadSizer } from "./uploadBody";
+import type { PatchTools } from "./patchTools";
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
 // stay self-contained and reference only its parameters and JS/DOM globals.
 export function patchXhr(
     XhrCtor: typeof XMLHttpRequest | undefined,
-    m: UsageMeter,
-    matchUrl: typeof matchUrlProtocol,
-    hasLength: typeof hasPositiveContentLength,
-    sizeOfBody: UploadSizer | undefined,
+    {
+        meter: m,
+        matchUrlProtocol: matchUrl,
+        hasPositiveContentLength: hasLength,
+        sizeOfBody,
+    }: PatchTools,
 ): () => void {
     if (typeof XhrCtor !== "function") return () => undefined;
     const proto = XhrCtor.prototype;

@@ -1,14 +1,8 @@
 import type { Traffic } from "@app-types/types";
 
 import { type FetchScope, patchFetch } from "./fetchPatch";
-import {
-    hasPositiveContentLength,
-    matchUrlProtocol,
-    positiveNumber,
-    readBinaryBytes,
-    type UsageMeter,
-} from "./helpers";
-import { patchRequest } from "./requestPatch";
+import { positiveNumber, type UsageMeter } from "./helpers";
+import { PATCH_HELPERS, type PatchTools } from "./patchTools";
 import { createUploadSizer } from "./uploadBody";
 import { patchWebSocket, type WebSocketScope } from "./webSocketPatch";
 import { patchXhr } from "./xhrPatch";
@@ -20,17 +14,18 @@ interface WorkerScope extends FetchScope, WebSocketScope {
     tsPatched?: boolean;
 }
 
+const WORKER_FUNCTIONS = {
+    ...PATCH_HELPERS,
+    createUploadSizer,
+    patchFetch,
+    patchWebSocket,
+    patchXhr,
+};
+
 function workerBootstrap(
     scope: WorkerScope,
     countUploads: boolean,
-    pFetch: typeof patchFetch,
-    pXhr: typeof patchXhr,
-    pWs: typeof patchWebSocket,
-    matchUrl: typeof matchUrlProtocol,
-    hasLength: typeof hasPositiveContentLength,
-    readBin: typeof readBinaryBytes,
-    pRequest: typeof patchRequest,
-    createSizer: typeof createUploadSizer,
+    functions: typeof WORKER_FUNCTIONS,
 ) {
     if (scope.tsPatched) return;
     scope.tsPatched = true;
@@ -46,10 +41,21 @@ function workerBootstrap(
         },
         base: () => scope.location?.href,
     };
-    const sizeOfBody = countUploads ? createSizer(readBin) : undefined;
-    pFetch(scope, meter, matchUrl, hasLength, pRequest, sizeOfBody);
-    pXhr(scope.XMLHttpRequest, meter, matchUrl, hasLength, sizeOfBody);
-    pWs(scope, meter, matchUrl, readBin);
+    const tools: PatchTools = {
+        ...functions,
+        meter,
+        sizeOfBody: countUploads
+            ? functions.createUploadSizer(functions.readBinaryBytes)
+            : undefined,
+    };
+    functions.patchFetch(scope, tools);
+    functions.patchXhr(scope.XMLHttpRequest, tools);
+    functions.patchWebSocket(scope, tools);
+}
+
+function buildWorkerBootstrap(countUploads: boolean): string {
+    const functions = Object.entries(WORKER_FUNCTIONS).map(([name, fn]) => `${name}:${String(fn)}`);
+    return `(${String(workerBootstrap)})(self,${countUploads},{${functions.join()}})`;
 }
 
 // The page never sees these messages, so their names must not be ones a page would use itself.
@@ -75,11 +81,12 @@ function wrapBlobWorkerUrl(
         if (typeof nativeSend === "function") Reflect.apply(nativeSend, xhr, []);
         const payload = xhr.status === 200 ? xhr.responseText : "";
         if (!payload) return undefined;
-        const bootstrap = `(${String(workerBootstrap)})(self,${[countUploads, patchFetch, patchXhr, patchWebSocket, matchUrlProtocol, hasPositiveContentLength, readBinaryBytes, patchRequest, createUploadSizer].join()})`;
         // Inline into one blob for both classic and module workers: a wrapper
         // `import "blob:..."` fails under CSPs that allow `worker-src blob:` without `script-src blob:`.
         return URL.createObjectURL(
-            new Blob([bootstrap, ";\n", payload], { type: "text/javascript" }),
+            new Blob([buildWorkerBootstrap(countUploads), ";\n", payload], {
+                type: "text/javascript",
+            }),
         );
     } catch {
         return undefined;

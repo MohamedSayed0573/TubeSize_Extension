@@ -1,6 +1,5 @@
-import type { hasPositiveContentLength, matchUrlProtocol, UsageMeter } from "./helpers";
-import type { patchRequest, RequestScope } from "./requestPatch";
-import type { UploadSizer } from "./uploadBody";
+import type { PatchTools } from "./patchTools";
+import type { RequestScope } from "./requestPatch";
 
 export interface FetchScope extends RequestScope {
     fetch?: typeof fetch;
@@ -11,11 +10,13 @@ export interface FetchScope extends RequestScope {
 // stay self-contained and reference only its parameters and JS/DOM globals.
 export function patchFetch(
     scope: FetchScope,
-    m: UsageMeter,
-    matchUrl: typeof matchUrlProtocol,
-    hasLength: typeof hasPositiveContentLength,
-    pRequest: typeof patchRequest,
-    sizeOfBody: UploadSizer | undefined,
+    {
+        meter: m,
+        matchUrlProtocol: matchUrl,
+        hasPositiveContentLength: hasLength,
+        patchRequest: pRequest,
+        sizeOfBody,
+    }: PatchTools,
 ): () => void {
     const baseFetch = scope.fetch;
     if (typeof baseFetch !== "function") return () => undefined;

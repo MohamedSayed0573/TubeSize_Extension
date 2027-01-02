@@ -6,11 +6,10 @@ import { trackFormUploads } from "./formUploads";
 import {
     hasPositiveContentLength,
     isCountableRequestUrl,
-    matchUrlProtocol,
     readBinaryBytes,
     type UsageMeter,
 } from "./helpers";
-import { patchRequest } from "./requestPatch";
+import { PATCH_HELPERS, type PatchTools } from "./patchTools";
 import { createUploadSizer } from "./uploadBody";
 import { patchWebRtc, type WebRtcScope } from "./webRtcPatch";
 import { patchWebSocket } from "./webSocketPatch";
@@ -101,22 +100,16 @@ export function createPageUsageObserver({
             base: () => document.baseURI,
         };
 
+        const tools: PatchTools = { ...PATCH_HELPERS, meter, sizeOfBody };
         const scope = globalThis as typeof globalThis & WebRtcScope;
         const nativeSend: unknown = Object.getOwnPropertyDescriptor(
             XMLHttpRequest.prototype,
             "send",
         )?.value;
         restorers.push(
-            patchFetch(
-                scope,
-                meter,
-                matchUrlProtocol,
-                hasPositiveContentLength,
-                patchRequest,
-                sizeOfBody,
-            ),
-            patchXhr(XMLHttpRequest, meter, matchUrlProtocol, hasPositiveContentLength, sizeOfBody),
-            patchWebSocket(scope, meter, matchUrlProtocol, readBinaryBytes),
+            patchFetch(scope, tools),
+            patchXhr(XMLHttpRequest, tools),
+            patchWebSocket(scope, tools),
         );
         if (sizeOfBody) {
             const [commit, stop] = trackFormUploads(scope, meter, sizeOfBody);
