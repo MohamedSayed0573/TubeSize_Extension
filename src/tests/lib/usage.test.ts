@@ -32,6 +32,7 @@ import {
     addVideoMetadata,
     addWatchHistory,
     clearDatabaseData,
+    commitUsageBatch,
     setAllSiteUsage,
     type SiteUsage,
 } from "@/db";
@@ -278,22 +279,33 @@ describe("scoped SiteUsage queries and today summary", () => {
 
         expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
             totalBytes: 0,
+            uploadedBytes: 0,
             siteBytes: 0,
+            siteUploadedBytes: 0,
         });
 
-        await addSiteUsage({ [ytWww]: 1_500, [ytMobile]: 500, [gh]: 800 });
+        await commitUsageBatch({
+            origins: { [ytWww]: 1_500, [ytMobile]: 500, [gh]: 800 },
+            uploads: { [ytWww]: 100, [ytMobile]: 50, [gh]: 300 },
+        });
 
         expect(await getTodayUsageSummary(undefined, TODAY)).toEqual({
             totalBytes: 2_800,
+            uploadedBytes: 450,
             siteBytes: 0,
+            siteUploadedBytes: 0,
         });
         expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
             totalBytes: 2_800,
+            uploadedBytes: 450,
             siteBytes: 2_000,
+            siteUploadedBytes: 150,
         });
         expect(await getTodayUsageSummary(getSiteKey("https://example.com"), TODAY)).toEqual({
             totalBytes: 2_800,
+            uploadedBytes: 450,
             siteBytes: 0,
+            siteUploadedBytes: 0,
         });
     });
 
