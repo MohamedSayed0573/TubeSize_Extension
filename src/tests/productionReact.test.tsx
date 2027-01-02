@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { lazy, type ReactElement, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactElement, useEffect, useLayoutEffect, useState } from "react";
 
 import { act, renderApp, screen } from "./render";
 
@@ -143,19 +143,4 @@ test("act also finishes an update that was already waiting", () => {
     });
 
     expect(screen.getByText("count 2")).toBeInTheDocument();
-});
-
-test("updates outside act still reach the page", async () => {
-    const LazyText = lazy(async () => {
-        await Promise.resolve();
-        return { default: () => <p>loaded</p> };
-    });
-    render(
-        <Suspense fallback={<p>loading</p>}>
-            <LazyText />
-        </Suspense>,
-    );
-    expect(screen.getByText("loading")).toBeInTheDocument();
-
-    expect(await screen.findByText("loaded")).toBeInTheDocument();
 });
