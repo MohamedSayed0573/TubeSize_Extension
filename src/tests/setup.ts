@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, jest, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, expect, jest, mock, setSystemTime } from "bun:test";
+import { createRequire } from "node:module";
 
 import * as matchers from "@testing-library/jest-dom/matchers";
 import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
@@ -13,6 +14,13 @@ import { restoreFetchStubs } from "./fetchStub";
 import { DEFAULT_TEST_URL } from "./happyDom";
 
 expect.extend(matchers);
+
+// Recharts' main entry loads hundreds of small files, which takes about 0.4 s. This is the same
+// release as one file. It loads when a test imports Recharts.
+void mock.module(
+    "recharts",
+    () => createRequire(import.meta.url)("recharts/umd/Recharts.js") as typeof import("recharts"),
+);
 
 declare module "bun:test" {
     interface Matchers<T = unknown> extends TestingLibraryMatchers<

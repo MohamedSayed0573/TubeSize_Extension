@@ -1,6 +1,7 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { formatSiBytes } from "../../cli/shared";
+import { loadPlaywright } from "../../playwright";
 import { applySeed, inspectDb } from "../../seed";
 import { InconclusiveError, type LiveCheck, type LiveCheckContext } from "../types";
 
@@ -66,6 +67,7 @@ async function readTabRtcSnapshot(page: Page): Promise<TabRtcSnapshot> {
 }
 
 async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: string }> {
+    const { expect } = loadPlaywright();
     const streamId = `tslive${Math.random().toString(36).slice(2, 10)}`;
 
     await applySeed(ctx.serviceWorker, "empty");

@@ -48,6 +48,7 @@
         "bun/react-no-namespace-hooks": "error",
         "bun/react-prefer-updater-function": "warn",
         "typescript/no-explicit-any": "error",
+        "typescript/no-import-type-side-effects": "error",
         "typescript/consistent-return": "off",
         "import/no-unassigned-import": [
             "warn",

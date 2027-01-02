@@ -16,7 +16,7 @@
         "zip:firefox": "WXT_DEV_TOOLS= wxt zip -b firefox",
         "analyze": "rm -rf ./stats && ANALYZE=true wxt build && bunx serve ./stats",
         "postinstall": "bun scripts/checkBun.ts && wxt prepare",
-        "test": "bun test --randomize",
+        "test": "BUN_JSC_useFTLJIT=0 bun test --randomize --react-compiler --parallel=2 --no-isolate --parallel-delay=0",
         "test:coverage": "bun test --coverage",
         "prettier:write": "bun fmt . --write",
         "prettier:check": "bun fmt --check",

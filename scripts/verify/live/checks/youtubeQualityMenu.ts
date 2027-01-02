@@ -1,5 +1,6 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { loadPlaywright } from "../../playwright";
 import { assertRowsMatchYoutubePlayer, parsePopupFormatRows } from "../helpers/popup";
 import {
     BLOCK_YOUTUBE_VIDEO_ARGS,
@@ -74,6 +75,7 @@ async function readQualityMenu(page: Page): Promise<QualityMenuRow[]> {
 }
 
 async function checkQualityMenu(page: Page, timeoutMs: number): Promise<void> {
+    const { expect } = loadPlaywright();
     const truth = await requireTruth(page, timeoutMs);
     await openQualityMenu(page);
     // Sizes arrive once the background has parsed the page, so keep looking.
@@ -103,6 +105,7 @@ async function checkQualityMenu(page: Page, timeoutMs: number): Promise<void> {
  * an ad, and an ad hides the quality menu.
  */
 async function openNextChannelVideo(page: Page): Promise<void> {
+    const { expect } = loadPlaywright();
     const before = videoIdOf(page.url());
     try {
         await page

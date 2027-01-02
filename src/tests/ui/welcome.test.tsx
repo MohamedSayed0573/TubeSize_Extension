@@ -7,6 +7,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 import { setLanguage } from "@/i18n/language";
 import { t } from "@/i18n/t";
 
+import { speedUpTimers } from "../fastTimers";
 import { act, renderApp, screen, waitFor } from "../render";
 
 let toolbar: { pinned: boolean; open: "popup" | "dashboard" | undefined };
@@ -58,6 +59,7 @@ const DONE = "You're all set";
 
 describe("welcome steps", () => {
     test("moves from pinning, to opening the dashboard, to all set as the user does each one", async () => {
+        speedUpTimers();
         renderApp(<WelcomePage />);
         expect(await findTitle(PIN)).toBeInTheDocument();
 

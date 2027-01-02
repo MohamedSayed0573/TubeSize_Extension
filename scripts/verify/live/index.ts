@@ -9,7 +9,7 @@ import { youtubePlaylist } from "./checks/youtubePlaylist";
 import { youtubeQualityMenu } from "./checks/youtubeQualityMenu";
 import { youtubeVod } from "./checks/youtubeVod";
 import { runLiveChecks } from "./runner";
-import { type LiveCheck, type LiveCheckName, type LiveReport } from "./types";
+import type { LiveCheck, LiveCheckName, LiveReport } from "./types";
 
 const LIVE_CHECKS: readonly LiveCheck[] = [
     youtubeVod,

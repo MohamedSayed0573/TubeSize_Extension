@@ -6,6 +6,7 @@ import { within } from "@testing-library/react";
 import type { SiteUsage } from "@/db";
 import { t } from "@/i18n/t";
 
+import { speedUpTimers } from "../../fastTimers";
 import { renderApp, screen, waitFor } from "../../render";
 import { dateKey, origin, setupDashboardDataActionsHarness } from "./helpers";
 
@@ -53,8 +54,27 @@ function stubClipboardWrite() {
     return { copied, writeSpy };
 }
 
+/** Clicks a button and checks that both stay disabled until the PNG is ready. */
+async function expectDisabledUntilPngIsReady(
+    { user }: ReturnType<typeof renderExportPngBtn>,
+    buttons: Awaited<ReturnType<typeof openDialog>>,
+    action: "downloadBtn" | "copyBtn",
+) {
+    const png = Promise.withResolvers<Blob>();
+    domToBlob.mockImplementationOnce(() => png.promise);
+
+    await user.click(buttons[action]);
+    expect(buttons.downloadBtn).toBeDisabled();
+    expect(buttons.copyBtn).toBeDisabled();
+
+    png.resolve(new Blob(["png"], { type: "image/png" }));
+    await waitFor(() => expect(buttons.downloadBtn).toBeEnabled());
+    expect(buttons.copyBtn).toBeEnabled();
+}
+
 describe("ExportPngBtn", () => {
     test("is disabled and explains why when the last 30 days have no usage", async () => {
+        speedUpTimers();
         const { user } = renderExportPngBtn([
             { day: dateKey("2026-11-17"), usage: { [yt]: 5_000_000 } },
         ]);
@@ -66,7 +86,7 @@ describe("ExportPngBtn", () => {
         expect(await screen.findByText(t("dashboard_exportPngEmpty"))).toBeInTheDocument();
     });
 
-    test("previews the last 30 days' total, daily average and busiest day, without site names", async () => {
+    test("previews the last 30 days' total, daily average and busiest day, and dates every bar, without site names", async () => {
         const { user } = renderExportPngBtn(usage);
 
         await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
@@ -78,14 +98,8 @@ describe("ExportPngBtn", () => {
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("6.5 GB");
         expect(stat(t("dashboard_busiestDay"))).toHaveTextContent("Dec 1, 2026");
         expect(dialog).not.toHaveTextContent(/youtube|github/i);
-    });
-
-    test("dates every bar, naming the month on the first day and on the 1st", async () => {
-        const { user } = renderExportPngBtn(usage);
-
-        await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
-
-        expect(await screen.findByRole("dialog")).toHaveTextContent(
+        // The month is named on the first day and on the 1st.
+        expect(dialog).toHaveTextContent(
             "18Nov1920212223242526272829301Dec234567891011121314151617Today",
         );
     });
@@ -98,7 +112,7 @@ describe("ExportPngBtn", () => {
         expect(await screen.findByRole("dialog")).toHaveTextContent(/301Dec23.*2829Today/);
     });
 
-    test("downloads the previewed card as a 2x 16:9 PNG named after today", async () => {
+    test("downloads the previewed card as a 2x 16:9 PNG named after today, with both actions disabled until it is ready", async () => {
         const createObjectUrlSpy = spyOn(URL, "createObjectURL").mockImplementation(
             () => "blob:tubesize-png",
         );
@@ -109,57 +123,33 @@ describe("ExportPngBtn", () => {
             },
         );
         spies.push(createObjectUrlSpy, anchorClickSpy);
-        const { user, setError } = renderExportPngBtn(usage);
+        const view = renderExportPngBtn(usage);
+        const buttons = await openDialog(view.user);
 
-        await user.click(screen.getByRole("button", { name: t("dashboard_exportPng") }));
-        const dialog = await screen.findByRole("dialog");
-        await user.click(within(dialog).getByRole("button", { name: t("dashboard_downloadPng") }));
+        await expectDisabledUntilPngIsReady(view, buttons, "downloadBtn");
 
         await waitFor(() => expect(downloads).toEqual(["tubesize-last-30-days-2026-12-17.png"]));
-        expect(setError).not.toHaveBeenCalled();
+        expect(view.setError).not.toHaveBeenCalled();
         const [capturedNode, options] = domToBlob.mock.lastCall!;
         expect(capturedNode).toHaveTextContent("12 GB");
-        expect(dialog).toContainElement(capturedNode as HTMLElement);
+        expect(buttons.dialog).toContainElement(capturedNode as HTMLElement);
         expect(options).toMatchObject({ width: 960, height: 540, scale: 2, type: "image/png" });
     });
 
-    test("copies the previewed card to the clipboard as a PNG and confirms it", async () => {
-        const { user, setError } = renderExportPngBtn(usage);
+    test("copies the previewed card to the clipboard as a PNG and confirms it, with both actions disabled until it is ready", async () => {
+        const view = renderExportPngBtn(usage);
         const { copied } = stubClipboardWrite();
-        const { dialog, copyBtn } = await openDialog(user);
+        const buttons = await openDialog(view.user);
 
-        await user.click(copyBtn);
+        await expectDisabledUntilPngIsReady(view, buttons, "copyBtn");
 
-        await waitFor(() => expect(copyBtn).toHaveTextContent(t("dashboard_imageCopied")));
+        await waitFor(() => expect(buttons.copyBtn).toHaveTextContent(t("dashboard_imageCopied")));
         expect(copied).toHaveLength(1);
         expect(copied[0]!.type).toBe("image/png");
         expect(await copied[0]!.text()).toBe("png");
-        expect(dialog).toContainElement(domToBlob.mock.lastCall![0] as HTMLElement);
-        expect(setError).not.toHaveBeenCalled();
+        expect(buttons.dialog).toContainElement(domToBlob.mock.lastCall![0] as HTMLElement);
+        expect(view.setError).not.toHaveBeenCalled();
     });
-
-    test.each(["downloadBtn", "copyBtn"] as const)(
-        "keeps both actions disabled until the PNG started by %s is ready",
-        async (action) => {
-            spies.push(
-                spyOn(URL, "createObjectURL").mockImplementation(() => "blob:tubesize-png"),
-                spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined),
-            );
-            const png = Promise.withResolvers<Blob>();
-            domToBlob.mockImplementationOnce(() => png.promise);
-            const { user } = renderExportPngBtn(usage);
-            stubClipboardWrite();
-            const buttons = await openDialog(user);
-
-            await user.click(buttons[action]);
-            expect(buttons.downloadBtn).toBeDisabled();
-            expect(buttons.copyBtn).toBeDisabled();
-
-            png.resolve(new Blob(["png"], { type: "image/png" }));
-            await waitFor(() => expect(buttons.downloadBtn).toBeEnabled());
-            expect(buttons.copyBtn).toBeEnabled();
-        },
-    );
 
     test.each(["downloadBtn", "copyBtn"] as const)(
         "closes the dialog and reports the error when rendering fails after %s",

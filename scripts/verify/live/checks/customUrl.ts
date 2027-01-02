@@ -9,7 +9,7 @@ import {
     parsePopupFormatRows,
 } from "../helpers/popup";
 import { definePopupCheck } from "../helpers/popupCheck";
-import { type LiveCheck } from "../types";
+import type { LiveCheck } from "../types";
 
 export function createCustomUrlCheck(url: string): LiveCheck {
     return definePopupCheck({

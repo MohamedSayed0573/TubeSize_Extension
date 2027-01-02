@@ -1,5 +1,5 @@
 import { inspectUiReadiness, type UiReadinessResult } from "../../browser";
-import { type FirefoxExtensionSession } from "../../firefox/browser";
+import type { FirefoxExtensionSession } from "../../firefox/browser";
 import { expect, test } from "../helpers/firefoxFixtures";
 
 interface FirefoxUiProbeResult extends UiReadinessResult {
