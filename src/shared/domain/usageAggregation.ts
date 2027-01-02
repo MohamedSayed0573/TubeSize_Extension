@@ -150,8 +150,15 @@ export function buildPngExportReport(
 }
 
 export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteTraffic[] {
-    const sites = new Map<SiteKey, SiteTraffic>();
+    // Finding an origin's site is slow, so add up its days first and look it up once.
+    const origins = new Map<Origin, Traffic>();
     for (const [origin, traffic] of usage.flatMap(readDayTraffic)) {
+        const existing = origins.get(origin);
+        origins.set(origin, existing ? sumTraffic([existing, traffic]) : traffic);
+    }
+
+    const sites = new Map<SiteKey, SiteTraffic>();
+    for (const [origin, traffic] of origins) {
         const site = getSiteKey(origin);
         const existing = sites.get(site);
         if (existing) existing.traffic = sumTraffic([existing.traffic, traffic]);
