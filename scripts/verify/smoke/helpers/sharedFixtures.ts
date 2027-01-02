@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
 import type { RuntimeIssue } from "../../browser";
 import { readFixturePort } from "../../fixturePort";
@@ -28,6 +28,41 @@ export const smokeTest = base.extend<
         await use((target) => resolveFixtureTarget(target, fixturePort));
     },
 });
+
+/**
+ * Runs every upload path of `fixture:usage-site`, then waits until the usage TubeSize counted
+ * equals the bytes the server received.
+ */
+export async function expectUploadsCounted(
+    page: Page,
+    url: string,
+    readCountedBytes: () => Promise<number | undefined>,
+): Promise<void> {
+    const readUploadedBytes = async (): Promise<number> => {
+        const response = await page.request.get(new URL("uploaded-bytes", url).href);
+        return await response.json();
+    };
+    const before = await readUploadedBytes();
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.locator("#btn-uploads").click();
+    await expect(page.locator("#usage-status")).toContainText("Uploads done");
+    await page.locator('#upload-form input[type="file"]').setInputFiles({
+        name: "holiday.zip",
+        mimeType: "application/zip",
+        buffer: Buffer.alloc(300_000),
+    });
+    await page.locator('#upload-form button[type="submit"]').click();
+    await page.waitForURL("**/upload-form");
+
+    expect(await readUploadedBytes()).toBeGreaterThan(before + 450_000);
+    // Read both each time: the beacon the page sends as it closes arrives last.
+    await expect
+        .poll(
+            async () => ((await readCountedBytes()) ?? 0) - ((await readUploadedBytes()) - before),
+            { timeout: 8_000, message: "Counted bytes minus the bytes the server received" },
+        )
+        .toBe(0);
+}
 
 export function resolveExtDir(envVar: string, outputDir: "chrome-mv3" | "firefox-mv3"): string {
     return (

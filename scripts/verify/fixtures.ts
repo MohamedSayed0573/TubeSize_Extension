@@ -120,7 +120,13 @@ function usageSiteHtml(): string {
     <button type="button" id="btn-all">Run all usage paths</button>
     <button type="button" id="btn-download">Download file 200 KB</button>
     <button type="button" id="btn-blob-download">Download blob 100 KB</button>
+    <button type="button" id="btn-uploads">Run all upload paths</button>
   </div>
+  <form id="upload-form" method="post" enctype="multipart/form-data" action="/__fixture__/upload-form">
+    <input type="file" name="file" aria-label="File to upload" />
+    <input type="hidden" name="note" value="café" />
+    <button type="submit">Submit upload form</button>
+  </form>
   <output id="usage-status">Idle</output>
   <script>
     const statusEl = document.getElementById("usage-status");
@@ -189,6 +195,47 @@ function usageSiteHtml(): string {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
       statusEl.textContent = "Blob download 100000 triggered";
     }
+    async function runUploads() {
+      const upload = "/__fixture__/upload";
+      const post = (body, init) => fetch(upload, { method: "POST", body, ...init });
+      const form = new FormData();
+      form.append("note", "café");
+      form.append("file", new File([new Uint8Array(40000)], "photo.png", { type: "image/png" }));
+      const xhr = (method, body) =>
+        new Promise((resolve) => {
+          const request = new XMLHttpRequest();
+          request.open(method, upload);
+          request.addEventListener("loadend", resolve);
+          request.send(body);
+        });
+      await post("café");
+      await post(new Blob([new Uint8Array(50000)]));
+      await post(form);
+      await post(new URLSearchParams({ q: "café au lait" }));
+      await post("keepalive", { keepalive: true });
+      await fetch(new Request(upload, { method: "PUT", body: new Uint8Array(30000) }).clone());
+      await xhr("POST", new Uint8Array(20000));
+      await xhr("GET", "a GET request drops its body");
+      navigator.sendBeacon(upload, "beacon");
+      const aborted = new AbortController();
+      aborted.abort();
+      await post("aborted before sending", { signal: aborted.signal }).catch(() => {});
+      await post(new Uint8Array(70000), { keepalive: true }).catch(() => {});
+      const source = \`
+        const url = "\${location.origin}\${upload}";
+        const request = new XMLHttpRequest();
+        request.open("POST", url);
+        request.addEventListener("loadend", () => self.postMessage("done"));
+        fetch(url, { method: "POST", body: new Uint8Array(10000) })
+          .then(() => request.send(new Uint8Array(5000)));
+      \`;
+      const workerUrl = URL.createObjectURL(new Blob([source], { type: "application/javascript" }));
+      const worker = new Worker(workerUrl);
+      await new Promise((resolve) => worker.addEventListener("message", resolve));
+      statusEl.textContent = "Uploads done";
+    }
+    addEventListener("pagehide", () => navigator.sendBeacon("/__fixture__/upload", "goodbye"));
+    document.getElementById("btn-uploads").addEventListener("click", () => void runUploads());
     document.getElementById("btn-fixed").addEventListener("click", () => void runFixed());
     document.getElementById("btn-stream").addEventListener("click", () => void runStream());
     document.getElementById("btn-xhr").addEventListener("click", () => void runXhr());
@@ -605,12 +652,33 @@ function realtimeCallHtml(): string {
 </html>`;
 }
 
-export function handleUsageFixtureRequest(req: Request): Response | null {
+let uploadedBytes = 0;
+
+async function receiveUpload(req: Request, response: Response): Promise<Response> {
+    const { byteLength } = await req.arrayBuffer();
+    uploadedBytes += byteLength;
+    return response;
+}
+
+export function handleUsageFixtureRequest(req: Request): Response | Promise<Response> | null {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/__fixture__/")) return null;
 
     if (url.pathname === "/__fixture__/usage-site") {
         return chunkedHtmlResponse(usageSiteHtml());
+    }
+
+    if (url.pathname === "/__fixture__/upload") {
+        return receiveUpload(req, new Response(null, { status: 204 }));
+    }
+
+    if (url.pathname === "/__fixture__/upload-form") {
+        return receiveUpload(req, chunkedHtmlResponse(usageSiteHtml()));
+    }
+
+    // What the server really received, to compare with what TubeSize counted.
+    if (url.pathname === "/__fixture__/uploaded-bytes") {
+        return Response.json(uploadedBytes);
     }
 
     if (url.pathname === "/__fixture__/realtime-call") {

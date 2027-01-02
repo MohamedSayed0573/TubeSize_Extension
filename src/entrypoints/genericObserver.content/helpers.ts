@@ -24,9 +24,14 @@ export function matchUrlProtocol(
     if (!raw && typeof input === "string") {
         raw = input;
     } else if (!raw && typeof input === "object" && input !== null) {
-        const candidate: unknown =
-            "url" in input ? input.url : "href" in input ? input.href : undefined;
-        if (typeof candidate === "string") raw = candidate;
+        try {
+            const candidate: unknown =
+                "url" in input ? input.url : "href" in input ? input.href : undefined;
+            if (typeof candidate === "string") raw = candidate;
+        } catch {
+            // A getter on the page's object threw. The page must only see the browser's own errors.
+            return false;
+        }
     }
     if (!raw) return false;
     try {

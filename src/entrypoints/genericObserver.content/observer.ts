@@ -1,4 +1,6 @@
+import { patchBeacon } from "./beaconPatch";
 import { patchFetch } from "./fetchPatch";
+import { trackFormUploads } from "./formUploads";
 import {
     hasPositiveContentLength,
     isCountableRequestUrl,
@@ -6,6 +8,8 @@ import {
     readBinaryBytes,
     type UsageMeter,
 } from "./helpers";
+import { patchRequest } from "./requestPatch";
+import { createUploadSizer } from "./uploadBody";
 import { patchWebRtc, type WebRtcScope } from "./webRtcPatch";
 import { patchWebSocket } from "./webSocketPatch";
 import { patchWorkers } from "./workerPatch";
@@ -22,16 +26,25 @@ export const SITE_USAGE_EVENT = "TUBESIZE_SITE_USAGE";
 
 export { hasPositiveContentLength, isCountableRequestUrl };
 
+export interface PageUsageObserverOptions {
+    /** False where background webRequest counts uploads instead. */
+    countUploads: boolean;
+}
+
 export interface PageUsageObserver {
     install(): void;
     dispose(): void;
     flush(): void;
 }
 
-export function createPageUsageObserver(): PageUsageObserver {
+export function createPageUsageObserver({
+    countUploads,
+}: PageUsageObserverOptions): PageUsageObserver {
     let activeSession: symbol | undefined;
     let total = 0;
+    let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
+    let commitFormUploads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
 
     function flush() {
@@ -52,7 +65,10 @@ export function createPageUsageObserver(): PageUsageObserver {
     }
 
     function onPageHide() {
-        if (activeSession) flush();
+        if (!activeSession) return;
+        commitFormUploads?.();
+        isLeaving = true;
+        flush();
     }
 
     function onVisibilityChange() {
@@ -64,10 +80,14 @@ export function createPageUsageObserver(): PageUsageObserver {
         const session = Symbol();
         activeSession = session;
         const live = () => activeSession === session;
+        const sizeOfBody = countUploads ? createUploadSizer(readBinaryBytes) : undefined;
         const meter: UsageMeter = {
             live,
             add: (bytes) => {
-                if (live()) total += bytes;
+                if (!live()) return;
+                total += bytes;
+                // The page's own pagehide handlers run later, and often send a last beacon.
+                if (isLeaving) flush();
             },
             base: () => document.baseURI,
         };
@@ -78,31 +98,49 @@ export function createPageUsageObserver(): PageUsageObserver {
             "send",
         )?.value;
         restorers.push(
-            patchFetch(scope, meter, matchUrlProtocol, hasPositiveContentLength),
-            patchXhr(XMLHttpRequest, meter, matchUrlProtocol, hasPositiveContentLength),
+            patchFetch(
+                scope,
+                meter,
+                matchUrlProtocol,
+                hasPositiveContentLength,
+                patchRequest,
+                sizeOfBody,
+            ),
+            patchXhr(XMLHttpRequest, meter, matchUrlProtocol, hasPositiveContentLength, sizeOfBody),
             patchWebSocket(scope, meter, matchUrlProtocol, readBinaryBytes),
         );
+        if (sizeOfBody) {
+            const [commit, stop] = trackFormUploads(scope, meter, sizeOfBody);
+            commitFormUploads = commit;
+            restorers.push(patchBeacon(meter, sizeOfBody), stop);
+        }
         if (typeof scope.RTCPeerConnection === "function") {
             const [sampleAll, restore] = patchWebRtc(scope, scope.RTCPeerConnection, meter);
             sampleRtc = sampleAll;
             restorers.push(restore);
         }
-        restorers.push(patchWorkers(scope, nativeSend, meter));
+        restorers.push(patchWorkers(scope, nativeSend, meter, countUploads));
 
-        const intervalId = setInterval(flushWithRtc, DEFAULT_FLUSH_INTERVAL_MS);
+        const intervalId = setInterval(() => {
+            isLeaving = false;
+            flushWithRtc();
+        }, DEFAULT_FLUSH_INTERVAL_MS);
         restorers.push(() => clearInterval(intervalId));
         window.addEventListener("pagehide", onPageHide);
-        document.addEventListener("visibilitychange", onVisibilityChange);
+        // On `window`, so page handlers on `document` that send a last beacon run first.
+        window.addEventListener("visibilitychange", onVisibilityChange);
     }
 
     function dispose() {
         if (!activeSession) return;
         activeSession = undefined;
         total = 0;
+        isLeaving = false;
         sampleRtc = undefined;
+        commitFormUploads = undefined;
 
         window.removeEventListener("pagehide", onPageHide);
-        document.removeEventListener("visibilitychange", onVisibilityChange);
+        window.removeEventListener("visibilitychange", onVisibilityChange);
 
         for (const restore of restorers.splice(0)) restore();
     }

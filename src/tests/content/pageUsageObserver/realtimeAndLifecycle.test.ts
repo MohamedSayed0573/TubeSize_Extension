@@ -2,6 +2,7 @@ import { describe, expect, jest, test } from "bun:test";
 import vm from "node:vm";
 
 import {
+    BrowserRequest,
     FakeRTCPeerConnection,
     FakeWebSocket,
     FakeWorker,
@@ -270,13 +271,13 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
     test("dispose restores patched globals, clears interval, detaches listeners, and is idempotent", async () => {
         const baseFetch = jest.fn(async () => makeStreamResponse([1_000]));
         const baseXhrSend = readProp(FakeXMLHttpRequest.prototype, "send");
+        const baseXhrOpen = readProp(FakeXMLHttpRequest.prototype, "open");
+        const baseClone = readProp(BrowserRequest.prototype, "clone");
         const baseWsSend = readProp(FakeWebSocket.prototype, "send");
         const baseRtcClose = readProp(FakeRTCPeerConnection.prototype, "close");
         const removeWindowSpy = jest.spyOn(window, "removeEventListener");
-        const removeDocumentSpy = jest.spyOn(document, "removeEventListener");
         cleanups.push(() => {
             removeWindowSpy.mockRestore();
-            removeDocumentSpy.mockRestore();
         });
 
         const harness = setupHarness(baseFetch, { includeWebkitRtc: true });
@@ -305,9 +306,13 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
 
         expect(jest.getTimerCount()).toBe(0);
         expect(removeWindowSpy).toHaveBeenCalledWith("pagehide", expect.any(Function));
-        expect(removeDocumentSpy).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+        expect(removeWindowSpy).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
         expect(globalThis.fetch).toBe(baseFetch as unknown as typeof fetch);
         expect(readProp(FakeXMLHttpRequest.prototype, "send")).toBe(baseXhrSend);
+        expect(readProp(FakeXMLHttpRequest.prototype, "open")).toBe(baseXhrOpen);
+        expect(globalThis.Request).toBe(BrowserRequest);
+        expect(readProp(BrowserRequest.prototype, "clone")).toBe(baseClone);
+        expect(readProp(Navigator.prototype, "sendBeacon")).toBe(harness.baseSendBeacon);
         expect(globalThis.Worker).toBe(FakeWorker as unknown as typeof Worker);
         expect(globalThis.WebSocket).toBe(FakeWebSocket as unknown as typeof WebSocket);
         expect(readProp(FakeWebSocket.prototype, "send")).toBe(baseWsSend);

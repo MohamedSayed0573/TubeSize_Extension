@@ -54,19 +54,20 @@ Run `smoke` for a fast automated end-to-end check across TubeSize's core runtime
 bun run verify smoke [--browser chrome|firefox] [--build] [-g|--grep <pattern>] [--timeout <ms>] [--json]
 ```
 
-`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (11 deterministic flows; pass `-g <pattern>` / `--grep <pattern>` to run a single flow while iterating), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage with file and `blob:` downloads left uncounted while the optional `downloads` permission is not granted, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 11 Chromium flows are:
+`smoke` launches a single isolated Chromium session against `.output/chrome-mv3` (12 deterministic flows; pass `-g <pattern>` / `--grep <pattern>` to run a single flow while iterating), or with `--browser firefox` launches isolated headless Firefox via Playwright + RDP `installTemporaryAddon` against `.output/firefox-mv3` (5 deterministic flows covering MV3 permissions parity, multi-path usage with file and `blob:` downloads left uncounted while the optional `downloads` permission is not granted, `WebSocket` + module `blob:` `Worker`, YouTube Shadow DOM toaster + quality menu, and Dashboard/Popup UI rendering). The 12 Chromium flows are:
 
 1. `welcome` — the install opened `welcome.html` (checked at launch); `Skip for now` leads to the `You're all set` screen.
 2. `usage-tracking` — multi-path byte accounting (`webRequest` fixed `Content-Length`, chunked `fetch`/`XHR`/`blob:` `Worker`, `HEAD` exclusion, and file + `blob:` downloads left uncounted while the optional `downloads` permission is not granted) + toolbar badge (`"570K"`).
-3. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
-4. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
-5. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
-6. `twitch-and-kick-live` — Twitch and Kick player quality menu `/hour` badge injection (skipping `Auto` and untracked `160p`) and real toolbar popup estimation across both live streams (`1080p`/`720p`/`480p` SI rates).
-7. `twitch-client-id-cache` — Twitch GQL client-ID discovery and storage cache reuse.
-8. `twitch-and-kick-vod-titles` — Twitch and Kick VOD title resolution and caching.
-9. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
-10. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
-11. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
+3. `upload-tracking` — every upload path (`fetch`, `Request`, `XMLHttpRequest`, `sendBeacon`, `blob:` `Worker`, and a multipart file form) counted to the exact byte the fixture server received, with aborted requests and `GET` bodies left out.
+4. `realtime-call` — bidirectional `WebSocket` text/binary frames, `type: "module"` `blob:` `Worker` (with immediate `URL.revokeObjectURL`, chunked `fetch`, and `WebSocket`), and a local loopback `RTCPeerConnection` call (DataChannel + animated canvas RTP video) without double counting.
+5. `youtube-vod` — in-page usage warning toaster trigger & `OK` dismissal, `.ytp-quality-menu` size badge injection (skipping `Auto` and `1080p Premium`), and real toolbar popup estimation.
+6. `youtube-hover-preview` — inline YouTube feed hover-preview badge injection across VOD/Shorts cards.
+7. `twitch-and-kick-live` — Twitch and Kick player quality menu `/hour` badge injection (skipping `Auto` and untracked `160p`) and real toolbar popup estimation across both live streams (`1080p`/`720p`/`480p` SI rates).
+8. `twitch-client-id-cache` — Twitch GQL client-ID discovery and storage cache reuse.
+9. `twitch-and-kick-vod-titles` — Twitch and Kick VOD title resolution and caching.
+10. `embedded-and-generic-video` — embedded YouTube iframe estimation and `watchHistory` attribution, generic HLS MSE master/variant grouping, generic DASH in Shadow DOM with separate audio, direct MP4 `HEAD` probe, and multi-video `< 1 / N >` switcher in page order.
+11. `settings-and-rtl` — `advancedView` toggle + Arabic (`العربية`) RTL persistence across reload.
+12. `dashboard-lifecycle` — 14-day seed, JSON export, Clear All Usage Data (confirm + badge reset), and JSON import restore.
 
 Run `live` to validate TubeSize features against real, public, unauthenticated websites over the live internet (kept separate from offline `smoke` and CI):
 
