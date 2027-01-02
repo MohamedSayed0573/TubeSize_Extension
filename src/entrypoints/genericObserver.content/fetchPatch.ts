@@ -15,6 +15,7 @@ export function patchFetch(
         downloads,
         matchUrlProtocol: matchUrl,
         hasPositiveContentLength: hasLength,
+        watchCancelledFetch: watchCancelled,
         patchRequest: pRequest,
         sizeOfBody,
     }: PatchTools,
@@ -90,7 +91,10 @@ export function patchFetch(
         const response = await pending;
         if (!m.live() || !matchUrl(response.url, input, m.base(), httpRe)) return response;
         if (upload && !countsNow) m.addUpload(upload.bytes);
-        if (hasLength(response.headers.get("content-length"))) return response;
+        if (hasLength(response.headers.get("content-length"))) {
+            watchCancelled(response, m);
+            return response;
+        }
         const reader = response.clone().body?.getReader();
         if (reader) {
             readers.add(reader);

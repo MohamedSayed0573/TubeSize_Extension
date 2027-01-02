@@ -4,6 +4,7 @@ import { getContentLength, isTabWebRequest, type WebRequestDetails } from "./web
 const RESPONSE_WAIT_MS = 2000;
 
 type PageResponseDetails = chrome.webRequest.OnHeadersReceivedDetails & WebRequestDetails;
+type FailedRequestDetails = chrome.webRequest.OnErrorOccurredDetails & WebRequestDetails;
 
 interface PageResponse {
     /** It has no `Content-Length`, so only the page knows its size. */
@@ -12,7 +13,7 @@ interface PageResponse {
 }
 
 export interface PageDownloadTracker {
-    /** Finds the response that the sender's page was loaded from. Each one is found only once. */
+    /** Finds the response that the sender reports the size of. Each one is found only once. */
     takeResponse(
         sender: chrome.runtime.MessageSender,
         url: string,
@@ -26,14 +27,19 @@ function toPageKey(tabId: number, frameId: number, url: string): string {
 }
 
 /**
- * Pairs each page's report of its own size with the response it came from. Pages with a
- * `Content-Length` are counted in `webRequest.ts`.
+ * Pairs a page's report of its own size, or of a download it stopped, with what the browser saw of
+ * that response. `webRequest.ts` counts the complete responses that have a `Content-Length`.
  */
 export function startPageDownloadTracking(): PageDownloadTracker {
     // Firefox sometimes delivers a page's report before its response.
     const responses = new Map<string, PageResponse>();
     const waitingPages = new Map<string, (response?: PageResponse) => void>();
 
+    const remember = (pageKey: string, response: PageResponse) => {
+        const settle = waitingPages.get(pageKey);
+        if (settle) settle(response);
+        else responses.set(pageKey, response);
+    };
     // A page that was stopped early never reports, so its response must not answer for the next one.
     const onBeforeRequest = ({
         tabId,
@@ -54,9 +60,18 @@ export function startPageDownloadTracking(): PageDownloadTracker {
             isTopLevel: details.type === "main_frame",
         };
 
-        const settle = waitingPages.get(pageKey);
-        if (settle) settle(response);
-        else responses.set(pageKey, response);
+        remember(pageKey, response);
+    };
+    // `webRequest.ts` counts only complete responses. The page says how much of this one it read.
+    const onErrorOccurred = (details: FailedRequestDetails) => {
+        if (details.fromCache || !isTabWebRequest(details)) return;
+        const pageKey = toPageKey(details.tabId, details.frameId, details.url);
+        const response = { isUnmeasured: true, isTopLevel: false };
+        remember(pageKey, response);
+        // Most requests that fail were never read, so no report follows.
+        setTimeout(() => {
+            if (responses.get(pageKey) === response) responses.delete(pageKey);
+        }, RESPONSE_WAIT_MS);
     };
     const onTabRemoved = (tabId: number) => {
         for (const pageKey of responses.keys()) {
@@ -70,6 +85,10 @@ export function startPageDownloadTracking(): PageDownloadTracker {
     };
     chrome.webRequest.onBeforeRequest.addListener(onBeforeRequest, pages);
     chrome.webRequest.onHeadersReceived.addListener(onHeadersReceived, pages, ["responseHeaders"]);
+    chrome.webRequest.onErrorOccurred.addListener(onErrorOccurred, {
+        urls: ["<all_urls>"],
+        types: ["xmlhttprequest"],
+    });
     chrome.tabs.onRemoved.addListener(onTabRemoved);
 
     return {
@@ -97,6 +116,7 @@ export function startPageDownloadTracking(): PageDownloadTracker {
         stop() {
             chrome.webRequest.onBeforeRequest.removeListener(onBeforeRequest);
             chrome.webRequest.onHeadersReceived.removeListener(onHeadersReceived);
+            chrome.webRequest.onErrorOccurred.removeListener(onErrorOccurred);
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             for (const settle of waitingPages.values()) settle();
         },

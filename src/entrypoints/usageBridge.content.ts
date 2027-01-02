@@ -2,7 +2,7 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { sendBackgroundMessage } from "@/messaging";
 
-import { SITE_USAGE_EVENT } from "./genericObserver.content/observer";
+import { CANCELLED_DOWNLOAD_EVENT, SITE_USAGE_EVENT } from "./genericObserver.content/observer";
 
 function isByteCount(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -25,6 +25,12 @@ export function relayUsageEvent(event: Event): void {
     });
 }
 
+function sendPageDownload(url: string, bytes: number) {
+    void sendBackgroundMessage("addPageDownload", { url, bytes }).catch((err: unknown) => {
+        console.error("[usageBridge] Failed to record a download", err);
+    });
+}
+
 /**
  * Reports the size of this page's own HTML file, which no page code requests. Read here rather than
  * in the page's world, where the page could change what `performance` returns.
@@ -39,11 +45,16 @@ export function reportPageDownload(): void {
     // A page that a service worker passes on has only its unpacked size, often ten times too high.
     if (workerStart > 0 && encodedBodySize === decodedBodySize) return;
 
-    void sendBackgroundMessage("addPageDownload", { url, bytes: encodedBodySize }).catch(
-        (err: unknown) => {
-            console.error("[usageBridge] Failed to record the page's own size", err);
-        },
-    );
+    sendPageDownload(url, encodedBodySize);
+}
+
+export function relayCancelledDownload(event: Event): void {
+    const detail: unknown = "detail" in event ? event.detail : undefined;
+    if (typeof detail !== "object" || detail === null) return;
+    if (!("url" in detail) || !("bytes" in detail)) return;
+    const { url, bytes } = detail;
+    if (typeof url !== "string" || !isByteCount(bytes) || bytes === 0) return;
+    sendPageDownload(url, bytes);
 }
 
 export default defineContentScript({
@@ -53,6 +64,7 @@ export default defineContentScript({
 
     main() {
         addEventListener(SITE_USAGE_EVENT, relayUsageEvent);
+        addEventListener(CANCELLED_DOWNLOAD_EVENT, relayCancelledDownload);
         // By then the whole file has arrived.
         document.addEventListener("DOMContentLoaded", reportPageDownload, { once: true });
     },

@@ -1,3 +1,5 @@
+import type { PageDownload } from "@app-types/types";
+
 import type { DownloadCount } from "./downloadSizes";
 import type { PatchTools } from "./patchTools";
 
@@ -71,11 +73,14 @@ export function patchXhr(
         }
         let loaded = 0;
         let download: DownloadCount | undefined;
+        let partial: PageDownload | undefined;
         const onProgress = (e: ProgressEvent) => {
-            if (
-                (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe)) ||
-                hasLength(this.getResponseHeader("content-length"))
-            ) {
+            if (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe))
+                return;
+            const size = this.getResponseHeader("content-length");
+            if (hasLength(size)) {
+                // Kept because a stopped request no longer has them.
+                partial = { url: this.responseURL, bytes: Math.min(e.loaded, Number(size)) };
                 return;
             }
             if (e.loaded > loaded) {
@@ -93,6 +98,8 @@ export function patchXhr(
             if (upload.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
         };
         const onEnd = (e: ProgressEvent) => {
+            // A stopped request ends with nothing loaded.
+            if (partial && e.loaded === 0) m.addCancelled(partial);
             onProgress(e);
             download?.end();
             detach();

@@ -115,6 +115,41 @@ describe("page downloads", () => {
         expect(await getAllSiteUsage()).toEqual([]);
     });
 
+    test("counts what was read of a download that failed, whichever is heard of first", async () => {
+        const { tabId, respond, report } = await setupPage();
+        const url = "https://cdn.example.net/video";
+        const fail = (overrides: { fromCache?: boolean } = {}) => {
+            fakeWebRequest.onErrorOccurred.trigger({
+                ...makeCompletedDetails({ tabId, type: "xmlhttprequest", url, ...overrides }),
+                error: "net::ERR_ABORTED",
+            });
+        };
+        fail();
+        await report(3000, { url });
+        const early = report(4000, { url });
+        fail();
+        await early;
+        await expectDownloadedOnly({ [origin(PAGE_URL)]: 7000 });
+
+        jest.useFakeTimers();
+        cleanups.push(() => jest.useRealTimers());
+        // It was complete, so `webRequest.ts` counted it.
+        respond({ type: "xmlhttprequest", url });
+        const complete = report(5000, { url });
+        jest.advanceTimersByTime(2000);
+        await complete;
+        fail({ fromCache: true });
+        const cached = report(5000, { url });
+        jest.advanceTimersByTime(2000);
+        await cached;
+        fail();
+        jest.advanceTimersByTime(2000);
+        const late = report(5000, { url });
+        jest.advanceTimersByTime(2000);
+        await late;
+        await expectDownloadedOnly({ [origin(PAGE_URL)]: 7000 });
+    });
+
     test("counts nothing while tracking is paused", async () => {
         const { respond, report } = await setupPage();
         await setTrackingEnabled(false);
