@@ -56,6 +56,12 @@
     "common_dataUsed": {
         "message": "البيانات المستهلكة"
     },
+    "common_downloaded": {
+        "message": "التنزيل"
+    },
+    "common_uploaded": {
+        "message": "الرفع"
+    },
     "common_website": {
         "message": "الموقع"
     },

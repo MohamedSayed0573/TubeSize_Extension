@@ -1,3 +1,4 @@
+import TrafficSplit from "@components/trafficSplit";
 import { DASHBOARD_ROUTES } from "@shared/extension/routes";
 import { formatBytes } from "@shared/utils/format";
 import { ArrowLeft } from "lucide-react";
@@ -10,6 +11,7 @@ import DashboardBanner from "../overview/dashboardBanner";
 
 type DashboardHeaderProps = {
     totalDataUsage: number;
+    uploadedBytes?: number;
     leading?: ReactNode;
     meta?: ReactNode;
     actions?: ReactNode;
@@ -19,6 +21,7 @@ export default function DashboardHeader({
     title,
     titleContent,
     totalDataUsage,
+    uploadedBytes,
     leading,
     meta,
     actions,
@@ -50,13 +53,19 @@ export default function DashboardHeader({
                             {actions && (
                                 <div aria-hidden className="bg-dash-border-strong h-9 w-px" />
                             )}
-                            <div className="flex flex-col items-end gap-0.5">
+                            <div className="flex flex-col items-end gap-0.5 text-end">
                                 <span className="text-[11px] font-medium tracking-wider text-teal-400 uppercase">
                                     {t("dashboard_totalDataUsed")}
                                 </span>
                                 <span className="font-mono text-2xl font-semibold text-stone-100 tabular-nums">
                                     {formatBytes(totalDataUsage)}
                                 </span>
+                                {uploadedBytes !== undefined && (
+                                    <TrafficSplit
+                                        totalBytes={totalDataUsage}
+                                        uploadedBytes={uploadedBytes}
+                                    />
+                                )}
                             </div>
                         </div>
                     </div>

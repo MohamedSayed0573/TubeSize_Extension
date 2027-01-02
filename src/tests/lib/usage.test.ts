@@ -67,26 +67,30 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
         const gh = origin("https://github.com");
 
         const usage: SiteUsage[] = [
-            { day: dateKey("2026-05-31"), usage: { [yt]: 1_000, [gh]: 500 } },
-            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 } },
-            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 } },
+            {
+                day: dateKey("2026-05-31"),
+                usage: { [yt]: 1_000, [gh]: 500 },
+                uploads: { [yt]: 100, [gh]: 300 },
+            },
+            { day: dateKey("2026-05-25"), usage: { [yt]: 2_000 }, uploads: { [yt]: 20 } },
+            { day: dateKey("2026-05-24"), usage: { [yt]: 3_000 }, uploads: { [yt]: 300 } },
             { day: dateKey("2026-05-02"), usage: { [gh]: 4_000 } },
-            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 } },
+            { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 }, uploads: { [gh]: 5 } },
         ];
 
         expect(getUsageNumber(undefined)).toBe(0);
         expect(getUsageNumber(usage)).toBe(15_500);
         expect(summarizeRangeUsage([], dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 0 },
-            week: { totalBytes: 0 },
-            month: { totalBytes: 0 },
-            lifetime: { totalBytes: 0 },
+            today: { totalBytes: 0, uploadedBytes: 0 },
+            week: { totalBytes: 0, uploadedBytes: 0 },
+            month: { totalBytes: 0, uploadedBytes: 0 },
+            lifetime: { totalBytes: 0, uploadedBytes: 0 },
         });
         expect(summarizeRangeUsage(usage, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 1_500 },
-            week: { totalBytes: 3_500, dailyAverageBytes: 3_500 / 7 },
-            month: { totalBytes: 10_500, dailyAverageBytes: 10_500 / 30 },
-            lifetime: { totalBytes: 15_500, dailyAverageBytes: 15_500 / 31 },
+            today: { totalBytes: 1_500, uploadedBytes: 400 },
+            week: { totalBytes: 3_500, uploadedBytes: 420, dailyAverageBytes: 3_500 / 7 },
+            month: { totalBytes: 10_500, uploadedBytes: 720, dailyAverageBytes: 10_500 / 30 },
+            lifetime: { totalBytes: 15_500, uploadedBytes: 725, dailyAverageBytes: 15_500 / 31 },
         });
     });
 
@@ -97,9 +101,9 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
             { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
         ];
-        const threeDayAverage = { totalBytes: 1_500, dailyAverageBytes: 500 };
+        const threeDayAverage = { totalBytes: 1_500, uploadedBytes: 0, dailyAverageBytes: 500 };
         expect(summarizeRangeUsage(shortHistory, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 600 },
+            today: { totalBytes: 600, uploadedBytes: 0 },
             week: threeDayAverage,
             month: threeDayAverage,
             lifetime: threeDayAverage,
@@ -301,20 +305,26 @@ describe("scoped SiteUsage queries and today summary", () => {
         await setAllSiteUsage([
             { day: dateKey("2026-05-01"), usage: { [gh]: 9_000 } },
             { day: dateKey("2026-05-02"), usage: { [ytWww]: 1_000, [ytMobile]: 500 } },
-            { day: dateKey("2026-05-03"), usage: { [ytWww]: 4_000, [gh]: 200 } },
+            {
+                day: dateKey("2026-05-03"),
+                usage: { [ytWww]: 4_000, [gh]: 200 },
+                uploads: { [ytWww]: 300, [gh]: 50 },
+            },
         ]);
 
         expect(await getSiteDailyUsage(getSiteKey(ytWww))).toEqual({
             origin: ytWww,
             totalBytes: 5_500,
+            uploadedBytes: 300,
             days: [
-                { day: dateKey("2026-05-03"), bytes: 4_000 },
-                { day: dateKey("2026-05-02"), bytes: 1_500 },
+                { day: dateKey("2026-05-03"), bytes: 4_000, uploadedBytes: 300 },
+                { day: dateKey("2026-05-02"), bytes: 1_500, uploadedBytes: 0 },
             ],
         });
         expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({
             origin: undefined,
             totalBytes: 0,
+            uploadedBytes: 0,
             days: [],
         });
     });

@@ -25,16 +25,19 @@ export interface DailySiteUsage {
 export interface SiteDailyUsageEntry {
     day: DateKey;
     bytes: number;
+    uploadedBytes: number;
 }
 
 export interface SiteDailyUsageReport {
     origin: Origin | undefined;
     totalBytes: number;
+    uploadedBytes: number;
     days: SiteDailyUsageEntry[];
 }
 
 export interface RangeUsageSummary {
     totalBytes: number;
+    uploadedBytes: number;
     dailyAverageBytes?: number;
 }
 
@@ -98,19 +101,18 @@ export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number 
     return total;
 }
 
+function sumUploadedBytes(usage: readonly SiteUsage[]): number {
+    let total = 0;
+    for (const { uploads } of usage) {
+        if (uploads) total += sumOriginBytes(uploads);
+    }
+    return total;
+}
+
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
     today: DateKey,
 ): Record<UsageRange, RangeUsageSummary> {
-    if (usage.length === 0) {
-        return {
-            today: { totalBytes: 0 },
-            week: { totalBytes: 0 },
-            month: { totalBytes: 0 },
-            lifetime: { totalBytes: 0 },
-        };
-    }
-
     const weekStart = shiftDateKey(today, -6);
     const monthStart = shiftDateKey(today, -29);
 
@@ -133,16 +135,30 @@ export function summarizeRangeUsage(
     }
 
     const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
-    const summarize = (totalBytes: number, windowDays: number): RangeUsageSummary =>
+    const average = (totalBytes: number, windowDays: number) =>
         totalBytes > 0 && observedSpanDays > 0
-            ? { totalBytes, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
-            : { totalBytes };
+            ? { dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : {};
+    const uploadedSince = (start: DateKey) =>
+        sumUploadedBytes(usage.filter(({ day }) => day >= start && day <= today));
 
     return {
-        today: { totalBytes: todayTotal },
-        week: summarize(weekTotal, 7),
-        month: summarize(monthTotal, 30),
-        lifetime: summarize(lifetimeTotal, Infinity),
+        today: { totalBytes: todayTotal, uploadedBytes: uploadedSince(today) },
+        week: {
+            totalBytes: weekTotal,
+            uploadedBytes: uploadedSince(weekStart),
+            ...average(weekTotal, 7),
+        },
+        month: {
+            totalBytes: monthTotal,
+            uploadedBytes: uploadedSince(monthStart),
+            ...average(monthTotal, 30),
+        },
+        lifetime: {
+            totalBytes: lifetimeTotal,
+            uploadedBytes: sumUploadedBytes(usage),
+            ...average(lifetimeTotal, Infinity),
+        },
     };
 }
 
@@ -198,25 +214,29 @@ export function aggregateSiteDailyUsage(
 ): SiteDailyUsageReport {
     const days: SiteDailyUsageEntry[] = [];
     let totalBytes = 0;
+    let uploadedBytes = 0;
     let siteOrigin: Origin | undefined;
 
-    for (const { day, usage } of allUsage) {
+    for (const { day, usage, uploads } of allUsage) {
         let dayBytes = 0;
+        let dayUploadedBytes = 0;
         for (const [origin, bytes] of typedEntries(usage)) {
             if (getSiteKey(origin) === siteKey) {
                 dayBytes += bytes;
+                dayUploadedBytes += uploads?.[origin] ?? 0;
                 siteOrigin ??= origin;
             }
         }
 
         if (dayBytes > 0) {
-            days.push({ day, bytes: dayBytes });
+            days.push({ day, bytes: dayBytes, uploadedBytes: dayUploadedBytes });
             totalBytes += dayBytes;
+            uploadedBytes += dayUploadedBytes;
         }
     }
 
     days.sort((a, b) => b.bytes - a.bytes);
-    return { origin: siteOrigin, totalBytes, days };
+    return { origin: siteOrigin, totalBytes, uploadedBytes, days };
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {

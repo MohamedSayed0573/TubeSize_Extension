@@ -8,13 +8,13 @@ import {
     TableRow,
 } from "@components/ui/table";
 import type { DashboardTable } from "@hooks/useDashboardTable";
-import { formatBytes } from "@shared/utils/format";
 import { cn } from "@shared/utils/utils";
 import { FlexRender, type RowData } from "@tanstack/react-table";
 import type { RefObject } from "react";
 
 import { t } from "@/i18n/t";
 
+import { BytesWithSplit } from "./bytesWithSplit";
 import TablePagination from "./tablePagination";
 import {
     TABLE_BYTES_CELL_CLASS,
@@ -28,10 +28,12 @@ import {
 export default function DataTable<TData extends RowData>({
     table,
     totalBytes,
+    uploadedBytes,
     scrollTargetRef,
 }: {
     table: DashboardTable<TData>;
     totalBytes?: number;
+    uploadedBytes?: number;
     scrollTargetRef: RefObject<HTMLElement | null>;
 }) {
     const { pageIndex, pageSize } = table.state.pagination;
@@ -82,7 +84,10 @@ export default function DataTable<TData extends RowData>({
                                 {t("common_total")}
                             </TableHead>
                             <TableCell className={TABLE_BYTES_CELL_CLASS}>
-                                {formatBytes(totalBytes)}
+                                <BytesWithSplit
+                                    totalBytes={totalBytes}
+                                    uploadedBytes={uploadedBytes}
+                                />
                             </TableCell>
                         </TableRow>
                     </TableFooter>

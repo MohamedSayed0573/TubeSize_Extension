@@ -4,7 +4,11 @@ import VideosTable from "@pages/dashboard/platform/videosTable";
 import AllSitesTable from "@pages/dashboard/scope/allSitesTable";
 import DailyUsageTable from "@pages/dashboard/scope/dailyUsageTable";
 import { toOrigin } from "@shared/domain/domain";
-import type { PlatformWatchRow, SiteDailyUsageEntry } from "@shared/domain/usageAggregation";
+import type {
+    PlatformWatchRow,
+    SiteDailyUsageEntry,
+    SiteDailyUsageReport,
+} from "@shared/domain/usageAggregation";
 import { toDateKey } from "@shared/utils/dateUtils";
 import { formatBytes } from "@shared/utils/format";
 
@@ -49,9 +53,19 @@ function makeDailyEntries(dayCount: number): SiteDailyUsageEntry[] {
         entries.push({
             day: toDateKey(`${yyyy}-${mm}-${dd}`)!,
             bytes: (dayCount - i) * 1_000_000,
+            uploadedBytes: 0,
         });
     }
     return entries;
+}
+
+function toReport(days: SiteDailyUsageEntry[]): SiteDailyUsageReport {
+    return {
+        origin: undefined,
+        days,
+        totalBytes: days.reduce((sum, { bytes }) => sum + bytes, 0),
+        uploadedBytes: 0,
+    };
 }
 
 describe("VideosTable pagination", () => {
@@ -135,14 +149,16 @@ describe("AllSitesTable pagination", () => {
 describe("DailyUsageTable pagination", () => {
     test("paginates long daily site usage tables while preserving total", async () => {
         const entries = makeDailyEntries(26);
-        const totalUsage = entries.reduce((sum, entry) => sum + entry.bytes, 0);
-        const { user } = renderApp(<DailyUsageTable usage={entries} totalUsage={totalUsage} />);
+        const report = toReport(entries);
+        const { user } = renderApp(<DailyUsageTable report={report} />);
 
         expect(screen.getByText("Showing 1–25 of 26")).toBeInTheDocument();
         expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
         expect(screen.getByText(entries[0]!.day)).toBeInTheDocument();
         expect(screen.queryByText(entries[25]!.day)).not.toBeInTheDocument();
-        expect(screen.getByText(formatBytes(totalUsage))).toBeInTheDocument();
+        expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+            formatBytes(report.totalBytes),
+        );
 
         await user.click(screen.getByRole("button", { name: "Next page" }));
         expect(screen.getByText("Showing 26–26 of 26")).toBeInTheDocument();
@@ -152,7 +168,7 @@ describe("DailyUsageTable pagination", () => {
     });
 
     test("hides pagination controls up to 25 days", () => {
-        renderApp(<DailyUsageTable usage={makeDailyEntries(25)} totalUsage={1} />);
+        renderApp(<DailyUsageTable report={toReport(makeDailyEntries(25))} />);
 
         expect(screen.getAllByRole("row")).toHaveLength(27); // header + 25 days + total
         expect(
@@ -162,21 +178,25 @@ describe("DailyUsageTable pagination", () => {
 
     test("stays on the current page when usage updates, and moves back only when that page is gone", async () => {
         const entries = makeDailyEntries(60);
-        const { user, rerender } = renderApp(<DailyUsageTable usage={entries} totalUsage={1} />);
+        const { user, rerender } = renderApp(<DailyUsageTable report={toReport(entries)} />);
         await user.click(screen.getByRole("button", { name: "Last page" }));
         expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
 
-        const updated = entries.map(({ day, bytes }) => ({ day, bytes: bytes + 1 }));
-        rerender(<DailyUsageTable usage={updated} totalUsage={1} />);
+        const updated = entries.map(({ day, bytes, uploadedBytes }) => ({
+            day,
+            bytes: bytes + 1,
+            uploadedBytes,
+        }));
+        rerender(<DailyUsageTable report={toReport(updated)} />);
         expect(screen.getByText("Showing 51–60 of 60")).toBeInTheDocument();
 
-        rerender(<DailyUsageTable usage={updated.slice(0, 30)} totalUsage={1} />);
+        rerender(<DailyUsageTable report={toReport(updated.slice(0, 30))} />);
         expect(screen.getByText("Showing 26–30 of 30")).toBeInTheDocument();
         expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
     });
 
     test("returns to page 1 when the page size changes", async () => {
-        const { user } = renderApp(<DailyUsageTable usage={makeDailyEntries(60)} totalUsage={1} />);
+        const { user } = renderApp(<DailyUsageTable report={toReport(makeDailyEntries(60))} />);
         await user.click(screen.getByRole("button", { name: "Last page" }));
 
         await user.click(screen.getByRole("combobox", { name: "Rows per page" }));

@@ -1,4 +1,5 @@
 import type { UsageRange } from "@app-types/types";
+import TrafficSplit from "@components/trafficSplit";
 import { Skeleton } from "@components/ui/skeleton";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
 import { summarizeRangeUsage } from "@shared/domain/usageAggregation";
@@ -75,6 +76,7 @@ export function StatsRow({ usage }: { usage: SiteUsage[] | undefined }) {
                                 <Skeleton className="my-1 h-4 w-20" />
                             )}
                         </span>
+                        {summaries && <TrafficSplit {...summaries[range]} />}
                     </span>
                     <ChevronRight
                         className="size-4 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 rtl:rotate-180"

@@ -52,6 +52,7 @@ function renderDashboardRoute(initialPath: string) {
                     <Route path="/:date" element={<ScopePage />} />
                     <Route path="/site/:siteName" element={<SiteDetailPage />} />
                     <Route path="/platform/:platformId" element={<PlatformUsage />} />
+                    <Route path="/site/:siteName" element={<SiteDetailPage />} />
                     <Route
                         path="/overview"
                         element={<UsageChartSection usage={OVERVIEW_USAGE} chart="daily" />}
@@ -83,6 +84,60 @@ describe("StatsRow", () => {
             "/lifetime",
         ]);
     });
+});
+
+test("StatsRow splits each total, and counts days without recorded uploads as downloaded", () => {
+    setSystemTime(new Date("2026-05-20T12:00:00"));
+    const github = origin("https://github.com");
+    renderApp(
+        <MemoryRouter>
+            <StatsRow
+                usage={[
+                    { day: dateKey("2026-05-19"), usage: { [github]: 5_000_000 } },
+                    {
+                        day: dateKey("2026-05-20"),
+                        usage: { [github]: 3_000_000 },
+                        uploads: { [github]: 1_000_000 },
+                    },
+                ]}
+            />
+        </MemoryRouter>,
+        { providers: "query" },
+    );
+
+    expect(screen.getByRole("link", { name: /^Today/ })).toHaveTextContent(
+        /^Today3 MBDownloaded2 MB Uploaded1 MB$/,
+    );
+    expect(screen.getByRole("link", { name: /^Lifetime/ })).toHaveTextContent(
+        /^Lifetime8 MBDownloaded7 MB Uploaded1 MB$/,
+    );
+});
+
+test("the site page splits the site's own total, and each of its days", async () => {
+    await setAllSiteUsage([
+        { day: dateKey("2026-05-19"), usage: { [origin("https://github.com")]: 5_000_000 } },
+        {
+            day: dateKey("2026-05-20"),
+            usage: {
+                [origin("https://github.com")]: 3_000_000,
+                [origin("https://example.com")]: 9_000_000,
+            },
+            uploads: { [origin("https://github.com")]: 1_000_000 },
+        },
+    ]);
+    renderDashboardRoute("/site/github.com");
+
+    expect(await screen.findByRole("row", { name: /2026-05-20/ })).toHaveTextContent(
+        /3 MBDownloaded2 MB Uploaded1 MB$/,
+    );
+    expect(screen.getByRole("row", { name: /2026-05-19/ })).toHaveTextContent(
+        /5 MBDownloaded5 MB Uploaded0 B$/,
+    );
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(
+        /^Total8 MBDownloaded7 MB Uploaded1 MB$/,
+    );
+    // Once in the page header and once in the table's total row.
+    expect(screen.getAllByText("7 MB")).toHaveLength(2);
 });
 
 describe("ScopePage day-to-day navigation", () => {

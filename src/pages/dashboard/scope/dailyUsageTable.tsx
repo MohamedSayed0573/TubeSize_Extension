@@ -6,7 +6,7 @@ import {
     type UsageShareRow,
     withShare,
 } from "@pages/dashboard/shared/usageColumns";
-import type { SiteDailyUsageEntry } from "@shared/domain/usageAggregation";
+import type { SiteDailyUsageEntry, SiteDailyUsageReport } from "@shared/domain/usageAggregation";
 import { buildDatePath } from "@shared/extension/routes";
 import { parseDateKey } from "@shared/utils/dateUtils";
 import { createColumnHelper } from "@tanstack/react-table";
@@ -29,15 +29,13 @@ const COLUMNS = helper.columns([
 ]);
 
 export default function DailyUsageTable({
-    usage,
-    totalUsage,
+    report: { days, totalBytes, uploadedBytes },
 }: {
-    usage: SiteDailyUsageEntry[];
-    totalUsage: number;
+    report: SiteDailyUsageReport;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const table = useDashboardTable({
-        data: withShare(usage, totalUsage),
+        data: withShare(days, totalBytes),
         columns: COLUMNS,
         getRowId: (row) => row.day,
     });
@@ -45,7 +43,12 @@ export default function DailyUsageTable({
     return (
         <section>
             <div ref={containerRef} className={TABLE_PANEL_CLASS}>
-                <DataTable table={table} totalBytes={totalUsage} scrollTargetRef={containerRef} />
+                <DataTable
+                    table={table}
+                    totalBytes={totalBytes}
+                    uploadedBytes={uploadedBytes}
+                    scrollTargetRef={containerRef}
+                />
             </div>
         </section>
     );
