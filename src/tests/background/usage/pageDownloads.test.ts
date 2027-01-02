@@ -28,7 +28,7 @@ async function setupPage() {
     };
     const report = (bytes: number, { url = PAGE_URL, frameId = 0 } = {}) =>
         tracker.recordPageDownload({ tab, frameId, url }, { url, bytes });
-    return { tracker, respond, report };
+    return { tabId: tab.id, tracker, respond, report };
 }
 
 describe("page downloads", () => {
@@ -81,6 +81,18 @@ describe("page downloads", () => {
         cleanups.push(() => jest.useRealTimers());
         const reported = report(12_000);
         jest.advanceTimersByTime(2000);
+        await reported;
+        expect(await getAllSiteUsage()).toEqual([]);
+    });
+
+    test("does not take the response of an earlier visit that was stopped before it loaded", async () => {
+        const { tabId, respond, report } = await setupPage();
+        respond();
+        fakeWebRequest.onBeforeRequest.trigger(
+            makeCompletedDetails({ tabId, type: "main_frame", url: PAGE_URL }),
+        );
+        const reported = report(12_000);
+        respond({ responseHeaders: [{ name: "Content-Length", value: "12000" }] });
         await reported;
         expect(await getAllSiteUsage()).toEqual([]);
     });

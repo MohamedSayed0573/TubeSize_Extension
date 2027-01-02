@@ -35,6 +35,13 @@ export function startPageDownloadTracking(): PageDownloadTracker {
     const responses = new Map<string, PageResponse>();
     const waitingPages = new Map<string, WaitingPage>();
 
+    // A page that was stopped early never reports, so its response must not answer for the next one.
+    const onBeforeRequest = ({
+        tabId,
+        frameId,
+    }: chrome.webRequest.OnBeforeRequestDetails): undefined => {
+        responses.delete(`${tabId}:${frameId}`);
+    };
     const onHeadersReceived = (details: PageResponseDetails): undefined => {
         const frameKey = `${details.tabId}:${details.frameId}`;
         const url = withoutHash(details.url);
@@ -54,11 +61,12 @@ export function startPageDownloadTracking(): PageDownloadTracker {
         }
     };
 
-    chrome.webRequest.onHeadersReceived.addListener(
-        onHeadersReceived,
-        { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
-        ["responseHeaders"],
-    );
+    const pages: chrome.webRequest.RequestFilter = {
+        urls: ["<all_urls>"],
+        types: ["main_frame", "sub_frame"],
+    };
+    chrome.webRequest.onBeforeRequest.addListener(onBeforeRequest, pages);
+    chrome.webRequest.onHeadersReceived.addListener(onHeadersReceived, pages, ["responseHeaders"]);
     chrome.tabs.onRemoved.addListener(onTabRemoved);
 
     return {
@@ -85,6 +93,7 @@ export function startPageDownloadTracking(): PageDownloadTracker {
             });
         },
         stop() {
+            chrome.webRequest.onBeforeRequest.removeListener(onBeforeRequest);
             chrome.webRequest.onHeadersReceived.removeListener(onHeadersReceived);
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             for (const { settle } of waitingPages.values()) settle(false);
