@@ -4,10 +4,9 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
     createPageUsageObserver,
-    SITE_UPLOAD_EVENT,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
-import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
+import { parseTraffic, relayUsageEvent } from "@/entrypoints/usageBridge.content";
 import { onBackgroundMessage } from "@/messaging";
 
 import { waitFor } from "../waitFor";
@@ -23,8 +22,8 @@ function usageEvent(detail: unknown): Event {
     return new CustomEvent(SITE_USAGE_EVENT, { detail });
 }
 
-describe("parseUsageBytes", () => {
-    test("rejects non-number, non-positive, and non-finite details", () => {
+describe("parseTraffic", () => {
+    test("rejects details that are not two byte counts with at least one above zero", () => {
         for (const detail of [
             null,
             undefined,
@@ -33,18 +32,27 @@ describe("parseUsageBytes", () => {
             [],
             {},
             { type: "TUBESIZE_SITE_USAGE", bytes: 100 },
-            0,
-            -5,
-            Number.NaN,
-            Infinity,
+            100,
+            { downloaded: 100 },
+            { downloaded: "100", uploaded: 0 },
+            { downloaded: 0, uploaded: 0 },
+            { downloaded: -5, uploaded: 10 },
+            { downloaded: 10, uploaded: Number.NaN },
+            { downloaded: Infinity, uploaded: 0 },
         ]) {
-            expect(parseUsageBytes(detail)).toBeUndefined();
+            expect(parseTraffic(detail)).toBeUndefined();
         }
     });
 
-    test("accepts positive finite byte counts", () => {
-        expect(parseUsageBytes(2048)).toBe(2048);
-        expect(parseUsageBytes(1_000_000_000_000)).toBe(1_000_000_000_000);
+    test("keeps only the two byte counts", () => {
+        expect(parseTraffic({ downloaded: 2048, uploaded: 0, url: "https://a.example" })).toEqual({
+            downloaded: 2048,
+            uploaded: 0,
+        });
+        expect(parseTraffic({ downloaded: 0, uploaded: 512 })).toEqual({
+            downloaded: 0,
+            uploaded: 512,
+        });
     });
 });
 
@@ -56,7 +64,9 @@ describe("relayUsageEvent", () => {
         expect(() => relayUsageEvent(new Event(SITE_USAGE_EVENT))).not.toThrow();
         expect(() => relayUsageEvent(usageEvent(null))).not.toThrow();
         expect(() => relayUsageEvent(usageEvent("hello"))).not.toThrow();
-        expect(() => relayUsageEvent(usageEvent(Infinity))).not.toThrow();
+        expect(() =>
+            relayUsageEvent(usageEvent({ downloaded: Infinity, uploaded: 0 })),
+        ).not.toThrow();
         expect(() =>
             relayUsageEvent(usageEvent({ type: "TUBESIZE_SITE_USAGE", bytes: 1024 })),
         ).not.toThrow();
@@ -66,7 +76,7 @@ describe("relayUsageEvent", () => {
         expect(addUsageHandler).not.toHaveBeenCalled();
     });
 
-    test("forwards valid usage and upload events to the background addUsage handler", async () => {
+    test("forwards both directions to the background in one addUsage message", async () => {
         const usageReceived: unknown[] = [];
         cleanups.push(
             onBackgroundMessage("addUsage", ({ data }) => {
@@ -75,14 +85,10 @@ describe("relayUsageEvent", () => {
             }),
         );
 
-        relayUsageEvent(usageEvent(512));
-        relayUsageEvent(new CustomEvent(SITE_UPLOAD_EVENT, { detail: 128 }));
+        relayUsageEvent(usageEvent({ downloaded: 512, uploaded: 128 }));
 
         await waitFor(() => {
-            expect(usageReceived).toEqual([
-                { bytes: 512, isUpload: false },
-                { bytes: 128, isUpload: true },
-            ]);
+            expect(usageReceived).toEqual([{ downloaded: 512, uploaded: 128 }]);
         });
     });
 
@@ -125,6 +131,6 @@ describe("relayUsageEvent", () => {
         expect(relay).toHaveBeenCalledTimes(1);
 
         await jest.advanceTimersByTimeAsync(0);
-        expect(usageReceived).toEqual([{ bytes: 4_096, isUpload: false }]);
+        expect(usageReceived).toEqual([{ downloaded: 4_096, uploaded: 0 }]);
     });
 });

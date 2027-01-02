@@ -1,3 +1,5 @@
+import type { Traffic } from "@app-types/types";
+
 import { patchBeacon } from "./beaconPatch";
 import { patchFetch } from "./fetchPatch";
 import { trackFormUploads } from "./formUploads";
@@ -17,14 +19,12 @@ import { patchXhr } from "./xhrPatch";
 
 const DEFAULT_FLUSH_INTERVAL_MS = 3000;
 
-// Window-level CustomEvent carrying a primitive byte count as `detail`. Unlike
+// Window-level CustomEvent carrying a `Traffic` object as `detail`. Unlike
 // window.postMessage (an async task), dispatchEvent runs the ISOLATED-world
 // usageBridge listener synchronously, so the final pagehide flush is relayed before
-// a closing tab tears down the document. A primitive `detail` crosses worlds and
-// Firefox Xrays unchanged.
+// a closing tab tears down the document. Chromium copies `detail` into the other world,
+// and Firefox Xrays let it read plain number properties.
 export const SITE_USAGE_EVENT = "TUBESIZE_SITE_USAGE";
-/** The same, for bytes the page sent. */
-export const SITE_UPLOAD_EVENT = "TUBESIZE_SITE_UPLOAD";
 
 export { hasPositiveContentLength, isCountableRequestUrl };
 
@@ -43,23 +43,19 @@ export function createPageUsageObserver({
     countUploads,
 }: PageUsageObserverOptions): PageUsageObserver {
     let activeSession: symbol | undefined;
-    let received = 0;
-    let sent = 0;
+    let downloaded = 0;
+    let uploaded = 0;
     let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
     let commitFormUploads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
 
     function flush() {
-        const reports = [
-            [SITE_USAGE_EVENT, received],
-            [SITE_UPLOAD_EVENT, sent],
-        ] as const;
-        received = 0;
-        sent = 0;
-        for (const [type, detail] of reports) {
-            if (detail > 0) window.dispatchEvent(new CustomEvent(type, { detail }));
-        }
+        if (downloaded === 0 && uploaded === 0) return;
+        const detail: Traffic = { downloaded, uploaded };
+        downloaded = 0;
+        uploaded = 0;
+        window.dispatchEvent(new CustomEvent(SITE_USAGE_EVENT, { detail }));
     }
 
     function flushWithRtc() {
@@ -93,12 +89,12 @@ export function createPageUsageObserver({
             live,
             add: (bytes) => {
                 if (!live()) return;
-                received += bytes;
+                downloaded += bytes;
                 if (isLeaving) flush();
             },
             addUpload: (bytes) => {
                 if (!live()) return;
-                sent += bytes;
+                uploaded += bytes;
                 // The page's own pagehide handlers run later, and often send a last beacon.
                 if (isLeaving) flush();
             },
@@ -147,8 +143,8 @@ export function createPageUsageObserver({
     function dispose() {
         if (!activeSession) return;
         activeSession = undefined;
-        received = 0;
-        sent = 0;
+        downloaded = 0;
+        uploaded = 0;
         isLeaving = false;
         sampleRtc = undefined;
         commitFormUploads = undefined;

@@ -1,11 +1,11 @@
 import type { MediaEstimate, PlaylistEstimate } from "@app-types/platforms.types";
 import type {
-    AddUsageMessage,
     BackfillVideoMetadataMessage,
     EstimateMediaMessage,
     EstimatePlaylistMessage,
     PageVideo,
     PlaylistProgress,
+    Traffic,
     UsageDeletion,
 } from "@app-types/types";
 import {
@@ -50,7 +50,7 @@ interface BackgroundProtocolMap {
     estimatePlaylist(data: EstimatePlaylistMessage): BackgroundResponse<PlaylistEstimate | null>;
     /** `null` when no run is going, or while its videos are still being listed. */
     getPlaylistProgress(data: { url: string }): BackgroundResponse<PlaylistProgress | null>;
-    addUsage(data: AddUsageMessage): BackgroundResponse<null>;
+    addUsage(data: Traffic): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
     deleteUsage(data: UsageDeletion): BackgroundResponse<null>;
     importUsage(data: { jsonText: string }): BackgroundResponse<null>;

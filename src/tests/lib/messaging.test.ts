@@ -31,10 +31,10 @@ describe("sendBackgroundMessage", () => {
             }),
         );
 
-        const response = await sendBackgroundMessage("addUsage", { bytes: 1024 });
+        const response = await sendBackgroundMessage("addUsage", { downloaded: 1024, uploaded: 0 });
 
         expect(response).toEqual({ success: true, data: null });
-        expect(received).toEqual([{ bytes: 1024 }]);
+        expect(received).toEqual([{ downloaded: 1024, uploaded: 0 }]);
     });
 
     test("exposes the message sender to the handler", async () => {
@@ -46,7 +46,7 @@ describe("sendBackgroundMessage", () => {
             }),
         );
 
-        await sendBackgroundMessage("addUsage", { bytes: 1 });
+        await sendBackgroundMessage("addUsage", { downloaded: 1, uploaded: 0 });
 
         expect(sender).toBeDefined();
     });
@@ -63,7 +63,7 @@ describe("sendBackgroundMessage", () => {
             }),
         );
 
-        await sendBackgroundMessage("addUsage", { bytes: 1 });
+        await sendBackgroundMessage("addUsage", { downloaded: 1, uploaded: 0 });
 
         expect(estimateMediaHandler).not.toHaveBeenCalled();
     });
@@ -75,9 +75,9 @@ describe("sendBackgroundMessage", () => {
             }),
         );
 
-        await expect(sendBackgroundMessage("addUsage", { bytes: 1 })).rejects.toThrow(
-            "handler exploded",
-        );
+        await expect(
+            sendBackgroundMessage("addUsage", { downloaded: 1, uploaded: 0 }),
+        ).rejects.toThrow("handler exploded");
     });
 });
 
@@ -85,12 +85,12 @@ function checkCompileTimeSplit() {
     // @ts-expect-error sendBackgroundMessage rejects tab-only message types
     void sendBackgroundMessage("getCurrentResolution", undefined);
     // @ts-expect-error sendBackgroundMessage does not accept a tab target
-    void sendBackgroundMessage("addUsage", { bytes: 1 }, { tabId: 7 });
+    void sendBackgroundMessage("addUsage", { downloaded: 1, uploaded: 0 }, { tabId: 7 });
     // @ts-expect-error onBackgroundMessage rejects tab-only message types
     onBackgroundMessage("getCurrentResolution", () => 1080);
 
     // @ts-expect-error sendTabMessage rejects background-only message types
-    void sendTabMessage("addUsage", { bytes: 1 }, { tabId: 7 });
+    void sendTabMessage("addUsage", { downloaded: 1, uploaded: 0 }, { tabId: 7 });
     // @ts-expect-error sendTabMessage requires a tab target
     void sendTabMessage("getCurrentResolution", undefined);
     // @ts-expect-error onTabMessage rejects background-only message types

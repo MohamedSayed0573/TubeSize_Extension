@@ -1,8 +1,9 @@
 import { afterEach, expect, jest } from "bun:test";
 
+import type { Traffic } from "@app-types/types";
+
 import {
     createPageUsageObserver,
-    SITE_UPLOAD_EVENT,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
 
@@ -270,15 +271,17 @@ export function setupPageUsageObserverHarness() {
             errors.push(err);
         });
 
+        const reports: Traffic[] = [];
         const posted: number[] = [];
         const uploaded: number[] = [];
         const onUsage = (event: Event) => {
             expect(event).toBeInstanceOf(CustomEvent);
-            const reports = event.type === SITE_UPLOAD_EVENT ? uploaded : posted;
-            reports.push((event as CustomEvent<number>).detail);
+            const { detail } = event as CustomEvent<Traffic>;
+            reports.push(detail);
+            if (detail.downloaded > 0) posted.push(detail.downloaded);
+            if (detail.uploaded > 0) uploaded.push(detail.uploaded);
         };
         window.addEventListener(SITE_USAGE_EVENT, onUsage);
-        window.addEventListener(SITE_UPLOAD_EVENT, onUsage);
 
         const observer = createPageUsageObserver({
             countUploads: options?.countUploads ?? true,
@@ -287,7 +290,6 @@ export function setupPageUsageObserverHarness() {
         cleanups.push(() => {
             observer.dispose();
             window.removeEventListener(SITE_USAGE_EVENT, onUsage);
-            window.removeEventListener(SITE_UPLOAD_EVENT, onUsage);
             delete (document as unknown as Record<string, unknown>).visibilityState;
             createUrlSpy.mockRestore();
             revokeUrlSpy.mockRestore();
@@ -303,6 +305,7 @@ export function setupPageUsageObserverHarness() {
             defaultFetch,
             navigation,
             baseSendBeacon,
+            reports,
             posted,
             uploaded,
             errors,

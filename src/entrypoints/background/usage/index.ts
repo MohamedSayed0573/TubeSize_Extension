@@ -1,4 +1,4 @@
-import type { UsageDeletion } from "@app-types/types";
+import type { Traffic, UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { isFirefox } from "@shared/extension/browser";
@@ -30,11 +30,7 @@ export interface UsageTrackerDeps {
 export interface UsageTracker {
     readonly hasPendingUsage: boolean;
     start(): () => void;
-    recordSenderUsage(
-        sender: chrome.runtime.MessageSender,
-        bytes: unknown,
-        isUpload?: boolean,
-    ): Promise<null>;
+    recordSenderUsage(sender: chrome.runtime.MessageSender, traffic: Traffic): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<null>;
     deleteUsage(deletion: UsageDeletion): Promise<null>;
@@ -103,10 +99,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         });
 
         const onUsage = (tabUrl: string, bytes: number, frameUrl?: string) => {
-            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl);
+            ingestion.bufferTabUsage(tabUrl, { downloaded: bytes, uploaded: 0 }, frameUrl);
         };
         const onUpload = (tabUrl: string, bytes: number, frameUrl?: string) => {
-            ingestion.bufferTabUsage(tabUrl, bytes, frameUrl, true);
+            ingestion.bufferTabUsage(tabUrl, { downloaded: 0, uploaded: bytes }, frameUrl);
         };
         const stopWebRequest = startWebRequestTracking({
             getFrame: deps.getFrame,
@@ -146,8 +142,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.hasPendingUsage;
         },
         start,
-        recordSenderUsage(sender, bytes, isUpload) {
-            return ingestion.recordSenderUsage(sender, bytes, isUpload);
+        recordSenderUsage(sender, traffic) {
+            return ingestion.recordSenderUsage(sender, traffic);
         },
         flush() {
             return ingestion.flush();

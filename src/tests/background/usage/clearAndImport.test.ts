@@ -340,13 +340,13 @@ describe("importUsage", () => {
             },
         });
         const sender = { url: GITHUB };
-        await expect(tracker.recordSenderUsage(sender, 9_000, true)).rejects.toThrow(
-            "commit failed",
-        );
+        await expect(
+            tracker.recordSenderUsage(sender, { downloaded: 0, uploaded: 9_000 }),
+        ).rejects.toThrow("commit failed");
         shouldFail = false;
 
         await tracker.importUsage("[]");
-        await tracker.recordSenderUsage(sender, 50);
+        await tracker.recordSenderUsage(sender, { downloaded: 50, uploaded: 0 });
 
         expect(await getAllSiteUsage()).toEqual([{ day: getDateKey(), usage: { [GITHUB]: 50 } }]);
     });
