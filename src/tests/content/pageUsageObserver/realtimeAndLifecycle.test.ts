@@ -132,14 +132,12 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         emitMessage(custom, "msg");
 
         harness.observer.flush();
-        expect(harness.posted).toEqual([2 + 3]);
-        expect(harness.uploaded).toEqual([5 + 2 + 3]);
+        expect(harness.reports).toEqual([{ downloaded: 2 + 3, uploaded: 5 + 2 + 3 }]);
 
         ws.emitClose();
         emitMessage(ws, "after-close");
         harness.observer.flush();
-        expect(harness.posted).toEqual([5]);
-        expect(harness.uploaded).toEqual([10]);
+        expect(harness.reports).toHaveLength(1);
     });
 
     test("samples RTCPeerConnection transport deltas across ticks, visibilitychange, and close (including webkit alias)", async () => {

@@ -1,4 +1,4 @@
-import type { Origin, UsageDeletion, VideoKey } from "@app-types/types";
+import type { Origin, Traffic, UsageDeletion, VideoKey } from "@app-types/types";
 import { getSiteKey, toOrigin } from "@shared/domain/domain";
 import {
     type ParsedPlatformMedia,
@@ -41,12 +41,8 @@ export interface UsageIngestionDeps {
 
 export interface UsageIngestion {
     readonly hasPendingUsage: boolean;
-    bufferTabUsage(tabUrl: string, bytes: number, frameUrl?: string, isUpload?: boolean): boolean;
-    recordSenderUsage(
-        sender: chrome.runtime.MessageSender,
-        bytes: unknown,
-        isUpload?: boolean,
-    ): Promise<null>;
+    bufferTabUsage(tabUrl: string, traffic: Traffic, frameUrl?: string): boolean;
+    recordSenderUsage(sender: chrome.runtime.MessageSender, traffic: Traffic): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<void>;
     deleteUsage(deletion: UsageDeletion): Promise<void>;
@@ -56,6 +52,10 @@ export interface UsageIngestion {
 
 export function isExtensionUrl(url: string | undefined): boolean {
     return !!url && (url.startsWith("chrome-extension://") || url.startsWith("moz-extension://"));
+}
+
+function isByteCount(value: number): boolean {
+    return Number.isFinite(value) && value >= 0;
 }
 
 function resolvePlatformMedia(
@@ -173,10 +173,10 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
     function bufferTabUsage(
         tabUrl: string,
-        bytes: number,
+        { downloaded, uploaded }: Traffic,
         frameUrl?: string,
-        isUpload = false,
     ): boolean {
+        const bytes = downloaded + uploaded;
         if (!Number.isFinite(bytes) || bytes <= 0 || bytes > MAX_SAFE_BYTES) return false;
         if (isExtensionUrl(tabUrl) || isExtensionUrl(frameUrl)) return false;
 
@@ -184,7 +184,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         if (!origin) return false;
 
         origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
-        if (isUpload) uploads[origin] = addSafeBytes(uploads[origin] ?? 0, bytes);
+        if (uploaded > 0) uploads[origin] = addSafeBytes(uploads[origin] ?? 0, uploaded);
 
         try {
             const matched = resolvePlatformMedia(tabUrl, frameUrl);
@@ -202,8 +202,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
 
     async function recordSenderUsage(
         sender: chrome.runtime.MessageSender,
-        bytes: unknown,
-        isUpload?: boolean,
+        traffic: Traffic,
     ): Promise<null> {
         const tabUrl = sender.tab?.url;
         const frameUrl = sender.url;
@@ -212,10 +211,12 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         const originUrl = tabUrl || frameUrl;
         if (!originUrl) throw new Error("No origin in handleAddUsage");
 
+        const { downloaded, uploaded } = traffic;
+        const bytes = downloaded + uploaded;
         if (
-            typeof bytes !== "number" ||
-            !Number.isFinite(bytes) ||
-            bytes <= 0 ||
+            !isByteCount(downloaded) ||
+            !isByteCount(uploaded) ||
+            bytes === 0 ||
             bytes > MAX_USAGE_REPORT_BYTES
         ) {
             throw new Error("Invalid usage bytes");
@@ -224,7 +225,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
         if (!toOrigin(originUrl)) throw new Error("Invalid origin in handleAddUsage");
 
         if (!(await isTrackingEnabled())) return null;
-        if (!bufferTabUsage(originUrl, bytes, frameUrl, isUpload)) return null;
+        if (!bufferTabUsage(originUrl, traffic, frameUrl)) return null;
         await flush();
         return null;
     }

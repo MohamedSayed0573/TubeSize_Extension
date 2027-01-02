@@ -111,13 +111,12 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
             },
         });
         const sender = { tab: { url: "https://example.com/album" } as chrome.tabs.Tab };
-        await expect(tracker.recordSenderUsage(sender, 1_000, true)).rejects.toThrow(
-            "siteUsage tx failed",
-        );
+        await expect(
+            tracker.recordSenderUsage(sender, { downloaded: 0, uploaded: 1_000 }),
+        ).rejects.toThrow("siteUsage tx failed");
 
         shouldFail = false;
-        await tracker.recordSenderUsage(sender, 20, true);
-        await tracker.recordSenderUsage(sender, 300);
+        await tracker.recordSenderUsage(sender, { downloaded: 300, uploaded: 20 });
 
         expect((await getAllSiteUsage())[0]).toMatchObject({
             usage: { [origin("https://example.com")]: 1_320 },
@@ -190,7 +189,7 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         await expect(
             tracker.recordSenderUsage(
                 { tab: { url: "https://example.com/article" } as chrome.tabs.Tab },
-                5_000,
+                { downloaded: 5_000, uploaded: 0 },
             ),
         ).rejects.toThrow("badge unavailable");
 
@@ -223,14 +222,14 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
                 tab: { url: "https://kick.com/xqc" } as chrome.tabs.Tab,
                 url: "https://cdn.example.com/player",
             },
-            8_192,
+            { downloaded: 8_192, uploaded: 0 },
         );
         const secondCall = tracker.recordSenderUsage(
             {
                 tab: { url: "https://example.com/embed-host" } as chrome.tabs.Tab,
                 url: "https://kick.com/xqc",
             },
-            2_048,
+            { downloaded: 2_048, uploaded: 0 },
         );
 
         await waitFor(() => {
@@ -262,7 +261,7 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         expect(
             await tracker.recordSenderUsage(
                 { tab: { url: "https://www.twitch.tv/directory" } as chrome.tabs.Tab },
-                1_024,
+                { downloaded: 1_024, uploaded: 0 },
             ),
         ).toBeNull();
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
@@ -271,12 +270,15 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         expect((await getAllSiteUsage())[0]?.usage[origin("https://www.twitch.tv")]).toBe(1_024);
 
         await expect(
-            tracker.recordSenderUsage({ tab: { url: "not-a-valid-url" } as chrome.tabs.Tab }, 999),
+            tracker.recordSenderUsage(
+                { tab: { url: "not-a-valid-url" } as chrome.tabs.Tab },
+                { downloaded: 999, uploaded: 0 },
+            ),
         ).rejects.toThrow("Invalid origin in handleAddUsage");
         expect(
             await tracker.recordSenderUsage(
                 { tab: { url: "chrome-extension://abcdef/dashboard.html" } as chrome.tabs.Tab },
-                5_000,
+                { downloaded: 5_000, uploaded: 0 },
             ),
         ).toBeNull();
         expect(
@@ -285,26 +287,32 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
                     tab: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } as chrome.tabs.Tab,
                     url: "moz-extension://1234/panel.html",
                 },
-                5_000,
+                { downloaded: 5_000, uploaded: 0 },
             ),
         ).toBeNull();
 
         const validSender = { tab: { url: "https://example.com/page" } as chrome.tabs.Tab };
-        await expect(tracker.recordSenderUsage(validSender, 0)).rejects.toThrow(
-            "Invalid usage bytes",
-        );
-        await expect(tracker.recordSenderUsage(validSender, -100)).rejects.toThrow(
-            "Invalid usage bytes",
-        );
-        await expect(tracker.recordSenderUsage(validSender, Number.NaN)).rejects.toThrow(
-            "Invalid usage bytes",
-        );
         await expect(
-            tracker.recordSenderUsage(validSender, Number.POSITIVE_INFINITY),
+            tracker.recordSenderUsage(validSender, { downloaded: 0, uploaded: 0 }),
         ).rejects.toThrow("Invalid usage bytes");
-        await expect(tracker.recordSenderUsage(validSender, 1e308)).rejects.toThrow(
-            "Invalid usage bytes",
-        );
+        await expect(
+            tracker.recordSenderUsage(validSender, { downloaded: -100, uploaded: 0 }),
+        ).rejects.toThrow("Invalid usage bytes");
+        await expect(
+            tracker.recordSenderUsage(validSender, { downloaded: Number.NaN, uploaded: 0 }),
+        ).rejects.toThrow("Invalid usage bytes");
+        await expect(
+            tracker.recordSenderUsage(validSender, {
+                downloaded: Number.POSITIVE_INFINITY,
+                uploaded: 0,
+            }),
+        ).rejects.toThrow("Invalid usage bytes");
+        await expect(
+            tracker.recordSenderUsage(validSender, { downloaded: 1e308, uploaded: 0 }),
+        ).rejects.toThrow("Invalid usage bytes");
+        await expect(
+            tracker.recordSenderUsage(validSender, { downloaded: 100, uploaded: -5 }),
+        ).rejects.toThrow("Invalid usage bytes");
         expect(tracker.hasPendingUsage).toBe(false);
     });
 
@@ -374,7 +382,7 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         expect(
             await tracker.recordSenderUsage(
                 { tab: { url: "https://example.com/page" } as chrome.tabs.Tab },
-                4_000,
+                { downloaded: 4_000, uploaded: 0 },
             ),
         ).toBeNull();
         expect(await getAllSiteUsage()).toEqual([]);

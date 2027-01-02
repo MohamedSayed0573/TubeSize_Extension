@@ -20,7 +20,10 @@ describe("attachRpcRouter addUsage RPC", () => {
         const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
         cleanups.push(() => consoleErrorSpy.mockRestore());
 
-        const missingOrigin = await sendBackgroundMessage("addUsage", { bytes: 500 });
+        const missingOrigin = await sendBackgroundMessage("addUsage", {
+            downloaded: 500,
+            uploaded: 0,
+        });
         expect(missingOrigin).toEqual({
             success: false,
             message: "No origin in handleAddUsage",
@@ -28,7 +31,7 @@ describe("attachRpcRouter addUsage RPC", () => {
 
         setSenderTabUrl("https://example.com/watch");
 
-        const usageOk = await sendBackgroundMessage("addUsage", { bytes: 4096 });
+        const usageOk = await sendBackgroundMessage("addUsage", { downloaded: 4096, uploaded: 0 });
         expect(usageOk).toEqual({ success: true, data: null });
 
         const siteRows = await getAllSiteUsage();
@@ -37,8 +40,8 @@ describe("attachRpcRouter addUsage RPC", () => {
         expect(await getAllWatchHistory()).toEqual([]);
 
         const spoofedPayload = {
-            bytes: 2048,
-            isUpload: true,
+            downloaded: 0,
+            uploaded: 2048,
             platform: "youtube",
             mediaId: "dQw4w9WgXcQ",
         };
@@ -50,26 +53,41 @@ describe("attachRpcRouter addUsage RPC", () => {
         });
         expect(await getAllWatchHistory()).toEqual([]);
 
-        const usageInvalidBytes = await sendBackgroundMessage("addUsage", { bytes: Number.NaN });
+        const usageInvalidBytes = await sendBackgroundMessage("addUsage", {
+            downloaded: Number.NaN,
+            uploaded: 0,
+        });
         expect(usageInvalidBytes).toEqual({
             success: false,
             message: "Invalid usage bytes",
         });
 
-        const usageZeroBytes = await sendBackgroundMessage("addUsage", { bytes: 0 });
+        const usageZeroBytes = await sendBackgroundMessage("addUsage", {
+            downloaded: 0,
+            uploaded: 0,
+        });
         expect(usageZeroBytes).toEqual({
             success: false,
             message: "Invalid usage bytes",
         });
 
-        const usageNegativeBytes = await sendBackgroundMessage("addUsage", { bytes: -5 });
+        const usageNegativeBytes = await sendBackgroundMessage("addUsage", {
+            downloaded: -5,
+            uploaded: 0,
+        });
         expect(usageNegativeBytes).toEqual({
             success: false,
             message: "Invalid usage bytes",
         });
 
-        const usageOverflowFirst = await sendBackgroundMessage("addUsage", { bytes: 1e308 });
-        const usageOverflowSecond = await sendBackgroundMessage("addUsage", { bytes: 1e308 });
+        const usageOverflowFirst = await sendBackgroundMessage("addUsage", {
+            downloaded: 1e308,
+            uploaded: 0,
+        });
+        const usageOverflowSecond = await sendBackgroundMessage("addUsage", {
+            downloaded: 1e308,
+            uploaded: 0,
+        });
         expect(usageOverflowFirst).toEqual({
             success: false,
             message: "Invalid usage bytes",
@@ -80,14 +98,20 @@ describe("attachRpcRouter addUsage RPC", () => {
         });
         expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://example.com")!]).toBe(6144);
 
-        const usageAboveCap = await sendBackgroundMessage("addUsage", { bytes: 1_000_000_000_001 });
+        const usageAboveCap = await sendBackgroundMessage("addUsage", {
+            downloaded: 1_000_000_000_001,
+            uploaded: 0,
+        });
         expect(usageAboveCap).toEqual({
             success: false,
             message: "Invalid usage bytes",
         });
 
         setSenderTabUrl("not-a-valid-url");
-        const usageInvalidOrigin = await sendBackgroundMessage("addUsage", { bytes: 100 });
+        const usageInvalidOrigin = await sendBackgroundMessage("addUsage", {
+            downloaded: 100,
+            uploaded: 0,
+        });
         expect(usageInvalidOrigin).toEqual({
             success: false,
             message: "Invalid origin in handleAddUsage",
@@ -118,8 +142,8 @@ describe("attachRpcRouter addUsage RPC", () => {
         setSenderTabUrl("https://www.twitch.tv/shroud");
 
         const [first, second] = await Promise.all([
-            sendBackgroundMessage("addUsage", { bytes: 1_500 }),
-            sendBackgroundMessage("addUsage", { bytes: 2_500 }),
+            sendBackgroundMessage("addUsage", { downloaded: 1_500, uploaded: 0 }),
+            sendBackgroundMessage("addUsage", { downloaded: 2_500, uploaded: 0 }),
         ]);
         expect(first).toEqual({ success: true, data: null });
         expect(second).toEqual({ success: true, data: null });
@@ -140,7 +164,7 @@ describe("attachRpcRouter addUsage RPC", () => {
 
         setSenderTabUrl(undefined);
         setSenderFrameUrl("https://www.twitch.tv/shroud");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 500 })).toEqual({
+        expect(await sendBackgroundMessage("addUsage", { downloaded: 500, uploaded: 0 })).toEqual({
             success: true,
             data: null,
         });
@@ -150,7 +174,7 @@ describe("attachRpcRouter addUsage RPC", () => {
 
         setSenderTabUrl("");
         setSenderFrameUrl("https://www.twitch.tv/shroud");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 750 })).toEqual({
+        expect(await sendBackgroundMessage("addUsage", { downloaded: 750, uploaded: 0 })).toEqual({
             success: true,
             data: null,
         });
@@ -162,24 +186,30 @@ describe("attachRpcRouter addUsage RPC", () => {
         ensureRpcRouterAttached();
 
         setSenderTabUrl("chrome-extension://abcdef/dashboard.html#/daily");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
+        expect(await sendBackgroundMessage("addUsage", { downloaded: 2_048, uploaded: 0 })).toEqual(
+            {
+                success: true,
+                data: null,
+            },
+        );
 
         setSenderTabUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
         setSenderFrameUrl("moz-extension://1234-5678/panel.html");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
+        expect(await sendBackgroundMessage("addUsage", { downloaded: 2_048, uploaded: 0 })).toEqual(
+            {
+                success: true,
+                data: null,
+            },
+        );
 
         setSenderTabUrl(undefined);
         setSenderFrameUrl("chrome-extension://abcdef/popup.html");
-        expect(await sendBackgroundMessage("addUsage", { bytes: 2_048 })).toEqual({
-            success: true,
-            data: null,
-        });
+        expect(await sendBackgroundMessage("addUsage", { downloaded: 2_048, uploaded: 0 })).toEqual(
+            {
+                success: true,
+                data: null,
+            },
+        );
 
         expect(await getAllSiteUsage()).toEqual([]);
         expect(await getAllWatchHistory()).toEqual([]);

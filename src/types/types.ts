@@ -18,9 +18,10 @@ export type SettingsMap = {
     hoverPreviewEnabled: boolean;
 };
 
-export type AddUsageMessage = {
-    bytes: number;
-    isUpload?: boolean;
+/** Bytes a page received and sent. */
+export type Traffic = {
+    downloaded: number;
+    uploaded: number;
 };
 
 export type EstimateMediaMessage =
