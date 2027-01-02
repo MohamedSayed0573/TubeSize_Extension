@@ -66,6 +66,7 @@ export function patchXhr(
             pendingUploads.set(this, upload);
             this.addEventListener("readystatechange", onStateChange);
         }
+        const sentAt = performance.now();
         let loaded = 0;
         let download: DownloadCount | undefined;
         const onProgress = (e: ProgressEvent) => {
@@ -76,9 +77,12 @@ export function patchXhr(
                 return;
             }
             if (e.loaded > loaded) {
-                // Asking for this header alone logs an error when another site doesn't expose it.
+                // Another site's response hides this header unless that site exposes it, and asking
+                // for it alone then logs an error.
                 download ??= downloads.start(
-                    /^content-encoding:/im.test(this.getAllResponseHeaders()),
+                    !this.responseURL.startsWith(`${location.origin}/`) ||
+                        /^content-encoding:/im.test(this.getAllResponseHeaders()),
+                    sentAt,
                 );
                 download.add(e.loaded - loaded);
                 loaded = e.loaded;
