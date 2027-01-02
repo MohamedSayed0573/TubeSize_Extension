@@ -50,6 +50,7 @@ export class FakeXMLHttpRequest extends EventTarget {
     static sources = new Map<string, { status: number; responseText: string }>();
 
     responseURL = "";
+    readyState = 0;
     status = 0;
     responseText = "";
     private headers = new Map<string, string>();
@@ -63,6 +64,7 @@ export class FakeXMLHttpRequest extends EventTarget {
         this.requestedUrl = new URL(url, "https://example.com").href;
         this.method = method;
         this.responseURL = "";
+        this.readyState = 1;
         this.dispatchEvent(new Event("readystatechange"));
     }
 
@@ -104,6 +106,7 @@ export class FakeXMLHttpRequest extends EventTarget {
 
     emitProgress(loaded: number, type: "progress" | "loadend" = "progress") {
         this.responseURL ||= this.requestedUrl;
+        this.readyState = type === "loadend" ? 4 : 3;
         this.dispatchEvent(new ProgressEvent(type, { loaded }));
     }
 }

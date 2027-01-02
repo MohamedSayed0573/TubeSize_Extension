@@ -262,6 +262,7 @@ describe("createPageUsageObserver HTTP and workers", () => {
         xhr.emitProgress(100);
         xhr.open("GET", "https://example.com/next");
         xhr.send();
+        xhr.dispatchEvent(new ProgressEvent("progress", { loaded: 100 }));
         xhr.emitProgress(40);
         xhr.emitProgress(140, "loadend");
         harness.observer.flush();
