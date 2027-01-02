@@ -11,6 +11,7 @@ import { setLanguage } from "@/i18n/language";
 import { onBackgroundMessage, onTabMessage } from "@/messaging";
 import { getPopupPrefs, savePopupPrefs } from "@/ui/popupPrefs";
 
+import { speedUpTimers } from "../fastTimers";
 import { renderApp, screen, waitFor } from "../render";
 import { deliverTabMessages } from "../tabMessages";
 
@@ -63,6 +64,7 @@ describe("popup playlist estimation UI", () => {
     });
 
     test("starts idle, says it is estimating, then displays exact per-tier totals and N/M labels", async () => {
+        speedUpTimers();
         stubTab(PLAYLIST_URL);
         const intents: Array<string | undefined> = [];
         const notifiedPlaylists: string[] = [];

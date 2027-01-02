@@ -6,6 +6,7 @@ import { within } from "@testing-library/react";
 import type { SiteUsage } from "@/db";
 import { t } from "@/i18n/t";
 
+import { speedUpTimers } from "../../fastTimers";
 import { renderApp, screen, waitFor } from "../../render";
 import { dateKey, origin, setupDashboardDataActionsHarness } from "./helpers";
 
@@ -55,6 +56,7 @@ function stubClipboardWrite() {
 
 describe("ExportPngBtn", () => {
     test("is disabled and explains why when the last 30 days have no usage", async () => {
+        speedUpTimers();
         const { user } = renderExportPngBtn([
             { day: dateKey("2026-11-17"), usage: { [yt]: 5_000_000 } },
         ]);

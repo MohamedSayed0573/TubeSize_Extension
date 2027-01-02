@@ -21,6 +21,7 @@ import {
 } from "@/db";
 import { t } from "@/i18n/t";
 
+import { speedUpTimers } from "../../fastTimers";
 import { renderApp, screen, waitFor } from "../../render";
 import { dateKey, origin, setupDashboardDataActionsHarness } from "./helpers";
 
@@ -241,6 +242,7 @@ describe("FooterBtns", () => {
     const usage: SiteUsage[] = [{ day, usage: { [origin("https://www.youtube.com")]: 1_000 } }];
 
     test("disables Clear, Export PNG and Export JSON without usage, and explains why on hover", async () => {
+        speedUpTimers();
         const { user } = renderApp(<FooterBtnsHarness usage={[]} />, { providers: "query" });
 
         expect(button(t("dashboard_clearAllUsage"))).toBeDisabled();

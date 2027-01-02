@@ -5,6 +5,7 @@ import type { EstimatePlaylistMessage, PlaylistProgress } from "@app-types/types
 
 import { onBackgroundMessage, sendTabMessage } from "@/messaging";
 
+import { speedUpTimers } from "../../fastTimers";
 import { deliverTabMessages } from "../../tabMessages";
 import { waitFor } from "../../waitFor";
 import { setupContentSessionHarness } from "./helpers";
@@ -62,6 +63,7 @@ describe("contentSession YouTube playlist summary", () => {
     });
 
     test("follows an estimate started from the popup, ignoring other playlists", async () => {
+        speedUpTimers();
         const intents: Array<string | undefined> = [];
         const startResponse = Promise.withResolvers<void>();
         let progress: PlaylistProgress | null = null;
@@ -96,6 +98,7 @@ describe("contentSession YouTube playlist summary", () => {
     });
 
     test("shows progress of a run already going when the page opens, then its error", async () => {
+        speedUpTimers();
         const peekResponse = Promise.withResolvers<void>();
         messageCleanups.push(
             onBackgroundMessage("getPlaylistProgress", () => ({
