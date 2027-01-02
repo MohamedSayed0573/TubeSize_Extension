@@ -559,6 +559,10 @@ test("counts uploads made inside blob: workers", async () => {
     };
     vm.runInNewContext(await harness.createdBlobs.get(wrappedUrl)!.text(), {
         self: fakeSelf,
+        location: { origin: "https://example.com" },
+        performance,
+        setTimeout,
+        clearTimeout,
         URL,
         TextEncoder,
         Blob,

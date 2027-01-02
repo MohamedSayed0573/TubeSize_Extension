@@ -8,7 +8,6 @@ import { test as base, expect, type Page } from "@playwright/test";
 import type { RuntimeIssue } from "../../browser";
 import { readFixturePort } from "../../fixturePort";
 import {
-    COMPRESSED_BYTES,
     type FixtureTarget,
     PAGE_BYTES,
     REALTIME_MODULE_WORKER_EXPECTED_BYTES,
@@ -69,32 +68,39 @@ export async function expectPageCounted(
     return html.byteLength;
 }
 
+/** Runs in the page. */
+async function loadInEachWay(address: string): Promise<void> {
+    const loadWithXhr = () =>
+        new Promise((done) => {
+            const request = new XMLHttpRequest();
+            request.open("GET", address);
+            request.addEventListener("loadend", done);
+            request.send();
+        });
+    await Promise.all([fetch(address).then((response) => response.text()), loadWithXhr()]);
+    const source = `fetch("${address}").then((r) => r.text()).then(() => postMessage("done"));`;
+    const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+    await new Promise((done) => worker.addEventListener("message", done));
+}
+
 /** Loads compressed text in each way a page can, and checks that its downloaded size counts. */
 export async function expectCompressedSizeCounted(
     page: Page,
     readToday: () => Promise<Traffic>,
 ): Promise<void> {
     const before = await readToday();
-    await page.evaluate(async () => {
-        const url = new URL("compressed", location.href).href;
-        const load = () =>
-            new Promise((done) => {
-                const request = new XMLHttpRequest();
-                request.open("GET", url);
-                request.addEventListener("loadend", done);
-                request.send();
-            });
-        await Promise.all([fetch(url).then((response) => response.text()), load()]);
-        const source = `fetch("${url}").then((r) => r.text()).then(() => postMessage("done"));`;
-        const worker = new Worker(
-            URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
-        );
-        await new Promise((done) => worker.addEventListener("message", done));
-    });
+    const url = new URL("compressed", page.url());
+    const headers = (await page.request.get(url.href)).headers();
+    const compressedBytes = Number(headers["x-compressed-bytes"]);
+    // The same server under another name is another site, which hides that it compressed the text.
+    const otherSiteUrl = new URL(url);
+    otherSiteUrl.hostname = "localhost";
+    await page.evaluate(loadInEachWay, url.href);
+    await page.evaluate(loadInEachWay, otherSiteUrl.href);
     await expect
-        .poll(readToday, { timeout: 8_000, message: "three compressed responses" })
+        .poll(readToday, { timeout: 8_000, message: "six compressed responses" })
         .toMatchObject({
-            downloaded: before.downloaded + 3 * COMPRESSED_BYTES,
+            downloaded: before.downloaded + 6 * compressedBytes,
             uploaded: before.uploaded,
         });
 }

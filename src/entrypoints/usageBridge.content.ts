@@ -43,6 +43,7 @@ export function reportPageDownload(): void {
     if (encodedBodySize === 0 || transferSize < encodedBodySize) return;
 
     // A page that a service worker passes on has only its unpacked size, often ten times too high.
+    // A page that was never compressed looks the same here, so it is left out too.
     if (workerStart > 0 && encodedBodySize === decodedBodySize) return;
 
     sendPageDownload(url, encodedBodySize);

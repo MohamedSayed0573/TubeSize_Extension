@@ -50,6 +50,7 @@ export function createPageUsageObserver({
     let isLeaving = false;
     let sampleRtc: (() => Promise<unknown>) | undefined;
     let commitFormUploads: (() => void) | undefined;
+    let releaseDownloads: (() => void) | undefined;
     const restorers: Array<() => void> = [];
 
     function flush() {
@@ -73,6 +74,7 @@ export function createPageUsageObserver({
     function onPageHide() {
         if (!activeSession) return;
         commitFormUploads?.();
+        releaseDownloads?.();
         isLeaving = true;
         flush();
     }
@@ -109,6 +111,7 @@ export function createPageUsageObserver({
 
         const scope = globalThis as typeof globalThis & WebRtcScope;
         const downloads = createDownloadSizer(meter, scope.PerformanceObserver);
+        releaseDownloads = () => downloads.release();
         const tools: PatchTools = { ...PATCH_HELPERS, meter, downloads, sizeOfBody };
         const nativeSend: unknown = Reflect.get(XMLHttpRequest.prototype, "send");
         restorers.push(
@@ -147,6 +150,7 @@ export function createPageUsageObserver({
         isLeaving = false;
         sampleRtc = undefined;
         commitFormUploads = undefined;
+        releaseDownloads = undefined;
 
         window.removeEventListener("pagehide", onPageHide);
         window.removeEventListener("visibilitychange", onVisibilityChange);

@@ -277,6 +277,10 @@ export function setupPageUsageObserverHarness() {
             });
 
         jest.useFakeTimers();
+        // The tests request from their own site. The setup file puts the address back.
+        (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+            "https://example.com/",
+        );
 
         const errors: unknown[] = [];
         const errorSpy = jest.spyOn(console, "error").mockImplementation((err: unknown) => {
