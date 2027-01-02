@@ -108,6 +108,17 @@ export class FakeXMLHttpRequest extends EventTarget {
     }
 }
 
+const xhrMethods = Object.getOwnPropertyDescriptors(FakeXMLHttpRequest.prototype);
+
+/** A worker has its own XMLHttpRequest, which the page's patches do not reach. */
+export function createWorkerXhrClass(): typeof FakeXMLHttpRequest {
+    class WorkerXMLHttpRequest extends FakeXMLHttpRequest {}
+    const { constructor: _, ...methods } = xhrMethods;
+    Object.defineProperties(WorkerXMLHttpRequest.prototype, methods);
+    Object.setPrototypeOf(WorkerXMLHttpRequest.prototype, EventTarget.prototype);
+    return WorkerXMLHttpRequest;
+}
+
 export function sendXhr(url: string, steps: Array<[number, "progress" | "loadend"]>, cl?: string) {
     const xhr = new FakeXMLHttpRequest();
     xhr.open("GET", url);

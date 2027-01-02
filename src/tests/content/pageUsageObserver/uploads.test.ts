@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import vm from "node:vm";
 
 import {
+    createWorkerXhrClass,
     BrowserRequest,
     FakeWorker,
     FakeXMLHttpRequest,
     emitMessage,
     flushAsync,
-    readProp,
     setupPageUsageObserverHarness,
     toRequestUrl,
 } from "./helpers";
@@ -576,12 +576,6 @@ describe("form uploads", () => {
 });
 
 test("counts uploads made inside blob: workers", async () => {
-    // A worker has its own XMLHttpRequest, which the page's patches do not reach.
-    class WorkerXMLHttpRequest extends FakeXMLHttpRequest {}
-    Object.assign(WorkerXMLHttpRequest.prototype, {
-        open: readProp(FakeXMLHttpRequest.prototype, "open"),
-        send: readProp(FakeXMLHttpRequest.prototype, "send"),
-    });
     const harness = setupUploadHarness();
     const blobUrl = "blob:https://example.com/upload-worker";
     FakeXMLHttpRequest.sources.set(blobUrl, { status: 200, responseText: "1;" });
@@ -593,7 +587,7 @@ test("counts uploads made inside blob: workers", async () => {
         postMessage: (message: unknown) => emitMessage(worker, message),
         fetch: acceptUpload as unknown as typeof fetch,
         Request: BrowserRequest,
-        XMLHttpRequest: WorkerXMLHttpRequest,
+        XMLHttpRequest: createWorkerXhrClass(),
     };
     vm.runInNewContext(await harness.createdBlobs.get(wrappedUrl)!.text(), {
         self: fakeSelf,
