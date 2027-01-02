@@ -177,7 +177,8 @@ describe("AllSitesTable search", () => {
             </>,
         );
 
-        await user.type(screen.getByRole("searchbox", { name: "Search sites" }), "site02");
+        await user.click(screen.getByRole("searchbox", { name: "Search sites" }));
+        await user.paste("site02");
 
         await waitFor(() => {
             expect(screen.queryByText("site001.com")).not.toBeInTheDocument();
