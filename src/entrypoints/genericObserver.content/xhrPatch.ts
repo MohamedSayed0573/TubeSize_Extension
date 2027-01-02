@@ -80,6 +80,8 @@ export function patchXhr(
         // Asking for this header alone logs an error when another site hides it.
         const saysCompressed = () => /^content-encoding:/im.test(this.getAllResponseHeaders());
         const onProgress = (e: ProgressEvent) => {
+            // Chromium can still report the response that the page stopped by opening this request.
+            if (this.readyState < 3) return;
             if (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe))
                 return;
             const size = this.getResponseHeader("content-length");
