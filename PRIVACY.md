@@ -6,7 +6,7 @@ TubeSize tracks data usage across all websites and estimates YouTube, Twitch, an
 
 ## What is stored
 
-- **Per-site totals:** date + origin (for example `https://example.com`) + bytes. No full URLs, paths, titles, or content. Totals include data you send to a site, such as uploads and forms: TubeSize measures its size in the page and never stores or sends its content.
+- **Per-site totals:** date + origin (for example `https://example.com`) + bytes. No full URLs, paths, titles, or content. Totals include data you send to a site, such as uploads and forms: TubeSize measures only its size, and never stores or sends its content.
 - **Per-video totals:** date + `platform:videoId` (YouTube ID, Twitch VOD ID or channel, Kick VOD ID or channel) + bytes.
 - **Video display data:** title, channel name/URL, thumbnail, platform. Twitch/Kick entries also keep the visited page URL; YouTube entries do not.
 - **Size-estimate cache:** video IDs, durations, quality/bitrate estimates. Stops being used after 3 days and is deleted on next read; entries never read again remain until storage is cleared.
