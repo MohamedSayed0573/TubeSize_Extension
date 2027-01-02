@@ -7,8 +7,13 @@ export interface DownloadCount {
 }
 
 export interface DownloadSizer {
-    /** Counts one response. A compressed one counts at its downloaded size once it has ended. */
-    start(isCompressed: boolean): DownloadCount;
+    /**
+     * Counts one response to a request sent at `sentAt`. One that may be compressed counts at its
+     * downloaded size once it has ended.
+     */
+    start(mayBeCompressed: boolean, sentAt: number): DownloadCount;
+    /** Counts at once, as read, everything that still waits for its downloaded size. */
+    release(): void;
     stop(): void;
 }
 
@@ -25,7 +30,8 @@ export function createDownloadSizer(
     const MAX_HOLD_MS = 30_000;
 
     const recent: PerformanceResourceTiming[] = [];
-    const waiting = new Set<() => boolean>();
+    const waiting = new Set<() => void>();
+    const releases = new Set<() => void>();
 
     const remember = (entries: PerformanceEntryList) => {
         const resources = entries.filter(
@@ -36,63 +42,83 @@ export function createDownloadSizer(
             if (initiatorType !== "fetch" && initiatorType !== "xmlhttprequest") continue;
             if (encodedBodySize > 0 && encodedBodySize !== decodedBodySize) recent.push(entry);
         }
+        for (const retry of waiting) retry();
         recent.splice(0, recent.length - MAX_RECENT);
-        for (const retry of waiting) if (retry()) waiting.delete(retry);
     };
     const observer = Observer && new Observer((list) => remember(list.getEntries()));
     observer?.observe({ type: "resource" });
 
     /** Finds the record by size, as redirects and repeated requests make addresses ambiguous. */
-    const takeDownloadedBytes = (readBytes: number): number | undefined => {
-        // Firefox gives the progress of an XMLHttpRequest in compressed bytes already.
-        const index = recent.findLastIndex(
-            ({ decodedBodySize, encodedBodySize }) =>
-                decodedBodySize === readBytes || encodedBodySize === readBytes,
-        );
-        const [record] = index === -1 ? [] : recent.splice(index, 1);
+    const takeDownloadedBytes = (readBytes: number, sentAt: number): number | undefined => {
+        // Requests that overlap may swap records of the same size, which leaves the total right. So
+        // rule out only a response that had ended before this request was sent.
+        const candidates = recent.filter(({ responseEnd }) => responseEnd >= sentAt);
+        const record =
+            candidates.find(({ decodedBodySize }) => decodedBodySize === readBytes) ??
+            // Firefox gives the progress of an XMLHttpRequest in compressed bytes already.
+            candidates.find(
+                ({ initiatorType, encodedBodySize }) =>
+                    initiatorType === "xmlhttprequest" && encodedBodySize === readBytes,
+            );
         if (!record) return undefined;
+        recent.splice(recent.indexOf(record), 1);
         const { requestStart, transferSize, encodedBodySize } = record;
         // `requestStart` is 0 when another site hides how its response was transferred.
         const isFromCache = requestStart > 0 && transferSize < encodedBodySize;
         return isFromCache ? 0 : encodedBodySize;
     };
 
-    const countOnceRecorded = (readBytes: number) => {
-        const count = () => {
-            const bytes = takeDownloadedBytes(readBytes);
-            if (bytes === undefined) return false;
-            clearTimeout(timeoutId);
-            m.add(bytes);
-            return true;
+    const countOnceRecorded = (readBytes: number, sentAt: number) => {
+        const count = (): void => {
+            const bytes = takeDownloadedBytes(readBytes, sentAt);
+            if (bytes !== undefined) settle(bytes);
         };
-        const timeoutId = setTimeout(() => {
+        const settle = (bytes: number) => {
+            clearTimeout(timeoutId);
             waiting.delete(count);
-            m.add(readBytes);
-        }, RECORD_WAIT_MS);
-        if (!count()) waiting.add(count);
+            releases.delete(release);
+            m.add(bytes);
+        };
+        const release = () => settle(readBytes);
+        const timeoutId = setTimeout(release, RECORD_WAIT_MS);
+        waiting.add(count);
+        releases.add(release);
+        count();
     };
 
     return {
-        start(isCompressed) {
-            const holdUntil =
-                observer && isCompressed ? performance.now() + MAX_HOLD_MS : undefined;
+        start(mayBeCompressed, sentAt) {
+            let isHolding = observer !== undefined && mayBeCompressed;
             let held = 0;
+            const release = () => {
+                isHolding = false;
+                clearTimeout(timeoutId);
+                releases.delete(release);
+                m.add(held);
+                held = 0;
+            };
+            const timeoutId = isHolding ? setTimeout(release, MAX_HOLD_MS) : undefined;
+            if (isHolding) releases.add(release);
             return {
                 add(bytes) {
-                    held += bytes;
-                    if (holdUntil !== undefined && performance.now() < holdUntil) return;
-                    m.add(held);
-                    held = 0;
+                    if (isHolding) held += bytes;
+                    else m.add(bytes);
                 },
                 end() {
-                    if (held > 0) countOnceRecorded(held);
+                    clearTimeout(timeoutId);
+                    releases.delete(release);
+                    if (held > 0) countOnceRecorded(held, sentAt);
                     held = 0;
                 },
             };
         },
+        release() {
+            for (const releaseOne of releases) releaseOne();
+        },
         stop() {
             observer?.disconnect();
             waiting.clear();
+            releases.clear();
         },
     };
 }

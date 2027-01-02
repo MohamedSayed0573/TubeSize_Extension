@@ -681,7 +681,6 @@ function pageResponse(kind: string | null): Response {
 const COMPRESSED_TEXT = gzipSync(
     Array.from({ length: 20_000 }, (_, i) => `line ${(i * 7919) % 10_007}\n`).join(""),
 );
-export const COMPRESSED_BYTES = COMPRESSED_TEXT.byteLength;
 
 function compressedResponse(): Response {
     const body = new ReadableStream<Uint8Array>({
@@ -695,6 +694,10 @@ function compressedResponse(): Response {
             "content-type": "text/plain",
             "content-encoding": "gzip",
             "cache-control": "no-store",
+            "access-control-allow-origin": "*",
+            "timing-allow-origin": "*",
+            // Node and Bun compress to different sizes, so a test must ask the server.
+            "x-compressed-bytes": String(COMPRESSED_TEXT.byteLength),
         },
     });
 }
