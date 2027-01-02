@@ -35,38 +35,65 @@ function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
     return typeof value === "object" && value !== null && "then" in value;
 }
 
+/** Runs `run` and throws the first uncaught React error it caused. */
 function collectErrors<T>(run: () => T): T {
     const outerErrors = actErrors;
     const errors: unknown[] = [];
-    actErrors = errors;
+    const stop = () => {
+        actErrors = outerErrors;
+    };
+    const throwFirstError = () => {
+        if (errors.length > 0) throw errors[0];
+    };
     let result: T;
+    actErrors = errors;
     try {
         result = run();
-    } finally {
-        actErrors = outerErrors;
+    } catch (err) {
+        stop();
+        throw err;
     }
-    if (errors.length > 0) throw errors[0];
+    if (isThenable(result)) {
+        // Updates can also fail while an async callback is waiting for something.
+        return Promise.resolve(result)
+            .finally(stop)
+            .then((value) => {
+                throwFirstError();
+                return value;
+            }) as T;
+    }
+    stop();
+    throwFirstError();
     return result;
+}
+
+async function runTasksUntilIdle() {
+    do {
+        runPendingTasks();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    } while (pendingTasks.size > 0);
 }
 
 function act<T>(callback: () => T | PromiseLike<T>): PromiseLike<T> {
     const result = collectErrors(() => {
         const returned = callback();
-        if (!isThenable(returned)) runPendingTasks();
-        return returned;
+        if (!isThenable(returned)) {
+            runPendingTasks();
+            return returned;
+        }
+        return (async () => {
+            const value = await returned;
+            await runTasksUntilIdle();
+            return value;
+        })();
     });
-
-    async function finish() {
-        const value = await result;
-        do {
-            collectErrors(runPendingTasks);
-            await new Promise<void>((resolve) => setImmediate(resolve));
-        } while (pendingTasks.size > 0);
-        return value;
-    }
+    if (isThenable(result)) return result;
     return {
         // eslint-disable-next-line unicorn/no-thenable -- React's `act` returns a thenable too
-        then: (onResolve, onReject) => finish().then(onResolve, onReject),
+        then: (onResolve, onReject) =>
+            collectErrors(runTasksUntilIdle)
+                .then(() => result)
+                .then(onResolve, onReject),
     };
 }
 
