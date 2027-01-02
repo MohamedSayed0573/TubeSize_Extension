@@ -1,4 +1,6 @@
+import type { Traffic } from "@app-types/types";
 import type { DashboardColumn, DashboardTableFeatures } from "@hooks/useDashboardTable";
+import { getTotalBytes, sumTraffic } from "@shared/domain/traffic";
 import { createColumnHelper } from "@tanstack/react-table";
 
 import { t } from "@/i18n/t";
@@ -12,18 +14,17 @@ export const BYTES_COLUMN_LAYOUT = {
 };
 
 export interface UsageShareRow {
-    bytes: number;
+    traffic: Traffic;
     share: number;
-    uploadedBytes?: number;
 }
 
-export function withShare<TData extends { bytes: number }>(
+export function withShare<TData extends { traffic: Traffic }>(
     rows: readonly TData[],
-    totalBytes: number,
 ): Array<TData & UsageShareRow> {
+    const totalBytes = getTotalBytes(sumTraffic(rows.map(({ traffic }) => traffic)));
     return rows.map((row) => ({
         ...row,
-        share: totalBytes > 0 ? (row.bytes / totalBytes) * 100 : 0,
+        share: totalBytes > 0 ? (getTotalBytes(row.traffic) / totalBytes) * 100 : 0,
     }));
 }
 
@@ -36,15 +37,10 @@ export function createUsageColumns<TData extends UsageShareRow>(): Array<Dashboa
             cell: ({ row }) => <ShareBar share={row.original.share} />,
             meta: { headClassName: "w-44" },
         }),
-        helper.accessor((row) => row.bytes, {
+        helper.accessor((row) => getTotalBytes(row.traffic), {
             id: "bytes",
             header: () => t("common_dataUsed"),
-            cell: ({ row: { original } }) => (
-                <BytesWithSplit
-                    totalBytes={original.bytes}
-                    uploadedBytes={original.uploadedBytes}
-                />
-            ),
+            cell: ({ row }) => <BytesWithSplit traffic={row.original.traffic} />,
             meta: BYTES_COLUMN_LAYOUT,
         }),
     ]);

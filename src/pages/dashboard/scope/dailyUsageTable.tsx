@@ -29,13 +29,13 @@ const COLUMNS = helper.columns([
 ]);
 
 export default function DailyUsageTable({
-    report: { days, totalBytes, uploadedBytes },
+    report: { days, traffic },
 }: {
     report: SiteDailyUsageReport;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const table = useDashboardTable({
-        data: withShare(days, totalBytes),
+        data: withShare(days),
         columns: COLUMNS,
         getRowId: (row) => row.day,
     });
@@ -43,12 +43,7 @@ export default function DailyUsageTable({
     return (
         <section>
             <div ref={containerRef} className={TABLE_PANEL_CLASS}>
-                <DataTable
-                    table={table}
-                    totalBytes={totalBytes}
-                    uploadedBytes={uploadedBytes}
-                    scrollTargetRef={containerRef}
-                />
+                <DataTable table={table} total={traffic} scrollTargetRef={containerRef} />
             </div>
         </section>
     );

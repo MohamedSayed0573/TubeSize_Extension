@@ -4,6 +4,7 @@ import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
 import DashboardNotFound from "@pages/dashboard/shared/notFound";
 import NoUsageData from "@pages/dashboard/shared/noUsageData";
 import { getSiteKey } from "@shared/domain/domain";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { useParams } from "react-router";
 
 import { t } from "@/i18n/t";
@@ -18,15 +19,14 @@ function SiteDetailContent({ siteName }: { siteName: string }) {
 
     if (isPending) return;
 
-    const isEmpty = report.totalBytes === 0;
+    const isEmpty = getTotalBytes(report.traffic) === 0;
 
     return (
         <>
             <DashboardHeader
                 title={siteName}
                 leading={<DashboardSiteIcon origin={report.origin} size="md" />}
-                totalDataUsage={report.totalBytes}
-                uploadedBytes={report.uploadedBytes}
+                totalDataUsage={report.traffic}
                 actions={
                     <DeleteDataButton
                         label={t("dashboard_deleteData")}

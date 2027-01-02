@@ -7,7 +7,7 @@ import VideosTableSkeleton from "@pages/dashboard/platform/videosTableSkeleton";
 import CustomDateRangePicker from "@pages/dashboard/shared/customDateRangePicker";
 import DashboardBody from "@pages/dashboard/shared/dashboardBody";
 import DashboardHeader from "@pages/dashboard/shared/dashboardHeader";
-import { getUsageNumber, sumUploadedBytes } from "@shared/domain/usageAggregation";
+import { getTotalBytes, sumDaysTraffic } from "@shared/domain/traffic";
 import {
     buildDatePath,
     buildScopePath,
@@ -145,7 +145,7 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
 
     if (isPending) return <VideosTableSkeleton />;
 
-    const totalDataUsage = getUsageNumber(usage);
+    const traffic = sumDaysTraffic(usage);
     const dates = getScopeDates(scope, today);
     const changeScope = (next: UsageScope) => {
         void navigate({ pathname: buildScopePath(next), search });
@@ -157,14 +157,13 @@ function ScopePageContent({ scope }: { scope: UsageScope }) {
                 titleContent={
                     <ScopeTitleContent scope={scope} today={today} onScopeChange={changeScope} />
                 }
-                totalDataUsage={totalDataUsage}
-                uploadedBytes={sumUploadedBytes(usage)}
+                totalDataUsage={traffic}
                 actions={
                     dates && (
                         <DeleteDatesButton
                             from={dates.from}
                             to={dates.to}
-                            isEmpty={totalDataUsage === 0 && platformTotals.length === 0}
+                            isEmpty={getTotalBytes(traffic) === 0 && platformTotals.length === 0}
                         />
                     )
                 }

@@ -3,6 +3,7 @@ import type {
     Origin,
     PlatformId,
     SiteKey,
+    Traffic,
     UsageRange,
     VideoContentType,
     VideoKey,
@@ -15,6 +16,7 @@ import type { VideoMetadata, WatchHistory } from "@/db";
 
 import { getSiteKey, sumBySite, type SiteUsageTotal } from "./domain";
 import { parseVideoKey } from "./platformUrl";
+import { getTotalBytes, readDayTraffic, sumDaysTraffic, sumTraffic } from "./traffic";
 
 export interface DailySiteUsage {
     date: DateKey;
@@ -22,26 +24,26 @@ export interface DailySiteUsage {
     sites: SiteUsageTotal[];
 }
 
-export interface SiteUsageSplit extends SiteUsageTotal {
-    uploadedBytes: number;
+export interface SiteTraffic {
+    site: SiteKey;
+    /** The first of the site's origins with usage, for its icon. */
+    origin: Origin;
+    traffic: Traffic;
 }
 
 export interface SiteDailyUsageEntry {
     day: DateKey;
-    bytes: number;
-    uploadedBytes: number;
+    traffic: Traffic;
 }
 
 export interface SiteDailyUsageReport {
     origin: Origin | undefined;
-    totalBytes: number;
-    uploadedBytes: number;
+    traffic: Traffic;
     days: SiteDailyUsageEntry[];
 }
 
 export interface RangeUsageSummary {
-    totalBytes: number;
-    uploadedBytes: number;
+    traffic: Traffic;
     dailyAverageBytes?: number;
 }
 
@@ -94,75 +96,30 @@ export function sumOriginBytes(origins: Readonly<Record<Origin, number>>): numbe
     return total;
 }
 
-export function getUsageNumber(usage: readonly SiteUsage[] | undefined): number {
-    if (!usage) return 0;
-
-    let total = 0;
-    for (const item of usage) {
-        total += sumOriginBytes(item.usage);
-    }
-
-    return total;
-}
-
-export function sumUploadedBytes(usage: readonly SiteUsage[]): number {
-    let total = 0;
-    for (const { uploads } of usage) {
-        if (uploads) total += sumOriginBytes(uploads);
-    }
-    return total;
-}
-
 export function summarizeRangeUsage(
     usage: readonly SiteUsage[],
     today: DateKey,
 ): Record<UsageRange, RangeUsageSummary> {
-    const weekStart = shiftDateKey(today, -6);
-    const monthStart = shiftDateKey(today, -29);
+    const sumSince = (start: DateKey) =>
+        sumDaysTraffic(usage.filter(({ day }) => day >= start && day <= today));
 
-    let todayTotal = 0;
-    let weekTotal = 0;
-    let monthTotal = 0;
-    let lifetimeTotal = 0;
-    let earliestDay: DateKey | undefined;
-
-    for (const entry of usage) {
-        const dayBytes = sumOriginBytes(entry.usage);
-        lifetimeTotal += dayBytes;
-
-        if (entry.day <= today && (!earliestDay || entry.day < earliestDay)) {
-            earliestDay = entry.day;
-        }
-        if (entry.day === today) todayTotal += dayBytes;
-        if (entry.day >= weekStart && entry.day <= today) weekTotal += dayBytes;
-        if (entry.day >= monthStart && entry.day <= today) monthTotal += dayBytes;
-    }
-
-    const observedSpanDays = earliestDay ? countDaysInclusive(earliestDay, today) : 0;
-    const average = (totalBytes: number, windowDays: number) =>
-        totalBytes > 0 && observedSpanDays > 0
-            ? { dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
-            : {};
-    const uploadedSince = (start: DateKey) =>
-        sumUploadedBytes(usage.filter(({ day }) => day >= start && day <= today));
+    const firstDay = usage
+        .map(({ day }) => day)
+        .filter((day) => day <= today)
+        .toSorted()[0];
+    const observedSpanDays = firstDay ? countDaysInclusive(firstDay, today) : 0;
+    const withAverage = (traffic: Traffic, windowDays: number): RangeUsageSummary => {
+        const totalBytes = getTotalBytes(traffic);
+        return totalBytes > 0 && observedSpanDays > 0
+            ? { traffic, dailyAverageBytes: totalBytes / Math.min(windowDays, observedSpanDays) }
+            : { traffic };
+    };
 
     return {
-        today: { totalBytes: todayTotal, uploadedBytes: uploadedSince(today) },
-        week: {
-            totalBytes: weekTotal,
-            uploadedBytes: uploadedSince(weekStart),
-            ...average(weekTotal, 7),
-        },
-        month: {
-            totalBytes: monthTotal,
-            uploadedBytes: uploadedSince(monthStart),
-            ...average(monthTotal, 30),
-        },
-        lifetime: {
-            totalBytes: lifetimeTotal,
-            uploadedBytes: sumUploadedBytes(usage),
-            ...average(lifetimeTotal, Infinity),
-        },
+        today: { traffic: sumSince(today) },
+        week: withAverage(sumSince(shiftDateKey(today, -6)), 7),
+        month: withAverage(sumSince(shiftDateKey(today, -29)), 30),
+        lifetime: withAverage(sumDaysTraffic(usage), Infinity),
     };
 }
 
@@ -172,7 +129,7 @@ export function buildPngExportReport(
     usage: readonly SiteUsage[],
     today: DateKey,
 ): PngExportReport | undefined {
-    const { totalBytes, dailyAverageBytes } = summarizeRangeUsage(usage, today).month;
+    const { traffic, dailyAverageBytes } = summarizeRangeUsage(usage, today).month;
     if (dailyAverageBytes === undefined) return undefined;
 
     const bytesByDay = new Map<DateKey, number>();
@@ -189,27 +146,20 @@ export function buildPngExportReport(
         if (day.bytes >= busiestDay.bytes) busiestDay = day;
     }
 
-    return { days, totalBytes, dailyAverageBytes, busiestDay };
+    return { days, totalBytes: getTotalBytes(traffic), dailyAverageBytes, busiestDay };
 }
 
-function mergeDays(
-    days: ReadonlyArray<Readonly<Record<Origin, number>> | undefined>,
-): Record<Origin, number> {
-    const totals: Record<Origin, number> = {};
-    for (const day of days) {
-        for (const [origin, bytes] of typedEntries(day ?? {})) {
-            totals[origin] = (totals[origin] ?? 0) + bytes;
-        }
+export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteTraffic[] {
+    const sites = new Map<SiteKey, SiteTraffic>();
+    for (const [origin, traffic] of usage.flatMap(readDayTraffic)) {
+        const site = getSiteKey(origin);
+        const existing = sites.get(site);
+        if (existing) existing.traffic = sumTraffic([existing.traffic, traffic]);
+        else sites.set(site, { site, origin, traffic });
     }
-    return totals;
-}
-
-export function aggregateSitesUsage(usage: readonly SiteUsage[]): SiteUsageSplit[] {
-    const uploadsBySite = sumBySite(mergeDays(usage.map(({ uploads }) => uploads)));
-
-    return Array.from(sumBySite(mergeDays(usage.map((day) => day.usage))).values(), (total) =>
-        Object.assign(total, { uploadedBytes: uploadsBySite.get(total.site)?.bytes ?? 0 }),
-    ).toSorted((a, b) => b.bytes - a.bytes);
+    return [...sites.values()].toSorted(
+        (a, b) => getTotalBytes(b.traffic) - getTotalBytes(a.traffic),
+    );
 }
 
 export function summarizeDailyUsage(usage: readonly SiteUsage[]): DailySiteUsage[] {
@@ -225,30 +175,17 @@ export function aggregateSiteDailyUsage(
     siteKey: SiteKey,
 ): SiteDailyUsageReport {
     const days: SiteDailyUsageEntry[] = [];
-    let totalBytes = 0;
-    let uploadedBytes = 0;
     let siteOrigin: Origin | undefined;
 
-    for (const { day, usage, uploads } of allUsage) {
-        let dayBytes = 0;
-        let dayUploadedBytes = 0;
-        for (const [origin, bytes] of typedEntries(usage)) {
-            if (getSiteKey(origin) === siteKey) {
-                dayBytes += bytes;
-                dayUploadedBytes += uploads?.[origin] ?? 0;
-                siteOrigin ??= origin;
-            }
-        }
-
-        if (dayBytes > 0) {
-            days.push({ day, bytes: dayBytes, uploadedBytes: dayUploadedBytes });
-            totalBytes += dayBytes;
-            uploadedBytes += dayUploadedBytes;
-        }
+    for (const entry of allUsage) {
+        const matched = readDayTraffic(entry).filter(([origin]) => getSiteKey(origin) === siteKey);
+        siteOrigin ??= matched[0]?.[0];
+        const traffic = sumTraffic(matched.map(([, originTraffic]) => originTraffic));
+        if (getTotalBytes(traffic) > 0) days.push({ day: entry.day, traffic });
     }
 
-    days.sort((a, b) => b.bytes - a.bytes);
-    return { origin: siteOrigin, totalBytes, uploadedBytes, days };
+    days.sort((a, b) => getTotalBytes(b.traffic) - getTotalBytes(a.traffic));
+    return { origin: siteOrigin, traffic: sumTraffic(days.map(({ traffic }) => traffic)), days };
 }
 
 export function aggregatePlatformTotals(history: readonly WatchHistory[]): PlatformUsageTotal[] {

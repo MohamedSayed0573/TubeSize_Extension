@@ -1,6 +1,8 @@
+import type { Traffic } from "@app-types/types";
 import SiteIcon from "@components/siteIcon";
 import TrafficSplit from "@components/trafficSplit";
 import { useCurrentDateKey } from "@hooks/useLiveDbQuery";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { chromeNavigate } from "@shared/extension/browser";
 import type { ExtensionPageTarget } from "@shared/extension/routes";
 import { parseDateKey } from "@shared/utils/dateUtils";
@@ -11,8 +13,7 @@ import { SizeValue } from "./sizeValue";
 
 interface PopupUsageProps {
     text: string;
-    usage: number | undefined;
-    uploadedBytes: number | undefined;
+    traffic: Traffic | undefined;
     navigateTo: ExtensionPageTarget;
     variant?: "todayUsage" | "siteUsage";
     origin?: string;
@@ -20,13 +21,12 @@ interface PopupUsageProps {
 
 export default function PopupUsage({
     text,
-    usage,
-    uploadedBytes = 0,
+    traffic,
     navigateTo,
     variant,
     origin,
 }: PopupUsageProps) {
-    if (!usage) return;
+    if (!traffic || getTotalBytes(traffic) === 0) return;
 
     return (
         <button
@@ -46,14 +46,10 @@ export default function PopupUsage({
                     {text}
                 </span>
                 <span className="self-start">
-                    <SizeValue size={formatBytes(usage)} />
+                    <SizeValue size={formatBytes(getTotalBytes(traffic))} />
                 </span>
                 <span className="self-start" dir="ltr">
-                    <TrafficSplit
-                        totalBytes={usage}
-                        uploadedBytes={uploadedBytes}
-                        className="text-[10px] whitespace-nowrap"
-                    />
+                    <TrafficSplit traffic={traffic} className="text-[10px] whitespace-nowrap" />
                 </span>
             </span>
             <ChevronRight

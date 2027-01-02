@@ -1,3 +1,4 @@
+import type { Traffic } from "@app-types/types";
 import {
     Table,
     TableBody,
@@ -27,13 +28,11 @@ import {
 
 export default function DataTable<TData extends RowData>({
     table,
-    totalBytes,
-    uploadedBytes,
+    total,
     scrollTargetRef,
 }: {
     table: DashboardTable<TData>;
-    totalBytes?: number;
-    uploadedBytes?: number;
+    total?: Traffic;
     scrollTargetRef: RefObject<HTMLElement | null>;
 }) {
     const { pageIndex, pageSize } = table.state.pagination;
@@ -74,7 +73,7 @@ export default function DataTable<TData extends RowData>({
                         </TableRow>
                     ))}
                 </TableBody>
-                {totalBytes !== undefined && (
+                {total && (
                     <TableFooter className={TABLE_FOOTER_CLASS}>
                         <TableRow className="border-0 hover:bg-transparent">
                             <TableHead
@@ -84,10 +83,7 @@ export default function DataTable<TData extends RowData>({
                                 {t("common_total")}
                             </TableHead>
                             <TableCell className={TABLE_BYTES_CELL_CLASS}>
-                                <BytesWithSplit
-                                    totalBytes={totalBytes}
-                                    uploadedBytes={uploadedBytes}
-                                />
+                                <BytesWithSplit traffic={total} />
                             </TableCell>
                         </TableRow>
                     </TableFooter>

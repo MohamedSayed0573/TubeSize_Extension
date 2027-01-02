@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { getSiteKey, toOrigin } from "@shared/domain/domain";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { setTrackingEnabled } from "@shared/domain/trackingPolicy";
+import { getTotalBytes } from "@shared/domain/traffic";
 import {
     exportSiteUsageJson,
     getPlatformUsageTotals,
@@ -14,7 +15,6 @@ import {
 import {
     aggregateSitesUsage,
     buildPngExportReport,
-    getUsageNumber,
     summarizeDailyUsage,
     summarizeRangeUsage,
 } from "@shared/domain/usageAggregation";
@@ -62,8 +62,8 @@ afterEach(async () => {
     await clearDatabaseData();
 });
 
-describe("getUsageNumber and summarizeRangeUsage", () => {
-    test("sums bytes across days and computes totals and averages in one pass", () => {
+describe("summarizeRangeUsage", () => {
+    test("sums bytes across days and computes traffic and averages for each range", () => {
         const yt = origin("https://www.youtube.com");
         const gh = origin("https://github.com");
 
@@ -79,19 +79,23 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             { day: dateKey("2026-05-01"), usage: { [gh]: 5_000 }, uploads: { [gh]: 5 } },
         ];
 
-        expect(getUsageNumber(undefined)).toBe(0);
-        expect(getUsageNumber(usage)).toBe(15_500);
         expect(summarizeRangeUsage([], dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 0, uploadedBytes: 0 },
-            week: { totalBytes: 0, uploadedBytes: 0 },
-            month: { totalBytes: 0, uploadedBytes: 0 },
-            lifetime: { totalBytes: 0, uploadedBytes: 0 },
+            today: { traffic: { downloaded: 0, uploaded: 0 } },
+            week: { traffic: { downloaded: 0, uploaded: 0 } },
+            month: { traffic: { downloaded: 0, uploaded: 0 } },
+            lifetime: { traffic: { downloaded: 0, uploaded: 0 } },
         });
         expect(summarizeRangeUsage(usage, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 1_500, uploadedBytes: 400 },
-            week: { totalBytes: 3_500, uploadedBytes: 420, dailyAverageBytes: 3_500 / 7 },
-            month: { totalBytes: 10_500, uploadedBytes: 720, dailyAverageBytes: 10_500 / 30 },
-            lifetime: { totalBytes: 15_500, uploadedBytes: 725, dailyAverageBytes: 15_500 / 31 },
+            today: { traffic: { downloaded: 1_100, uploaded: 400 } },
+            week: { traffic: { downloaded: 3_080, uploaded: 420 }, dailyAverageBytes: 3_500 / 7 },
+            month: {
+                traffic: { downloaded: 9_780, uploaded: 720 },
+                dailyAverageBytes: 10_500 / 30,
+            },
+            lifetime: {
+                traffic: { downloaded: 14_775, uploaded: 725 },
+                dailyAverageBytes: 15_500 / 31,
+            },
         });
     });
 
@@ -102,9 +106,12 @@ describe("getUsageNumber and summarizeRangeUsage", () => {
             { day: dateKey("2026-05-30"), usage: { [yt]: 600 } },
             { day: dateKey("2026-05-31"), usage: { [yt]: 600 } },
         ];
-        const threeDayAverage = { totalBytes: 1_500, uploadedBytes: 0, dailyAverageBytes: 500 };
+        const threeDayAverage = {
+            traffic: { downloaded: 1_500, uploaded: 0 },
+            dailyAverageBytes: 500,
+        };
         expect(summarizeRangeUsage(shortHistory, dateKey("2026-05-31"))).toEqual({
-            today: { totalBytes: 600, uploadedBytes: 0 },
+            today: { traffic: { downloaded: 600, uploaded: 0 } },
             week: threeDayAverage,
             month: threeDayAverage,
             lifetime: threeDayAverage,
@@ -138,7 +145,9 @@ describe("buildPngExportReport", () => {
             { date: dateKey("2026-12-17"), bytes: 1_500 },
         ]);
         expect(report?.totalBytes).toBe(12_000);
-        expect(report?.totalBytes).toBe(summarizeRangeUsage(usage, DEC_17).month.totalBytes);
+        expect(report?.totalBytes).toBe(
+            getTotalBytes(summarizeRangeUsage(usage, DEC_17).month.traffic),
+        );
         expect(report?.dailyAverageBytes).toBe(400);
         expect(report?.busiestDay).toEqual({ date: dateKey("2026-12-01"), bytes: 6_500 });
     });
@@ -197,16 +206,39 @@ describe("aggregateSitesUsage and summarizeDailyUsage", () => {
         const github = origin("https://github.com");
 
         const usage: SiteUsage[] = [
-            { day: dateKey("2026-05-10"), usage: { [ytWww]: 1_000, [drive]: 2_500, [mail]: 500 } },
-            { day: dateKey("2026-05-11"), usage: { [ytMobile]: 3_000, [github]: 1_200 } },
+            {
+                day: dateKey("2026-05-10"),
+                usage: { [ytWww]: 1_000, [drive]: 2_500, [mail]: 500 },
+                uploads: { [ytWww]: 100, [drive]: 2_000 },
+            },
+            {
+                day: dateKey("2026-05-11"),
+                usage: { [ytMobile]: 3_000, [github]: 1_200 },
+                uploads: { [ytMobile]: 50 },
+            },
         ];
 
-        const aggregated = aggregateSitesUsage(usage);
-        expect(aggregated.map(({ site, bytes }) => ({ site, bytes }))).toEqual([
-            { site: getSiteKey("https://www.youtube.com"), bytes: 4_000 },
-            { site: getSiteKey("https://drive.google.com"), bytes: 2_500 },
-            { site: getSiteKey("https://github.com"), bytes: 1_200 },
-            { site: getSiteKey("https://mail.google.com"), bytes: 500 },
+        expect(aggregateSitesUsage(usage)).toEqual([
+            {
+                site: getSiteKey("https://www.youtube.com"),
+                origin: ytWww,
+                traffic: { downloaded: 3_850, uploaded: 150 },
+            },
+            {
+                site: getSiteKey("https://drive.google.com"),
+                origin: drive,
+                traffic: { downloaded: 500, uploaded: 2_000 },
+            },
+            {
+                site: getSiteKey("https://github.com"),
+                origin: github,
+                traffic: { downloaded: 1_200, uploaded: 0 },
+            },
+            {
+                site: getSiteKey("https://mail.google.com"),
+                origin: mail,
+                traffic: { downloaded: 500, uploaded: 0 },
+            },
         ]);
 
         const daily = summarizeDailyUsage(usage);
@@ -278,10 +310,8 @@ describe("scoped SiteUsage queries and today summary", () => {
         const gh = origin("https://github.com");
 
         expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
-            totalBytes: 0,
-            uploadedBytes: 0,
-            siteBytes: 0,
-            siteUploadedBytes: 0,
+            total: { downloaded: 0, uploaded: 0 },
+            site: { downloaded: 0, uploaded: 0 },
         });
 
         await commitUsageBatch({
@@ -290,22 +320,16 @@ describe("scoped SiteUsage queries and today summary", () => {
         });
 
         expect(await getTodayUsageSummary(undefined, TODAY)).toEqual({
-            totalBytes: 2_800,
-            uploadedBytes: 450,
-            siteBytes: 0,
-            siteUploadedBytes: 0,
+            total: { downloaded: 2_350, uploaded: 450 },
+            site: { downloaded: 0, uploaded: 0 },
         });
         expect(await getTodayUsageSummary(getSiteKey(ytWww), TODAY)).toEqual({
-            totalBytes: 2_800,
-            uploadedBytes: 450,
-            siteBytes: 2_000,
-            siteUploadedBytes: 150,
+            total: { downloaded: 2_350, uploaded: 450 },
+            site: { downloaded: 1_850, uploaded: 150 },
         });
         expect(await getTodayUsageSummary(getSiteKey("https://example.com"), TODAY)).toEqual({
-            totalBytes: 2_800,
-            uploadedBytes: 450,
-            siteBytes: 0,
-            siteUploadedBytes: 0,
+            total: { downloaded: 2_350, uploaded: 450 },
+            site: { downloaded: 0, uploaded: 0 },
         });
     });
 
@@ -326,17 +350,15 @@ describe("scoped SiteUsage queries and today summary", () => {
 
         expect(await getSiteDailyUsage(getSiteKey(ytWww))).toEqual({
             origin: ytWww,
-            totalBytes: 5_500,
-            uploadedBytes: 300,
+            traffic: { downloaded: 5_200, uploaded: 300 },
             days: [
-                { day: dateKey("2026-05-03"), bytes: 4_000, uploadedBytes: 300 },
-                { day: dateKey("2026-05-02"), bytes: 1_500, uploadedBytes: 0 },
+                { day: dateKey("2026-05-03"), traffic: { downloaded: 3_700, uploaded: 300 } },
+                { day: dateKey("2026-05-02"), traffic: { downloaded: 1_500, uploaded: 0 } },
             ],
         });
         expect(await getSiteDailyUsage(getSiteKey("https://nonexistent.example"))).toEqual({
             origin: undefined,
-            totalBytes: 0,
-            uploadedBytes: 0,
+            traffic: { downloaded: 0, uploaded: 0 },
             days: [],
         });
     });

@@ -1,3 +1,4 @@
+import type { Traffic } from "@app-types/types";
 import { formatBytes } from "@shared/utils/format";
 import { cn } from "@shared/utils/utils";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
@@ -23,22 +24,16 @@ function Direction({
 }
 
 export default function TrafficSplit({
-    totalBytes,
-    uploadedBytes,
+    traffic: { downloaded, uploaded },
     className = "font-mono text-xs",
 }: {
-    totalBytes: number;
-    uploadedBytes: number;
+    traffic: Traffic;
     className?: string;
 }) {
     return (
         <span className={cn("block text-zinc-400 tabular-nums", className)}>
-            <Direction
-                icon={ArrowDown}
-                label={t("common_downloaded")}
-                bytes={totalBytes - uploadedBytes}
-            />{" "}
-            <Direction icon={ArrowUp} label={t("common_uploaded")} bytes={uploadedBytes} />
+            <Direction icon={ArrowDown} label={t("common_downloaded")} bytes={downloaded} />{" "}
+            <Direction icon={ArrowUp} label={t("common_uploaded")} bytes={uploaded} />
         </span>
     );
 }

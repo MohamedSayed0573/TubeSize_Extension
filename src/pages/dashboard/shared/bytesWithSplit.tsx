@@ -1,19 +1,13 @@
+import type { Traffic } from "@app-types/types";
 import TrafficSplit from "@components/trafficSplit";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { formatBytes } from "@shared/utils/format";
 
-export function BytesWithSplit({
-    totalBytes,
-    uploadedBytes,
-}: {
-    totalBytes: number;
-    uploadedBytes?: number;
-}) {
+export function BytesWithSplit({ traffic }: { traffic: Traffic }) {
     return (
         <>
-            {formatBytes(totalBytes)}
-            {uploadedBytes !== undefined && (
-                <TrafficSplit totalBytes={totalBytes} uploadedBytes={uploadedBytes} />
-            )}
+            {formatBytes(getTotalBytes(traffic))}
+            <TrafficSplit traffic={traffic} />
         </>
     );
 }

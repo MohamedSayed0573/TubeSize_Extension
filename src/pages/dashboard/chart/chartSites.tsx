@@ -1,5 +1,6 @@
 import type { SiteKey } from "@app-types/types";
 import { getSiteKey } from "@shared/domain/domain";
+import { getTotalBytes } from "@shared/domain/traffic";
 import { aggregateSitesUsage } from "@shared/domain/usageAggregation";
 import { buildSitePath } from "@shared/extension/routes";
 import CONFIG from "@shared/utils/constants";
@@ -31,6 +32,7 @@ type TooltipPayloadEntry = { payload: ChartSiteItem };
 
 function buildSiteData(usage: SiteUsage[]): ChartSiteItem[] {
     return aggregateSitesUsage(usage)
+        .map(({ site, traffic }) => ({ site, bytes: getTotalBytes(traffic) }))
         .filter((item) => item.bytes >= CONFIG.MIN_CHARTED_SITE_BYTES)
         .slice(0, MAX_SITES)
         .map((item, index) => ({
