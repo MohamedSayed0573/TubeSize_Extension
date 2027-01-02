@@ -43,6 +43,7 @@ afterEach(async () => {
     await setLanguage("en");
 });
 
+// Reads the toolbar now instead of waiting for the page's next poll.
 async function settleToolbarRead(queryClient: QueryClient) {
     await act(async () => {
         await queryClient.refetchQueries({}, { cancelRefetch: false });
@@ -89,6 +90,7 @@ describe("welcome steps", () => {
         await findTitle(PIN);
 
         toolbar.open = "dashboard";
+        await settleToolbarRead(queryClient);
         expect(await findTitle(DONE)).toBeInTheDocument();
         expect(screen.getByText("puzzle piece")).toBeInTheDocument();
 
@@ -121,6 +123,7 @@ describe("welcome steps", () => {
         const read = Promise.withResolvers<chrome.action.UserSettings>();
         settingsSpy.mockClear();
         settingsSpy.mockImplementation(() => read.promise);
+        void queryClient.refetchQueries({}, { cancelRefetch: false });
         await waitFor(() => {
             expect(settingsSpy).toHaveBeenCalled();
         });
@@ -182,11 +185,12 @@ describe("welcome arrow", () => {
             "Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
         );
         restore.push(() => userAgentSpy.mockRestore());
-        renderApp(<WelcomePage />);
+        const { queryClient } = renderApp(<WelcomePage />);
         await findTitle(PIN);
         expect(screen.getByRole("complementary")).toHaveStyle({ right: "248px" });
 
         toolbar.pinned = true;
+        await settleToolbarRead(queryClient);
         await findTitle(OPEN);
         expect(screen.getByRole("complementary")).toHaveStyle({ right: "284px" });
     });
