@@ -4,8 +4,9 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "//": "Checks run sequentially because it's faster on lower CPU cores.",
-        "all": "bun run prettier:write && bun run --sequential tsc lint:strict knip depcruise test && bun run build",
+        "//": "The tests take longest and mostly use one core, so the other checks run one after another beside them. Running every check at once is slower on 4 cores.",
+        "all": "bun run prettier:write && bun run --parallel test all:except-tests",
+        "all:except-tests": "bun run --sequential tsc lint:strict knip depcruise build",
         "all:ci": "bun run prettier:check && bun run --sequential tsc lint:strict knip depcruise test && bun run --sequential build build:firefox",
         "build": "wxt build",
         "build:dev": "WXT_DEV_TOOLS=true wxt build",

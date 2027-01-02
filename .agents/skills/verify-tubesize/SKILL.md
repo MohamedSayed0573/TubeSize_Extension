@@ -95,6 +95,8 @@ Read [features/README.md](./features/README.md) first, then follow the matching 
 
 ### Static & Unit Checks (from `package.json`)
 
+Skip this if `bun run all` already passed on the current code.
+
 ```bash
 bun run all
 ```

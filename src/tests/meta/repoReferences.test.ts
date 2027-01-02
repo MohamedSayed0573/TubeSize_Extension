@@ -52,24 +52,26 @@ function extractDocReferences(markdown: string): string[] {
     return [...refs];
 }
 
-function extractAllScriptInvocations(allCommand: string): Array<{
-    scriptName: string;
-    invocation: string;
-}> {
-    const results: Array<{ scriptName: string; invocation: string }> = [];
-    for (const rawSegment of allCommand.split("&&")) {
+function extractScriptNames(command: string, scripts: Record<string, string>): string[] {
+    const results: string[] = [];
+    for (const rawSegment of command.split("&&")) {
         const segment = rawSegment.trim();
         const parallelMatch = /^bun\s+run\s+--(?:parallel|sequential)\s+(.+)$/.exec(segment);
         if (parallelMatch?.[1]) {
             for (const token of parallelMatch[1].trim().split(/\s+/)) {
                 if (token.startsWith("-")) continue;
-                results.push({ scriptName: token, invocation: `bun run ${token}` });
+                const nested = scripts[token];
+                if (token.startsWith("all:") && nested) {
+                    results.push(...extractScriptNames(nested, scripts));
+                } else {
+                    results.push(token);
+                }
             }
             continue;
         }
         const runMatch = /^bun\s+run\s+(\S+)(?:\s+.*)?$/.exec(segment);
         if (runMatch?.[1]) {
-            results.push({ scriptName: runMatch[1], invocation: segment });
+            results.push(runMatch[1]);
         }
     }
     return results;
@@ -194,14 +196,12 @@ describe("repo file references", () => {
         const ciScriptAliases: Record<string, string> = {
             "prettier:write": "prettier:check",
         };
-        const expectedFromAll = extractAllScriptInvocations(allCommand!);
-        const actualInAllCi = new Set(
-            extractAllScriptInvocations(allCiCommand!).map(({ scriptName }) => scriptName),
-        );
+        const expectedFromAll = extractScriptNames(allCommand!, scripts);
+        const actualInAllCi = new Set(extractScriptNames(allCiCommand!, scripts));
         expect(expectedFromAll.length).toBeGreaterThan(0);
 
         const missingFromAllCi = expectedFromAll
-            .map(({ scriptName }) => ciScriptAliases[scriptName] ?? scriptName)
+            .map((scriptName) => ciScriptAliases[scriptName] ?? scriptName)
             .filter((scriptName) => !actualInAllCi.has(scriptName));
         expect(missingFromAllCi).toEqual([]);
         expect(actualInAllCi.has("build:firefox")).toBe(true);
