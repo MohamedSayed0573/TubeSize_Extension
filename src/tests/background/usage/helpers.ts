@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, jest, spyOn } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn } from "bun:test";
 
 import { toOrigin } from "@shared/domain/domain";
 import type { OptionalPermissionsApi } from "@shared/extension/optionalPermissions";
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { Dexie, type Table } from "dexie";
 
-import { clearDatabaseData } from "@/db";
+import { clearDatabaseData, getAllSiteUsage } from "@/db";
 import { type UsageTrackerDeps, createUsageTracker } from "@/entrypoints/background/usage";
 import type { DownloadApi } from "@/entrypoints/background/usage/downloadTracker";
 import type { CompletedRequestDetails } from "@/entrypoints/background/usage/webRequest";
@@ -177,6 +177,13 @@ export class FakePermissionsController {
             cb({ permissions: ["downloads"] });
         }
     }
+}
+
+/** Checks each site's bytes for the only recorded day, and that none were saved as uploaded. */
+export async function expectDownloadedOnly(usage: Record<string, number>) {
+    const [today] = await getAllSiteUsage();
+    expect(today?.usage).toEqual(usage);
+    expect(today?.uploads ?? {}).toEqual({});
 }
 
 export function setupUsageHarness(options: { fakeTimers?: boolean } = {}) {

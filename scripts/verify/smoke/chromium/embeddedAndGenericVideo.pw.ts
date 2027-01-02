@@ -1,4 +1,4 @@
-import { inspectDb } from "../../seed";
+import { inspectDb, readTraffic } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
 
 test("embedded-and-generic-video", async ({
@@ -30,7 +30,7 @@ test("embedded-and-generic-video", async ({
             async () => {
                 const db = await inspectDb(serviceWorker);
                 return (
-                    (db.todayUsage["https://video-blog.mock.invalid"] ?? 0) >= 100_000 &&
+                    readTraffic(db, "https://video-blog.mock.invalid").downloaded >= 100_000 &&
                     (db.todayWatchHistory["youtube:I82j7AzMU80"] ?? 0) >= 100_000
                 );
             },

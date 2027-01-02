@@ -10,7 +10,7 @@ import { isExtensionUrl } from "@/entrypoints/background/usage/ingestion";
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { waitFor } from "../../waitFor";
-import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { expectDownloadedOnly, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -45,7 +45,7 @@ describe("webRequest filtering and attribution", () => {
         await tracker.flush();
 
         expect(tracker.hasPendingUsage).toBe(false);
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://example.com")]: 25_000,
         });
         expect(await getAllWatchHistory()).toEqual([]);
@@ -185,7 +185,7 @@ describe("webRequest filtering and attribution", () => {
 
         await waitFor(async () => {
             await tracker.flush();
-            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            await expectDownloadedOnly({
                 [origin("https://example.com")]: 2_500,
                 [origin("https://inline.example.com")]: 3_500,
             });
@@ -302,7 +302,7 @@ describe("webRequest filtering and attribution", () => {
 
         await waitFor(async () => {
             await tracker.flush();
-            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            await expectDownloadedOnly({
                 [origin("https://www.youtube.com")]: 12_000,
                 [origin("https://destination.example")]: 8_000,
             });

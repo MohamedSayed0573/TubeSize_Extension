@@ -1,10 +1,15 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Frame, type Page } from "@playwright/test";
 
 import { formatSiBytes } from "../../cli/shared";
-import { applySeed, inspectDb } from "../../seed";
+import { applySeed, inspectDb, readTraffic, type Traffic } from "../../seed";
 import { InconclusiveError, type LiveCheck, type LiveCheckContext } from "../types";
 
 const VDO_NINJA_ORIGIN = "https://vdo.ninja";
+/**
+ * A stand-in page that embeds the viewer. TubeSize counts a frame under the tab's own site, which
+ * keeps what the viewer receives apart from what the publisher sends.
+ */
+const VIEWER_ORIGIN = "https://viewer.mock.invalid";
 const STREAM_WARMUP_MS = 3_500;
 const STEADY_STATE_SAMPLE_MS = 9_000;
 const FLUSH_SYNC_TIMEOUT_MS = 6_000;
@@ -36,19 +41,18 @@ const RTC_GROUND_TRUTH_INIT_SCRIPT = `
 `;
 
 interface TabRtcSnapshot {
-    pcCount: number;
     states: string[];
-    transportBytes: number;
+    transport: Traffic;
 }
 
-async function readTabRtcSnapshot(page: Page): Promise<TabRtcSnapshot> {
-    return await page.evaluate(async () => {
+async function readFrameRtcSnapshot(frame: Frame): Promise<TabRtcSnapshot> {
+    return await frame.evaluate(async () => {
         const win = window as unknown as {
             tsGroundTruthPcs?: RTCPeerConnection[];
         };
         const pcs = win.tsGroundTruthPcs ?? [];
         const states: string[] = [];
-        let transportBytes = 0;
+        const transport = { downloaded: 0, uploaded: 0 };
 
         for (const pc of pcs) {
             states.push(pc.connectionState || pc.iceConnectionState || "unknown");
@@ -56,13 +60,26 @@ async function readTabRtcSnapshot(page: Page): Promise<TabRtcSnapshot> {
             stats.forEach((report) => {
                 if (report.type === "transport") {
                     const r = report as { bytesReceived?: number; bytesSent?: number };
-                    transportBytes += (r.bytesReceived ?? 0) + (r.bytesSent ?? 0);
+                    transport.downloaded += r.bytesReceived ?? 0;
+                    transport.uploaded += r.bytesSent ?? 0;
                 }
             });
         }
 
-        return { pcCount: pcs.length, states, transportBytes };
+        return { states, transport };
     });
+}
+
+/** Adds up the tab's own page and the frames in it. */
+async function readTabRtcSnapshot(page: Page): Promise<TabRtcSnapshot> {
+    const snapshots = await Promise.all(page.frames().map(readFrameRtcSnapshot));
+    return {
+        states: snapshots.flatMap(({ states }) => states),
+        transport: {
+            downloaded: snapshots.reduce((sum, { transport }) => sum + transport.downloaded, 0),
+            uploaded: snapshots.reduce((sum, { transport }) => sum + transport.uploaded, 0),
+        },
+    };
 }
 
 async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: string }> {
@@ -84,13 +101,20 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
             viewPage.addInitScript(RTC_GROUND_TRUTH_INIT_SCRIPT),
         ]);
 
+        await viewPage.route(`${VIEWER_ORIGIN}/`, (route) =>
+            route.fulfill({
+                contentType: "text/html",
+                body: `<!doctype html><title>Viewer</title><iframe allow="autoplay" width="640" height="360" src="${VDO_NINJA_ORIGIN}/?view=${streamId}&autoplay&muted"></iframe>`,
+            }),
+        );
+
         try {
             await Promise.all([
                 pubPage.goto(`${VDO_NINJA_ORIGIN}/?push=${streamId}&autostart&webcam&quality=1`, {
                     waitUntil: "domcontentloaded",
                     timeout: ctx.timeoutMs,
                 }),
-                viewPage.goto(`${VDO_NINJA_ORIGIN}/?view=${streamId}&autoplay&muted`, {
+                viewPage.goto(VIEWER_ORIGIN, {
                     waitUntil: "domcontentloaded",
                     timeout: ctx.timeoutMs,
                 }),
@@ -116,8 +140,8 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
                         return (
                             pubSnap.states.includes("connected") &&
                             viewSnap.states.includes("connected") &&
-                            pubSnap.transportBytes > 0 &&
-                            viewSnap.transportBytes > 0
+                            pubSnap.transport.uploaded > 0 &&
+                            viewSnap.transport.downloaded > 0
                         );
                     },
                     { timeout: ctx.timeoutMs, intervals: [500] },
@@ -131,18 +155,21 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
 
         await Bun.sleep(STREAM_WARMUP_MS);
 
-        const waitForNextUsageFlush = async (prevTotal: number): Promise<number> => {
-            let current = prevTotal;
+        // Each tab reports on its own timer, so each is measured between two of its own flushes.
+        const readAtNextFlush = async (tab: Page, origin: string, direction: keyof Traffic) => {
+            const readCounted = async () =>
+                readTraffic(await inspectDb(ctx.serviceWorker), origin)[direction];
+            const previous = await readCounted();
+            let counted = previous;
             let readErr: unknown;
             try {
                 await expect
                     .poll(
                         async () => {
                             try {
-                                const db = await inspectDb(ctx.serviceWorker);
+                                counted = await readCounted();
                                 readErr = undefined;
-                                current = db.todayUsage[VDO_NINJA_ORIGIN] ?? 0;
-                                return current;
+                                return counted;
                             } catch (err) {
                                 readErr = err;
                                 throw err;
@@ -150,53 +177,49 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
                         },
                         { timeout: FLUSH_SYNC_TIMEOUT_MS, intervals: [100] },
                     )
-                    .toBeGreaterThan(prevTotal);
+                    .toBeGreaterThan(previous);
             } catch {
                 if (readErr) throw readErr;
             }
-            return current;
+            const { transport } = await readTabRtcSnapshot(tab);
+            return { counted, transport: transport[direction] };
         };
 
-        const initialDb = await inspectDb(ctx.serviceWorker);
-        const tsBefore = await waitForNextUsageFlush(initialDb.todayUsage[VDO_NINJA_ORIGIN] ?? 0);
-        const [pubBefore, viewBefore] = await Promise.all([
-            readTabRtcSnapshot(pubPage),
-            readTabRtcSnapshot(viewPage),
+        const measure = async (tab: Page, origin: string, direction: keyof Traffic) => {
+            const before = await readAtNextFlush(tab, origin, direction);
+            await Bun.sleep(STEADY_STATE_SAMPLE_MS);
+            const after = await readAtNextFlush(tab, origin, direction);
+            return {
+                direction,
+                countedBytes: after.counted - before.counted,
+                transportBytes: after.transport - before.transport,
+            };
+        };
+
+        const results = await Promise.all([
+            measure(viewPage, VIEWER_ORIGIN, "downloaded"),
+            measure(pubPage, VDO_NINJA_ORIGIN, "uploaded"),
         ]);
-
-        await Bun.sleep(STEADY_STATE_SAMPLE_MS);
-
-        const preEndDb = await inspectDb(ctx.serviceWorker);
-        const tubeSizeTotalBytes = await waitForNextUsageFlush(
-            preEndDb.todayUsage[VDO_NINJA_ORIGIN] ?? tsBefore,
+        const badgeText = await ctx.serviceWorker.evaluate(
+            async () => await chrome.action.getBadgeText({}),
         );
-        const [pubAfter, viewAfter, badgeText] = await Promise.all([
-            readTabRtcSnapshot(pubPage),
-            readTabRtcSnapshot(viewPage),
-            ctx.serviceWorker.evaluate(async () => await chrome.action.getBadgeText({})),
-        ]);
 
-        const tubeSizeDeltaBytes = tubeSizeTotalBytes - tsBefore;
-        const rtcTransportDeltaBytes =
-            pubAfter.transportBytes -
-            pubBefore.transportBytes +
-            (viewAfter.transportBytes - viewBefore.transportBytes);
-
-        if (rtcTransportDeltaBytes < MIN_RTC_DELTA_BYTES) {
-            throw new InconclusiveError(
-                `Remote WebRTC transport stalled during steady-state window (${rtcTransportDeltaBytes} B < ${MIN_RTC_DELTA_BYTES} B).`,
-            );
-        }
-
-        const ratio = Number((tubeSizeDeltaBytes / rtcTransportDeltaBytes).toFixed(3));
         const failures: string[] = [];
-        if (tubeSizeDeltaBytes <= 0) {
-            failures.push(
-                `Expected positive TubeSize delta for ${VDO_NINJA_ORIGIN}, got ${tubeSizeDeltaBytes}`,
-            );
-        } else if (ratio < MIN_ACCURACY_RATIO || ratio > MAX_ACCURACY_RATIO) {
-            failures.push(
-                `TubeSize/RTCTransport ratio ${ratio} outside expected range [${MIN_ACCURACY_RATIO}, ${MAX_ACCURACY_RATIO}]`,
+        const details: string[] = [];
+        for (const { direction, countedBytes, transportBytes } of results) {
+            if (transportBytes < MIN_RTC_DELTA_BYTES) {
+                throw new InconclusiveError(
+                    `Remote WebRTC transport stalled during steady-state window (${direction} ${transportBytes} B < ${MIN_RTC_DELTA_BYTES} B).`,
+                );
+            }
+            const ratio = Number((countedBytes / transportBytes).toFixed(3));
+            if (ratio < MIN_ACCURACY_RATIO || ratio > MAX_ACCURACY_RATIO) {
+                failures.push(
+                    `${direction}: TubeSize/RTCTransport ratio ${ratio} (${countedBytes} B / ${transportBytes} B) outside expected range [${MIN_ACCURACY_RATIO}, ${MAX_ACCURACY_RATIO}]`,
+                );
+            }
+            details.push(
+                `${direction}: RTCTransport +${formatSiBytes(transportBytes)}, TubeSize +${formatSiBytes(countedBytes)} (${(ratio * 100).toFixed(1)}%)`,
             );
         }
         if (!badgeText.trim()) {
@@ -206,9 +229,7 @@ async function runUsageWebRtcCheck(ctx: LiveCheckContext): Promise<{ detail: str
             throw new Error(failures.join("; "));
         }
 
-        return {
-            detail: `RTCTransport +${formatSiBytes(rtcTransportDeltaBytes)}, TubeSize +${formatSiBytes(tubeSizeDeltaBytes)} (${(ratio * 100).toFixed(1)}%, total ${formatSiBytes(tubeSizeTotalBytes)}, badge "${badgeText}", stream ${streamId})`,
-        };
+        return { detail: `${details.join("; ")}, badge "${badgeText}", stream ${streamId}` };
     } finally {
         await Promise.allSettled([
             pubPage ? pubPage.close() : Promise.resolve(),
