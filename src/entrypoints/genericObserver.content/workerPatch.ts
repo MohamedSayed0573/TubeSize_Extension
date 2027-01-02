@@ -1,4 +1,4 @@
-import type { Traffic } from "@app-types/types";
+import type { PageDownload, Traffic } from "@app-types/types";
 
 import { createDownloadSizer } from "./downloadSizes";
 import { type FetchScope, patchFetch } from "./fetchPatch";
@@ -42,6 +42,7 @@ function workerBootstrap(
         addUpload: (bytes) => {
             if (bytes > 0) post({ type: "TUBESIZE_WORKER_USAGE", downloaded: 0, uploaded: bytes });
         },
+        addCancelled: (download) => post({ type: "TUBESIZE_WORKER_CANCELLED", ...download }),
         base: () => scope.location?.href,
     };
     const tools: PatchTools = {
@@ -63,7 +64,10 @@ function buildWorkerBootstrap(countUploads: boolean): string {
 }
 
 // The page never sees these messages, so their names must not be ones a page would use itself.
-function isWorkerMsg(data: unknown, type: string): data is Partial<Record<keyof Traffic, unknown>> {
+function isWorkerMsg(
+    data: unknown,
+    type: string,
+): data is Partial<Record<keyof (PageDownload & Traffic), unknown>> {
     return typeof data === "object" && data !== null && "type" in data && data.type === type;
 }
 
@@ -111,7 +115,13 @@ export function patchWorkers(
 
     const onWorkerMessage = (event: MessageEvent) => {
         const { data } = event;
-        if (!m.live() || !isWorkerMsg(data, "TUBESIZE_WORKER_USAGE")) return;
+        if (!m.live()) return;
+        if (isWorkerMsg(data, "TUBESIZE_WORKER_CANCELLED") && typeof data.url === "string") {
+            m.addCancelled({ url: data.url, bytes: positiveNumber(data.bytes) });
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (!isWorkerMsg(data, "TUBESIZE_WORKER_USAGE")) return;
         m.add(positiveNumber(data.downloaded));
         m.addUpload(positiveNumber(data.uploaded));
         event.stopImmediatePropagation();

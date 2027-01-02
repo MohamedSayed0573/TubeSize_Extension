@@ -1,3 +1,4 @@
+import { watchCancelledFetch } from "./cancelledDownloads";
 import type { DownloadSizer } from "./downloadSizes";
 import {
     hasPositiveContentLength,
@@ -10,6 +11,7 @@ import type { UploadSizer } from "./uploadBody";
 
 /** Helpers the patches call. Passed in because a blob: worker has no access to this module. */
 export const PATCH_HELPERS = {
+    watchCancelledFetch,
     hasPositiveContentLength,
     matchUrlProtocol,
     patchRequest,

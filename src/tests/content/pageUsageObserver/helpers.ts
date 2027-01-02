@@ -65,6 +65,7 @@ export class FakeXMLHttpRequest extends EventTarget {
         this.method = method;
         this.responseURL = "";
         this.readyState = 1;
+        this.status = 0;
         this.dispatchEvent(new Event("readystatechange"));
     }
 
@@ -107,6 +108,8 @@ export class FakeXMLHttpRequest extends EventTarget {
     emitProgress(loaded: number, type: "progress" | "loadend" = "progress") {
         this.responseURL ||= this.requestedUrl;
         this.readyState = type === "loadend" ? 4 : 3;
+        // A stopped request ends with nothing loaded and no status.
+        this.status = type === "loadend" && loaded === 0 ? 0 : 200;
         this.dispatchEvent(new ProgressEvent(type, { loaded }));
     }
 }

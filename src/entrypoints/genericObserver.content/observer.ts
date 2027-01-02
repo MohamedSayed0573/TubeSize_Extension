@@ -1,4 +1,4 @@
-import type { Traffic } from "@app-types/types";
+import type { PageDownload, Traffic } from "@app-types/types";
 
 import { patchBeacon } from "./beaconPatch";
 import { createDownloadSizer } from "./downloadSizes";
@@ -25,6 +25,8 @@ const DEFAULT_FLUSH_INTERVAL_MS = 3000;
 // a closing tab tears down the document. Chromium copies `detail` into the other world,
 // and Firefox Xrays let it read plain number properties.
 export const SITE_USAGE_EVENT = "TUBESIZE_SITE_USAGE";
+// Carries a `PageDownload` whose request stopped early.
+export const CANCELLED_DOWNLOAD_EVENT = "TUBESIZE_CANCELLED_DOWNLOAD";
 
 export { hasPositiveContentLength, isCountableRequestUrl };
 
@@ -99,6 +101,10 @@ export function createPageUsageObserver({
                 uploaded += bytes;
                 // The page's own pagehide handlers run later, and often send a last beacon.
                 if (isLeaving) flush();
+            },
+            addCancelled: (detail: PageDownload) => {
+                if (live())
+                    window.dispatchEvent(new CustomEvent(CANCELLED_DOWNLOAD_EVENT, { detail }));
             },
             base: () => document.baseURI,
         };

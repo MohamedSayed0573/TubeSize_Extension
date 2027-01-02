@@ -2,7 +2,7 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { sendBackgroundMessage } from "@/messaging";
 
-import { SITE_USAGE_EVENT } from "./genericObserver.content/observer";
+import { CANCELLED_DOWNLOAD_EVENT, SITE_USAGE_EVENT } from "./genericObserver.content/observer";
 
 function isByteCount(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -47,6 +47,17 @@ export function reportPageDownload(): void {
     );
 }
 
+export function relayCancelledDownload(event: Event): void {
+    const detail: unknown = "detail" in event ? event.detail : undefined;
+    if (typeof detail !== "object" || detail === null) return;
+    if (!("url" in detail) || !("bytes" in detail)) return;
+    const { url, bytes } = detail;
+    if (typeof url !== "string" || !isByteCount(bytes) || bytes === 0) return;
+    void sendBackgroundMessage("addCancelledDownload", { url, bytes }).catch((err: unknown) => {
+        console.error("[usageBridge] Failed to record a stopped download", err);
+    });
+}
+
 export default defineContentScript({
     matches: ["<all_urls>"],
     runAt: "document_start",
@@ -54,6 +65,7 @@ export default defineContentScript({
 
     main() {
         addEventListener(SITE_USAGE_EVENT, relayUsageEvent);
+        addEventListener(CANCELLED_DOWNLOAD_EVENT, relayCancelledDownload);
         // By then the whole file has arrived.
         document.addEventListener("DOMContentLoaded", reportPageDownload, { once: true });
     },

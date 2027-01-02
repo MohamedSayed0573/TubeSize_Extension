@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { inspectDb, readTraffic } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
 import {
+    expectCancelledDownloadsCounted,
     expectCompressedSizeCounted,
     expectOnlyUploadsAdded,
     expectPageCounted,
@@ -127,6 +128,10 @@ test("usage-tracking", async ({
 
     await test.step("compressed responses count at their downloaded size", async () => {
         await expectCompressedSizeCounted(mainPage, readToday);
+    });
+
+    await test.step("the part of a stopped download that arrived counts", async () => {
+        await expectCancelledDownloadsCounted(mainPage, readToday);
     });
 
     await test.step("uploads count as uploaded only, to the byte", async () => {

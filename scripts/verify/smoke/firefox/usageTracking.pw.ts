@@ -5,6 +5,7 @@ import { installPlatformRoutes, uninstallPlatformRoutes } from "../../fixtures";
 import { readTraffic } from "../../seed";
 import { expect, test } from "../helpers/firefoxFixtures";
 import {
+    expectCancelledDownloadsCounted,
     expectCompressedSizeCounted,
     expectOnlyUploadsAdded,
     expectPageCounted,
@@ -72,6 +73,10 @@ test("usage-tracking", async ({ firefoxSession, mainPage, fixtureTarget, resetUs
         await uninstallPlatformRoutes(firefoxSession.context);
         await expectCompressedSizeCounted(mainPage, readToday);
         await installPlatformRoutes(firefoxSession.context);
+    });
+
+    await test.step("the part of a stopped download that arrived counts", async () => {
+        await expectCancelledDownloadsCounted(mainPage, readToday);
     });
 
     await test.step("uploads count as uploaded only, to the byte", async () => {

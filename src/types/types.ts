@@ -18,7 +18,7 @@ export type SettingsMap = {
     hoverPreviewEnabled: boolean;
 };
 
-/** The HTML file a page was loaded from, as the browser received it. */
+/** How much of a response arrived, when only the page can tell. */
 export type PageDownload = {
     url: string;
     bytes: number;

@@ -21,7 +21,7 @@ export interface PageDownloadTracker {
 }
 
 // With the URL, because a page that Chrome preloads can briefly use the frame of the open one.
-function toPageKey(tabId: number, frameId: number, url: string): string {
+export function toPageKey(tabId: number, frameId: number, url: string): string {
     return `${tabId}:${frameId}:${url.split("#", 1)[0]}`;
 }
 

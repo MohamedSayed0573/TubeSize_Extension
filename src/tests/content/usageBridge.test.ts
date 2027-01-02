@@ -3,11 +3,13 @@ import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
+    CANCELLED_DOWNLOAD_EVENT,
     createPageUsageObserver,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
 import {
     parseTraffic,
+    relayCancelledDownload,
     relayUsageEvent,
     reportPageDownload,
 } from "@/entrypoints/usageBridge.content";
@@ -136,6 +138,33 @@ describe("relayUsageEvent", () => {
 
         await jest.advanceTimersByTimeAsync(0);
         expect(usageReceived).toEqual([{ downloaded: 4_096, uploaded: 0 }]);
+    });
+});
+
+describe("relayCancelledDownload", () => {
+    test("forwards a stopped download and drops anything else", async () => {
+        const reported: unknown[] = [];
+        cleanups.push(
+            onBackgroundMessage("addCancelledDownload", ({ data }) => {
+                reported.push(data);
+                return { success: true, data: null };
+            }),
+        );
+        const url = "https://cdn.example.com/video";
+        for (const detail of [
+            null,
+            "text",
+            { url },
+            { url, bytes: 0 },
+            { url, bytes: -1 },
+            { url: 1, bytes: 5 },
+            { url, bytes: 500, other: true },
+        ]) {
+            relayCancelledDownload(new CustomEvent(CANCELLED_DOWNLOAD_EVENT, { detail }));
+        }
+        await waitFor(() => {
+            expect(reported).toEqual([{ url, bytes: 500 }]);
+        });
     });
 });
 

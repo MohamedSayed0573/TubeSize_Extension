@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -101,6 +103,83 @@ export async function expectCompressedSizeCounted(
             downloaded: before.downloaded + 6 * compressedBytes,
             uploaded: before.uploaded,
         });
+}
+
+/** Serves 10 MB slowly and states its size, which `Bun.serve` does not do for a stream. */
+async function startSlowServer() {
+    const chunk = Buffer.alloc(50_000);
+    const chunkCount = 200;
+    const server = createServer((_request, response) => {
+        response.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": chunk.byteLength * chunkCount,
+            "cache-control": "no-store",
+            "access-control-allow-origin": "*",
+        });
+        let sent = 0;
+        const timer = setInterval(() => {
+            response.write(chunk);
+            sent += 1;
+            if (sent === chunkCount) response.end();
+        }, 20);
+        response.on("close", () => clearInterval(timer));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("No port");
+    return { url: `http://127.0.0.1:${address.port}/`, stop: () => server.close() };
+}
+
+/** Stops downloads halfway in each way a page can, and checks that what had arrived counts once. */
+export async function expectCancelledDownloadsCounted(
+    page: Page,
+    readToday: () => Promise<Traffic>,
+): Promise<void> {
+    const before = await readToday();
+    const server = await startSlowServer();
+    const readBytes = await page.evaluate(async (url) => {
+        const ENOUGH = 300_000;
+        const readSome = async (stop: "abort" | "cancel") => {
+            const controller = new AbortController();
+            const { body } = await fetch(`${url}?${stop}`, { signal: controller.signal });
+            const reader = body!.getReader();
+            let bytes = 0;
+            while (bytes < ENOUGH) bytes += (await reader.read()).value?.byteLength ?? 0;
+            if (stop === "abort") controller.abort();
+            else await reader.cancel();
+            return bytes;
+        };
+        const loadSome = () =>
+            new Promise<number>((done) => {
+                const request = new XMLHttpRequest();
+                request.open("GET", `${url}?xhr`);
+                request.addEventListener("progress", ({ loaded }) => {
+                    if (loaded < ENOUGH) return;
+                    // Not at once: the extension may not have seen this event yet.
+                    setTimeout(() => {
+                        request.abort();
+                        done(loaded);
+                    });
+                });
+                request.send();
+            });
+        const all = await Promise.all([
+            readSome("abort"),
+            // A video player stops several parts of one file together.
+            readSome("cancel"),
+            readSome("cancel"),
+            loadSome(),
+        ]);
+        return all.reduce((sum, bytes) => sum + bytes, 0);
+    }, server.url);
+    server.stop();
+    const expected = { downloaded: before.downloaded + readBytes, uploaded: before.uploaded };
+    await expect
+        .poll(readToday, { timeout: 8_000, message: "the part that arrived of four downloads" })
+        .toMatchObject(expected);
+    await delay(USAGE_FLUSH_SETTLE_MS);
+    expect(await readToday()).toMatchObject(expected);
 }
 
 /** Opens pages that arrive in different ways, and checks that each transfer counts exactly once. */
