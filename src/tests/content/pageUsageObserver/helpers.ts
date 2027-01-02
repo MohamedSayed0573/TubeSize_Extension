@@ -85,6 +85,10 @@ export class FakeXMLHttpRequest extends EventTarget {
         this.headers.set(name.toLowerCase(), value);
     }
 
+    getAllResponseHeaders(): string {
+        return [...this.headers].map(([name, value]) => `${name}: ${value}\r\n`).join("");
+    }
+
     getResponseHeader(name: string): string | null {
         return this.headers.get(name.toLowerCase()) ?? null;
     }

@@ -1,3 +1,4 @@
+import type { DownloadCount } from "./downloadSizes";
 import type { PatchTools } from "./patchTools";
 
 // Serialized into blob: workers via Function.prototype.toString(), so it must
@@ -6,6 +7,7 @@ export function patchXhr(
     XhrCtor: typeof XMLHttpRequest | undefined,
     {
         meter: m,
+        downloads,
         matchUrlProtocol: matchUrl,
         hasPositiveContentLength: hasLength,
         sizeOfBody,
@@ -65,6 +67,7 @@ export function patchXhr(
             this.addEventListener("readystatechange", onStateChange);
         }
         let loaded = 0;
+        let download: DownloadCount | undefined;
         const onProgress = (e: ProgressEvent) => {
             if (
                 (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe)) ||
@@ -73,7 +76,11 @@ export function patchXhr(
                 return;
             }
             if (e.loaded > loaded) {
-                m.add(e.loaded - loaded);
+                // Asking for this header alone logs an error when another site doesn't expose it.
+                download ??= downloads.start(
+                    /^content-encoding:/im.test(this.getAllResponseHeaders()),
+                );
+                download.add(e.loaded - loaded);
                 loaded = e.loaded;
             }
         };
@@ -84,6 +91,7 @@ export function patchXhr(
         };
         const onEnd = (e: ProgressEvent) => {
             onProgress(e);
+            download?.end();
             detach();
         };
         this.addEventListener("progress", onProgress);

@@ -6,6 +6,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 import type { RuntimeIssue } from "../../browser";
 import { readFixturePort } from "../../fixturePort";
 import {
+    COMPRESSED_BYTES,
     type FixtureTarget,
     PAGE_BYTES,
     REALTIME_MODULE_WORKER_EXPECTED_BYTES,
@@ -64,6 +65,36 @@ export async function expectPageCounted(
         .poll(readToday, { timeout: 8_000, message: `the HTML file of ${page.url()}` })
         .toMatchObject({ downloaded: html.byteLength, uploaded: 0 });
     return html.byteLength;
+}
+
+/** Loads compressed text in each way a page can, and checks that its downloaded size counts. */
+export async function expectCompressedSizeCounted(
+    page: Page,
+    readToday: () => Promise<Traffic>,
+): Promise<void> {
+    const before = await readToday();
+    await page.evaluate(async () => {
+        const url = new URL("compressed", location.href).href;
+        const load = () =>
+            new Promise((done) => {
+                const request = new XMLHttpRequest();
+                request.open("GET", url);
+                request.addEventListener("loadend", done);
+                request.send();
+            });
+        await Promise.all([fetch(url).then((response) => response.text()), load()]);
+        const source = `fetch("${url}").then((r) => r.text()).then(() => postMessage("done"));`;
+        const worker = new Worker(
+            URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+        );
+        await new Promise((done) => worker.addEventListener("message", done));
+    });
+    await expect
+        .poll(readToday, { timeout: 8_000, message: "three compressed responses" })
+        .toMatchObject({
+            downloaded: before.downloaded + 3 * COMPRESSED_BYTES,
+            uploaded: before.uploaded,
+        });
 }
 
 /** Opens pages that arrive in different ways, and checks that each transfer counts exactly once. */

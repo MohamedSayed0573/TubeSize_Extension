@@ -12,6 +12,7 @@ export function patchFetch(
     scope: FetchScope,
     {
         meter: m,
+        downloads,
         matchUrlProtocol: matchUrl,
         hasPositiveContentLength: hasLength,
         patchRequest: pRequest,
@@ -94,12 +95,13 @@ export function patchFetch(
         if (reader) {
             readers.add(reader);
             linkCancel(response, () => void reader.cancel().catch(() => undefined));
+            const download = downloads.start(response.headers.has("content-encoding"));
             void (async () => {
                 for (;;) {
                     // eslint-disable-next-line no-await-in-loop -- streaming response chunks must be read sequentially
                     const { done, value } = await reader.read();
                     if (done || !m.live()) break;
-                    m.add(value.byteLength);
+                    download.add(value.byteLength);
                 }
             })()
                 .catch((err: unknown) => {
@@ -107,7 +109,10 @@ export function patchFetch(
                         console.error(err);
                     }
                 })
-                .finally(() => readers.delete(reader));
+                .finally(() => {
+                    readers.delete(reader);
+                    download.end();
+                });
         }
         return response;
     }, baseFetch);
