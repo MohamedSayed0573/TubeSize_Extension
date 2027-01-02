@@ -50,17 +50,21 @@ export class FakeXMLHttpRequest extends EventTarget {
     static sources = new Map<string, { status: number; responseText: string }>();
 
     responseURL = "";
+    readyState = 0;
     status = 0;
     responseText = "";
     private headers = new Map<string, string>();
     private requestedUrl = "";
+    readonly upload = new EventTarget();
     method = "";
     sendError?: Error;
+    onSend?: () => void;
 
     open(method: string, url: string | URL) {
         this.requestedUrl = new URL(url, "https://example.com").href;
         this.method = method;
         this.responseURL = "";
+        this.readyState = 1;
         this.dispatchEvent(new Event("readystatechange"));
     }
 
@@ -74,6 +78,11 @@ export class FakeXMLHttpRequest extends EventTarget {
         this.dispatchEvent(new ProgressEvent("loadend"));
     }
 
+    /** Reports how much of the body was sent, as browsers do when the page listens for it. */
+    progressUpload(loaded: number) {
+        this.upload.dispatchEvent(new ProgressEvent("progress", { loaded }));
+    }
+
     setResponseHeader(name: string, value: string) {
         this.headers.set(name.toLowerCase(), value);
     }
@@ -84,6 +93,7 @@ export class FakeXMLHttpRequest extends EventTarget {
 
     send(_body?: unknown) {
         if (this.sendError) throw this.sendError;
+        this.onSend?.();
         const entry = FakeXMLHttpRequest.sources.get(this.requestedUrl);
         if (!entry) return;
         this.status = entry.status;
@@ -92,6 +102,7 @@ export class FakeXMLHttpRequest extends EventTarget {
 
     emitProgress(loaded: number, type: "progress" | "loadend" = "progress") {
         this.responseURL ||= this.requestedUrl;
+        this.readyState = type === "loadend" ? 4 : 3;
         this.dispatchEvent(new ProgressEvent(type, { loaded }));
     }
 }

@@ -19,18 +19,27 @@ export function patchXhr(
 
     const httpRe = /^https?:$/;
     const bodyless = new WeakSet<XMLHttpRequest>();
-    const pendingUploads = new WeakMap<XMLHttpRequest, number>();
-    // `responseURL` stays empty when the request fails or is aborted. Upload progress would tell how
-    // much was sent, but listening for it forces a CORS preflight on the page's request.
+    /** The latest `send` of each object. */
+    const requests = new WeakMap<
+        XMLHttpRequest,
+        { size: number; counted: number; detach: () => void }
+    >();
+    // Counts what upload progress hasn't. `responseURL` stays empty when the request fails or is
+    // aborted.
     function onStateChange(this: XMLHttpRequest) {
         if (!matchUrl(this.responseURL, undefined, m.base(), httpRe)) return;
-        m.addUpload(pendingUploads.get(this) ?? 0);
-        pendingUploads.delete(this);
+        const request = requests.get(this);
+        if (!request || request.counted === request.size) return;
+        m.addUpload(request.size - request.counted);
+        request.counted = request.size;
     }
     const openDesc = Object.getOwnPropertyDescriptor(proto, "open");
     const baseOpen: unknown = openDesc?.value;
-    if (sizeOfBody && typeof baseOpen === "function") {
+    if (typeof baseOpen === "function") {
         proto.open = function (...args: unknown[]) {
+            // A page often sends again from a handler that runs before ours. An upload listener left
+            // from before would then force a CORS preflight, and the others would count bytes twice.
+            requests.get(this)?.detach();
             const wasBodyless = bodyless.has(this);
             const [method] = args;
             // Before opening, because that fires `readystatechange`, where a page may already send.
@@ -47,13 +56,17 @@ export function patchXhr(
         };
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {
-        const inFlight = pendingUploads.get(this);
-        if (sizeOfBody) {
-            pendingUploads.set(this, bodyless.has(this) ? 0 : sizeOfBody(args[0]));
-            this.addEventListener("readystatechange", onStateChange);
-        }
+        const inFlight = requests.get(this);
+        const onUploadProgress = (e: ProgressEvent) => {
+            const sent = Math.min(e.loaded, request.size);
+            if (sent <= request.counted) return;
+            m.addUpload(sent - request.counted);
+            request.counted = sent;
+        };
         let loaded = 0;
         const onProgress = (e: ProgressEvent) => {
+            // Chromium can still report the response that the page stopped by opening this request.
+            if (this.readyState < 3) return;
             if (
                 (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe)) ||
                 hasLength(this.getResponseHeader("content-length"))
@@ -68,11 +81,19 @@ export function patchXhr(
         const detach = () => {
             this.removeEventListener("progress", onProgress);
             this.removeEventListener("loadend", onEnd);
+            if (request.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
         };
         const onEnd = (e: ProgressEvent) => {
             onProgress(e);
             detach();
         };
+        const request = {
+            size: sizeOfBody && !bodyless.has(this) ? sizeOfBody(args[0]) : 0,
+            counted: 0,
+            detach,
+        };
+        requests.set(this, request);
+        if (request.size > 0) this.addEventListener("readystatechange", onStateChange);
         this.addEventListener("progress", onProgress);
         this.addEventListener("loadend", onEnd);
         try {
@@ -80,9 +101,15 @@ export function patchXhr(
         } catch (err) {
             detach();
             // A second `send` is refused while the first is still on its way.
-            if (inFlight === undefined) pendingUploads.delete(this);
-            else pendingUploads.set(this, inFlight);
+            if (inFlight === undefined) requests.delete(this);
+            else requests.set(this, inFlight);
             throw err;
+        }
+        // Only after sending: a listener added earlier forces a CORS preflight on the page's request.
+        // The browser then reports progress only if the page listens for it too.
+        // A synchronous request has ended by now, and the page may have sent the next one.
+        if (requests.get(this) === request && request.counted < request.size) {
+            this.upload.addEventListener("progress", onUploadProgress);
         }
     };
 
