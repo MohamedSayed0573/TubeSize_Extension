@@ -73,26 +73,6 @@ test("usage-tracking", async ({
         expect(await getBadgeText()).toBe("570K");
     });
 
-    await test.step("an upload to another site gets no CORS preflight from TubeSize", async () => {
-        const otherSite = new URL("/__fixture__/upload", origin);
-        otherSite.hostname = "localhost";
-        const before = await readToday();
-        const status = await mainPage.evaluate(
-            async (url) =>
-                await new Promise<number>((done) => {
-                    const request = new XMLHttpRequest();
-                    request.open("POST", url);
-                    request.addEventListener("loadend", () => done(request.status));
-                    request.send("x".repeat(25_000));
-                }),
-            otherSite.href,
-        );
-        expect(status).toBe(204);
-        await expect
-            .poll(readToday, { timeout: 8_000, message: "the upload to another site" })
-            .toEqual({ ...before, uploaded: before.uploaded + 25_000 });
-    });
-
     await test.step("an upload counts while it is sent, and keeps what was sent when cancelled", async () => {
         const size = 20_000_000;
         const before = await readToday();

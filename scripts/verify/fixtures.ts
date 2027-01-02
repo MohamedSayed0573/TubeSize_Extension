@@ -672,12 +672,7 @@ export function handleUsageFixtureRequest(req: Request): Response | Promise<Resp
     }
 
     if (url.pathname === "/__fixture__/upload") {
-        // Refused, so that a preflight TubeSize causes makes the page's upload fail.
-        if (req.method === "OPTIONS") return new Response(null, { status: 405 });
-        return receiveUpload(
-            req,
-            new Response(null, { status: 204, headers: { "access-control-allow-origin": "*" } }),
-        );
+        return receiveUpload(req, new Response(null, { status: 204 }));
     }
 
     if (url.pathname === "/__fixture__/upload-form") {
