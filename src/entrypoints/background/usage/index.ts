@@ -153,8 +153,14 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             return ingestion.recordSenderUsage(sender, traffic);
         },
         async recordPageDownload(sender, { url, bytes }) {
-            if (!(await pageDownloads?.isUnmeasured(sender, url))) return null;
-            return await ingestion.recordSenderUsage(sender, { downloaded: bytes, uploaded: 0 });
+            const response = await pageDownloads?.takeResponse(sender, url);
+            if (!response?.isUnmeasured) return null;
+            // While Chrome preloads a page, its tab still has the address of the page on screen.
+            const pageSender = response.isTopLevel ? { ...sender, tab: undefined } : sender;
+            return await ingestion.recordSenderUsage(pageSender, {
+                downloaded: bytes,
+                uploaded: 0,
+            });
         },
         flush() {
             return ingestion.flush();
