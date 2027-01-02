@@ -210,6 +210,18 @@ describe("compressed downloads", () => {
         expect(takeBytes()).toBe(6000);
     });
 
+    test("through an XMLHttpRequest that is sent again before it ends count as read", () => {
+        const { takeBytes } = setup();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", URL_A);
+        xhr.setResponseHeader("Content-Encoding", "gzip");
+        xhr.send();
+        xhr.emitProgress(600);
+        xhr.open("GET", URL_A);
+        jest.advanceTimersByTime(1000);
+        expect(takeBytes()).toBe(600);
+    });
+
     test("through XMLHttpRequest count once, in unpacked or in Firefox's compressed progress", () => {
         const { takeBytes } = setup();
         for (const loaded of [10_000, 2500]) {

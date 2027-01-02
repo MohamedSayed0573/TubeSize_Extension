@@ -253,6 +253,21 @@ describe("createPageUsageObserver HTTP and workers", () => {
         expect(harness.errors).toEqual([]);
     });
 
+    test("counts nothing twice when an XHR is sent again while it runs", () => {
+        const harness = setupHarness();
+        harness.observer.install();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", "https://example.com/stopped");
+        xhr.send();
+        xhr.emitProgress(100);
+        xhr.open("GET", "https://example.com/next");
+        xhr.send();
+        xhr.emitProgress(40);
+        xhr.emitProgress(140, "loadend");
+        harness.observer.flush();
+        expect(harness.posted).toEqual([240]);
+    });
+
     test("counts incremental XHR progress without Content-Length and skips positive Content-Length and non-network URLs", () => {
         const harness = setupHarness();
         harness.observer.install();

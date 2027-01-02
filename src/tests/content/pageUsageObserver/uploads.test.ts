@@ -402,6 +402,44 @@ describe("XMLHttpRequest uploads", () => {
         expect(order).toEqual(["send", "listen"]);
     });
 
+    test.each(["readystatechange", "load", "loadend"])(
+        "stops listening before a request is sent again from its own %s handler",
+        (eventName) => {
+            const { takeBytes } = setupUploadHarness();
+            const xhr = new FakeXMLHttpRequest();
+            let listeners = 0;
+            const addListener = xhr.upload.addEventListener.bind(xhr.upload);
+            const removeListener = xhr.upload.removeEventListener.bind(xhr.upload);
+            xhr.upload.addEventListener = (...args: Parameters<typeof addListener>) => {
+                listeners += 1;
+                addListener(...args);
+            };
+            xhr.upload.removeEventListener = (...args: Parameters<typeof removeListener>) => {
+                listeners -= 1;
+                removeListener(...args);
+            };
+            const listenersAtSend: number[] = [];
+            xhr.onSend = () => listenersAtSend.push(listeners);
+            let calls = 0;
+            const sendAgain = () => {
+                // The first two changes are for opening the request and for its headers.
+                calls += 1;
+                if (eventName === "readystatechange" && calls < 3) return;
+                xhr.removeEventListener(eventName, sendAgain);
+                xhr.open("POST", UPLOAD_URL);
+                xhr.send("123");
+            };
+            xhr.addEventListener(eventName, sendAgain);
+
+            xhr.open("POST", UPLOAD_URL);
+            xhr.send("12345");
+            xhr.finish();
+            xhr.finish();
+            expect(listenersAtSend).toEqual([0, 0]);
+            expect(takeBytes()).toBe(8);
+        },
+    );
+
     test("keeps the size of an upload on its way when the browser refuses a second send", () => {
         const { takeBytes } = setupUploadHarness();
         const xhr = new FakeXMLHttpRequest();
