@@ -54,6 +54,24 @@ describe("page downloads", () => {
         await expectDownloadedOnly({ [origin(PAGE_URL)]: 12_000 });
     });
 
+    test("credits a page that Chrome preloads to its own site, not to the page on screen", async () => {
+        const { respond, report } = await setupPage();
+        const url = "https://preloaded.example.org/";
+        respond({ frameId: 4, url });
+        await report(5000, { url, frameId: 4 });
+        await expectDownloadedOnly({ [origin(url)]: 5000 });
+    });
+
+    test("counts a page while Chrome preloads another one from it", async () => {
+        const { tabId, respond, report } = await setupPage();
+        const next = { type: "main_frame" as const, url: "https://example.com/next" };
+        respond();
+        fakeWebRequest.onBeforeRequest.trigger(makeCompletedDetails({ tabId, ...next }));
+        respond(next);
+        await report(12_000);
+        await expectDownloadedOnly({ [origin(PAGE_URL)]: 12_000 });
+    });
+
     test("credits an iframe's page to the site in the tab", async () => {
         const { respond, report } = await setupPage();
         const url = "https://embed.example.net/player";

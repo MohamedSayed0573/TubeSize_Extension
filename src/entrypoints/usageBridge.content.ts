@@ -32,9 +32,12 @@ export function relayUsageEvent(event: Event): void {
 export function reportPageDownload(): void {
     const [page] = performance.getEntriesByType("navigation");
     if (!(page instanceof PerformanceNavigationTiming)) return;
-    const { name: url, encodedBodySize, transferSize } = page;
+    const { name: url, encodedBodySize, decodedBodySize, transferSize, workerStart } = page;
     // Less was transferred than the body when it came from the cache, even if the server was asked.
     if (encodedBodySize === 0 || transferSize < encodedBodySize) return;
+
+    // A page that a service worker passes on has only its unpacked size, often ten times too high.
+    if (workerStart > 0 && encodedBodySize === decodedBodySize) return;
 
     void sendBackgroundMessage("addPageDownload", { url, bytes: encodedBodySize }).catch(
         (err: unknown) => {
