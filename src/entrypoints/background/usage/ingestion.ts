@@ -12,6 +12,7 @@ import { refreshUsageBadge } from "@/badge";
 import {
     MAX_SAFE_BYTES,
     type SiteUsage,
+    type UsageCommitBatch,
     addSafeBytes,
     clearDatabaseData,
     commitUsageBatch,
@@ -27,9 +28,7 @@ export const USAGE_FLUSH_INTERVAL_MS = 3000;
 const MAX_USAGE_REPORT_BYTES = 1_000_000_000_000;
 
 interface UsageSnapshot {
-    origins: Record<Origin, number>;
-    /** The part of `origins` that was sent. */
-    uploads: Record<Origin, number>;
+    sites: Record<Origin, Traffic>;
     videos: Record<VideoKey, number>;
 }
 
@@ -77,33 +76,44 @@ function resolvePlatformMedia(
     return undefined;
 }
 
+/** The database stores each site's total, and the uploaded part of it next to that. */
+function toCommitBatch({ sites, videos }: UsageSnapshot): UsageCommitBatch {
+    const origins: Record<Origin, number> = {};
+    const uploads: Record<Origin, number> = {};
+    for (const [origin, { downloaded, uploaded }] of typedEntries(sites)) {
+        origins[origin] = downloaded + uploaded;
+        uploads[origin] = uploaded;
+    }
+    return { origins, uploads, videos };
+}
+
 export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngestion {
     const recordMetadata = deps.recordMetadata ?? recordVideoMetadata;
     const isTrackingEnabled = deps.isTrackingEnabled ?? getTrackingEnabled;
     const persistUsageBatch = deps.commitBatch ?? commitUsageBatch;
 
-    let origins: Record<Origin, number> = {};
-    let uploads: Record<Origin, number> = {};
+    let sites: Record<Origin, Traffic> = {};
     let videos: Record<VideoKey, number> = {};
     let timerId: ReturnType<typeof setInterval> | undefined;
     let lastWrite: Promise<unknown> = Promise.resolve();
 
+    function bufferSite(origin: Origin, { downloaded, uploaded }: Traffic) {
+        const buffered = sites[origin];
+        sites[origin] = {
+            downloaded: addSafeBytes(buffered?.downloaded ?? 0, downloaded),
+            uploaded: addSafeBytes(buffered?.uploaded ?? 0, uploaded),
+        };
+    }
+
     function drain(): UsageSnapshot {
-        const snapshot = { origins, uploads, videos };
-        origins = {};
-        uploads = {};
+        const snapshot = { sites, videos };
+        sites = {};
         videos = {};
         return snapshot;
     }
 
     function restore(snapshot: UsageSnapshot) {
-        for (const [origin, bytes] of typedEntries(snapshot.origins)) {
-            origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
-        }
-
-        for (const [origin, bytes] of typedEntries(snapshot.uploads)) {
-            uploads[origin] = addSafeBytes(uploads[origin] ?? 0, bytes);
-        }
+        for (const [origin, traffic] of typedEntries(snapshot.sites)) bufferSite(origin, traffic);
 
         for (const [videoKey, bytes] of typedEntries(snapshot.videos)) {
             videos[videoKey] = addSafeBytes(videos[videoKey] ?? 0, bytes);
@@ -111,7 +121,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     }
 
     function hasPendingUsage(): boolean {
-        return Object.keys(origins).length > 0 || Object.keys(videos).length > 0;
+        return Object.keys(sites).length > 0 || Object.keys(videos).length > 0;
     }
 
     function writeDrained<T>(write: (snapshot: UsageSnapshot) => Promise<T>): Promise<T> {
@@ -131,7 +141,7 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     }
 
     function savePendingUsage(): Promise<boolean> {
-        return writeDrained(persistUsageBatch);
+        return writeDrained((snapshot) => persistUsageBatch(toCommitBatch(snapshot)));
     }
 
     async function flush(): Promise<void> {
@@ -167,24 +177,19 @@ export function createUsageIngestion(deps: UsageIngestionDeps = {}): UsageIngest
     function replaceSiteUsage(siteUsage: SiteUsage[]): Promise<void> {
         return writeDrained(async ({ videos: unsavedVideos }) => {
             await setAllSiteUsage(siteUsage);
-            restore({ origins: {}, uploads: {}, videos: unsavedVideos });
+            restore({ sites: {}, videos: unsavedVideos });
         });
     }
 
-    function bufferTabUsage(
-        tabUrl: string,
-        { downloaded, uploaded }: Traffic,
-        frameUrl?: string,
-    ): boolean {
-        const bytes = downloaded + uploaded;
+    function bufferTabUsage(tabUrl: string, traffic: Traffic, frameUrl?: string): boolean {
+        const bytes = traffic.downloaded + traffic.uploaded;
         if (!Number.isFinite(bytes) || bytes <= 0 || bytes > MAX_SAFE_BYTES) return false;
         if (isExtensionUrl(tabUrl) || isExtensionUrl(frameUrl)) return false;
 
         const origin = toOrigin(tabUrl);
         if (!origin) return false;
 
-        origins[origin] = addSafeBytes(origins[origin] ?? 0, bytes);
-        if (uploaded > 0) uploads[origin] = addSafeBytes(uploads[origin] ?? 0, uploaded);
+        bufferSite(origin, traffic);
 
         try {
             const matched = resolvePlatformMedia(tabUrl, frameUrl);
