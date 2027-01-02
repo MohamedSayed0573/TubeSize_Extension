@@ -2,6 +2,7 @@ import { afterEach, expect, jest } from "bun:test";
 
 import {
     createPageUsageObserver,
+    SITE_UPLOAD_EVENT,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
 
@@ -270,11 +271,14 @@ export function setupPageUsageObserverHarness() {
         });
 
         const posted: number[] = [];
+        const uploaded: number[] = [];
         const onUsage = (event: Event) => {
             expect(event).toBeInstanceOf(CustomEvent);
-            posted.push((event as CustomEvent<number>).detail);
+            const reports = event.type === SITE_UPLOAD_EVENT ? uploaded : posted;
+            reports.push((event as CustomEvent<number>).detail);
         };
         window.addEventListener(SITE_USAGE_EVENT, onUsage);
+        window.addEventListener(SITE_UPLOAD_EVENT, onUsage);
 
         const observer = createPageUsageObserver({
             countUploads: options?.countUploads ?? true,
@@ -283,6 +287,7 @@ export function setupPageUsageObserverHarness() {
         cleanups.push(() => {
             observer.dispose();
             window.removeEventListener(SITE_USAGE_EVENT, onUsage);
+            window.removeEventListener(SITE_UPLOAD_EVENT, onUsage);
             delete (document as unknown as Record<string, unknown>).visibilityState;
             createUrlSpy.mockRestore();
             revokeUrlSpy.mockRestore();
@@ -299,6 +304,7 @@ export function setupPageUsageObserverHarness() {
             navigation,
             baseSendBeacon,
             posted,
+            uploaded,
             errors,
             createdBlobs,
             revokedUrls,

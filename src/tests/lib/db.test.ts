@@ -13,6 +13,7 @@ import {
     clearDatabaseData,
     commitDownloadProgress,
     commitUsageBatch,
+    deleteSiteUsageOrigins,
     deleteUsageDates,
     deleteWatchHistoryEntry,
     getAllSiteUsage,
@@ -317,6 +318,43 @@ describe("commitUsageBatch", () => {
         } finally {
             txSpy.mockRestore();
         }
+    });
+
+    test("keeps how much of each site's total was uploaded", async () => {
+        setSystemTime(new Date("2026-05-10T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+        const github = origin("https://github.com");
+
+        await commitUsageBatch({ origins: { [yt]: 1_000, [github]: 500 }, uploads: { [yt]: 300 } });
+        await commitUsageBatch({ origins: { [yt]: 50 }, uploads: { [yt]: 50 } });
+        await commitDownloadProgress({ usage: { [github]: 9_000 }, upserts: [], deletes: [] });
+
+        expect(await getSiteUsage()).toEqual({
+            day: getDateKey(),
+            usage: { [yt]: 1_050, [github]: 9_500 },
+            uploads: { [yt]: 350 },
+        });
+
+        await deleteSiteUsageOrigins((site) => site === yt);
+        expect(await getSiteUsage()).toEqual({
+            day: getDateKey(),
+            usage: { [github]: 9_500 },
+            uploads: {},
+        });
+    });
+
+    test("adds uploads to a day that was recorded before they were saved separately", async () => {
+        setSystemTime(new Date("2026-05-10T12:00:00"));
+        const yt = origin("https://www.youtube.com");
+        await setAllSiteUsage([{ day: getDateKey(), usage: { [yt]: 1_000 } }]);
+
+        await commitUsageBatch({ origins: { [yt]: 300 }, uploads: { [yt]: 300 } });
+
+        expect(await getSiteUsage()).toEqual({
+            day: getDateKey(),
+            usage: { [yt]: 1_300 },
+            uploads: { [yt]: 300 },
+        });
     });
 
     test("commits origins and videos atomically under a single date key even across midnight", async () => {

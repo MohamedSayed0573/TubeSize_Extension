@@ -10,7 +10,7 @@ import {
 
 interface UploadTrackerDeps {
     isTrackingEnabled: () => Promise<boolean> | boolean;
-    onUsage: (tabUrl: string, bytes: number, frameUrl?: string) => void;
+    onUpload: (tabUrl: string, bytes: number, frameUrl?: string) => void;
 }
 
 interface PendingUpload {
@@ -92,7 +92,7 @@ export function startUploadTracking(deps: UploadTrackerDeps): () => void {
                 deps.isTrackingEnabled(),
             ]);
             if (!upload?.tabUrl || !isEnabled || isStopped) return;
-            deps.onUsage(upload.tabUrl, upload.bytes, resolveUploadFrameUrl(details));
+            deps.onUpload(upload.tabUrl, upload.bytes, resolveUploadFrameUrl(details));
         } catch (err) {
             console.error("Failed to track upload usage:", err);
         }

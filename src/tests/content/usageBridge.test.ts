@@ -4,6 +4,7 @@ import { fakeBrowser } from "@webext-core/fake-browser";
 
 import {
     createPageUsageObserver,
+    SITE_UPLOAD_EVENT,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
 import { parseUsageBytes, relayUsageEvent } from "@/entrypoints/usageBridge.content";
@@ -65,7 +66,7 @@ describe("relayUsageEvent", () => {
         expect(addUsageHandler).not.toHaveBeenCalled();
     });
 
-    test("forwards valid usage events to the background addUsage handler", async () => {
+    test("forwards valid usage and upload events to the background addUsage handler", async () => {
         const usageReceived: unknown[] = [];
         cleanups.push(
             onBackgroundMessage("addUsage", ({ data }) => {
@@ -75,9 +76,13 @@ describe("relayUsageEvent", () => {
         );
 
         relayUsageEvent(usageEvent(512));
+        relayUsageEvent(new CustomEvent(SITE_UPLOAD_EVENT, { detail: 128 }));
 
         await waitFor(() => {
-            expect(usageReceived).toEqual([{ bytes: 512 }]);
+            expect(usageReceived).toEqual([
+                { bytes: 512, isUpload: false },
+                { bytes: 128, isUpload: true },
+            ]);
         });
     });
 
@@ -120,6 +125,6 @@ describe("relayUsageEvent", () => {
         expect(relay).toHaveBeenCalledTimes(1);
 
         await jest.advanceTimersByTimeAsync(0);
-        expect(usageReceived).toEqual([{ bytes: 4_096 }]);
+        expect(usageReceived).toEqual([{ bytes: 4_096, isUpload: false }]);
     });
 });

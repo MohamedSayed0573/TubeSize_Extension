@@ -1,5 +1,9 @@
 import { readFirefoxDbAndBadge } from "../../firefox/browser";
-import { REALTIME_MODULE_WORKER_EXPECTED_BYTES, REALTIME_WS_EXPECTED_BYTES } from "../../fixtures";
+import {
+    REALTIME_MODULE_WORKER_EXPECTED_BYTES,
+    REALTIME_SENT_BYTES,
+    REALTIME_WS_EXPECTED_BYTES,
+} from "../../fixtures";
 import { expect, test } from "../helpers/firefoxFixtures";
 
 test("realtime-ws-and-worker", async ({ firefoxSession, mainPage, fixtureTarget, resetUsage }) => {
@@ -25,4 +29,7 @@ test("realtime-ws-and-worker", async ({ firefoxSession, mainPage, fixtureTarget,
             message: `todayUsage[${origin}] === ${expectedTotal} after WS + module worker`,
         })
         .toBe(expectedTotal);
+    expect((await readFirefoxDbAndBadge(firefoxSession)).todayUploads[origin]).toBe(
+        REALTIME_SENT_BYTES,
+    );
 });

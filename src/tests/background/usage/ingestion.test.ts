@@ -100,6 +100,31 @@ describe("atomic flush rollback, saturation, and recordSenderUsage", () => {
         expect(badgeSpy).toHaveBeenCalledTimes(1);
     });
 
+    test("keeps unsaved bytes marked as uploads when a write fails", async () => {
+        let shouldFail = true;
+        const tracker = createUsageTracker({
+            downloads: null,
+            recordMetadata: async () => {},
+            commitUsageBatch: async (batch) => {
+                if (shouldFail) throw new Error("siteUsage tx failed");
+                return commitUsageBatch(batch);
+            },
+        });
+        const sender = { tab: { url: "https://example.com/album" } as chrome.tabs.Tab };
+        await expect(tracker.recordSenderUsage(sender, 1_000, true)).rejects.toThrow(
+            "siteUsage tx failed",
+        );
+
+        shouldFail = false;
+        await tracker.recordSenderUsage(sender, 20, true);
+        await tracker.recordSenderUsage(sender, 300);
+
+        expect((await getAllSiteUsage())[0]).toMatchObject({
+            usage: { [origin("https://example.com")]: 1_320 },
+            uploads: { [origin("https://example.com")]: 1_020 },
+        });
+    });
+
     test("rolls back both siteUsage and watchHistory and skips badge refresh when watchHistory write fails inside the atomic transaction", async () => {
         let failWatchHistory = true;
         const badgeSpy = spyOn(fakeBrowser.action, "setBadgeText");

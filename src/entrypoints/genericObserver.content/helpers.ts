@@ -1,6 +1,9 @@
 export interface UsageMeter {
     live(): boolean;
+    /** Counts bytes the page received. */
     add(bytes: number): void;
+    /** Counts bytes the page sent. */
+    addUpload(bytes: number): void;
     base(): string | undefined;
 }
 

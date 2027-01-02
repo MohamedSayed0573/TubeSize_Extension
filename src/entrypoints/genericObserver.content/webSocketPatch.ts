@@ -36,12 +36,12 @@ export function patchWebSocket(
             const bin = readBin(raw);
             if (bin !== undefined) {
                 Reflect.apply(baseSend, this, args);
-                m.add(bin);
+                m.addUpload(bin);
                 return;
             }
             const text = typeof raw === "string" ? raw : String(raw);
             Reflect.apply(baseSend, this, [text]);
-            m.add(utf8Bytes(text));
+            m.addUpload(utf8Bytes(text));
         };
     }
 

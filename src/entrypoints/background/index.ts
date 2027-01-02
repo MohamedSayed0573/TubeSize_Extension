@@ -18,7 +18,8 @@ export default defineBackground(() => {
         cancelEstimate,
         estimatePlaylist,
         getPlaylistProgress,
-        addUsage: (sender, bytes) => usageTracker.recordSenderUsage(sender, bytes),
+        addUsage: (sender, bytes, isUpload) =>
+            usageTracker.recordSenderUsage(sender, bytes, isUpload),
         clearUsage: () => usageTracker.clearUsage(),
         deleteUsage: (deletion) => usageTracker.deleteUsage(deletion),
         importUsage: (jsonText) => usageTracker.importUsage(jsonText),

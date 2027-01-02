@@ -259,6 +259,8 @@ function usageSiteHtml(): string {
 
 export const REALTIME_WS_EXPECTED_BYTES = 140_013;
 export const REALTIME_MODULE_WORKER_EXPECTED_BYTES = 140_013;
+/** The part of the two totals above that the page and its worker send. */
+export const REALTIME_SENT_BYTES = 60_010 + 20_010;
 
 export function upgradeFixtureWebSocket(
     req: Request,

@@ -38,12 +38,16 @@ describe("attachRpcRouter addUsage RPC", () => {
 
         const spoofedPayload = {
             bytes: 2048,
+            isUpload: true,
             platform: "youtube",
             mediaId: "dQw4w9WgXcQ",
         };
         const spoofedResult = await sendBackgroundMessage("addUsage", spoofedPayload);
         expect(spoofedResult).toEqual({ success: true, data: null });
-        expect((await getAllSiteUsage())[0]?.usage[toOrigin("https://example.com")!]).toBe(6144);
+        expect((await getAllSiteUsage())[0]).toMatchObject({
+            usage: { [toOrigin("https://example.com")!]: 6144 },
+            uploads: { [toOrigin("https://example.com")!]: 2048 },
+        });
         expect(await getAllWatchHistory()).toEqual([]);
 
         const usageInvalidBytes = await sendBackgroundMessage("addUsage", { bytes: Number.NaN });

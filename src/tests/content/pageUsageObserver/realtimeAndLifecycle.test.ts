@@ -67,7 +67,7 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         for (const [payload, expectedBytes] of outgoingCases) {
             ws.send(payload);
             harness.observer.flush();
-            expect(harness.posted.at(-1)).toBe(expectedBytes);
+            expect(harness.uploaded.at(-1)).toBe(expectedBytes);
         }
         expect(ws.sent.slice(-5)).toEqual([
             foreignBuf,
@@ -132,12 +132,14 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         emitMessage(custom, "msg");
 
         harness.observer.flush();
-        expect(harness.posted).toEqual([5 + 2 + 2 + 3 + 3]);
+        expect(harness.posted).toEqual([2 + 3]);
+        expect(harness.uploaded).toEqual([5 + 2 + 3]);
 
         ws.emitClose();
         emitMessage(ws, "after-close");
         harness.observer.flush();
-        expect(harness.posted).toEqual([15]);
+        expect(harness.posted).toEqual([5]);
+        expect(harness.uploaded).toEqual([10]);
     });
 
     test("samples RTCPeerConnection transport deltas across ticks, visibilitychange, and close (including webkit alias)", async () => {
@@ -160,7 +162,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         harness.triggerTick();
         expect(harness.posted).toEqual([300]);
         await flushAsync();
-        expect(harness.posted).toEqual([300, 1_500]);
+        expect(harness.posted).toEqual([300, 1_000]);
+        expect(harness.uploaded).toEqual([500]);
 
         pc.nextStats = rtcStats(
             { id: "t1", type: "transport", bytesReceived: 1_800, bytesSent: 900 },
@@ -168,7 +171,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         );
         harness.triggerVisibilityChange("hidden");
         await flushAsync();
-        expect(harness.posted).toEqual([300, 1_500, 1_200]);
+        expect(harness.posted).toEqual([300, 1_000, 800]);
+        expect(harness.uploaded).toEqual([500, 400]);
 
         pc.nextStats = rtcStats({
             id: "t1",
@@ -180,7 +184,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         expect(pc.closed).toBe(true);
         await flushAsync();
         harness.observer.flush();
-        expect(harness.posted).toEqual([300, 1_500, 1_200, 300]);
+        expect(harness.posted).toEqual([300, 1_000, 800, 200]);
+        expect(harness.uploaded).toEqual([500, 400, 100]);
 
         const callsAfterClose = pc.getStatsCalls;
         harness.triggerTick();
@@ -207,7 +212,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         );
         harness.triggerTick();
         await flushAsync();
-        expect(harness.posted).toEqual([750]);
+        expect(harness.posted).toEqual([500]);
+        expect(harness.uploaded).toEqual([250]);
 
         pcPair.nextStats = rtcStats({
             id: "cp1",
@@ -217,7 +223,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         });
         harness.triggerTick();
         await flushAsync();
-        expect(harness.posted).toEqual([750]);
+        expect(harness.posted).toEqual([500]);
+        expect(harness.uploaded).toEqual([250]);
 
         pcPair.nextStats = rtcStats(
             { id: "cp1", type: "candidate-pair", bytesReceived: 500, bytesSent: 250 },
@@ -226,7 +233,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         pcPair.emitConnectionState("closed");
         await flushAsync();
         harness.observer.flush();
-        expect(harness.posted).toEqual([750, 450]);
+        expect(harness.posted).toEqual([500, 300]);
+        expect(harness.uploaded).toEqual([250, 150]);
 
         const callsAfterClosed = pcPair.getStatsCalls;
         harness.triggerTick();
@@ -241,7 +249,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         );
         harness.triggerTick();
         await flushAsync();
-        expect(harness.posted).toEqual([750, 450, 1_050]);
+        expect(harness.posted).toEqual([500, 300, 700]);
+        expect(harness.uploaded).toEqual([250, 150, 350]);
     });
 
     test("flushes buffered bytes on visibilitychange (hidden) and pagehide without double-counting", async () => {
@@ -329,9 +338,9 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         xhr.open("GET", "https://example.com/after-dispose");
         xhr.send();
         xhr.emitProgress(2_000, "loadend");
-        expect(emitMessage(worker, { type: "WORKER_USAGE", bytes: 3_000 }).propagationStopped).toBe(
-            false,
-        );
+        expect(
+            emitMessage(worker, { type: "TUBESIZE_WORKER_USAGE", bytes: 3_000 }).propagationStopped,
+        ).toBe(false);
         emitMessage(ws, "after-dispose");
         ws.send("after-dispose");
         harness.triggerVisibilityChange("hidden");

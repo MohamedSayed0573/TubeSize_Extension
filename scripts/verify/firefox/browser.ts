@@ -40,6 +40,7 @@ export interface FirefoxExtensionSession {
 
 export interface FirefoxDbSnapshot {
     todayUsage: Record<string, number>;
+    todayUploads: Record<string, number>;
     badge: string;
 }
 
@@ -275,9 +276,10 @@ export async function readFirefoxDbAndBadge(
                       })
                     : Promise.resolve([]);
             const siteRows = await readAll("siteUsage");
-            const todaySite = siteRows.find((r) => r.day === today)?.usage ?? {};
+            const todaySite = siteRows.find((r) => r.day === today);
             return {
-                todayUsage: todaySite,
+                todayUsage: todaySite?.usage ?? {},
+                todayUploads: todaySite?.uploads ?? {},
                 badge,
             };
         } finally {

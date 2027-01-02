@@ -1,6 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { REALTIME_MODULE_WORKER_EXPECTED_BYTES, REALTIME_WS_EXPECTED_BYTES } from "../../fixtures";
+import {
+    REALTIME_MODULE_WORKER_EXPECTED_BYTES,
+    REALTIME_SENT_BYTES,
+    REALTIME_WS_EXPECTED_BYTES,
+} from "../../fixtures";
 import { inspectDb } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
 import { USAGE_FLUSH_SETTLE_MS } from "../helpers/sharedFixtures";
@@ -41,6 +45,7 @@ test("realtime-call", async ({
             message: `todayUsage[${origin}] === ${expectedAfterWorker} after module worker`,
         })
         .toBe(expectedAfterWorker);
+    expect((await inspectDb(serviceWorker)).todayUploads[origin]).toBe(REALTIME_SENT_BYTES);
 
     await mainPage.locator("#btn-webrtc").click();
     await expect(mainPage.locator("#webrtc-status")).toContainText("WebRTC call done:", {
@@ -65,6 +70,10 @@ test("realtime-call", async ({
     const rtcDelta = (dbAfter.todayUsage[origin] ?? 0) - expectedAfterWorker;
     expect(rtcDelta).toBeGreaterThanOrEqual(minRtcBytes);
     expect(rtcDelta).toBeLessThanOrEqual(maxRtcBytes);
+    // Both ends of the call are on this page, so every byte one end sends the other receives.
+    const rtcSent = (dbAfter.todayUploads[origin] ?? 0) - REALTIME_SENT_BYTES;
+    expect(rtcSent / rtcDelta).toBeGreaterThan(0.4);
+    expect(rtcSent / rtcDelta).toBeLessThan(0.6);
 
     await expect
         .poll(async () => (await getBadgeText()).length, {

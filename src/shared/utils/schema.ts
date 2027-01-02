@@ -11,6 +11,9 @@ const siteUsageSchema = z.object({
     usage: z.record(originSchema, z.number().nonnegative().max(Number.MAX_SAFE_INTEGER)),
 }) satisfies z.ZodType<{ day: DateKey; usage: Record<Origin, number> }>;
 
-export type SiteUsage = z.infer<typeof siteUsageSchema>;
+export type SiteUsage = z.infer<typeof siteUsageSchema> & {
+    /** The part of `usage` that each site was sent. The rest counts as downloaded. */
+    uploads?: Record<Origin, number>;
+};
 
 export const ImportSchema = z.array(siteUsageSchema);
