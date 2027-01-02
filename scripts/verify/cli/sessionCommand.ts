@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import type { Command } from "commander";
 
-import { type RuntimeIssue } from "../browser";
+import type { RuntimeIssue } from "../browser";
 import { VerifyResponseSchema } from "../protocol";
 import { ensureVerifyPrereqs } from "./preflight";
 import {
