@@ -75,6 +75,8 @@ export function patchXhr(
         let loaded = 0;
         let download: DownloadCount | undefined;
         const onProgress = (e: ProgressEvent) => {
+            // Chromium can still report the response that the page stopped by opening this request.
+            if (this.readyState < 3) return;
             if (
                 (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe)) ||
                 hasLength(this.getResponseHeader("content-length"))
