@@ -3,6 +3,7 @@ import type {
     BackfillVideoMetadataMessage,
     EstimateMediaMessage,
     EstimatePlaylistMessage,
+    PageDownload,
     PageVideo,
     PlaylistProgress,
     Traffic,
@@ -51,6 +52,8 @@ interface BackgroundProtocolMap {
     /** `null` when no run is going, or while its videos are still being listed. */
     getPlaylistProgress(data: { url: string }): BackgroundResponse<PlaylistProgress | null>;
     addUsage(data: Traffic): BackgroundResponse<null>;
+    /** The size of the sender's own HTML file, as the browser received it. */
+    addPageDownload(data: PageDownload): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
     deleteUsage(data: UsageDeletion): BackgroundResponse<null>;
     importUsage(data: { jsonText: string }): BackgroundResponse<null>;

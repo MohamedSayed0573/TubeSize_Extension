@@ -655,6 +655,28 @@ function realtimeCallHtml(): string {
 </html>`;
 }
 
+/** Pages that reach the browser in different ways. Each has its own size, to tell them apart. */
+export const PAGE_BYTES = {
+    "without-length": 20_001,
+    "with-length": 30_002,
+    "with-iframe": 60_005,
+} as const;
+
+function isPageKind(kind: string | null): kind is keyof typeof PAGE_BYTES {
+    return kind !== null && kind in PAGE_BYTES;
+}
+
+function pageResponse(kind: string | null): Response {
+    if (!isPageKind(kind)) return new Response("Not found", { status: 404 });
+    const iframe = kind === "with-iframe" ? '<iframe src="?kind=without-length"></iframe>' : "";
+    const html = `<!doctype html><title>${kind}</title>${iframe}`.padEnd(PAGE_BYTES[kind]);
+    return kind === "with-length"
+        ? new Response(html, {
+              headers: { "content-type": "text/html", "cache-control": "no-store" },
+          })
+        : chunkedHtmlResponse(html);
+}
+
 let uploadedBytes = 0;
 
 async function receiveUpload(req: Request, response: Response): Promise<Response> {
@@ -669,6 +691,10 @@ export function handleUsageFixtureRequest(req: Request): Response | Promise<Resp
 
     if (url.pathname === "/__fixture__/usage-site") {
         return chunkedHtmlResponse(usageSiteHtml());
+    }
+
+    if (url.pathname === "/__fixture__/page") {
+        return pageResponse(url.searchParams.get("kind"));
     }
 
     if (url.pathname === "/__fixture__/upload") {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -6,7 +6,11 @@ import {
     createPageUsageObserver,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
-import { parseTraffic, relayUsageEvent } from "@/entrypoints/usageBridge.content";
+import {
+    parseTraffic,
+    relayUsageEvent,
+    reportPageDownload,
+} from "@/entrypoints/usageBridge.content";
 import { onBackgroundMessage } from "@/messaging";
 
 import { waitFor } from "../waitFor";
@@ -132,5 +136,50 @@ describe("relayUsageEvent", () => {
 
         await jest.advanceTimersByTimeAsync(0);
         expect(usageReceived).toEqual([{ downloaded: 4_096, uploaded: 0 }]);
+    });
+});
+
+describe("reportPageDownload", () => {
+    class FakeNavigationTiming {
+        name = "https://example.com/";
+        encodedBodySize = 0;
+        transferSize = 0;
+    }
+
+    test("reports the page's size only when it came from the network", async () => {
+        const reported: unknown[] = [];
+        cleanups.push(
+            onBackgroundMessage("addPageDownload", ({ data }) => {
+                reported.push(data);
+                return { success: true, data: null };
+            }),
+        );
+        const realTiming = globalThis.PerformanceNavigationTiming;
+        globalThis.PerformanceNavigationTiming =
+            FakeNavigationTiming as unknown as typeof PerformanceNavigationTiming;
+        const entries = spyOn(performance, "getEntriesByType");
+        cleanups.push(() => {
+            globalThis.PerformanceNavigationTiming = realTiming;
+            entries.mockRestore();
+        });
+        const load = (encodedBodySize: number, transferSize: number) => {
+            const page = Object.assign(new FakeNavigationTiming(), {
+                encodedBodySize,
+                transferSize,
+            });
+            entries.mockReturnValue([page as unknown as PerformanceEntry]);
+            reportPageDownload();
+        };
+
+        load(5000, 0); // from the cache
+        load(5000, 300); // the server said the cached copy is still good
+        load(0, 300); // empty
+        entries.mockReturnValue([]);
+        reportPageDownload();
+        load(7000, 7300);
+
+        await waitFor(() => {
+            expect(reported).toEqual([{ url: "https://example.com/", bytes: 7000 }]);
+        });
     });
 });

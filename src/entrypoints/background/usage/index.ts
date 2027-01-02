@@ -1,4 +1,4 @@
-import type { Traffic, UsageDeletion } from "@app-types/types";
+import type { PageDownload, Traffic, UsageDeletion } from "@app-types/types";
 import type { ParsedPlatformMedia } from "@shared/domain/platformUrl";
 import { getTrackingEnabled, watchTrackingEnabled } from "@shared/domain/trackingPolicy";
 import { isFirefox } from "@shared/extension/browser";
@@ -11,6 +11,7 @@ import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
+import { type PageDownloadTracker, startPageDownloadTracking } from "./pageDownloads";
 import { startUploadTracking } from "./uploads";
 import { trackHistoryRemoval } from "./videoMetadata";
 import { type GetFrameFn, startWebRequestTracking } from "./webRequest";
@@ -31,6 +32,8 @@ export interface UsageTracker {
     readonly hasPendingUsage: boolean;
     start(): () => void;
     recordSenderUsage(sender: chrome.runtime.MessageSender, traffic: Traffic): Promise<null>;
+    /** Counts the sender's own HTML file, unless its `Content-Length` was counted already. */
+    recordPageDownload(sender: chrome.runtime.MessageSender, download: PageDownload): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<null>;
     deleteUsage(deletion: UsageDeletion): Promise<null>;
@@ -57,6 +60,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
     });
 
     let downloadsHandle: DownloadTrackingHandle | undefined;
+    let pageDownloads: PageDownloadTracker | undefined;
     let stopTracking: (() => void) | undefined;
 
     function start(): () => void {
@@ -110,6 +114,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             isDownloadRequest: (details) => downloadsHandle?.isDownloadRequest(details) ?? false,
             onUsage,
         });
+        pageDownloads = startPageDownloadTracking();
         const stopUploads = isFirefox()
             ? startUploadTracking({ isTrackingEnabled, onUpload })
             : undefined;
@@ -122,6 +127,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             trackingEnabled = undefined;
             stopTracking = undefined;
             stopWebRequest();
+            pageDownloads?.stop();
+            pageDownloads = undefined;
             stopUploads?.();
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
@@ -144,6 +151,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
         start,
         recordSenderUsage(sender, traffic) {
             return ingestion.recordSenderUsage(sender, traffic);
+        },
+        async recordPageDownload(sender, { url, bytes }) {
+            if (!(await pageDownloads?.isUnmeasured(sender, url))) return null;
+            return await ingestion.recordSenderUsage(sender, { downloaded: bytes, uploaded: 0 });
         },
         flush() {
             return ingestion.flush();

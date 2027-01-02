@@ -4,6 +4,8 @@ import { inspectDb, readTraffic } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
 import {
     expectOnlyUploadsAdded,
+    expectPageCounted,
+    expectPagesCountedOnce,
     USAGE_FLUSH_SETTLE_MS,
     USAGE_SITE_DOWNLOADS,
 } from "../helpers/sharedFixtures";
@@ -26,8 +28,19 @@ test("usage-tracking", async ({
 
     const target = fixtureTarget("fixture:usage-site");
     const origin = new URL(target.url).origin;
-    const readToday = async () => readTraffic(await inspectDb(serviceWorker), origin);
+    // Left out of `readToday` once it is counted, so that the steps below see only their own bytes.
+    let pageBytes = 0;
+    const readToday = async () => {
+        const { downloaded, uploaded } = readTraffic(await inspectDb(serviceWorker), origin);
+        return { downloaded: downloaded - pageBytes, uploaded };
+    };
+    const downloadsBadge = () =>
+        `${((USAGE_SITE_DOWNLOADS.downloaded + pageBytes) / 1000).toFixed(0)}K`;
     await navigateMainPage(target);
+
+    await test.step("the page's own HTML file is counted", async () => {
+        pageBytes = await expectPageCounted(mainPage, readToday);
+    });
 
     await test.step("downloads count as downloaded only", async () => {
         await mainPage.locator("#btn-all").click();
@@ -42,9 +55,9 @@ test("usage-tracking", async ({
         await expect
             .poll(getBadgeText, {
                 timeout: 4_000,
-                message: 'toolbar badge text === "570K"',
+                message: "toolbar badge text",
             })
-            .toBe("570K");
+            .toBe(downloadsBadge());
     });
 
     await test.step("browser file downloads are not counted", async () => {
@@ -70,7 +83,7 @@ test("usage-tracking", async ({
             await readToday(),
             "Optional downloads permission is not granted, so file and blob downloads must not be counted",
         ).toEqual(USAGE_SITE_DOWNLOADS);
-        expect(await getBadgeText()).toBe("570K");
+        expect(await getBadgeText()).toBe(downloadsBadge());
     });
 
     await test.step("an upload counts while it is sent, and keeps what was sent when cancelled", async () => {
@@ -113,5 +126,9 @@ test("usage-tracking", async ({
 
     await test.step("uploads count as uploaded only, to the byte", async () => {
         await expectOnlyUploadsAdded(mainPage, readToday);
+    });
+
+    await test.step("pages and iframes count once, with or without a stated size", async () => {
+        await expectPagesCountedOnce(mainPage, readToday);
     });
 });

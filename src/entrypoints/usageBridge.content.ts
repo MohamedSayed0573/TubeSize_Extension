@@ -25,6 +25,24 @@ export function relayUsageEvent(event: Event): void {
     });
 }
 
+/**
+ * Reports the size of this page's own HTML file, which no page code requests. Read here rather than
+ * in the page's world, where the page could change what `performance` returns.
+ */
+export function reportPageDownload(): void {
+    const [page] = performance.getEntriesByType("navigation");
+    if (!(page instanceof PerformanceNavigationTiming)) return;
+    const { name: url, encodedBodySize, transferSize } = page;
+    // Less was transferred than the body when it came from the cache, even if the server was asked.
+    if (encodedBodySize === 0 || transferSize < encodedBodySize) return;
+
+    void sendBackgroundMessage("addPageDownload", { url, bytes: encodedBodySize }).catch(
+        (err: unknown) => {
+            console.error("[usageBridge] Failed to record the page's own size", err);
+        },
+    );
+}
+
 export default defineContentScript({
     matches: ["<all_urls>"],
     runAt: "document_start",
@@ -32,5 +50,7 @@ export default defineContentScript({
 
     main() {
         addEventListener(SITE_USAGE_EVENT, relayUsageEvent);
+        // By then the whole file has arrived.
+        document.addEventListener("DOMContentLoaded", reportPageDownload, { once: true });
     },
 });
