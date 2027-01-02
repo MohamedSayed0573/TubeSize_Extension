@@ -73,6 +73,64 @@ test("usage-tracking", async ({
         expect(await getBadgeText()).toBe("570K");
     });
 
+    await test.step("an upload to another site gets no CORS preflight from TubeSize", async () => {
+        const otherSite = new URL("/__fixture__/upload", origin);
+        otherSite.hostname = "localhost";
+        const before = await readToday();
+        const status = await mainPage.evaluate(
+            async (url) =>
+                await new Promise<number>((done) => {
+                    const request = new XMLHttpRequest();
+                    request.open("POST", url);
+                    request.addEventListener("loadend", () => done(request.status));
+                    request.send("x".repeat(25_000));
+                }),
+            otherSite.href,
+        );
+        expect(status).toBe(204);
+        await expect
+            .poll(readToday, { timeout: 8_000, message: "the upload to another site" })
+            .toEqual({ ...before, uploaded: before.uploaded + 25_000 });
+    });
+
+    await test.step("an upload counts while it is sent, and keeps what was sent when cancelled", async () => {
+        const size = 20_000_000;
+        const before = await readToday();
+        const readUploaded = async () => (await readToday()).uploaded - before.uploaded;
+        const network = await mainPage.context().newCDPSession(mainPage);
+        await network.send("Network.enable");
+        await network.send("Network.emulateNetworkConditions", {
+            offline: false,
+            latency: 0,
+            downloadThroughput: -1,
+            uploadThroughput: 1_000_000,
+        });
+        const upload = await mainPage.evaluateHandle((bytes) => {
+            const request = new XMLHttpRequest();
+            const state = { request, sent: 0 };
+            request.upload.addEventListener("progress", (event) => {
+                state.sent = event.loaded;
+            });
+            request.open("POST", "/__fixture__/upload");
+            request.send(new Uint8Array(bytes));
+            return state;
+        }, size);
+
+        await expect
+            .poll(readUploaded, { timeout: 8_000, message: "bytes counted during the upload" })
+            .toBeGreaterThan(0);
+        const sent = await upload.evaluate((state) => {
+            state.request.abort();
+            return state.sent;
+        });
+        await network.detach();
+
+        expect(sent).toBeLessThan(size);
+        await expect
+            .poll(readUploaded, { timeout: 8_000, message: "bytes counted after cancelling" })
+            .toBe(sent);
+    });
+
     await test.step("uploads count as uploaded only, to the byte", async () => {
         await expectOnlyUploadsAdded(mainPage, readToday);
     });

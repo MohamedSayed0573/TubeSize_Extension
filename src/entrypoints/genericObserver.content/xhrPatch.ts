@@ -19,13 +19,15 @@ export function patchXhr(
 
     const httpRe = /^https?:$/;
     const bodyless = new WeakSet<XMLHttpRequest>();
-    const pendingUploads = new WeakMap<XMLHttpRequest, number>();
-    // `responseURL` stays empty when the request fails or is aborted. Upload progress would tell how
-    // much was sent, but listening for it forces a CORS preflight on the page's request.
+    const pendingUploads = new WeakMap<XMLHttpRequest, { size: number; counted: number }>();
+    // Counts what upload progress hasn't. `responseURL` stays empty when the request fails or is
+    // aborted.
     function onStateChange(this: XMLHttpRequest) {
         if (!matchUrl(this.responseURL, undefined, m.base(), httpRe)) return;
-        m.addUpload(pendingUploads.get(this) ?? 0);
+        const upload = pendingUploads.get(this);
+        if (!upload) return;
         pendingUploads.delete(this);
+        m.addUpload(upload.size - upload.counted);
     }
     const openDesc = Object.getOwnPropertyDescriptor(proto, "open");
     const baseOpen: unknown = openDesc?.value;
@@ -48,8 +50,18 @@ export function patchXhr(
     }
     proto.send = function (...args: Parameters<XMLHttpRequest["send"]>) {
         const inFlight = pendingUploads.get(this);
+        const upload = { size: 0, counted: 0 };
+        const onUploadProgress = (e: ProgressEvent) => {
+            // A reused request keeps the listeners of its earlier uploads.
+            if (pendingUploads.get(this) !== upload) return;
+            const sent = Math.min(e.loaded, upload.size);
+            if (sent <= upload.counted) return;
+            m.addUpload(sent - upload.counted);
+            upload.counted = sent;
+        };
         if (sizeOfBody) {
-            pendingUploads.set(this, bodyless.has(this) ? 0 : sizeOfBody(args[0]));
+            if (!bodyless.has(this)) upload.size = sizeOfBody(args[0]);
+            pendingUploads.set(this, upload);
             this.addEventListener("readystatechange", onStateChange);
         }
         let loaded = 0;
@@ -68,6 +80,7 @@ export function patchXhr(
         const detach = () => {
             this.removeEventListener("progress", onProgress);
             this.removeEventListener("loadend", onEnd);
+            if (upload.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
         };
         const onEnd = (e: ProgressEvent) => {
             onProgress(e);
@@ -84,6 +97,9 @@ export function patchXhr(
             else pendingUploads.set(this, inFlight);
             throw err;
         }
+        // Only after sending: a listener added earlier forces a CORS preflight on the page's request.
+        // The browser then reports progress only if the page listens for it too.
+        if (upload.size > 0) this.upload.addEventListener("progress", onUploadProgress);
     };
 
     return () => {
