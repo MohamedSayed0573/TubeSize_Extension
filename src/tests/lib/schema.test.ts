@@ -107,6 +107,26 @@ describe("ImportSchema", () => {
         ).toBe(true);
     });
 
+    test("accepts uploads up to each site's total, and rejects any other", () => {
+        const youtube = "https://www.youtube.com";
+        const parse = (uploads: unknown) =>
+            ImportSchema.safeParse([{ day: "2026-05-01", usage: { [youtube]: 1_000 }, uploads }]);
+
+        for (const uploads of [{}, { [youtube]: 0 }, { [youtube]: 1_000 }]) {
+            expect(parse(uploads).data?.[0]?.uploads).toEqual(uploads);
+        }
+        for (const uploads of [
+            { [youtube]: 1_001 },
+            { [youtube]: -1 },
+            { "https://example.com": 1 },
+            { "youtube.com": 0 },
+            5,
+            null,
+        ]) {
+            expect(parse(uploads).success, JSON.stringify(uploads)).toBe(false);
+        }
+    });
+
     test("rejects non-array inputs and entries missing required fields", () => {
         expect(ImportSchema.safeParse({ day: "2026-05-01", usage: {} }).success).toBe(false);
         expect(ImportSchema.safeParse([{ day: "2026-05-01" }]).success).toBe(false);

@@ -113,20 +113,27 @@ export async function exportSiteUsageJson(): Promise<string | undefined> {
     if (siteUsage.length === 0) return undefined;
 
     const filtered: SiteUsage[] = [];
-    for (const { day, usage } of siteUsage) {
+    for (const { day, usage, uploads } of siteUsage) {
         if (!isValidDateKey(day)) continue;
 
         const usageRecords: Record<Origin, number> = {};
+        const uploadRecords: Record<Origin, number> = {};
         let hasEntries = false;
 
         for (const [origin, bytes] of typedEntries(usage)) {
             if (!isValidExportEntry(origin, bytes)) continue;
             usageRecords[origin] = bytes;
+            const uploaded = uploads?.[origin];
+            if (uploaded) uploadRecords[origin] = uploaded;
             hasEntries = true;
         }
 
         if (hasEntries) {
-            filtered.push({ day, usage: usageRecords });
+            filtered.push({
+                day,
+                usage: usageRecords,
+                ...(uploads && { uploads: uploadRecords }),
+            });
         }
     }
 
