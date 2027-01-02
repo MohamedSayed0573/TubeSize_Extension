@@ -9,6 +9,7 @@ import {
 
 import {
     DEFAULT_TIME_ISO,
+    expectDownloadedOnly,
     FakeDownloadsController,
     FakePermissionsController,
     makeDownloadItem,
@@ -32,7 +33,7 @@ describe("download tracking startup", () => {
         controller.emitCreated(makeDownloadItem({ id: 1, bytesReceived: 40_000 }));
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({ [DOWNLOAD_HOST]: 40_000 });
+        await expectDownloadedOnly({ [DOWNLOAD_HOST]: 40_000 });
     });
 
     test("counts nothing when the permission is denied", async () => {

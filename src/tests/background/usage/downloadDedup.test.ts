@@ -3,10 +3,11 @@ import { describe, expect, jest, test } from "bun:test";
 import { toVideoKey } from "@shared/domain/platformUrl";
 import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { getAllSiteUsage, getAllWatchHistory, getDownloadCheckpoints } from "@/db";
+import { getAllWatchHistory, getDownloadCheckpoints } from "@/db";
 import { DOWNLOAD_DEDUP_FINISHED_TTL_MS } from "@/entrypoints/background/usage/downloadReconciler";
 
 import {
+    expectDownloadedOnly,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -96,7 +97,7 @@ describe("webRequest deduplication and regressions", () => {
         await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://app.example.com")]: 73_000,
             [origin("https://cdn.example.com")]: 11_000,
         });
@@ -139,7 +140,7 @@ describe("webRequest deduplication and regressions", () => {
 
         expect(getFrame).toHaveBeenCalledTimes(1);
         expect(getFrame).toHaveBeenCalledWith({ tabId: tab.id, frameId: 7 });
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://developers.google.com")]: 30_000,
         });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
@@ -190,7 +191,7 @@ describe("webRequest deduplication and regressions", () => {
         await tracker.flush();
         await jest.advanceTimersByTimeAsync(0);
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 5_000,
             [origin("https://developers.google.com")]: 9_000,
         });
@@ -208,9 +209,10 @@ describe("webRequest deduplication and regressions", () => {
         expect(tracker.hasPendingUsage).toBe(true);
         await tracker.flush();
 
-        expect((await getAllSiteUsage())[0]?.usage[origin("https://files.example.com")]).toBe(
-            9_000,
-        );
+        await expectDownloadedOnly({
+            [origin("https://files.example.com")]: 9_000,
+            [origin("https://developers.google.com")]: 9_000,
+        });
 
         permissions.grant();
         await tracker.whenDownloadsIdle();
@@ -235,6 +237,10 @@ describe("webRequest deduplication and regressions", () => {
         await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
-        expect((await getAllSiteUsage())[0]?.usage[origin("https://example.com")]).toBe(6_000);
+        await expectDownloadedOnly({
+            [origin("https://files.example.com")]: 9_000,
+            [origin("https://developers.google.com")]: 9_000,
+            [origin("https://example.com")]: 6_000,
+        });
     });
 });

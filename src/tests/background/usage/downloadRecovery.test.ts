@@ -5,6 +5,7 @@ import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage/downlo
 
 import {
     DEFAULT_TIME_ISO,
+    expectDownloadedOnly,
     FakeDownloadsController,
     FakePermissionsController,
     makeDownloadItem,
@@ -61,7 +62,7 @@ describe("download recovery, retries, and disposal", () => {
         const { tracker } = startDownloadTracker(cleanups, { controller });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 130_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([
@@ -76,7 +77,7 @@ describe("download recovery, retries, and disposal", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 130_000,
             [origin("https://other.example.com")]: 25_000,
         });
@@ -119,7 +120,7 @@ describe("download recovery, retries, and disposal", () => {
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 40_000,
         });
     });
@@ -161,7 +162,7 @@ describe("download recovery, retries, and disposal", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 30_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
@@ -178,14 +179,14 @@ describe("download recovery, retries, and disposal", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 30_000,
         });
 
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 48_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
@@ -229,7 +230,7 @@ describe("download recovery, retries, and disposal", () => {
         releaseSearch();
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 10_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([
@@ -238,7 +239,7 @@ describe("download recovery, retries, and disposal", () => {
 
         const { tracker: restarted } = startDownloadTracker(cleanups, { controller, permissions });
         await restarted.whenDownloadsIdle();
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 40_000,
         });
 
@@ -257,7 +258,7 @@ describe("download recovery, retries, and disposal", () => {
         });
         await restarted.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 55_000,
         });
     });

@@ -9,7 +9,7 @@ import { USAGE_FLUSH_INTERVAL_MS } from "@/entrypoints/background/usage/ingestio
 
 import { fakeWebRequest } from "../../fakeWebRequest";
 import { waitFor } from "../../waitFor";
-import { makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
+import { expectDownloadedOnly, makeCompletedDetails, origin, setupUsageHarness } from "./helpers";
 
 const { cleanups } = setupUsageHarness();
 
@@ -56,7 +56,7 @@ describe("embedded iframe Watch History attribution", () => {
 
         expect(getFrame).toHaveBeenCalledTimes(1);
         expect(getFrame).toHaveBeenCalledWith({ documentId: "doc-yt" });
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://developers.google.com")]: 250_000,
         });
         expect((await getAllWatchHistory())[0]?.videos).toEqual({
@@ -113,7 +113,7 @@ describe("embedded iframe Watch History attribution", () => {
 
         await waitFor(async () => {
             await tracker.flush();
-            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            await expectDownloadedOnly({
                 [origin("https://blog.example.com")]: 9_000,
             });
         });
@@ -163,7 +163,7 @@ describe("embedded iframe Watch History attribution", () => {
 
         await waitFor(async () => {
             await tracker.flush();
-            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            await expectDownloadedOnly({
                 [origin("https://developers.google.com")]: 18_000,
             });
         });
@@ -231,7 +231,7 @@ describe("embedded iframe Watch History attribution", () => {
         });
         await waitFor(async () => {
             await tracker.flush();
-            expect((await getAllSiteUsage())[0]?.usage).toEqual({
+            await expectDownloadedOnly({
                 [origin("https://example.com")]: 4_000,
             });
         });
@@ -274,7 +274,7 @@ describe("tab close flush, auto-flush, and teardown", () => {
         });
 
         expect(tracker.hasPendingUsage).toBe(false);
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://example.com")]: 15_000,
         });
     });
@@ -409,7 +409,7 @@ describe("tab close flush, auto-flush, and teardown", () => {
             expect(await fakeBrowser.action.getBadgeText({})).toBe("3K");
         });
         expect(consoleErrorSpy).toHaveBeenCalledWith("Failed to flush usage:", expect.any(Error));
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://example.com")]: 3_000,
         });
     });

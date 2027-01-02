@@ -8,6 +8,7 @@ import { DOWNLOAD_POLL_INTERVAL_MS } from "@/entrypoints/background/usage/downlo
 
 import {
     DEFAULT_TIME_ISO,
+    expectDownloadedOnly,
     makeDownloadItem,
     origin,
     setupUsageHarness,
@@ -93,7 +94,7 @@ describe("download origin resolution and lifecycle", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://app.example.com")]: 1_000,
             [origin("https://cdn.example.net")]: 2_000,
             [origin("https://downloads.example.org")]: 3_000,
@@ -107,7 +108,12 @@ describe("download origin resolution and lifecycle", () => {
         await jest.advanceTimersByTimeAsync(0);
         await tracker.flush();
 
-        expect((await getAllSiteUsage())[0]?.usage[origin("https://example.com")]).toBe(8_000);
+        await expectDownloadedOnly({
+            [origin("https://app.example.com")]: 1_000,
+            [origin("https://cdn.example.net")]: 2_000,
+            [origin("https://downloads.example.org")]: 3_000,
+            [origin("https://example.com")]: 8_000,
+        });
     });
 
     test("records incremental deltas via polling, updates badge, skips watchHistory, and stops when complete", async () => {
@@ -125,7 +131,7 @@ describe("download origin resolution and lifecycle", () => {
         );
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://www.youtube.com")]: 10_000,
         });
         expect(await getAllWatchHistory()).toEqual([]);
@@ -134,7 +140,7 @@ describe("download origin resolution and lifecycle", () => {
         await jest.advanceTimersByTimeAsync(DOWNLOAD_POLL_INTERVAL_MS);
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://www.youtube.com")]: 35_000,
         });
         expect(await fakeBrowser.action.getBadgeText({})).toBe("35K");
@@ -146,7 +152,7 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://www.youtube.com")]: 50_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
@@ -178,7 +184,7 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 22_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
@@ -221,7 +227,7 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 95_000,
         });
 
@@ -232,7 +238,7 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 100_000,
         });
         expect(await getDownloadCheckpoints()).toEqual([]);
@@ -274,7 +280,7 @@ describe("download origin resolution and lifecycle", () => {
         });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 100_000,
         });
     });
@@ -305,7 +311,7 @@ describe("download origin resolution and lifecycle", () => {
         controller.emitChanged({ id: 6, paused: { previous: true, current: false } });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 20_000,
         });
 
@@ -340,7 +346,7 @@ describe("download origin resolution and lifecycle", () => {
         controller.emitChanged({ id: 80, state: { previous: "in_progress", current: "complete" } });
         await tracker.whenDownloadsIdle();
 
-        expect((await getAllSiteUsage())[0]?.usage).toEqual({
+        await expectDownloadedOnly({
             [origin("https://files.example.com")]: 15_000,
         });
     });
