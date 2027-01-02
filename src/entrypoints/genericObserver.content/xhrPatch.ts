@@ -77,21 +77,27 @@ export function patchXhr(
         let loaded = 0;
         let download: DownloadCount | undefined;
         let partial: PageDownload | undefined;
+        // Asking for this header alone logs an error when another site hides it.
+        const saysCompressed = () => /^content-encoding:/im.test(this.getAllResponseHeaders());
         const onProgress = (e: ProgressEvent) => {
             if (this.responseURL && !matchUrl(this.responseURL, undefined, m.base(), httpRe))
                 return;
             const size = this.getResponseHeader("content-length");
             if (hasLength(size)) {
-                // Kept because a stopped request no longer has them.
-                partial = { url: this.responseURL, bytes: Math.min(e.loaded, Number(size)) };
+                // Kept because a stopped request no longer has them. Progress of a compressed
+                // response is mostly in unpacked bytes, which say nothing about what was downloaded.
+                if (e.loaded > 0) {
+                    partial =
+                        saysCompressed() || e.loaded > Number(size)
+                            ? undefined
+                            : { url: this.responseURL, bytes: e.loaded };
+                }
                 return;
             }
             if (e.loaded > loaded) {
-                // Another site's response hides this header unless that site exposes it, and asking
-                // for it alone then logs an error.
+                // Another site's response hides that header unless that site exposes it.
                 download ??= downloads.start(
-                    !this.responseURL.startsWith(`${location.origin}/`) ||
-                        /^content-encoding:/im.test(this.getAllResponseHeaders()),
+                    !this.responseURL.startsWith(`${location.origin}/`) || saysCompressed(),
                     sentAt,
                 );
                 download.add(e.loaded - loaded);
@@ -99,14 +105,15 @@ export function patchXhr(
             }
         };
         const detach = () => {
+            const isComplete = this.readyState === 4 && this.status !== 0;
+            if (partial && !isComplete) m.addCancelled(partial);
+            partial = undefined;
             download?.end();
             this.removeEventListener("progress", onProgress);
             this.removeEventListener("loadend", onEnd);
             if (request.size > 0) this.upload.removeEventListener("progress", onUploadProgress);
         };
         const onEnd = (e: ProgressEvent) => {
-            // A stopped request ends with nothing loaded.
-            if (partial && e.loaded === 0) m.addCancelled(partial);
             onProgress(e);
             detach();
         };

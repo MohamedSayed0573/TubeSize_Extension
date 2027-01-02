@@ -69,13 +69,45 @@ describe("downloads that a page stops", () => {
         expect(cancelled).toEqual([{ url: URL_A, bytes: 200 }]);
     });
 
-    test("never report more than the server said it would send", async () => {
-        const { cancelled } = setup({
-            "content-length": "150",
-            "content-encoding": "gzip",
-        });
+    test.each([
+        ["says so", { "content-length": "1000", "content-encoding": "gzip" }],
+        ["gives more than its stated size", { "content-length": "150" }],
+    ])("report nothing when the response is compressed and %s", async (_, headers) => {
+        const { cancelled } = setup(headers);
         await (await readTwice()).cancel();
-        expect(cancelled).toEqual([{ url: URL_A, bytes: 150 }]);
+
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", URL_A);
+        for (const [name, value] of Object.entries(headers)) xhr.setResponseHeader(name, value);
+        xhr.send();
+        xhr.emitProgress(600);
+        xhr.emitProgress(0, "loadend");
+        expect(cancelled).toEqual([]);
+    });
+
+    test("report nothing when the page cancels a reader that has read everything", async () => {
+        const { cancelled, getSource } = setup();
+        const reader = await readTwice();
+        getSource().close();
+        while (!(await reader.read()).done);
+        await reader.cancel();
+        expect(cancelled).toEqual([]);
+    });
+
+    test("report all that was read when the page lets go of a reader while it waits", async () => {
+        const { cancelled, getSource } = setup();
+        const { body } = await globalThis.fetch(URL_A);
+        const first = body!.getReader();
+        for (let i = 0; i < 4; i++) await first.read();
+        const pending = first.read().catch((err: unknown) => err);
+        first.releaseLock();
+        expect(await pending).toBeInstanceOf(TypeError);
+        const second = body!.getReader();
+        await first.cancel().catch(() => undefined);
+        getSource().enqueue(new Uint8Array(100));
+        await second.read();
+        await second.cancel();
+        expect(cancelled).toEqual([{ url: URL_A, bytes: 500 }]);
     });
 
     test("report nothing when the page only hands the reader on or finishes reading", async () => {
@@ -101,6 +133,18 @@ describe("downloads that a page stops", () => {
             xhr.emitProgress(600);
             xhr.emitProgress(lastLoaded, "loadend");
         }
+        expect(cancelled).toEqual([{ url: URL_A, bytes: 600 }]);
+    });
+
+    test("report an XMLHttpRequest that the page stops by opening it again", () => {
+        const { cancelled } = setup();
+        const xhr = new FakeXMLHttpRequest();
+        xhr.open("GET", URL_A);
+        xhr.setResponseHeader("Content-Length", "1000");
+        xhr.send();
+        xhr.emitProgress(600);
+        xhr.open("GET", URL_A);
+        xhr.open("GET", URL_A);
         expect(cancelled).toEqual([{ url: URL_A, bytes: 600 }]);
     });
 

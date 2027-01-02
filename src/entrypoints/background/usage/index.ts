@@ -8,6 +8,10 @@ import { ImportSchema } from "@shared/utils/schema";
 import { refreshUsageBadge } from "@/badge";
 import type { commitDownloadProgress, commitUsageBatch } from "@/db";
 
+import {
+    type CancelledDownloadTracker,
+    startCancelledDownloadTracking,
+} from "./cancelledDownloads";
 import { type DownloadTrackingHandle, startDownloadTracking } from "./downloadPermissionGate";
 import type { DownloadApi } from "./downloadTracker";
 import { createUsageIngestion } from "./ingestion";
@@ -34,6 +38,11 @@ export interface UsageTracker {
     recordSenderUsage(sender: chrome.runtime.MessageSender, traffic: Traffic): Promise<null>;
     /** Counts the sender's own HTML file, unless its `Content-Length` was counted already. */
     recordPageDownload(sender: chrome.runtime.MessageSender, download: PageDownload): Promise<null>;
+    /** Counts what the sender had read of a download that it stopped. */
+    recordCancelledDownload(
+        sender: chrome.runtime.MessageSender,
+        download: PageDownload,
+    ): Promise<null>;
     flush(): Promise<void>;
     clearUsage(): Promise<null>;
     deleteUsage(deletion: UsageDeletion): Promise<null>;
@@ -61,6 +70,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
 
     let downloadsHandle: DownloadTrackingHandle | undefined;
     let pageDownloads: PageDownloadTracker | undefined;
+    let cancelledDownloads: CancelledDownloadTracker | undefined;
     let stopTracking: (() => void) | undefined;
 
     function start(): () => void {
@@ -115,6 +125,7 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             onUsage,
         });
         pageDownloads = startPageDownloadTracking();
+        cancelledDownloads = startCancelledDownloadTracking();
         const stopUploads = isFirefox()
             ? startUploadTracking({ isTrackingEnabled, onUpload })
             : undefined;
@@ -129,6 +140,8 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
             stopWebRequest();
             pageDownloads?.stop();
             pageDownloads = undefined;
+            cancelledDownloads?.stop();
+            cancelledDownloads = undefined;
             stopUploads?.();
             chrome.tabs.onRemoved.removeListener(onTabRemoved);
             stopAutoFlush();
@@ -161,6 +174,10 @@ export function createUsageTracker(deps: UsageTrackerDeps = {}): UsageTracker {
                 downloaded: bytes,
                 uploaded: 0,
             });
+        },
+        async recordCancelledDownload(sender, { url, bytes }) {
+            if (!(await cancelledDownloads?.didFail(sender, url))) return null;
+            return await ingestion.recordSenderUsage(sender, { downloaded: bytes, uploaded: 0 });
         },
         flush() {
             return ingestion.flush();

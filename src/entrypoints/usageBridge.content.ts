@@ -25,12 +25,6 @@ export function relayUsageEvent(event: Event): void {
     });
 }
 
-function sendPageDownload(url: string, bytes: number) {
-    void sendBackgroundMessage("addPageDownload", { url, bytes }).catch((err: unknown) => {
-        console.error("[usageBridge] Failed to record a download", err);
-    });
-}
-
 /**
  * Reports the size of this page's own HTML file, which no page code requests. Read here rather than
  * in the page's world, where the page could change what `performance` returns.
@@ -46,7 +40,11 @@ export function reportPageDownload(): void {
     // A page that was never compressed looks the same here, so it is left out too.
     if (workerStart > 0 && encodedBodySize === decodedBodySize) return;
 
-    sendPageDownload(url, encodedBodySize);
+    void sendBackgroundMessage("addPageDownload", { url, bytes: encodedBodySize }).catch(
+        (err: unknown) => {
+            console.error("[usageBridge] Failed to record the page's own size", err);
+        },
+    );
 }
 
 export function relayCancelledDownload(event: Event): void {
@@ -55,7 +53,9 @@ export function relayCancelledDownload(event: Event): void {
     if (!("url" in detail) || !("bytes" in detail)) return;
     const { url, bytes } = detail;
     if (typeof url !== "string" || !isByteCount(bytes) || bytes === 0) return;
-    sendPageDownload(url, bytes);
+    void sendBackgroundMessage("addCancelledDownload", { url, bytes }).catch((err: unknown) => {
+        console.error("[usageBridge] Failed to record a stopped download", err);
+    });
 }
 
 export default defineContentScript({

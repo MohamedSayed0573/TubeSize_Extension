@@ -145,7 +145,7 @@ describe("relayCancelledDownload", () => {
     test("forwards a stopped download and drops anything else", async () => {
         const reported: unknown[] = [];
         cleanups.push(
-            onBackgroundMessage("addPageDownload", ({ data }) => {
+            onBackgroundMessage("addCancelledDownload", ({ data }) => {
                 reported.push(data);
                 return { success: true, data: null };
             }),

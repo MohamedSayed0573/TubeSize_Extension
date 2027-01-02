@@ -54,6 +54,8 @@ interface BackgroundProtocolMap {
     addUsage(data: Traffic): BackgroundResponse<null>;
     /** The size of the sender's own HTML file, as the browser received it. */
     addPageDownload(data: PageDownload): BackgroundResponse<null>;
+    /** What the sender had read of a download that it stopped. */
+    addCancelledDownload(data: PageDownload): BackgroundResponse<null>;
     clearUsage(data: undefined): BackgroundResponse<null>;
     deleteUsage(data: UsageDeletion): BackgroundResponse<null>;
     importUsage(data: { jsonText: string }): BackgroundResponse<null>;

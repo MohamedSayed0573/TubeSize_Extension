@@ -18,7 +18,7 @@ export type SettingsMap = {
     hoverPreviewEnabled: boolean;
 };
 
-/** A response whose size only the page can tell: its own HTML file, or a download it stopped. */
+/** How much of a response arrived, when only the page can tell. */
 export type PageDownload = {
     url: string;
     bytes: number;

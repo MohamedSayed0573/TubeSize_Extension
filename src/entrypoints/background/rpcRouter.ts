@@ -24,6 +24,10 @@ interface RpcHandlers {
         sender: chrome.runtime.MessageSender,
         download: PageDownload,
     ) => Promise<null>;
+    addCancelledDownload: (
+        sender: chrome.runtime.MessageSender,
+        download: PageDownload,
+    ) => Promise<null>;
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
     importUsage: (jsonText: string) => Promise<null>;
@@ -64,6 +68,11 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     );
     onBackgroundMessage("addPageDownload", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addPageDownload(sender, data), {
+            logError: true,
+        }),
+    );
+    onBackgroundMessage("addCancelledDownload", ({ data, sender }) =>
+        toBackgroundResponse(() => handlers.addCancelledDownload(sender, data), {
             logError: true,
         }),
     );

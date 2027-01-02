@@ -7,15 +7,17 @@ import type { UsageMeter } from "./helpers";
 // Serialized into blob: workers via Function.prototype.toString(), so it must
 // stay self-contained and reference only its parameters and JS/DOM globals.
 export function watchCancelledFetch(response: Response, m: UsageMeter): void {
+    // The page reads unpacked bytes, which say nothing about how much was downloaded.
+    if (response.headers.has("content-encoding")) return;
     const { url } = response;
     const size = Number(response.headers.get("content-length"));
     let readBytes = 0;
-    let isReported = false;
+    let isOver = false;
     const report = () => {
-        if (isReported || readBytes === 0) return;
-        isReported = true;
-        // The page reads unpacked bytes, which can be more than were downloaded.
-        m.addCancelled({ url, bytes: Math.min(readBytes, size) });
+        if (isOver || readBytes === 0) return;
+        isOver = true;
+        // Another site can hide that its response was compressed, but this gives it away.
+        if (readBytes <= size) m.addCancelled({ url, bytes: readBytes });
     };
 
     const watchReader = (
@@ -23,7 +25,19 @@ export function watchCancelledFetch(response: Response, m: UsageMeter): void {
     ) => {
         const baseRead: unknown = Reflect.get(reader, "read");
         const baseCancel: unknown = Reflect.get(reader, "cancel");
-        if (typeof baseRead !== "function" || typeof baseCancel !== "function") return;
+        const baseReleaseLock: unknown = Reflect.get(reader, "releaseLock");
+        if (
+            typeof baseRead !== "function" ||
+            typeof baseCancel !== "function" ||
+            typeof baseReleaseLock !== "function"
+        ) {
+            return;
+        }
+        // Releasing the reader makes its promises fail, but the download goes on.
+        let isReleased = false;
+        const reportUnlessReleased = () => {
+            if (!isReleased) report();
+        };
         const methods = {
             read: (...args: unknown[]) => {
                 const result: Promise<ReadableStreamReadResult<Uint8Array>> = Reflect.apply(
@@ -31,25 +45,27 @@ export function watchCancelledFetch(response: Response, m: UsageMeter): void {
                     reader,
                     args,
                 );
-                result.then(({ value }) => {
+                result.then(({ done, value }) => {
                     readBytes += value?.byteLength ?? 0;
+                    if (done) isOver = true;
                     return undefined;
-                }, report);
+                }, reportUnlessReleased);
                 return result;
             },
             cancel: (...args: unknown[]): unknown => {
-                report();
+                reportUnlessReleased();
                 return Reflect.apply(baseCancel, reader, args);
+            },
+            releaseLock: () => {
+                Reflect.apply(baseReleaseLock, reader, []);
+                isReleased = true;
             },
         };
         for (const [name, value] of Object.entries(methods)) {
             Object.defineProperty(reader, name, { configurable: true, writable: true, value });
         }
-        // An aborted request fails here even if the page never reads again. Releasing the reader
-        // fails with a TypeError, and the download goes on.
-        reader.closed.catch((err: unknown) => {
-            if (!(err instanceof TypeError)) report();
-        });
+        // An aborted request fails here even if the page never reads again.
+        reader.closed.catch(reportUnlessReleased);
     };
 
     let watchedBody: ReadableStream<Uint8Array> | undefined;

@@ -164,13 +164,19 @@ export async function expectCancelledDownloadsCounted(
                 });
                 request.send();
             });
-        const all = await Promise.all([readSome("abort"), readSome("cancel"), loadSome()]);
+        const all = await Promise.all([
+            readSome("abort"),
+            // A video player stops several parts of one file together.
+            readSome("cancel"),
+            readSome("cancel"),
+            loadSome(),
+        ]);
         return all.reduce((sum, bytes) => sum + bytes, 0);
     }, server.url);
     server.stop();
     const expected = { downloaded: before.downloaded + readBytes, uploaded: before.uploaded };
     await expect
-        .poll(readToday, { timeout: 8_000, message: "the part that arrived of three downloads" })
+        .poll(readToday, { timeout: 8_000, message: "the part that arrived of four downloads" })
         .toMatchObject(expected);
     await delay(USAGE_FLUSH_SETTLE_MS);
     expect(await readToday()).toMatchObject(expected);
