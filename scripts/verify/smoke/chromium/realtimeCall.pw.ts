@@ -4,6 +4,7 @@ import { REALTIME_MODULE_WORKER_EXPECTED_BYTES, REALTIME_WS_EXPECTED_BYTES } fro
 import { inspectDb, readTraffic } from "../../seed";
 import { expect, test } from "../helpers/chromiumFixtures";
 import {
+    expectPageCounted,
     REALTIME_WS_AND_WORKER_TRAFFIC,
     REALTIME_WS_TRAFFIC,
     USAGE_FLUSH_SETTLE_MS,
@@ -21,8 +22,13 @@ test("realtime-call", async ({
 
     const target = fixtureTarget("fixture:realtime-call");
     const origin = new URL(target.url).origin;
-    const readToday = async () => readTraffic(await inspectDb(serviceWorker), origin);
+    let pageBytes = 0;
+    const readToday = async () => {
+        const { downloaded, uploaded } = readTraffic(await inspectDb(serviceWorker), origin);
+        return { downloaded: downloaded - pageBytes, uploaded };
+    };
     await navigateMainPage(target);
+    pageBytes = await expectPageCounted(mainPage, readToday);
 
     await mainPage.locator("#btn-ws").click();
     await expect(mainPage.locator("#ws-status")).toContainText(

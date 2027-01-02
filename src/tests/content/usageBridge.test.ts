@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import { fakeBrowser } from "@webext-core/fake-browser";
 
@@ -6,7 +6,11 @@ import {
     createPageUsageObserver,
     SITE_USAGE_EVENT,
 } from "@/entrypoints/genericObserver.content/observer";
-import { parseTraffic, relayUsageEvent } from "@/entrypoints/usageBridge.content";
+import {
+    parseTraffic,
+    relayUsageEvent,
+    reportPageDownload,
+} from "@/entrypoints/usageBridge.content";
 import { onBackgroundMessage } from "@/messaging";
 
 import { waitFor } from "../waitFor";
@@ -132,5 +136,63 @@ describe("relayUsageEvent", () => {
 
         await jest.advanceTimersByTimeAsync(0);
         expect(usageReceived).toEqual([{ downloaded: 4_096, uploaded: 0 }]);
+    });
+});
+
+describe("reportPageDownload", () => {
+    class FakeNavigationTiming {
+        name = "https://example.com/";
+        encodedBodySize = 0;
+        decodedBodySize = 0;
+        transferSize = 0;
+        workerStart = 0;
+    }
+
+    test("reports the page's size only when it is the size that was downloaded", async () => {
+        const reported: unknown[] = [];
+        cleanups.push(
+            onBackgroundMessage("addPageDownload", ({ data }) => {
+                reported.push(data);
+                return { success: true, data: null };
+            }),
+        );
+        const realTiming = globalThis.PerformanceNavigationTiming;
+        globalThis.PerformanceNavigationTiming =
+            FakeNavigationTiming as unknown as typeof PerformanceNavigationTiming;
+        const entries = spyOn(performance, "getEntriesByType");
+        cleanups.push(() => {
+            globalThis.PerformanceNavigationTiming = realTiming;
+            entries.mockRestore();
+        });
+        const load = (
+            encodedBodySize: number,
+            transferSize: number,
+            { decodedBodySize = 50_000, workerStart = 0 } = {},
+        ) => {
+            const page = Object.assign(new FakeNavigationTiming(), {
+                encodedBodySize,
+                decodedBodySize,
+                transferSize,
+                workerStart,
+            });
+            entries.mockReturnValue([page as unknown as PerformanceEntry]);
+            reportPageDownload();
+        };
+
+        load(5000, 0); // from the cache
+        load(5000, 300); // the server said the cached copy is still good
+        load(0, 300); // empty
+        entries.mockReturnValue([]);
+        reportPageDownload();
+        load(50_000, 50_300, { workerStart: 1 }); // a service worker hides the downloaded size
+        load(7000, 7300);
+        load(8000, 8300, { workerStart: 1 }); // the service worker left the page to the browser
+        load(9000, 9300, { decodedBodySize: 9000 }); // not compressed
+
+        await waitFor(() => {
+            expect(reported).toEqual(
+                [7000, 8000, 9000].map((bytes) => ({ url: "https://example.com/", bytes })),
+            );
+        });
     });
 });

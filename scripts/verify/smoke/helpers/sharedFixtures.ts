@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { test as base, expect, type Page } from "@playwright/test";
 
@@ -6,6 +7,7 @@ import type { RuntimeIssue } from "../../browser";
 import { readFixturePort } from "../../fixturePort";
 import {
     type FixtureTarget,
+    PAGE_BYTES,
     REALTIME_MODULE_WORKER_EXPECTED_BYTES,
     REALTIME_MODULE_WORKER_SENT_BYTES,
     REALTIME_WS_EXPECTED_BYTES,
@@ -52,9 +54,59 @@ export const REALTIME_WS_AND_WORKER_TRAFFIC: Traffic = {
     uploaded: REALTIME_WS_TRAFFIC.uploaded + REALTIME_MODULE_WORKER_SENT_BYTES,
 };
 
+/** Waits until only the HTML file of the page just opened is counted, and returns its size. */
+export async function expectPageCounted(
+    page: Page,
+    readToday: () => Promise<Traffic>,
+): Promise<number> {
+    const html = await (await page.request.get(page.url())).body();
+    await expect
+        .poll(readToday, { timeout: 8_000, message: `the HTML file of ${page.url()}` })
+        .toMatchObject({ downloaded: html.byteLength, uploaded: 0 });
+    return html.byteLength;
+}
+
+/** Opens pages that arrive in different ways, and checks that each transfer counts exactly once. */
+export async function expectPagesCountedOnce(
+    page: Page,
+    readToday: () => Promise<Traffic>,
+): Promise<void> {
+    const pageUrl = new URL("page", page.url());
+    await page.goto("about:blank");
+    // The page just left sends a last beacon.
+    await delay(USAGE_FLUSH_SETTLE_MS);
+    const before = await readToday();
+    const open = async (kind: keyof typeof PAGE_BYTES) => {
+        pageUrl.searchParams.set("kind", kind);
+        await page.goto(pageUrl.href, { waitUntil: "load" });
+    };
+    await open("with-length");
+    await open("without-length");
+    await open("with-iframe");
+
+    // The iframe is another copy of the page without a length.
+    const expected = Object.values(PAGE_BYTES).reduce<number>(
+        (sum, bytes) => sum + bytes,
+        PAGE_BYTES["without-length"],
+    );
+    const readAdded = async () => {
+        const { downloaded, uploaded } = await readToday();
+        return {
+            downloaded: downloaded - before.downloaded,
+            uploaded: uploaded - before.uploaded,
+        };
+    };
+    await expect
+        .poll(readAdded, { timeout: 8_000, message: "each page counted once" })
+        .toEqual({ downloaded: expected, uploaded: 0 });
+    await delay(USAGE_FLUSH_SETTLE_MS);
+    expect(await readAdded()).toEqual({ downloaded: expected, uploaded: 0 });
+}
+
 /**
  * Runs every upload path of the open `fixture:usage-site` page. Then waits until the uploaded side
- * has grown by exactly the bytes the server received, and the downloaded side hasn't changed.
+ * has grown by exactly the bytes the server received, and the downloaded side only by the page that
+ * the submitted form opens.
  */
 export async function expectOnlyUploadsAdded(
     page: Page,
@@ -77,6 +129,7 @@ export async function expectOnlyUploadsAdded(
     });
     await page.locator('#upload-form button[type="submit"]').click();
     await page.waitForURL("**/upload-form");
+    const formPage = await (await page.request.get(new URL("usage-site", page.url()).href)).body();
 
     expect(await readServerBytes()).toBeGreaterThan(serverBefore + 450_000);
     // Read both each time: the beacon the page sends as it closes arrives last.
@@ -90,9 +143,9 @@ export async function expectOnlyUploadsAdded(
                     uploadedMinusReceived: uploaded - before.uploaded - received,
                 };
             },
-            { timeout: 8_000, message: "only the uploaded side grew, by what the server received" },
+            { timeout: 8_000, message: "the uploaded side grew by what the server received" },
         )
-        .toEqual({ extraDownloaded: 0, uploadedMinusReceived: 0 });
+        .toEqual({ extraDownloaded: formPage.byteLength, uploadedMinusReceived: 0 });
 }
 
 export function resolveExtDir(envVar: string, outputDir: "chrome-mv3" | "firefox-mv3"): string {

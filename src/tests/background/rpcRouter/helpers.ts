@@ -26,6 +26,8 @@ export function setupRpcRouterHarness() {
             estimatePlaylist,
             getPlaylistProgress,
             addUsage: (sender, traffic) => usageTracker.recordSenderUsage(sender, traffic),
+            addPageDownload: (sender, download) =>
+                usageTracker.recordPageDownload(sender, download),
             clearUsage: () => usageTracker.clearUsage(),
             deleteUsage: (deletion) => usageTracker.deleteUsage(deletion),
             importUsage: (jsonText) => usageTracker.importUsage(jsonText),

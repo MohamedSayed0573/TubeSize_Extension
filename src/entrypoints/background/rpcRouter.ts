@@ -4,6 +4,7 @@ import type {
     EstimatePlaylistMessage,
     PageVideo,
     PlaylistProgress,
+    PageDownload,
     Traffic,
     UsageDeletion,
     VideoKey,
@@ -19,6 +20,10 @@ interface RpcHandlers {
     estimatePlaylist: (data: EstimatePlaylistMessage) => Promise<PlaylistEstimate | null>;
     getPlaylistProgress: (url: string) => PlaylistProgress | null;
     addUsage: (sender: chrome.runtime.MessageSender, traffic: Traffic) => Promise<null>;
+    addPageDownload: (
+        sender: chrome.runtime.MessageSender,
+        download: PageDownload,
+    ) => Promise<null>;
     clearUsage: () => Promise<null>;
     deleteUsage: (deletion: UsageDeletion) => Promise<null>;
     importUsage: (jsonText: string) => Promise<null>;
@@ -56,6 +61,11 @@ export function attachRpcRouter(handlers: RpcHandlers): void {
     );
     onBackgroundMessage("addUsage", ({ data, sender }) =>
         toBackgroundResponse(() => handlers.addUsage(sender, data), { logError: true }),
+    );
+    onBackgroundMessage("addPageDownload", ({ data, sender }) =>
+        toBackgroundResponse(() => handlers.addPageDownload(sender, data), {
+            logError: true,
+        }),
     );
     onBackgroundMessage("clearUsage", ({ sender }) =>
         respondToExtensionPage(sender, handlers.clearUsage),

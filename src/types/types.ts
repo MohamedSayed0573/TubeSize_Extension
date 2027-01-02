@@ -18,6 +18,12 @@ export type SettingsMap = {
     hoverPreviewEnabled: boolean;
 };
 
+/** The HTML file a page was loaded from, as the browser received it. */
+export type PageDownload = {
+    url: string;
+    bytes: number;
+};
+
 /** Bytes a page received and sent. */
 export type Traffic = {
     downloaded: number;
