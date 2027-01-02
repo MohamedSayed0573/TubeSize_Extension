@@ -337,7 +337,8 @@ describe("createPageUsageObserver realtime and lifecycle", () => {
         xhr.send();
         xhr.emitProgress(2_000, "loadend");
         expect(
-            emitMessage(worker, { type: "TUBESIZE_WORKER_USAGE", bytes: 3_000 }).propagationStopped,
+            emitMessage(worker, { type: "TUBESIZE_WORKER_USAGE", downloaded: 3_000, uploaded: 0 })
+                .propagationStopped,
         ).toBe(false);
         emitMessage(ws, "after-dispose");
         ws.send("after-dispose");
