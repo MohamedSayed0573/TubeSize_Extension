@@ -32,5 +32,5 @@ Preconditions:
 ## Gotchas
 
 - `setupBackgroundLifecycle()` runs `refreshUsageBadge()` on `chrome.runtime.onInstalled` when the ephemeral profile boots (setting `"" rgba(102,126,234,255)`), before `bun run verify seed` populates IndexedDB. Because `bun run verify seed` does not call `refreshUsageBadge()`, seeded totals do not appear on the badge until live traffic, Clear, or Import triggers a refresh.
-- Re-hosted classic and module `blob:` workers post `TUBESIZE_WORKER_USAGE` and `TUBESIZE_WORKER_UPLOAD` immediately to the page-world observer (`3000 ms` flush -> immediate `UsageBridge` `addUsage`), and `webRequest` flushes on a `3000 ms` interval in `UsageIngestion`; wait `4000 ms` after traffic completes before reading `Badge:` via `bun run verify state`.
+- Re-hosted classic and module `blob:` workers post `TUBESIZE_WORKER_USAGE` (`{ downloaded, uploaded }`) immediately to the page-world observer (`3000 ms` flush -> immediate `UsageBridge` `addUsage`), and `webRequest` flushes on a `3000 ms` interval in `UsageIngestion`; wait `4000 ms` after traffic completes before reading `Badge:` via `bun run verify state`.
 - `chrome.action.getBadgeText({})` cannot be rendered inside a page screenshot; inspect the authoritative Chromium badge value and RGBA color via `bun run verify state` / `state --json`.

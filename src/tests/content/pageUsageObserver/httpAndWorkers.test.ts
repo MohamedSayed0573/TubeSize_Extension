@@ -289,18 +289,24 @@ describe("createPageUsageObserver HTTP and workers", () => {
         );
         expect(harness.revokedUrls).toEqual([classicWrapped]);
         expect(
-            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", bytes: 4_096 })
+            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", downloaded: 4_096, uploaded: 0 })
                 .propagationStopped,
         ).toBe(true);
         expect(
-            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", bytes: Number.NaN })
-                .propagationStopped,
+            emitMessage(classic, {
+                type: "TUBESIZE_WORKER_USAGE",
+                downloaded: Number.NaN,
+                uploaded: 0,
+            }).propagationStopped,
         ).toBe(true);
         expect(
-            emitMessage(classic, { type: "TUBESIZE_WORKER_UPLOAD", bytes: 700 }).propagationStopped,
+            emitMessage(classic, { type: "TUBESIZE_WORKER_USAGE", downloaded: 0, uploaded: 700 })
+                .propagationStopped,
         ).toBe(true);
-        for (const type of ["APP_DATA", "WORKER_READY", "WORKER_USAGE", "WORKER_UPLOAD"]) {
-            expect(emitMessage(classic, { type, bytes: 9 }).propagationStopped).toBe(false);
+        for (const type of ["APP_DATA", "WORKER_READY", "WORKER_USAGE"]) {
+            expect(
+                emitMessage(classic, { type, downloaded: 9, uploaded: 9 }).propagationStopped,
+            ).toBe(false);
         }
         harness.observer.flush();
         expect(harness.posted).toEqual([4_096]);
@@ -458,13 +464,13 @@ describe("createPageUsageObserver HTTP and workers", () => {
         await flushAsync();
         expect(workerPosted).toEqual([
             { type: "TUBESIZE_WORKER_READY" },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 700 },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 500 },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 250 },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 350 },
-            { type: "TUBESIZE_WORKER_UPLOAD", bytes: 5 },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 4 },
-            { type: "TUBESIZE_WORKER_USAGE", bytes: 3 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 700, uploaded: 0 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 500, uploaded: 0 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 250, uploaded: 0 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 350, uploaded: 0 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 0, uploaded: 5 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 4, uploaded: 0 },
+            { type: "TUBESIZE_WORKER_USAGE", downloaded: 3, uploaded: 0 },
         ]);
 
         harness.triggerPageHide();

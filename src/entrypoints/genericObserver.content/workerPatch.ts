@@ -1,3 +1,5 @@
+import type { Traffic } from "@app-types/types";
+
 import { type FetchScope, patchFetch } from "./fetchPatch";
 import {
     hasPositiveContentLength,
@@ -37,10 +39,10 @@ function workerBootstrap(
     const meter: UsageMeter = {
         live: () => true,
         add: (bytes) => {
-            if (bytes > 0) post({ type: "TUBESIZE_WORKER_USAGE", bytes });
+            if (bytes > 0) post({ type: "TUBESIZE_WORKER_USAGE", downloaded: bytes, uploaded: 0 });
         },
         addUpload: (bytes) => {
-            if (bytes > 0) post({ type: "TUBESIZE_WORKER_UPLOAD", bytes });
+            if (bytes > 0) post({ type: "TUBESIZE_WORKER_USAGE", downloaded: 0, uploaded: bytes });
         },
         base: () => scope.location?.href,
     };
@@ -51,7 +53,7 @@ function workerBootstrap(
 }
 
 // The page never sees these messages, so their names must not be ones a page would use itself.
-function isWorkerMsg(data: unknown, type: string): data is { type: string; bytes?: unknown } {
+function isWorkerMsg(data: unknown, type: string): data is Partial<Record<keyof Traffic, unknown>> {
     return typeof data === "object" && data !== null && "type" in data && data.type === type;
 }
 
@@ -98,11 +100,9 @@ export function patchWorkers(
 
     const onWorkerMessage = (event: MessageEvent) => {
         const { data } = event;
-        if (!m.live()) return;
-        if (isWorkerMsg(data, "TUBESIZE_WORKER_USAGE")) m.add(positiveNumber(data.bytes));
-        else if (isWorkerMsg(data, "TUBESIZE_WORKER_UPLOAD"))
-            m.addUpload(positiveNumber(data.bytes));
-        else return;
+        if (!m.live() || !isWorkerMsg(data, "TUBESIZE_WORKER_USAGE")) return;
+        m.add(positiveNumber(data.downloaded));
+        m.addUpload(positiveNumber(data.uploaded));
         event.stopImmediatePropagation();
     };
 
