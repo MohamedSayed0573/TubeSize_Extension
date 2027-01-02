@@ -6,13 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import {
-    type BrowserContext,
-    chromium,
-    type Page,
-    type Worker,
-    type WorkerInfo,
-} from "@playwright/test";
+import type { BrowserContext, Page, Worker, WorkerInfo } from "@playwright/test";
 
 import {
     buildExtensionPagePath,
@@ -20,6 +14,7 @@ import {
     POPUP_ROUTES,
 } from "../../../src/shared/extension/routes";
 import CONFIG from "../../../src/shared/utils/constants";
+import { loadPlaywright } from "../playwright";
 import {
     attachPageListeners,
     createServiceWorkerMonitor,
@@ -75,7 +70,7 @@ export function findChromiumExecutable(): string | null {
     if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
         return process.env.CHROME_PATH;
     }
-    const playwrightDefault = chromium.executablePath();
+    const playwrightDefault = loadPlaywright().chromium.executablePath();
     if (existsSync(playwrightDefault)) return playwrightDefault;
 
     const olderDownload = findOlderDownload(playwrightDefault);
@@ -358,6 +353,7 @@ async function launchExtensionImpl(
         mkdirSync(downloadsDir, { recursive: true });
         const cdpPort = options?.enableCdp ? await getFreePort() : undefined;
 
+        const { chromium } = loadPlaywright();
         const usePlaywrightChromium = chromePath === chromium.executablePath();
         const launchedContext = await chromium.launchPersistentContext(profileDir, {
             ...(usePlaywrightChromium

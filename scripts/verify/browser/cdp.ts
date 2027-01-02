@@ -1,12 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-    type BrowserContext,
-    type CDPSession,
-    chromium,
-    type Page,
-    type Worker,
-} from "@playwright/test";
+import type { BrowserContext, CDPSession, Page, Worker } from "@playwright/test";
+
+import { loadPlaywright } from "../playwright";
 
 export interface RuntimeIssue {
     source: "page" | "network" | "service-worker";
@@ -424,7 +420,7 @@ export async function createServiceWorkerMonitor(
 }
 
 async function collectPageTargetIds(cdpUrl: string): Promise<Set<string>> {
-    const browser = await chromium.connectOverCDP(cdpUrl);
+    const browser = await loadPlaywright().chromium.connectOverCDP(cdpUrl);
     try {
         const ids = await Promise.all(
             browser
@@ -480,7 +476,7 @@ async function openToolbarPopup(opts: {
     const deadline = Date.now() + (opts.timeoutMs ?? 5000);
     while (Date.now() < deadline) {
         await delay(50);
-        const candidate = await chromium.connectOverCDP(cdpUrl);
+        const candidate = await loadPlaywright().chromium.connectOverCDP(cdpUrl);
         for (const page of candidate.contexts().flatMap((c) => c.pages())) {
             if (!page.url().startsWith(popupUrlPrefix)) continue;
             if (existingTargetIds.has(await readPageTargetId(page))) continue;

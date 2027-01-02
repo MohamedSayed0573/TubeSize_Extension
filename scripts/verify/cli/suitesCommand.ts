@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect } from "@playwright/test";
 import type { Command } from "commander";
 
 import {
@@ -24,6 +23,7 @@ import {
     resolveLiveCheckNames,
     runLiveValidation,
 } from "../live";
+import { loadPlaywright } from "../playwright";
 import type { BrowserTarget } from "../protocol";
 import { ensureVerifyPrereqs } from "./preflight";
 import {
@@ -193,6 +193,7 @@ async function runDoctor(timeoutMs: number, browserTarget: BrowserTarget): Promi
                     hasErrorBoundary: false,
                     textLength: 0,
                 };
+                const { expect } = loadPlaywright();
                 await expect
                     .poll(
                         async () => {

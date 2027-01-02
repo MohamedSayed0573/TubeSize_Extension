@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { type BrowserContext, expect, firefox, type Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 import { DB_NAME, DB_STORE_NAMES } from "../../../src/shared/domain/dbSchema";
 import {
@@ -12,6 +12,7 @@ import {
     type RuntimeIssue,
     shortTmpDir,
 } from "../browser";
+import { loadPlaywright } from "../playwright";
 import {
     type FirefoxAddonDescriptor,
     FirefoxRdpClient,
@@ -47,7 +48,7 @@ export function findFirefoxExecutable(): string | null {
     if (process.env.FIREFOX_PATH && existsSync(process.env.FIREFOX_PATH)) {
         return process.env.FIREFOX_PATH;
     }
-    const playwrightDefault = firefox.executablePath();
+    const playwrightDefault = loadPlaywright().firefox.executablePath();
     if (playwrightDefault && existsSync(playwrightDefault)) return playwrightDefault;
     return null;
 }
@@ -116,6 +117,7 @@ async function launchFirefoxExtensionImpl(
         mkdirSync(downloadsDir, { recursive: true });
         const rdpPort = await getFreePort();
 
+        const { expect, firefox } = loadPlaywright();
         const launchedContext = await firefox.launchPersistentContext(profileDir, {
             executablePath: firefoxPath,
             headless: true,
