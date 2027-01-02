@@ -514,6 +514,20 @@ module.exports = {
                 path: "^node_modules/playwright-core/",
             },
         },
+        {
+            name: "playwright-loads-on-demand",
+            severity: "error",
+            comment:
+                "Playwright takes about 0.5 s to load. Call loadPlaywright() from scripts/verify/playwright.ts where a browser is needed, and use `import type` for types.",
+            from: {
+                path: "^(?:src|scripts)/",
+                pathNot: "^scripts/verify/(?:playwright\\.ts$|smoke/)",
+            },
+            to: {
+                path: "^node_modules/(?:@playwright/test|playwright(?:-core)?)/",
+                dependencyTypesNot: ["type-only"],
+            },
+        },
 
         {
             name: "content-cannot-reach-heavy-deps-or-db",
