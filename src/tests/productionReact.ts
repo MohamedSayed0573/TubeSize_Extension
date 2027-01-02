@@ -87,7 +87,6 @@ Object.assign(globalThis, {
     },
 });
 const React = require("react") as { act?: typeof act };
-void require("react-dom/client");
-Object.assign(globalThis, original);
-
 React.act ??= act;
+void require("@testing-library/react/pure"); // Loads `react-dom/client`.
+Object.assign(globalThis, original);
